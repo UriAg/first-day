@@ -32,6 +32,9 @@ const BUILTINS = new Map<string, Builtin>([
   ['help', help],
 ]);
 
+/** Names of the builtins, for Tab completion. */
+export const BUILTIN_NAMES: readonly string[] = [...BUILTINS.keys()];
+
 /**
  * Commands that exist on a real server but the simulator does not implement. Answering
  * "command not found" would teach something false, so they get their own message.

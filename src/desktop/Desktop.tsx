@@ -89,34 +89,86 @@ export function Desktop({
   }, []);
 
   const visibleFocus =
-    state.windows.find((w) => w.id === state.focusedId && !w.minimized)?.id ?? null;
+    state.windows.find((w) => w.id === state.focusedId && !w.minimized)?.appId ?? null;
   useEffect(() => {
     onFocusChange?.(visibleFocus);
   }, [visibleFocus, onFocusChange]);
 
+  /** Brings the app's window to the front (its most recent one), or opens the first. */
   const open = useCallback(
-    (id: string) => {
-      const app = byId.get(id);
+    (appId: string) => {
+      const app = byId.get(appId);
       if (!app) return;
-      const existing = state.windows.some((w) => w.id === id);
+      const existing = stacking(state)
+        .filter((w) => w.appId === appId)
+        .at(-1);
       dispatch(
         existing
-          ? { type: 'open', id }
-          : { type: 'open', id, rect: cascadeRect(state, app.defaultSize) },
+          ? { type: 'open', id: existing.id }
+          : { type: 'open', id: appId, appId, rect: cascadeRect(state, app.defaultSize) },
       );
     },
     [byId, state],
   );
 
-  const setTitleFor = useCallback(
-    (id: string) => (title: string) =>
-      setTitles((prev) => (prev[id] === title ? prev : { ...prev, [id]: title })),
-    [],
+  // Ids of extra windows (terminal-2, terminal-3…), never reused in the session.
+  const windowCount = useRef(new Map<string, number>());
+  /** Always a new window, for apps that allow several. */
+  const openNew = useCallback(
+    (appId: string) => {
+      const app = byId.get(appId);
+      if (!app) return;
+      if (!app.multiWindow) return open(appId);
+      const taken = new Set(state.windows.map((w) => w.id));
+      let n = windowCount.current.get(appId) ?? 1;
+      let id = appId;
+      while (taken.has(id)) id = `${appId}-${++n}`;
+      windowCount.current.set(appId, n);
+      dispatch({ type: 'open', id, appId, rect: cascadeRect(state, app.defaultSize) });
+    },
+    [byId, state, open],
   );
+
+  // Shortcuts that open a new window (Ctrl+Alt+T). In the capture phase, so the terminal
+  // that has the focus does not get the keys.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const app = apps.find((a) => {
+        const s = a.newWindowShortcut;
+        return (
+          s !== undefined &&
+          e.key.toLowerCase() === s.key.toLowerCase() &&
+          e.ctrlKey === Boolean(s.ctrl) &&
+          e.altKey === Boolean(s.alt) &&
+          e.shiftKey === Boolean(s.shift)
+        );
+      });
+      if (!app) return;
+      e.preventDefault();
+      e.stopPropagation();
+      openNew(app.id);
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [apps, openNew]);
+
+  // One stable setter per window, so the apps' effects do not run again on every render.
+  const windowIds = state.windows.map((w) => w.id).join(' ');
   const titleSetters = useMemo(
-    () => new Map(apps.map((a) => [a.id, setTitleFor(a.id)])),
-    [apps, setTitleFor],
+    () =>
+      new Map(
+        windowIds
+          .split(' ')
+          .filter(Boolean)
+          .map((id) => [
+            id,
+            (title: string) =>
+              setTitles((prev) => (prev[id] === title ? prev : { ...prev, [id]: title })),
+          ]),
+      ),
+    [windowIds],
   );
+  const setTitleFor = (id: string) => titleSetters.get(id) ?? (() => undefined);
 
   const snapTargetAt = useCallback((clientX: number, clientY: number): SnapTarget => {
     const bounds = areaRef.current?.getBoundingClientRect();
@@ -131,6 +183,7 @@ export function Desktop({
     ? visibleRect(
         {
           id: '',
+          appId: '',
           rect: { x: 0, y: 0, width: 0, height: 0 },
           layout: snapPreview,
           minimized: false,
@@ -199,10 +252,10 @@ export function Desktop({
         </ol>
 
         {stacking(state).map((w) => {
-          const app = byId.get(w.id);
+          const app = byId.get(w.appId);
           if (!app) return null;
           const focused = state.focusedId === w.id && !w.minimized;
-          const setTitle = titleSetters.get(w.id) ?? (() => undefined);
+          const setTitle = setTitleFor(w.id);
           return (
             <AppWindow
               key={w.id}
@@ -219,7 +272,12 @@ export function Desktop({
               snapTargetAt={snapTargetAt}
               onSnapPreview={setSnapPreview}
             >
-              {app.render({ focused, setTitle, openApp: open })}
+              {app.render({
+                focused,
+                setTitle,
+                openApp: open,
+                close: () => dispatch({ type: 'close', id: w.id }),
+              })}
             </AppWindow>
           );
         })}
@@ -230,7 +288,7 @@ export function Desktop({
         windows={state.windows}
         titles={Object.fromEntries(
           state.windows.map((w) => {
-            const app = byId.get(w.id);
+            const app = byId.get(w.appId);
             return [w.id, titles[w.id] ?? app?.title ?? app?.name ?? w.id];
           }),
         )}

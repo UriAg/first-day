@@ -35,26 +35,26 @@ redis        7.2       c377823ed866   2 months ago   117MB
 `;
 
 exports[`M1.5 — Escuchá a la app > docker logs lumen-api --tail 20 shows the last 20 lines (golden) 1`] = `
-"[Nest] 1  - 12/08/2025, 8:34:09 AM     LOG [HTTP] GET /products 200 18ms
-[Nest] 1  - 12/08/2025, 8:35:34 AM     LOG [HTTP] GET /products/214 200 13ms
-[Nest] 1  - 12/08/2025, 8:39:54 AM     LOG [HTTP] GET /products 200 14ms
-[Nest] 1  - 12/08/2025, 8:41:48 AM     LOG [HTTP] GET /products 200 32ms
-[Nest] 1  - 12/08/2025, 8:50:43 AM     LOG [HTTP] GET /products 200 13ms
-[Nest] 1  - 12/08/2025, 8:53:16 AM     LOG [CheckoutService] Order 13165 paid
-[Nest] 1  - 12/08/2025, 8:53:16 AM     LOG [HTTP] POST /checkout 201 13ms
-[Nest] 1  - 12/08/2025, 8:56:37 AM     LOG [HTTP] GET /products/183 200 5ms
-[Nest] 1  - 12/08/2025, 9:00:04 AM     LOG [HTTP] GET /products 200 12ms
-[Nest] 1  - 12/08/2025, 9:11:25 AM     LOG [HTTP] GET /products 200 20ms
-[Nest] 1  - 12/08/2025, 9:15:38 AM     LOG [HTTP] GET /products 200 28ms
-[Nest] 1  - 12/08/2025, 9:17:26 AM     LOG [HTTP] GET /products/206 200 14ms
-[Nest] 1  - 12/08/2025, 9:19:17 AM     LOG [HTTP] GET /products 200 8ms
-[Nest] 1  - 12/08/2025, 9:20:01 AM     LOG [HTTP] GET /products 200 6ms
-[Nest] 1  - 12/08/2025, 9:21:34 AM     LOG [HTTP] GET /products 200 6ms
-[Nest] 1  - 12/08/2025, 9:27:26 AM     LOG [HTTP] GET /products/288 200 4ms
-[Nest] 1  - 12/08/2025, 9:35:07 AM     LOG [CheckoutService] Order 13167 paid
-[Nest] 1  - 12/08/2025, 9:35:07 AM     LOG [HTTP] POST /checkout 201 26ms
-[Nest] 1  - 12/08/2025, 9:36:54 AM     LOG [HTTP] GET /products 200 15ms
-[Nest] 1  - 12/08/2025, 9:39:24 AM     LOG [HTTP] GET /products 200 8ms
+"\\e[32m[Nest] 1  - \\e[39m12/08/2025, 8:34:09 AM \\e[32m    LOG\\e[39m \\e[33m[HTTP] \\e[39m\\e[32mGET /products 200 18ms\\e[39m
+\\e[32m[Nest] 1  - \\e[39m12/08/2025, 8:35:34 AM \\e[32m    LOG\\e[39m \\e[33m[HTTP] \\e[39m\\e[32mGET /products/214 200 13ms\\e[39m
+\\e[32m[Nest] 1  - \\e[39m12/08/2025, 8:39:54 AM \\e[32m    LOG\\e[39m \\e[33m[HTTP] \\e[39m\\e[32mGET /products 200 14ms\\e[39m
+\\e[32m[Nest] 1  - \\e[39m12/08/2025, 8:41:48 AM \\e[32m    LOG\\e[39m \\e[33m[HTTP] \\e[39m\\e[32mGET /products 200 32ms\\e[39m
+\\e[32m[Nest] 1  - \\e[39m12/08/2025, 8:50:43 AM \\e[32m    LOG\\e[39m \\e[33m[HTTP] \\e[39m\\e[32mGET /products 200 13ms\\e[39m
+\\e[32m[Nest] 1  - \\e[39m12/08/2025, 8:53:16 AM \\e[32m    LOG\\e[39m \\e[33m[CheckoutService] \\e[39m\\e[32mOrder 13165 paid\\e[39m
+\\e[32m[Nest] 1  - \\e[39m12/08/2025, 8:53:16 AM \\e[32m    LOG\\e[39m \\e[33m[HTTP] \\e[39m\\e[32mPOST /checkout 201 13ms\\e[39m
+\\e[32m[Nest] 1  - \\e[39m12/08/2025, 8:56:37 AM \\e[32m    LOG\\e[39m \\e[33m[HTTP] \\e[39m\\e[32mGET /products/183 200 5ms\\e[39m
+\\e[32m[Nest] 1  - \\e[39m12/08/2025, 9:00:04 AM \\e[32m    LOG\\e[39m \\e[33m[HTTP] \\e[39m\\e[32mGET /products 200 12ms\\e[39m
+\\e[32m[Nest] 1  - \\e[39m12/08/2025, 9:11:25 AM \\e[32m    LOG\\e[39m \\e[33m[HTTP] \\e[39m\\e[32mGET /products 200 20ms\\e[39m
+\\e[32m[Nest] 1  - \\e[39m12/08/2025, 9:15:38 AM \\e[32m    LOG\\e[39m \\e[33m[HTTP] \\e[39m\\e[32mGET /products 200 28ms\\e[39m
+\\e[32m[Nest] 1  - \\e[39m12/08/2025, 9:17:26 AM \\e[32m    LOG\\e[39m \\e[33m[HTTP] \\e[39m\\e[32mGET /products/206 200 14ms\\e[39m
+\\e[32m[Nest] 1  - \\e[39m12/08/2025, 9:19:17 AM \\e[32m    LOG\\e[39m \\e[33m[HTTP] \\e[39m\\e[32mGET /products 200 8ms\\e[39m
+\\e[32m[Nest] 1  - \\e[39m12/08/2025, 9:20:01 AM \\e[32m    LOG\\e[39m \\e[33m[HTTP] \\e[39m\\e[32mGET /products 200 6ms\\e[39m
+\\e[32m[Nest] 1  - \\e[39m12/08/2025, 9:21:34 AM \\e[32m    LOG\\e[39m \\e[33m[HTTP] \\e[39m\\e[32mGET /products 200 6ms\\e[39m
+\\e[32m[Nest] 1  - \\e[39m12/08/2025, 9:27:26 AM \\e[32m    LOG\\e[39m \\e[33m[HTTP] \\e[39m\\e[32mGET /products/288 200 4ms\\e[39m
+\\e[32m[Nest] 1  - \\e[39m12/08/2025, 9:35:07 AM \\e[32m    LOG\\e[39m \\e[33m[CheckoutService] \\e[39m\\e[32mOrder 13167 paid\\e[39m
+\\e[32m[Nest] 1  - \\e[39m12/08/2025, 9:35:07 AM \\e[32m    LOG\\e[39m \\e[33m[HTTP] \\e[39m\\e[32mPOST /checkout 201 26ms\\e[39m
+\\e[32m[Nest] 1  - \\e[39m12/08/2025, 9:36:54 AM \\e[32m    LOG\\e[39m \\e[33m[HTTP] \\e[39m\\e[32mGET /products 200 15ms\\e[39m
+\\e[32m[Nest] 1  - \\e[39m12/08/2025, 9:39:24 AM \\e[32m    LOG\\e[39m \\e[33m[HTTP] \\e[39m\\e[32mGET /products 200 8ms\\e[39m
 "
 `;
 

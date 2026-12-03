@@ -24,14 +24,31 @@ function nestDate(time: number): string {
   return `${pad(d.getUTCMonth() + 1)}/${pad(d.getUTCDate())}/${d.getUTCFullYear()}, ${hour}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())} ${ampm}`;
 }
 
-/** `[Nest] 1  - 12/05/2025, 6:20:14 PM     LOG [Context] message` (no colors: not a TTY). */
+/**
+ * ANSI colors of Nest's ConsoleLogger (cli-colors.util): the level paints the pid, the level and
+ * the message; the context is always yellow. Nest 10 colors unless NO_COLOR is set, even without a
+ * TTY, so the escape codes are in the container's real logs and `docker logs` shows them.
+ */
+const ESC = '\x1b';
+const paint = (code: number, text: string) => `${ESC}[${code}m${text}${ESC}[39m`;
+const LEVEL_COLOR = { LOG: 32, WARN: 33, ERROR: 31 } as const;
+
+/** `[Nest] 1  - 12/05/2025, 6:20:14 PM     LOG [Context] message`, with Nest's colors. */
 export function nestLine(
   time: number,
   context: string,
   message: string,
   level: 'LOG' | 'WARN' | 'ERROR' = 'LOG',
 ): string {
-  return `[Nest] 1  - ${nestDate(time)} ${level.padStart(7)} [${context}] ${message}`;
+  const color = LEVEL_COLOR[level];
+  return (
+    paint(color, '[Nest] 1  - ') +
+    `${nestDate(time)} ` +
+    paint(color, level.padStart(7)) +
+    ' ' +
+    paint(33, `[${context}] `) +
+    paint(color, message)
+  );
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];

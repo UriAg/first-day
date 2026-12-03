@@ -1,5 +1,6 @@
 import { useCallback, useRef } from 'react';
 import {
+  complete as completeLine,
   interrupt as interruptMachine,
   isStreaming,
   poll,
@@ -88,5 +89,20 @@ export function useShellSession({ server, files, dirs, meta }: ShellSessionOptio
     return { text: chunksToText(result.output), done: !isStreaming(result.machine) };
   }, [machine, store]);
 
-  return { prompt, run, busy, interrupt, pollOutput };
+  /** Tab: completes against the innermost shell (the host's or a container's). */
+  const complete = useCallback((before: string) => completeLine(machine(), before), [machine]);
+
+  /**
+   * Ctrl+D on an empty line: inside `exec -it` the container's shell ends, like `exit`;
+   * on the host the login shell ends and bash says `logout` before the window closes.
+   */
+  const eof = useCallback((): { output: string; close: boolean } => {
+    const current = machine();
+    if (current.sessions.length === 0) return { output: 'logout\n', close: true };
+    const result = runMachine(current, 'exit');
+    store(result.machine);
+    return { output: chunksToText(result.output), close: false };
+  }, [machine, store]);
+
+  return { prompt, run, busy, interrupt, pollOutput, complete, eof };
 }

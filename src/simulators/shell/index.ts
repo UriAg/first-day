@@ -17,5 +17,5 @@ export type {
 } from './types';
 export { DEFAULT_MTIME, createFS, lookup, normalizePath } from './fs';
 export { simulatorMessage, splitLines } from './command';
-export { createShell, execute, promptText, type CreateShellOptions } from './shell';
+export { BUILTIN_NAMES, createShell, execute, promptText, type CreateShellOptions } from './shell';
 export { parse, tokenize } from './tokenizer';

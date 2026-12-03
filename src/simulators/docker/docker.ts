@@ -168,6 +168,25 @@ function compose(args: string[], env: CommandEnv, out: Out): number {
   return 1;
 }
 
+/** What Tab completes after `docker`, `docker compose`, `docker container` and `docker image`. */
+export const COMPLETIONS = {
+  docker: [...Object.keys(SUBCOMMANDS), 'compose', ...KNOWN].sort(),
+  compose: ['ps', ...COMPOSE_KNOWN].sort(),
+  container: [
+    ...new Set([
+      ...Object.keys(MANAGEMENT.container ?? {}),
+      'rm',
+      'restart',
+      'start',
+      'stop',
+      'run',
+    ]),
+  ].sort(),
+  image: [
+    ...new Set([...Object.keys(MANAGEMENT.image ?? {}), 'rm', 'pull', 'push', 'tag', 'build']),
+  ].sort(),
+};
+
 /** Runs `docker <args>`. Returns the exit code; output and effects go to `out`. */
 export function docker(args: string[], env: CommandEnv, out: Out): number {
   const [sub, ...rest] = args;

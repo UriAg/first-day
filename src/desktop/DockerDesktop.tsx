@@ -55,9 +55,16 @@ const titleFromPrompt = (prompt: string) => prompt.replace(/\$ $/, '').replace('
  * Each Terminal window is a new SSH session: closing and reopening it starts again in `~`.
  * The Docker world is the server's, shared by every window.
  */
-function TerminalApp({ focused, setTitle, server }: AppContext & { server: DockerServer }) {
+function TerminalApp({ focused, setTitle, close, server }: AppContext & { server: DockerServer }) {
   const session = useShellSession({ server, files: baseFiles, dirs: baseDirs, meta: baseMeta });
-  const { prompt, run: runLine, busy, interrupt, pollOutput } = session;
+  const { prompt, run: runLine, busy, interrupt, pollOutput, complete, eof } = session;
+
+  const onEof = useCallback(() => {
+    const result = eof();
+    if (result.close) close();
+    else setTitle(titleFromPrompt(prompt()));
+    return result;
+  }, [eof, close, setTitle, prompt]);
 
   const subscribe = useCallback(
     (write: (text: string, done: boolean) => void) =>
@@ -90,6 +97,8 @@ function TerminalApp({ focused, setTitle, server }: AppContext & { server: Docke
       busy={busy}
       onInterrupt={interrupt}
       subscribe={subscribe}
+      complete={complete}
+      onEof={onEof}
     />
   );
 }
@@ -177,6 +186,8 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
         defaultSize: { width: 760, height: 480 },
         onDesktop: true,
         pinned: true,
+        multiWindow: true,
+        newWindowShortcut: { ctrl: true, alt: true, key: 't' },
         render: (ctx) => <TerminalApp {...ctx} server={server} />,
       },
       {

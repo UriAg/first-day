@@ -113,4 +113,70 @@ describe('LineEditor', () => {
       expect(actions.at(-1)).toEqual({ type: 'render', text: '\r\x1b[J$ pwd\x1b[6G' });
     });
   });
+
+  describe('Ctrl+D', () => {
+    it('on an empty line is end of input', () => {
+      const e = new LineEditor();
+      expect(e.handle('\x04')).toMatchObject([{ type: 'eof' }]);
+    });
+
+    it('with text it deletes the character under the cursor, like bash', () => {
+      const e = new LineEditor();
+      typed(e, 'docker');
+      e.handle(LEFT + LEFT);
+      const actions = e.handle('\x04');
+      expect(actions[0]?.type).toBe('render');
+      expect(e.buffer).toBe('dockr');
+    });
+  });
+
+  describe('Tab completion', () => {
+    const completer = (before: string) => {
+      const word = before.split(' ').at(-1) ?? '';
+      const all = ['docker', 'demo-app', 'demo-cache'];
+      const candidates = all.filter((c) => c.startsWith(word));
+      if (candidates.length === 0) return null;
+      if (candidates.length === 1) return { word: candidates[0] ?? '', unique: true, candidates };
+      return { word: 'demo-', unique: false, candidates };
+    };
+
+    it('a single candidate completes and adds a space', () => {
+      const e = new LineEditor();
+      e.completer = completer;
+      typed(e, 'doc');
+      e.handle('\t');
+      expect(e.buffer).toBe('docker ');
+      expect(e.cursor).toBe(7);
+    });
+
+    it('several candidates complete the common prefix; the second Tab lists them', () => {
+      const e = new LineEditor();
+      e.completer = completer;
+      typed(e, 'docker logs d');
+      e.handle('\t');
+      expect(e.buffer).toBe('docker logs demo-');
+      expect(e.handle('\t')).toEqual([]);
+      const [list] = e.handle('\t', { prompt: '$ ', cols: 80 });
+      expect(list?.text).toMatch(/demo-app {4}demo-cache/);
+      expect(list?.text).toMatch(/\$ docker logs demo-/);
+      expect(e.buffer).toBe('docker logs demo-');
+    });
+
+    it('a key between the two Tabs does not list', () => {
+      const e = new LineEditor();
+      e.completer = completer;
+      typed(e, 'docker logs demo-');
+      e.handle('\t');
+      e.handle('x');
+      e.handle('\x7f');
+      expect(e.handle('\t')).toEqual([]);
+    });
+
+    it('without a completer, Tab does nothing', () => {
+      const e = new LineEditor();
+      typed(e, 'doc');
+      expect(e.handle('\t')).toEqual([]);
+      expect(e.buffer).toBe('doc');
+    });
+  });
 });

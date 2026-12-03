@@ -201,7 +201,18 @@ describe('M1.5 — Escuchá a la app', () => {
     expect(step.exit).toBe(0);
     const lines = (step.stdout + step.stderr).trim().split('\n');
     expect(lines).toHaveLength(20);
-    expect(step.stdout).toMatchSnapshot();
+    // ESC shown as \e so the golden is readable: the colors are Nest's ConsoleLogger ones.
+    expect(step.stdout.replaceAll('\x1b', '\\e')).toMatchSnapshot();
+  });
+
+  it("Nest's lines carry its ANSI colors; nginx's do not", () => {
+    const api = path(['docker logs --tail 1 lumen-api']).stdout;
+    expect(api).toMatch(
+      /^\x1b\[32m\[Nest\] 1 {2}- \x1b\[39m\d\d\/\d\d\/2025, .* \x1b\[32m {4}LOG\x1b\[39m \x1b\[33m\[HTTP\] \x1b\[39m\x1b\[32m.*\x1b\[39m\n$/,
+    );
+    expect(path(['docker logs --tail 1 lumen-web']).stdout).not.toContain('\x1b');
+    // grep still finds the text, as on a real server.
+    expect(path(['docker logs lumen-api | grep CheckoutService']).stdout).toMatch(/Order \d+ paid/);
   });
 
   it('logs -f holds the terminal, shows new requests and ends with Ctrl+C', () => {

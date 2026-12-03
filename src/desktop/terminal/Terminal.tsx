@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { Terminal as XTerm } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
-import { LineEditor } from './lineEditor';
+import { LineEditor, type Completer } from './lineEditor';
 
 export interface TerminalRunResult {
   output: string;
@@ -27,6 +27,13 @@ export interface TerminalProps {
    * ended on its own. Returns the unsubscribe function.
    */
   subscribe?: (write: (text: string, done: boolean) => void) => () => void;
+  /** Tab completion for the line up to the cursor. */
+  complete?: Completer;
+  /**
+   * Ctrl+D on an empty line: the shell gets end of input. Returns what to print and whether
+   * the terminal closes (the login shell ended).
+   */
+  onEof?: () => { output: string; close: boolean };
 }
 
 const toCrlf = (text: string) => text.replace(/\r?\n/g, '\r\n');
@@ -39,16 +46,18 @@ export function Terminal({
   busy,
   onInterrupt,
   subscribe,
+  complete,
+  onEof,
 }: TerminalProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   // Read once when xterm is created; the subscription lives as long as the terminal.
   const subscribeRef = useRef(subscribe);
   const termRef = useRef<XTerm | null>(null);
   // The functions change between renders; xterm is created once and always reads the latest.
-  const handlers = useRef({ prompt, run, busy, onInterrupt });
+  const handlers = useRef({ prompt, run, busy, onInterrupt, complete, onEof });
   useEffect(() => {
-    handlers.current = { prompt, run, busy, onInterrupt };
-  }, [prompt, run, busy, onInterrupt]);
+    handlers.current = { prompt, run, busy, onInterrupt, complete, onEof };
+  }, [prompt, run, busy, onInterrupt, complete, onEof]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -72,6 +81,7 @@ export function Terminal({
     refit();
 
     const editor = new LineEditor();
+    editor.completer = (before) => handlers.current.complete?.(before) ?? null;
     const view = () => ({ prompt: handlers.current.prompt(), cols: term.cols });
     if (banner) term.write(toCrlf(banner) + '\r\n');
     term.write(editor.render(view()));
@@ -100,6 +110,13 @@ export function Terminal({
             term.clear();
             term.write(action.text);
             break;
+          case 'eof': {
+            term.write(action.text);
+            const result = handlers.current.onEof?.() ?? { output: '', close: false };
+            if (result.output) term.write(toCrlf(result.output));
+            if (!result.close) term.write(editor.render(view()));
+            break;
+          }
           case 'submit': {
             term.write(action.text);
             const result = handlers.current.run(action.line, term.cols);

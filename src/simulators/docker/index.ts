@@ -9,6 +9,7 @@
 export type * from './types';
 export type { ExecSession, LogStream } from './output';
 export { docker } from './docker';
+export { complete, type Completion } from './complete';
 export { hexId, humanDuration, humanSize, rfc3339Nano, shortId } from './format';
 export {
   advance,

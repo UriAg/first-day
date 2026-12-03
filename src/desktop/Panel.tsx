@@ -73,7 +73,7 @@ export function Panel({
 
       <div className="panel__windows" role="toolbar" aria-label="Ventanas abiertas">
         {windows.map((w) => {
-          const app = byId.get(w.id);
+          const app = byId.get(w.appId);
           if (!app) return null;
           const active = focusedId === w.id && !w.minimized;
           return (
@@ -86,7 +86,7 @@ export function Panel({
             >
               <span className="panel__window-icon">
                 <app.icon size={18} />
-                <Badge count={badges[w.id]} />
+                <Badge count={badges[w.appId]} />
               </span>
               <span>{titles[w.id] ?? app.name}</span>
             </button>

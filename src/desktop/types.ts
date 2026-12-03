@@ -9,6 +9,8 @@ export interface AppContext {
   setTitle: (title: string) => void;
   /** Opens another desktop app (for example, a chat link opens the browser). */
   openApp: (id: string) => void;
+  /** Closes this window (for example, the shell of a terminal ended). */
+  close: () => void;
 }
 
 /** Desktop notification, like on a real Linux desktop. Clicking it opens its app. */
@@ -32,6 +34,13 @@ export interface AppDefinition {
   onDesktop?: boolean;
   /** Shown as a pinned launcher in the panel. */
   pinned?: boolean;
+  /**
+   * Can have several windows at once (terminals). Launchers bring the existing one to the front;
+   * `newWindowShortcut` always opens another.
+   */
+  multiWindow?: boolean;
+  /** Keyboard shortcut that opens a new window of the app, like Ctrl+Alt+T for the terminal. */
+  newWindowShortcut?: { ctrl?: boolean; alt?: boolean; shift?: boolean; key: string };
   render: (ctx: AppContext) => ReactNode;
 }
 
