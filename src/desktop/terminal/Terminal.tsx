@@ -7,6 +7,8 @@ import { LineEditor, type Completer } from './lineEditor';
 export interface TerminalRunResult {
   output: string;
   clear?: boolean;
+  /** The shell ended: no new prompt (the window is closing). */
+  close?: boolean;
 }
 
 export interface TerminalProps {
@@ -128,7 +130,7 @@ export function Terminal({
               const out = toCrlf(result.output);
               term.write(out.endsWith('\r\n') ? out : out + '\r\n');
             }
-            if (!isBusy()) term.write(editor.render(view()));
+            if (!isBusy() && !result.close) term.write(editor.render(view()));
             break;
           }
         }

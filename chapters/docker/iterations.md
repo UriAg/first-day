@@ -133,3 +133,28 @@ Small change: validated with the rubric and the mental playtest in this same ite
 
 - **M2.1 and stderr:** NestJS logs errors to stderr, and `docker logs` keeps stderr on stderr, so `docker logs lumen-api --tail 50 | grep -i error` would not find the error in real Docker. The simulator does not support `2>&1` yet. Decide whether the alternative path changes or `2>&1` gets supported.
 - **M2.2 continuity:** in Act 1 the API has `PAYMENT_API_KEY` and the checkout works; in Act 2 the variable is missing from the container and Lucía says "rotamos la key ayer". Rotating a key would leave a wrong value, not a missing one. Rewrite the trigger so the story explains why the variable is missing (for example, it was renamed in the code and the new name was added to `.env` but not to `compose.yaml`… or the snapshot starts without it).
+
+---
+
+## Iteration 4 — v0.4 → v0.5 (2026-12-03)
+
+### Inputs
+
+- Uri, after trying B2: the Terminal opened already on the server, which is not how it works. You open a terminal on your own machine and connect to the server with SSH.
+
+### Decisions
+
+| #   | Decision                                                                                                                                                 | Why                                                                                                                                                                                                                                          |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D20 | The Terminal opens on the notebook (`dev@lumen-nb`); `ssh prod-01` connects to the server thanks to `~/.ssh/config` and a key; `exit`/`Ctrl+D` come back | It is how a dev reaches a server on a real first day, and it teaches early that the local machine and the server are different places (the notebook has no Docker). Key authentication avoids a fake password and is the real good practice. |
+| D21 | The notebook already has the server in `known_hosts`                                                                                                     | The fingerprint question is real, but it would need an interactive yes/no prompt that adds nothing to the Docker chapter. It is left as a Manual note.                                                                                       |
+
+### Rubric (only ⚠️ and ❌)
+
+| Criterion  | Status  | Detail                                               |
+| ---------- | ------- | ---------------------------------------------------- |
+| C1 Realism | ⚠️ → ✅ | The Terminal no longer opens on the server by magic. |
+
+### Pending
+
+- The full review (teaching reviewer and technical verifier) of D20–D21 runs in the next complete iteration, before B3 validates the Prologue.

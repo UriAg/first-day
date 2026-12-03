@@ -1,108 +1,125 @@
 import { useCallback, useRef } from 'react';
+import { createMachine } from '../simulators/docker';
+import { createFS, createShell, type NodeMeta } from '../simulators/shell';
 import {
   complete as completeLine,
-  interrupt as interruptMachine,
+  createWorkstation,
+  endOfInput,
+  interrupt as interruptWorkstation,
   isStreaming,
   poll,
-  prompt as machinePrompt,
-  run as runMachine,
-  type Machine,
-} from '../simulators/docker';
-import { createFS, createShell, type NodeMeta, type ShellState } from '../simulators/shell';
+  prompt as workstationPrompt,
+  run as runWorkstation,
+  type SshServer,
+  type Workstation,
+  type WorkstationResult,
+} from '../simulators/ssh';
 import type { DockerServer } from './dockerServer';
 import type { TerminalRunResult } from './terminal/Terminal';
 
-export interface ShellSessionOptions {
-  server: DockerServer;
+export interface MachineFiles {
+  host: string;
   files: Record<string, string>;
   dirs?: string[];
   meta?: Record<string, NodeMeta>;
 }
 
-/** What belongs to one terminal: its host shell and the sessions open in it. */
-type Session = Omit<Machine, 'world' | 'behaviors'>;
+export interface ShellSessionOptions {
+  /** The server's Docker world, shared by every terminal. */
+  server: DockerServer;
+  /** The notebook where the terminal opens. */
+  local: MachineFiles;
+  /** The server's filesystem (its host shell). */
+  remote: MachineFiles;
+  ssh: {
+    server: SshServer;
+    lastLogin: { time: number; from: string };
+    address: string;
+  };
+}
+
+const USER = 'dev';
+const HOME = '/home/dev';
 
 const chunksToText = (chunks: { text: string }[]) => chunks.map((c) => c.text).join('');
 
-/**
- * A terminal's SSH session on the server: its own shell (cwd, history), nested `exec -it`
- * shells and a `logs -f` that keeps printing. The Docker world is the server's, shared.
- */
-export function useShellSession({ server, files, dirs, meta }: ShellSessionOptions) {
-  const sessionRef = useRef<Session | null>(null);
-  sessionRef.current ??= {
-    host: createShell({
-      user: 'dev',
-      host: 'prod-01',
-      home: '/home/dev',
-      fs: createFS(files, dirs, meta),
-    }),
-    sessions: [],
-  };
+const shellOf = ({ host, files, dirs, meta }: MachineFiles) =>
+  createShell({ user: USER, host, home: HOME, fs: createFS(files, dirs, meta) });
 
-  const machine = useCallback(
-    (): Machine => ({
-      ...(sessionRef.current as Session),
-      world: server.world,
-      behaviors: server.behaviors,
-    }),
-    [server],
+/**
+ * One terminal window: a shell on the notebook, from which `ssh` reaches the server. The
+ * server's Docker world is shared through `DockerServer`; the rest (cwd, history, the SSH
+ * connection, `exec -it` sessions, a `logs -f`) belongs to this terminal.
+ */
+export function useShellSession({ server, local, remote, ssh }: ShellSessionOptions) {
+  const ref = useRef<Workstation | null>(null);
+  ref.current ??= createWorkstation(
+    shellOf(local),
+    createMachine(shellOf(remote), server.world, server.behaviors),
+    ssh.server,
+    ssh.lastLogin,
+    ssh.address,
   );
+
+  /** The workstation with the server's current world. */
+  const current = useCallback((): Workstation => {
+    const ws = ref.current as Workstation;
+    return { ...ws, remote: { ...ws.remote, world: server.world } };
+  }, [server]);
   const store = useCallback(
-    (next: Machine) => {
-      server.replaceWorld(next.world);
-      const session: Partial<Machine> = { ...next };
-      delete session.world;
-      delete session.behaviors;
-      sessionRef.current = session as Session;
+    (next: Workstation) => {
+      server.replaceWorld(next.remote.world);
+      ref.current = next;
     },
     [server],
   );
 
-  const prompt = useCallback(() => machinePrompt(machine()), [machine]);
-  const busy = useCallback(() => isStreaming(machine()), [machine]);
+  const toTerminal = useCallback(
+    (result: WorkstationResult): TerminalRunResult => {
+      store(result.workstation);
+      return {
+        output: chunksToText(result.output),
+        ...(result.clear ? { clear: true } : {}),
+        ...(result.close ? { close: true } : {}),
+      };
+    },
+    [store],
+  );
+
+  const prompt = useCallback(() => workstationPrompt(current()), [current]);
+  const busy = useCallback(() => isStreaming(current()), [current]);
 
   const run = useCallback(
     (line: string, columns: number): TerminalRunResult => {
-      const current = machine();
+      const ws = current();
       // `ls` lays out its columns by the real terminal width, like in bash.
-      const host: ShellState = {
-        ...current.host,
-        env: { ...current.host.env, COLUMNS: String(columns) },
+      const withColumns = (env: Record<string, string>) => ({ ...env, COLUMNS: String(columns) });
+      const sized: Workstation = {
+        ...ws,
+        local: { ...ws.local, env: withColumns(ws.local.env) },
+        remote: { ...ws.remote, host: { ...ws.remote.host, env: withColumns(ws.remote.host.env) } },
       };
-      const result = runMachine({ ...current, host }, line);
-      store(result.machine);
-      const output = chunksToText(result.output);
-      return result.clear ? { output, clear: true } : { output };
+      return toTerminal(runWorkstation(sized, line));
     },
-    [machine, store],
+    [current, toTerminal],
   );
 
-  const interrupt = useCallback(() => store(interruptMachine(machine())), [machine, store]);
+  const interrupt = useCallback(() => store(interruptWorkstation(current())), [current, store]);
 
   /** New output of a `logs -f` after the server advanced. `done` if the stream ended on its own. */
   const pollOutput = useCallback((): { text: string; done: boolean } => {
-    const current = machine();
-    if (!isStreaming(current)) return { text: '', done: false };
-    const result = poll(current);
-    store(result.machine);
-    return { text: chunksToText(result.output), done: !isStreaming(result.machine) };
-  }, [machine, store]);
+    const ws = current();
+    if (!isStreaming(ws)) return { text: '', done: false };
+    const result = poll(ws);
+    store(result.workstation);
+    return { text: chunksToText(result.output), done: !isStreaming(result.workstation) };
+  }, [current, store]);
 
-  /** Tab: completes against the innermost shell (the host's or a container's). */
-  const complete = useCallback((before: string) => completeLine(machine(), before), [machine]);
+  /** Tab: completes where the user is (notebook, server or container). */
+  const complete = useCallback((before: string) => completeLine(current(), before), [current]);
 
-  /**
-   * Ctrl+D on an empty line: inside `exec -it` the container's shell ends, like `exit`;
-   * on the host the login shell ends and bash says `logout` before the window closes.
-   */
-  const eof = useCallback((): { output: string; close: boolean } => {
-    const current = machine();
-    if (current.sessions.length === 0) return { output: 'logout\n', close: true };
-    const result = runMachine(current, 'exit');
-    store(result.machine);
-    return { output: chunksToText(result.output), close: false };
-  }, [machine, store]);
+  /** Ctrl+D on an empty line. */
+  const eof = useCallback(() => toTerminal(endOfInput(current())), [current, toTerminal]);
 
   return { prompt, run, busy, interrupt, pollOutput, complete, eof };
 }

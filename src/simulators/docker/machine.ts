@@ -53,8 +53,15 @@ export function prompt(machine: Machine): string {
 /** True while a `logs -f` is printing: the terminal does not take new lines. */
 export const isStreaming = (machine: Machine): boolean => machine.stream !== undefined;
 
-/** Runs a line typed in the terminal, in the innermost open session. */
-export function run(machine: Machine, line: string): RunResult {
+/**
+ * Runs a line typed in the terminal, in the innermost open session. `externals` adds commands to
+ * the host shell (the SSH session gives it `exit` and `logout`); container shells have their own.
+ */
+export function run(
+  machine: Machine,
+  line: string,
+  externals: Record<string, ExternalCommand> = {},
+): RunResult {
   const top = machine.sessions[machine.sessions.length - 1];
   if (top) return runNested(machine, top, line);
 
@@ -83,7 +90,7 @@ export function run(machine: Machine, line: string): RunResult {
     return { state, stdout: '', stderr: '', exitCode, output: out.chunks };
   };
 
-  const result = execute(line, machine.host, { docker: dockerCommand });
+  const result = execute(line, machine.host, { ...externals, docker: dockerCommand });
   const next: Machine = { ...machine, host: result.state, world };
   if (stream) next.stream = stream;
   if (session) {

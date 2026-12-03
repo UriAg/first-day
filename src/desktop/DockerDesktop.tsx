@@ -2,6 +2,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LUMEN } from '../companies';
 import { baseDirs, baseFiles, baseMeta } from '../chapters/docker/world/files';
 import { act1World } from '../chapters/docker/world/act1';
+import {
+  LAST_LOGIN,
+  NOTEBOOK_ADDRESS,
+  NOTEBOOK_HOST,
+  PROD_01,
+  notebookDirs,
+  notebookFiles,
+  notebookMeta,
+} from '../chapters/docker/world/notebook';
 import { lumenBehaviors } from '../chapters/docker/apps/lumen';
 import { DockerServer } from './dockerServer';
 import { useSimClock } from './simClock';
@@ -27,8 +36,14 @@ import { useShellSession } from './useShellSession';
  * In B3 the mission engine replaces the scripted chat.
  */
 
-const BANNER =
-  'Conectado a prod-01 (Lumen). Entorno simulado de Primer Día.\nEscribí `help` para ver los comandos disponibles.';
+// A real terminal shows nothing on opening; this line only says it is a simulation.
+const BANNER = 'Entorno simulado de Primer Día. Escribí `help` para ver los comandos disponibles.';
+
+const SESSION = {
+  local: { host: NOTEBOOK_HOST, files: notebookFiles, dirs: notebookDirs, meta: notebookMeta },
+  remote: { host: 'prod-01', files: baseFiles, dirs: baseDirs, meta: baseMeta },
+  ssh: { server: PROD_01, lastLogin: LAST_LOGIN, address: NOTEBOOK_ADDRESS },
+};
 
 const CHAT_ID = 'charla';
 const BROWSER_ID = 'navegador';
@@ -52,18 +67,18 @@ const SITES: Site[] = [
 const titleFromPrompt = (prompt: string) => prompt.replace(/\$ $/, '').replace(':', ': ');
 
 /**
- * Each Terminal window is a new SSH session: closing and reopening it starts again in `~`.
+ * Each Terminal window opens a new shell on the notebook; `ssh prod-01` reaches the server.
  * The Docker world is the server's, shared by every window.
  */
 function TerminalApp({ focused, setTitle, close, server }: AppContext & { server: DockerServer }) {
-  const session = useShellSession({ server, files: baseFiles, dirs: baseDirs, meta: baseMeta });
+  const session = useShellSession({ server, ...SESSION });
   const { prompt, run: runLine, busy, interrupt, pollOutput, complete, eof } = session;
 
   const onEof = useCallback(() => {
     const result = eof();
     if (result.close) close();
     else setTitle(titleFromPrompt(prompt()));
-    return result;
+    return { output: result.output, close: result.close ?? false };
   }, [eof, close, setTitle, prompt]);
 
   const subscribe = useCallback(
@@ -82,10 +97,12 @@ function TerminalApp({ focused, setTitle, close, server }: AppContext & { server
   const run = useCallback(
     (line: string, columns: number) => {
       const result = runLine(line, columns);
-      setTitle(titleFromPrompt(prompt()));
+      // `exit` on the notebook ends the terminal's shell: the window closes, like a real one.
+      if (result.close) close();
+      else setTitle(titleFromPrompt(prompt()));
       return result;
     },
-    [runLine, prompt, setTitle],
+    [runLine, prompt, setTitle, close],
   );
 
   return (
