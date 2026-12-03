@@ -10,12 +10,22 @@ interface PanelProps {
   titles: Record<string, string>;
   focusedId: string | null;
   badges: Record<string, number>;
+  onLogout?: (() => void) | undefined;
   open: (id: string) => void;
   dispatch: (action: WindowAction) => void;
 }
 
 /** Panel inferior: menú, lanzadores fijos, ventanas abiertas y bandeja con el reloj. */
-export function Panel({ apps, windows, titles, focusedId, badges, open, dispatch }: PanelProps) {
+export function Panel({
+  apps,
+  windows,
+  titles,
+  focusedId,
+  badges,
+  onLogout,
+  open,
+  dispatch,
+}: PanelProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const byId = new Map(apps.map((a) => [a.id, a]));
 
@@ -33,6 +43,7 @@ export function Panel({ apps, windows, titles, focusedId, badges, open, dispatch
       {menuOpen && (
         <Menu
           apps={apps}
+          onLogout={onLogout}
           onClose={() => setMenuOpen(false)}
           onLaunch={(id) => {
             setMenuOpen(false);
@@ -113,10 +124,12 @@ function Insignia({ count = 0 }: { count?: number | undefined }) {
 
 function Menu({
   apps,
+  onLogout,
   onClose,
   onLaunch,
 }: {
   apps: AppDefinition[];
+  onLogout?: (() => void) | undefined;
   onClose: () => void;
   onLaunch: (id: string) => void;
 }) {
@@ -157,7 +170,12 @@ function Menu({
         <span className="menu__avatar" aria-hidden="true">
           d
         </span>
-        <span>dev · notebook de Lumen</span>
+        <span>dev</span>
+        {onLogout && (
+          <button type="button" className="menu__salir" onClick={onLogout}>
+            Cerrar sesión
+          </button>
+        )}
       </div>
     </div>
   );

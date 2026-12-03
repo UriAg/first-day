@@ -29,6 +29,8 @@ interface EscritorioProps {
   onDismissNotification?: (id: string) => void;
   /** Avisa qué app quedó al frente (o null si no hay ninguna visible). */
   onFocusChange?: (appId: string | null) => void;
+  /** "Cerrar sesión" del menú: vuelve a la pantalla de inicio para elegir otro curso. */
+  onLogout?: () => void;
 }
 
 function initialArea(): Size {
@@ -65,6 +67,7 @@ export function Escritorio({
   notifications = [],
   onDismissNotification,
   onFocusChange,
+  onLogout,
 }: EscritorioProps) {
   const [state, dispatch] = useReducer(windowsReducer, undefined, () =>
     initialState(apps, initial),
@@ -233,6 +236,7 @@ export function Escritorio({
         )}
         focusedId={state.focusedId}
         badges={badges}
+        onLogout={onLogout}
         open={open}
         dispatch={dispatch}
       />

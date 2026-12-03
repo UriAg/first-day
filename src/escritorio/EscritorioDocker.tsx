@@ -10,7 +10,6 @@ import { Charla, type ChatConversation } from './apps/Charla';
 import { Navegador, type Site } from './apps/Navegador';
 import { PrimerDia } from './apps/PrimerDia';
 import { Escritorio } from './Escritorio';
-import { Sesion } from './Sesion';
 import { BrowserIcon, ChatIcon, GuideIcon, TerminalIcon } from './iconos';
 import { Terminal } from './terminal/Terminal';
 import type { AppContext, AppDefinition, DesktopNotification } from './tipos';
@@ -71,8 +70,11 @@ function TerminalApp({ focused, setTitle }: AppContext) {
   return <Terminal prompt={prompt} run={run} banner={BANNER} focused={focused} />;
 }
 
-/** El escritorio ya con la sesión iniciada: recién acá empiezan a correr los mensajes. */
-function EscritorioLumen() {
+/**
+ * El escritorio del curso Docker, ya con la sesión iniciada: recién acá empiezan a correr
+ * los mensajes. Cerrar sesión vuelve a la pantalla de inicio.
+ */
+export function EscritorioDocker({ onLogout }: { onLogout: () => void }) {
   const [focusedApp, setFocusedApp] = useState<string | null>(null);
   const focusedRef = useRef<string | null>(null);
   const [chatOpened, setChatOpened] = useState(false);
@@ -193,14 +195,7 @@ function EscritorioLumen() {
       notifications={notifications}
       onDismissNotification={(id) => setNotifications((prev) => prev.filter((n) => n.id !== id))}
       onFocusChange={onFocusChange}
+      onLogout={onLogout}
     />
-  );
-}
-
-export function EscritorioDocker() {
-  return (
-    <Sesion user="dev" machine="Notebook de Lumen">
-      <EscritorioLumen />
-    </Sesion>
   );
 }

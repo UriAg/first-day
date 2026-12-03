@@ -43,6 +43,24 @@ const taskbar = () => screen.getByRole('toolbar', { name: 'Ventanas abiertas' })
 const desktopIcon = (name: string) =>
   within(screen.getByRole('list', { name: 'Escritorio' })).getByRole('button', { name });
 
+describe('inicio de sesión y elección del curso', () => {
+  it('se elige qué aprender antes de entrar: Docker disponible, el resto próximamente', () => {
+    render(<App />);
+    const cursos = screen.getByRole('group', { name: '¿Qué querés aprender?' });
+    expect(within(cursos).getByRole('radio', { name: /Docker/ })).toBeChecked();
+    expect(within(cursos).getByRole('radio', { name: /Kubernetes/ })).toBeDisabled();
+    expect(within(cursos).getByRole('radio', { name: /Arquitectura hexagonal/ })).toBeDisabled();
+  });
+
+  it('cerrar sesión vuelve a la pantalla de inicio', () => {
+    start();
+    fireEvent.click(screen.getByRole('button', { name: 'Menú de aplicaciones' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
+    expect(screen.getByRole('dialog', { name: 'Inicio de sesión' })).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Escritorio' })).not.toBeInTheDocument();
+  });
+});
+
 describe('llegada al escritorio (Prólogo)', () => {
   it('primero la pantalla de inicio de sesión; los mensajes no corren hasta entrar', () => {
     render(<App />);

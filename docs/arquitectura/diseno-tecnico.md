@@ -229,6 +229,7 @@ La interfaz es **la computadora de tu primer día**: un escritorio Linux genéri
 ```
 
 - **Ventanas:** se abren, se enfocan, se mueven, se redimensionan, se minimizan, se maximizan y se cierran. Arrastrar una ventana al borde izquierdo o derecho la acomoda en esa mitad, y al borde superior la maximiza, como en los escritorios reales. Así se puede tener la Terminal al lado del Navegador o del Mapa (lo pide M1.5).
+- **Elección del curso:** la web enseña varias cosas, así que se elige qué aprender en la pantalla de inicio de sesión, como se elige la sesión en el login de Linux. El catálogo está en `src/capitulos/catalogo.ts` y cada curso arma su propio escritorio (con sus apps). "Cerrar sesión", en el menú, vuelve a esa pantalla para cambiar de curso.
 - **Llegada:** pantalla de inicio de sesión (sin contraseña) y después un escritorio sin ventanas. Los mensajes llegan como en una notebook real: notificación arriba a la derecha, globito de novedades en el panel y "escribiendo…" en el chat.
 - **Detalles de un escritorio real:** calendario al tocar el reloj, animaciones cortas al abrir ventanas y menús (se desactivan con `prefers-reduced-motion`), favicons, candado y barra de carga en el Navegador, y presencia en Charla.
 - **Criterio:** ante cada pieza de la interfaz, la pregunta es "¿así se ve y se comporta en una notebook de trabajo real?". Los nombres y los logos siguen siendo propios.
