@@ -1,0 +1,44 @@
+import type { ComponentType, ReactNode } from 'react';
+import type { Size, WindowLayout } from './windows/windowManager';
+
+/** What the desktop passes to an open app. */
+export interface AppContext {
+  /** The window is in front and not minimized. */
+  focused: boolean;
+  /** Changes the window title (for example, the terminal shows the directory). */
+  setTitle: (title: string) => void;
+  /** Opens another desktop app (for example, a chat link opens the browser). */
+  openApp: (id: string) => void;
+}
+
+/** Desktop notification, like on a real Linux desktop. Clicking it opens its app. */
+export interface DesktopNotification {
+  id: string;
+  appId: string;
+  title: string;
+  body: string;
+}
+
+/** A desktop app. Each chapter builds its desktop with its own list. */
+export interface AppDefinition {
+  id: string;
+  /** Name in the menu, on the desktop and in the panel. */
+  name: string;
+  /** Initial window title (defaults to the name). */
+  title?: string;
+  icon: ComponentType<{ size?: number }>;
+  defaultSize: Size;
+  /** Shown as an icon on the desktop. */
+  onDesktop?: boolean;
+  /** Shown as a pinned launcher in the panel. */
+  pinned?: boolean;
+  render: (ctx: AppContext) => ReactNode;
+}
+
+/** A window the desktop opens on start, positioned relative to the area. */
+export interface InitialWindow {
+  id: string;
+  layout?: WindowLayout;
+  /** Fractions of the area (0 to 1): x, y, width and height. */
+  frame?: { x: number; y: number; width: number; height: number };
+}

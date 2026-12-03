@@ -1,5 +1,5 @@
 # Contexto personal / de trabajo: nunca al repo
-capitulos/*/privado/
+chapters/*/private/
 
 # Node / Vite
 node_modules/

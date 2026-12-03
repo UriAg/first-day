@@ -13,6 +13,6 @@ Una web para aprender tecnologías y diseño de software **resolviendo situacion
 ## Cómo está organizado
 
 - [`docs/vision.md`](docs/vision.md): qué es el proyecto y por qué
-- [`docs/contenido/`](docs/contenido/): principios didácticos y plantilla de capítulo
-- [`docs/proceso/`](docs/proceso/): cómo se diseñan e iteran los capítulos
-- [`capitulos/`](capitulos/): el diseño de cada capítulo
+- [`docs/content/`](docs/content/): principios didácticos y plantilla de capítulo
+- [`docs/process/`](docs/process/): cómo se diseñan e iteran los capítulos
+- [`chapters/`](chapters/): el diseño de cada capítulo

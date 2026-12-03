@@ -21,7 +21,7 @@ Es como un simulador de vuelo para devs: el error no rompe nada real, pero se si
 4. **El porqué siempre.** No alcanza con saber qué comando usar; hay que entender qué pasa por debajo.
 5. **Honesto técnicamente.** La simulación puede simplificar, pero nunca enseñar algo falso.
 
-Los principios aplicados al diseño de cada capítulo están en [contenido/principios-didacticos.md](contenido/principios-didacticos.md).
+Los principios aplicados al diseño de cada capítulo están en [content/teaching-principles.md](content/teaching-principles.md).
 
 ## Tipos de capítulo
 

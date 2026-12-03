@@ -1,0 +1,179 @@
+/*
+ * Primer Día course catalog. It is outside the story, but it shares the visual language of the
+ * lock screen and the desktop that come next: dark gradient, glass cards and the teal accent.
+ */
+
+.catalog {
+  position: fixed;
+  inset: 0;
+  overflow-y: auto;
+  padding: 56px 24px 64px;
+  color: #fff;
+  color-scheme: dark;
+  background:
+    radial-gradient(1200px 700px at 78% 18%, rgba(92, 196, 166, 0.28), transparent 60%),
+    radial-gradient(900px 600px at 12% 88%, rgba(79, 91, 213, 0.22), transparent 60%),
+    linear-gradient(160deg, #0f2a2c 0%, #12202b 45%, #0b1218 100%);
+}
+.catalog > * {
+  max-width: 980px;
+  margin-inline: auto;
+}
+
+.catalog__header {
+  margin-bottom: 40px;
+}
+.catalog__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+.catalog__logo {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: #5cc4a6;
+  color: #0f1d1a;
+  font-size: 15px;
+  font-weight: 800;
+}
+.catalog__header h1 {
+  margin: 22px 0 10px;
+  font-size: 40px;
+  font-weight: 300;
+  line-height: 1.15;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.4);
+}
+.catalog__header p {
+  max-width: 620px;
+  margin: 0;
+  color: #b9c3cc;
+  font-size: 16px;
+}
+
+.catalog__topic {
+  margin-bottom: 32px;
+}
+.catalog__topic h2 {
+  margin: 0 0 12px;
+  color: #8fa3b0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.catalog__courses {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.catalog__courses > li {
+  display: flex;
+}
+
+.catalog__course {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 14px;
+  background: rgba(15, 20, 26, 0.55);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.35);
+  transition:
+    border-color 150ms ease,
+    transform 150ms ease;
+}
+.catalog__course:not(.catalog__course--soon):hover {
+  border-color: rgba(92, 196, 166, 0.6);
+  transform: translateY(-2px);
+}
+.catalog__course--soon {
+  background: rgba(15, 20, 26, 0.3);
+  box-shadow: none;
+}
+.catalog__course--soon > :not(h3) {
+  opacity: 0.6;
+}
+.catalog__course h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+}
+.catalog__course h3 em {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #d9e1e8;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 600;
+}
+.catalog__premise {
+  margin: 0;
+  color: #d9e1e8;
+}
+
+.catalog__company {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 13px;
+}
+.catalog__company-logo {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.12);
+  color: #fff;
+  font-weight: 700;
+}
+.catalog__company div {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.3;
+}
+.catalog__company span {
+  color: #8fa3b0;
+}
+
+.catalog__course button {
+  margin-top: auto;
+  padding: 10px;
+  border: 0;
+  border-radius: 8px;
+  background: #5cc4a6;
+  color: #0f1d1a;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.catalog__course button:hover,
+.catalog__course button:focus-visible {
+  background: #7fd8bd;
+  outline: none;
+}
+
+.catalog__footer {
+  margin-top: 48px;
+  color: rgba(255, 255, 255, 0.45);
+  font-size: 12px;
+}
