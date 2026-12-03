@@ -1,6 +1,36 @@
 /**
  * Generic mission engine: acts, missions, conditions, hints and progress.
  * It knows no concrete simulator. See docs/architecture/technical-design.md §3.
- * Implemented in B3.
  */
-export const ENGINE_LAYER = 'engine';
+export type * from './types';
+export { all, answered, any, happened, not, world } from './conditions';
+export {
+  answer,
+  blocked,
+  context,
+  createEngine,
+  currentAct,
+  currentMission,
+  guard,
+  missionsOf,
+  nextAct,
+  observe,
+  pendingQuestion,
+  requestHint,
+  restartAct,
+  shownHints,
+  startAct,
+  type EngineState,
+  type Entry,
+} from './engine';
+export {
+  PROGRESS_KEY,
+  PROGRESS_VERSION,
+  clearProgress,
+  loadProgress,
+  restoreEngine,
+  saveProgress,
+  type ChapterProgress,
+  type LoadResult,
+  type ProgressStorage,
+} from './progress';

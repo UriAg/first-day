@@ -26,3 +26,4 @@ export {
   type RunResult,
 } from './machine';
 export { goMap } from './template';
+export { container, dockerArgs, image, type CommandEvent } from './predicates';

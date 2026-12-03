@@ -191,6 +191,13 @@ export type Behaviors = Readonly<Record<string, AppBehavior>>;
 export type EntityKind = 'container' | 'image' | 'network' | 'volume' | 'port' | 'file';
 
 export type SimEvent =
-  | { type: 'command.executed'; raw: string; argv: string[]; exitCode: number }
+  | {
+      type: 'command.executed';
+      raw: string;
+      argv: string[];
+      exitCode: number;
+      /** Working directory of the shell that ran it (`docker compose` reads the project there). */
+      cwd?: string;
+    }
   | { type: 'entity.discovered'; kind: EntityKind; id: string }
   | { type: 'http.request'; from: string; to: string; path: string; status: number };

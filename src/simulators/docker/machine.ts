@@ -83,6 +83,7 @@ export function run(
       raw: ['docker', ...args].join(' '),
       argv: ['docker', ...args],
       exitCode,
+      cwd: state.cwd,
     });
     events.push(...out.events);
     if (out.stream) stream = out.stream;
