@@ -6,9 +6,9 @@ Una web para aprender tecnologías y diseño de software **resolviendo situacion
 
 ## Capítulos
 
-| Capítulo | Estado |
-|---|---|
-| Docker — "Primer día en Lumen" | Guion v0.2 (Actos 1 a 3) |
+| Capítulo                       | Estado                              |
+| ------------------------------ | ----------------------------------- |
+| Docker — "Primer día en Lumen" | Guion v0.3 (Actos 1 a 3) · B0 hecho |
 
 ## Cómo está organizado
 

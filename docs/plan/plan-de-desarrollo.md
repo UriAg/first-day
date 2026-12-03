@@ -28,16 +28,20 @@ Tamaño relativo: **S** (chico), **M** (mediano), **L** (grande).
 ---
 
 ## B0 — Fundaciones · S
+
 **Objetivo:** un proyecto vacío pero con la estructura y las reglas definitivas.
+
 - Vite + React + TypeScript estricto, ESLint (con reglas de límites entre capas) y Prettier.
-- Vitest configurado; carpetas `src/shell`, `src/motor`, `src/simuladores`, `src/visualizaciones` y `src/capitulos` con un placeholder cada una.
+- Vitest configurado; carpetas `src/escritorio`, `src/motor`, `src/simuladores`, `src/visualizaciones` y `src/capitulos` con un placeholder cada una.
 - GitHub Actions: typecheck, lint, test y build.
 - `git init` y primer commit con la documentación existente.
 
 **Terminado cuando:** `npm run dev`, `npm test` y `npm run build` funcionan, y el lint falla si `motor/` importa algo de `simuladores/docker`.
 
-## R — Stack de referencia · S *(en paralelo)*
-**Objetivo:** tener un Lumen *real* para verificar el comportamiento de Docker y capturar salidas reales.
+## R — Stack de referencia · S _(en paralelo)_
+
+**Objetivo:** tener un Lumen _real_ para verificar el comportamiento de Docker y capturar salidas reales.
+
 - `referencia/compose.yaml` que replica el sistema de Lumen con imágenes livianas: nginx, una API mínima en Node, redis, mysql y un worker que consume memoria a propósito.
 - Script que corre las situaciones del guion (restart vs `up -d`, `run` con puerto ocupado, OOM) y guarda las salidas en `referencia/salidas/`.
 - **Necesita Docker instalado:** lo corre Uri en su máquina, o queda pendiente si no está disponible.
@@ -45,7 +49,9 @@ Tamaño relativo: **S** (chico), **M** (mediano), **L** (grande).
 **Terminado cuando:** las salidas reales de los comandos del Acto 1 y de las situaciones clave de los Actos 2 y 3 quedan capturadas y versionadas.
 
 ## B1 — Terminal y shell · M
+
 **Objetivo:** una terminal que se sienta real, con un filesystem simulado.
+
 - Disposición en mosaico (Chat, Terminal y panel con pestañas), con contenido de relleno.
 - xterm.js con editor de línea: historial con flechas, `Ctrl+C`, `Ctrl+L`, prompt `dev@prod-01:/srv/lumen$`.
 - `src/simuladores/shell`: tokenizer (comillas, `|`, `&&`), filesystem virtual y builtins `cd`, `ls`, `cat`, `grep` (con `-i`), `head`, `tail`, `clear`, `help` e `history`.
@@ -54,7 +60,9 @@ Tamaño relativo: **S** (chico), **M** (mediano), **L** (grande).
 **Terminado cuando:** se puede navegar y leer el `compose.yaml` con `cd`, `ls`, `cat` y `cat .env | grep KEY`, y el tokenizer y los builtins tienen tests unitarios.
 
 ## B2 — Simulador Docker: lectura · L
+
 **Objetivo:** todo lo que necesita el Acto 1, sin mutaciones.
+
 - Modelo `DockerWorld`, reloj simulado y snapshot inicial del Acto 1 (los 6 contenedores, imágenes con 3 tags, red, volumen y labels de Compose).
 - Comandos: `ps` (`-a`, `--format`, `--filter`), `images`, `inspect` (subconjunto de templates de `-f`), `logs` (`--tail`, `--since`, `-f` con stream), `exec` (no interactivo, `-it sh` con shell anidado y `-u`; adentro: `printenv`, `env`, `curl`, `ls`, `cat`) y `compose ps`.
 - `AppBehavior` de las apps de Lumen, en su versión "todo sano": logs de arranque y respuestas HTTP.
@@ -64,7 +72,9 @@ Tamaño relativo: **S** (chico), **M** (mediano), **L** (grande).
 **Terminado cuando:** cada comando tiene un test con golden output (de las salidas de R, si ya existen) y todos los caminos de las misiones M1.1 a M1.7 funcionan en la terminal.
 
 ## B3 — Motor de misiones, Chat y Manual · L
+
 **Objetivo:** el Acto 1 se puede **jugar** (sin Mapa todavía).
+
 - `src/motor`: tipos del modelo de contenido, combinadores de condiciones, guards, reactions, ciclo de vida de acto y misión, ayudas escalonadas, reinicio de acto y progreso en `localStorage`.
 - `src/simuladores/docker/predicados.ts`.
 - Chat: mensajes de personajes, respuestas con opciones y tickets.
@@ -76,7 +86,9 @@ Tamaño relativo: **S** (chico), **M** (mediano), **L** (grande).
 **Terminado cuando:** el Acto 1 se completa de principio a fin en el navegador, el progreso sobrevive a un refresh y los tests de escenario del Acto 1 pasan.
 
 ## B4 — Mapa y Navegador · M
+
 **Objetivo:** lo gráfico del Acto 1.
+
 - Mapa con React Flow: contenedores, imágenes (con flechas a sus contenedores), red, volumen y puertos del host. Niebla según `entity.discovered`, íconos de salud y restart policy, y el marco del proyecto Compose (M1.7).
 - Animación del flujo navegador → web → api a cada request (M1.5).
 - Navegador: mini tienda de Lumen conectada a `onHttp`.
@@ -84,12 +96,15 @@ Tamaño relativo: **S** (chico), **M** (mediano), **L** (grande).
 **Terminado cuando:** el Mapa se revela tal como describe el guion en cada misión del Acto 1, y navegar la tienda genera logs visibles con `logs -f`.
 
 ### ◆ HITO 1 — Acto 1 jugable
+
 Playtest real con los 3 perfiles, log en `capitulos/docker/iteraciones.md`, revisión con Uri y commit.
 
 ---
 
 ## B5 — Mutaciones y Compose · L
+
 **Objetivo:** el Acto 2.
+
 - Comandos: `restart`, `stop`, `start`, `rm` (`-f`), `run` (`-d`, `--name`, `-p`, `pull` implícito), `compose up -d [servicio]` (`--force-recreate`), `compose config`, `compose logs` y `compose down`.
 - Compose: parseo de `compose.yaml`, interpolación desde `.env` y **recreación por cambio de configuración** (hash por servicio, verificado contra R).
 - Comportamiento de la `api`: error 500 en `/checkout` sin `PAYMENT_API_KEY`. El Navegador muestra la compra fallida y la exitosa.
@@ -100,10 +115,13 @@ Playtest real con los 3 perfiles, log en `capitulos/docker/iteraciones.md`, revi
 **Terminado cuando:** el Acto 2 se juega por las dos ramas y el desafío, y los tests pasan.
 
 ### ◆ HITO 2 — Acto 2 jugable
+
 Igual que el Hito 1.
 
 ## B6 — Recursos y fallas · L
+
 **Objetivo:** el Acto 3 y el cierre del MVP.
+
 - Modelo de memoria por contenedor, OOM killer (exit 137, `OOMKilled`), restart policies con loop y backoff, `RestartCount`.
 - Comandos: `stats --no-stream`, `update --restart`, `exec ... redis-cli llen`.
 - Conflicto de puertos: el error real y el contenedor que queda en estado `Created`.
@@ -115,10 +133,13 @@ Igual que el Hito 1.
 **Terminado cuando:** el Acto 3 y el desafío se completan, y el playground está disponible al terminar.
 
 ### ◆ HITO 3 — MVP completo
+
 Igual que el Hito 1, con un playtest de los tres actos seguidos.
 
 ## B7 — Pulido y lanzamiento · M
+
 **Objetivo:** que alguien que llega de LinkedIn lo pueda usar sin explicación.
+
 - Portada de Primer Día con el selector de capítulos y actos (y "saltar a un acto" con aviso).
 - Aviso para pantallas chicas, accesibilidad básica (contraste, foco, teclado) y rendimiento.
 - Smoke E2E con Playwright.
@@ -130,4 +151,5 @@ Igual que el Hito 1, con un playtest de los tres actos seguidos.
 ---
 
 ## Después del MVP
+
 Cada acto siguiente (4 a 7) es un ciclo `iterar-capitulo` (guion) seguido de uno o dos bloques de desarrollo, con su hito y su commit. Los próximos capítulos (Kubernetes, hexagonal) arrancan con `iterar-capitulo` para su guion.

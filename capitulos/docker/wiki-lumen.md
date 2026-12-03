@@ -14,7 +14,7 @@
 
 # 👋 Bienvenida al equipo de Plataforma
 
-*Wiki de Lumen · Plataforma › Onboarding · Última edición: hace 4 meses*
+_Wiki de Lumen · Plataforma › Onboarding · Última edición: hace 4 meses_
 
 ¡Hola! Si estás leyendo esto, ya sos parte del equipo que mantiene Lumen andando. Esta página es corta a propósito: lo que necesitás para tu primera semana. Cualquier duda, preguntale a **Lucía** (tech lead) por el chat.
 
@@ -30,20 +30,20 @@ Una tienda online: catálogo, carrito, checkout y mails de confirmación. Los cl
                                └──► redis ◄── worker  (mails y facturas)
 ```
 
-| Servicio | Qué hace | Tecnología |
-|---|---|---|
-| `web` | Sirve el front y le pasa los pedidos a la API | nginx + Vue |
-| `api` | Lógica de la tienda: catálogo, carrito, pagos | Node (NestJS) |
-| `worker` | Procesa tareas en segundo plano: mails de compra, facturas | Node (misma imagen que la API) |
-| `redis` | Colas de tareas entre la API y el worker | Redis |
-| `db` | Base de datos de productos, clientes y pedidos | MySQL |
-| `migrations` | Actualiza el esquema de la base en cada deploy y termina | Node (misma imagen que la API) |
+| Servicio     | Qué hace                                                   | Tecnología                     |
+| ------------ | ---------------------------------------------------------- | ------------------------------ |
+| `web`        | Sirve el front y le pasa los pedidos a la API              | nginx + Vue                    |
+| `api`        | Lógica de la tienda: catálogo, carrito, pagos              | Node (NestJS)                  |
+| `worker`     | Procesa tareas en segundo plano: mails de compra, facturas | Node (misma imagen que la API) |
+| `redis`      | Colas de tareas entre la API y el worker                   | Redis                          |
+| `db`         | Base de datos de productos, clientes y pedidos             | MySQL                          |
+| `migrations` | Actualiza el esquema de la base en cada deploy y termina   | Node (misma imagen que la API) |
 
 ## Dónde corre
 
 - Todo corre en **`prod-01`**, con **Docker Compose**. Cada servicio es un contenedor `lumen-<servicio>`: `lumen-api`, `lumen-db`, etc.
 - Ya tenés usuario en `prod-01` y permisos para usar Docker.
-- Ruta del proyecto en el servidor: *TODO: completar* 🙃
+- Ruta del proyecto en el servidor: _TODO: completar_ 🙃
 
 ## Convenciones
 
@@ -55,16 +55,16 @@ Una tienda online: catálogo, carrito, checkout y mails de confirmación. Los cl
 
 1. **Mirá antes de tocar.** Entender qué está pasando siempre va primero.
 2. **Avisá en el chat** antes de cualquier cambio en prod.
-3. **Nunca `docker compose down` en prod** sin coordinarlo: baja *todo*, incluida la base.
+3. **Nunca `docker compose down` en prod** sin coordinarlo: baja _todo_, incluida la base.
 4. **No dejes basura:** si levantás algo de prueba, borralo al terminar.
 
 ## Runbook (lo básico)
 
-| Situación | Qué hacer |
-|---|---|
-| Un cliente reporta un error | Reproducilo en la web y revisá los logs del servicio involucrado |
-| Un servicio se cuelga y no responde | `docker restart <contenedor>` y avisá en el chat |
-| Algo raro con los mails | El que los manda es el `worker`: empezá por ahí |
+| Situación                           | Qué hacer                                                        |
+| ----------------------------------- | ---------------------------------------------------------------- |
+| Un cliente reporta un error         | Reproducilo en la web y revisá los logs del servicio involucrado |
+| Un servicio se cuelga y no responde | `docker restart <contenedor>` y avisá en el chat                 |
+| Algo raro con los mails             | El que los manda es el `worker`: empezá por ahí                  |
 
 ## Lo que todavía no tenemos
 
