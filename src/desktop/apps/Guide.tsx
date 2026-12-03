@@ -1,23 +1,72 @@
 import { useState } from 'react';
+import { Markdown } from './Markdown';
+
+export interface GuideMission {
+  id: string;
+  title: string;
+  goal: string;
+  steps?: { label: string; done: boolean }[];
+}
+
+export interface ManualEntry {
+  id: string;
+  title: string;
+  body: string;
+}
 
 interface GuideProps {
   chapter: string;
+  /** Current act ("Prólogo", "Acto 1 — Reconocimiento"). */
   stage: string;
+  mission?: GuideMission | undefined;
+  /** Hints shown so far for the mission, in order. */
+  hints: string[];
+  /** There are more hints to ask for. */
+  moreHints: boolean;
+  onHint: () => void;
+  /** Unlocked Manual entries, in unlock order. */
+  manual: ManualEntry[];
+  /** The act closed: the button to go on. */
+  actDone?: { label: string; onNext: () => void } | undefined;
+  onRestartAct?: () => void;
+  /** Ask the user to open one tab (a new Manual entry, a hint). */
+  focus?: { tab: TabId; seq: number } | undefined;
 }
 
 const TABS = [
-  { id: 'map', label: 'Mapa', placeholder: 'El mapa del sistema llega en B4.' },
-  { id: 'manual', label: 'Manual', placeholder: 'El manual llega en B3.' },
+  { id: 'mission', label: 'Misión' },
+  { id: 'map', label: 'Mapa' },
+  { id: 'manual', label: 'Manual' },
 ] as const;
-type TabId = (typeof TABS)[number]['id'];
+export type TabId = (typeof TABS)[number]['id'];
+
+const HINT_LEVELS = ['Pista', 'Comando', 'Solución explicada'];
 
 /**
  * Primer Día: the course guide. It is the only thing on the desktop outside the story, so it
  * has its own style (paper and yellow) that cannot be mistaken for the company's apps.
  */
-export function Guide({ chapter, stage }: GuideProps) {
-  const [tab, setTab] = useState<TabId>('map');
-  const active = TABS.find((t) => t.id === tab) ?? TABS[0];
+export function Guide({
+  chapter,
+  stage,
+  mission,
+  hints,
+  moreHints,
+  onHint,
+  manual,
+  actDone,
+  onRestartAct,
+  focus,
+}: GuideProps) {
+  const [tab, setTab] = useState<TabId>('mission');
+  const [entryId, setEntryId] = useState<string | undefined>(undefined);
+  const [confirmRestart, setConfirmRestart] = useState(false);
+  const [handledFocus, setHandledFocus] = useState<number | undefined>(undefined);
+  if (focus && focus.seq !== handledFocus) {
+    setHandledFocus(focus.seq);
+    setTab(focus.tab);
+  }
+  const entry = manual.find((e) => e.id === entryId);
 
   return (
     <div className="guide">
@@ -28,7 +77,15 @@ export function Guide({ chapter, stage }: GuideProps) {
             {chapter} · {stage}
           </span>
         </div>
-        <button type="button" className="guide__help" disabled title="Llega en B3">
+        <button
+          type="button"
+          className="guide__help"
+          disabled={!mission || !moreHints}
+          onClick={() => {
+            onHint();
+            setTab('mission');
+          }}
+        >
           Pedir ayuda
         </button>
       </header>
@@ -45,16 +102,107 @@ export function Guide({ chapter, stage }: GuideProps) {
             onClick={() => setTab(t.id)}
           >
             {t.label}
+            {t.id === 'manual' && manual.length > 0 && (
+              <span className="guide__count"> ({manual.length})</span>
+            )}
           </button>
         ))}
       </div>
       <div
         className="guide__content"
         role="tabpanel"
-        id={`guide-panel-${active.id}`}
-        aria-labelledby={`guide-tab-${active.id}`}
+        id={`guide-panel-${tab}`}
+        aria-labelledby={`guide-tab-${tab}`}
       >
-        <p>{active.placeholder}</p>
+        {tab === 'mission' && (
+          <section className="guide__mission">
+            {mission ? (
+              <>
+                <p className="guide__mission-id">{mission.id}</p>
+                <h2>{mission.title}</h2>
+                <p>{mission.goal}</p>
+                {mission.steps && (
+                  <ul className="guide__steps" aria-label="Pasos">
+                    {mission.steps.map((s) => (
+                      <li key={s.label} className={s.done ? 'done' : undefined}>
+                        <span aria-hidden="true">{s.done ? '✓' : '○'}</span>
+                        <span>{s.label}</span>
+                        {s.done && <span className="visually-hidden"> (hecho)</span>}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {hints.length > 0 && (
+                  <ol className="guide__hints" aria-label="Ayuda">
+                    {hints.map((h, i) => (
+                      <li key={i}>
+                        <strong>{HINT_LEVELS[i] ?? 'Ayuda'}</strong>
+                        <Markdown source={h} />
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              </>
+            ) : actDone ? (
+              <>
+                <h2>¡Acto terminado!</h2>
+                <button type="button" className="guide__next" onClick={actDone.onNext}>
+                  {actDone.label}
+                </button>
+              </>
+            ) : (
+              <p>Terminaste el contenido disponible de este capítulo.</p>
+            )}
+            {onRestartAct && (
+              <div className="guide__restart">
+                {confirmRestart ? (
+                  <>
+                    <span>¿Volver al principio del acto? El servidor vuelve a como estaba.</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setConfirmRestart(false);
+                        onRestartAct();
+                      }}
+                    >
+                      Sí, reiniciar
+                    </button>
+                    <button type="button" onClick={() => setConfirmRestart(false)}>
+                      Cancelar
+                    </button>
+                  </>
+                ) : (
+                  <button type="button" onClick={() => setConfirmRestart(true)}>
+                    Reiniciar acto
+                  </button>
+                )}
+              </div>
+            )}
+          </section>
+        )}
+        {tab === 'map' && <p>El mapa del sistema llega en B4.</p>}
+        {tab === 'manual' &&
+          (entry ? (
+            <article className="guide__entry" aria-label={entry.title}>
+              <button type="button" onClick={() => setEntryId(undefined)}>
+                ← Volver al índice
+              </button>
+              <h2>{entry.title}</h2>
+              <Markdown source={entry.body} />
+            </article>
+          ) : manual.length === 0 ? (
+            <p>Las entradas del manual se desbloquean a medida que aparecen en las misiones.</p>
+          ) : (
+            <ul className="guide__index" aria-label="Entradas del manual">
+              {manual.map((e) => (
+                <li key={e.id}>
+                  <button type="button" onClick={() => setEntryId(e.id)}>
+                    {e.title}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ))}
       </div>
     </div>
   );

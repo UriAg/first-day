@@ -52,6 +52,24 @@ export interface Workstation {
   localAddress: string;
 }
 
+/** Where a line ran: the notebook, the server, or a container shell (`docker exec -it`). */
+export type Place = 'notebook' | 'server' | 'container';
+
+export type WorkstationEvent =
+  | SimEvent
+  /** Every line the user ran, wherever it ran. */
+  | { type: 'shell.line'; place: Place; line: string; cwd: string; exitCode: number }
+  /** An interactive `ssh` session opened. */
+  | { type: 'ssh.connected'; host: string; user: string };
+
+export const placeOf = (ws: Workstation): Place =>
+  !ws.connected ? 'notebook' : ws.remote.sessions.length > 0 ? 'container' : 'server';
+
+const cwdOf = (ws: Workstation): string => {
+  if (!ws.connected) return ws.local.cwd;
+  return ws.remote.sessions.at(-1)?.state.cwd ?? ws.remote.host.cwd;
+};
+
 export interface WorkstationResult {
   workstation: Workstation;
   output: OutputChunk[];
@@ -59,7 +77,7 @@ export interface WorkstationResult {
   clear: boolean;
   /** The local shell ended (`exit` on the notebook): the terminal window closes. */
   close: boolean;
-  events: SimEvent[];
+  events: WorkstationEvent[];
 }
 
 export function createWorkstation(
@@ -230,7 +248,20 @@ const chunks = (stdout: string, stderr = ''): OutputChunk[] => [
 
 /** Runs a line where the user is: on the notebook or on the server. */
 export function run(ws: Workstation, line: string): WorkstationResult {
-  return ws.connected ? runRemote(ws, line) : runLocal(ws, line);
+  const result = ws.connected ? runRemote(ws, line) : runLocal(ws, line);
+  if (line.trim() === '') return result;
+  const events: WorkstationEvent[] = [
+    { type: 'shell.line', place: placeOf(ws), line, cwd: cwdOf(ws), exitCode: result.exitCode },
+    ...result.events,
+  ];
+  if (!ws.connected && result.workstation.connected) {
+    events.push({
+      type: 'ssh.connected',
+      host: ws.server.hostname,
+      user: result.workstation.remote.host.user,
+    });
+  }
+  return { ...result, events };
 }
 
 function runRemote(ws: Workstation, line: string): WorkstationResult {
@@ -268,7 +299,7 @@ const closing = (ws: Workstation): OutputChunk[] =>
 function runLocal(ws: Workstation, line: string): WorkstationResult {
   let next = ws;
   let close = false;
-  const events: SimEvent[] = [];
+  const events: WorkstationEvent[] = [];
 
   const ssh: ExternalCommand = (args, _stdin, state) => {
     const target = parseSsh(args, state, ws.server);
@@ -294,6 +325,7 @@ function runLocal(ws: Workstation, line: string): WorkstationResult {
         };
       }
       next = { ...next, remote: { ...next.remote, world: result.machine.world } };
+      events.push(...result.events);
       return { state, stdout: '', stderr: '', exitCode: result.exitCode, output: result.output };
     }
 

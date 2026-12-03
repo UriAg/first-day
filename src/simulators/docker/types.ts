@@ -159,6 +159,11 @@ export interface HttpRequest {
   host: string;
   /** Name of the container the request comes from. */
   from: string;
+  /**
+   * A request from outside the server, through a published port: the client's address and
+   * User-Agent, as the app sees them (Docker's port publishing keeps the source address).
+   */
+  client?: { address: string; agent: string };
 }
 
 export interface HttpResponse {

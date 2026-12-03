@@ -145,6 +145,7 @@ describe('behavior details', () => {
       raw: 'docker ps -a',
       argv: ['docker', 'ps', '-a'],
       exitCode: 0,
+      cwd: '/home/dev',
     });
   });
 

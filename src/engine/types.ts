@@ -59,8 +59,10 @@ export interface Reaction<W, E extends EngineEvent> {
   id: string;
   when: (event: E, ctx: Ctx<W, E>) => boolean;
   say: ChatMessage[];
-  /** Default true: it fires once per act. */
-  once?: boolean;
+  /** How often it may fire: once per act (default), once per mission, or every time. */
+  once?: 'act' | 'mission' | false;
+  /** Manual entries it unlocks (for example, on the first connection to the server). */
+  unlocks?: string[];
 }
 
 /** Stops a dangerous line before it runs. */
@@ -99,7 +101,7 @@ export interface Mission<W, E extends EngineEvent> {
   guards?: Guard<W, E>[];
   /** What the character says when the mission closes. */
   closing: ChatMessage[];
-  /** Manual entries unlocked when the mission starts. */
+  /** Manual entries unlocked when the mission closes. */
   manual?: string[];
 }
 
@@ -115,6 +117,16 @@ export interface Act<W, E extends EngineEvent> {
   challenge?: Mission<W, E>;
   /** Messages when the act closes. */
   closing: ChatMessage[];
+  /** Reactions and guards that apply to every mission of the act. */
+  reactions?: Reaction<W, E>[];
+  guards?: Guard<W, E>[];
+  /** Manual entries available as soon as the act starts. */
+  manual?: string[];
+  /**
+   * When it closes, the next act starts at once and keeps the world (the Prologue flows into
+   * Act 1 on the same morning). Otherwise the user decides when to go on.
+   */
+  flowsIntoNext?: boolean;
   estimatedMinutes: number;
 }
 

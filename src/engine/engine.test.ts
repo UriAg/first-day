@@ -57,6 +57,7 @@ const chapter: Chapter<Toy, ToyEvent> = {
         },
       ],
       closing: [],
+      manual: ['from-start'],
       estimatedMinutes: 3,
     },
     {
@@ -129,6 +130,21 @@ const chapter: Chapter<Toy, ToyEvent> = {
         closing: [lu('fin del desafío')],
       },
       closing: [lu('mañana más')],
+      reactions: [
+        {
+          id: 'notebook',
+          once: 'mission',
+          when: (e) => e.type === 'typed' && e.line === 'local',
+          say: [lu('estás en tu notebook')],
+        },
+        {
+          id: 'connected',
+          when: (e) => e.type === 'typed' && e.line === 'connect',
+          say: [],
+          unlocks: ['connections'],
+        },
+      ],
+      guards: [{ id: 'read-only', matches: (line) => line === 'rm', say: [lu('hoy no se toca')] }],
       estimatedMinutes: 20,
     },
   ],
@@ -145,11 +161,29 @@ function inAct1(): EngineState<Toy, ToyEvent> {
 }
 
 describe('engine lifecycle', () => {
-  it('starts the first act: transition, trigger and the Manual entries of the mission', () => {
+  it('starts the first act: its Manual entries, transition and trigger', () => {
     const s = createEngine(chapter);
     expect(said(s)).toEqual(['hola', 'abrí las apps']);
     expect(currentMission(chapter, s)?.id).toBe('P');
-    expect(s.manual).toEqual(['what-is-x']);
+    expect(s.manual).toEqual(['from-start']);
+  });
+
+  it("a mission's Manual entries unlock when it closes", () => {
+    let s = createEngine(chapter);
+    s = observe(chapter, s, { count: 0 }, [{ type: 'opened', app: 'terminal' }, typed('help')]);
+    expect(s.manual).toEqual(['from-start', 'what-is-x']);
+  });
+
+  it('an act that flows into the next starts it at once, keeping the world', () => {
+    const [prologue, act1] = chapter.acts;
+    if (!prologue || !act1) throw new Error('fixture');
+    const flowing = { ...chapter, acts: [{ ...prologue, flowsIntoNext: true }, act1] };
+    let s = createEngine(flowing);
+    s = observe(flowing, s, { count: 3 }, [{ type: 'opened', app: 'terminal' }, typed('help')]);
+    expect(s.act).toBe(1);
+    expect(s.actDone).toBe(false);
+    expect(s.initial).toEqual({ count: 3 });
+    expect(currentMission(flowing, s)?.id).toBe('M1.1');
   });
 
   it('a checklist mission closes when every step is done; the act closes after it', () => {
@@ -221,6 +255,24 @@ describe('reactions, guards and hints', () => {
     let s = inAct1();
     s = observe(chapter, s, { count: 5 }, [typed('kount'), typed('kount')]);
     expect(said(s).filter((t) => t === '¿kount?')).toHaveLength(1);
+  });
+
+  it('act-wide reactions: once per mission, and they can unlock Manual entries', () => {
+    let s = observe(chapter, inAct1(), { count: 5 }, [
+      typed('local'),
+      typed('local'),
+      typed('connect'),
+    ]);
+    expect(said(s).filter((t) => t === 'estás en tu notebook')).toHaveLength(1);
+    expect(s.manual).toContain('connections');
+    s = observe(chapter, s, { count: 5 }, [typed('count')]);
+    s = answer(chapter, s, { count: 5 }, 'q-count', 'five');
+    s = observe(chapter, s, { count: 5 }, [typed('local')]);
+    expect(said(s).filter((t) => t === 'estás en tu notebook')).toHaveLength(2);
+  });
+
+  it('act-wide guards apply in every mission', () => {
+    expect(guard(chapter, inAct1(), { count: 5 }, 'rm')).toEqual([lu('hoy no se toca')]);
   });
 
   it('a guard stops the line and its message goes to the chat', () => {

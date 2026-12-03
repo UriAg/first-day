@@ -1,0 +1,240 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  answer as answerQuestion,
+  blocked,
+  createEngine,
+  guard,
+  loadProgress,
+  nextAct,
+  observe,
+  requestHint,
+  restartAct,
+  restoreEngine,
+  saveProgress,
+  type Chapter,
+  type EngineEvent,
+  type EngineState,
+  type Entry,
+  type ProgressStorage,
+} from '../engine';
+
+export interface MissionsOptions<W> {
+  /** The world right now (the server's). */
+  world: () => W;
+  /** Simulated time, saved so the clock does not go back after a refresh. */
+  now: () => number;
+  /** null: progress is not saved (tests). */
+  storage: ProgressStorage | null;
+}
+
+/** Where the saved progress resumes, for the desktop to rebuild the server. */
+export interface Resume {
+  act: number;
+  replay: string[];
+  now: number;
+}
+
+function initial<W, E extends EngineEvent>(
+  chapter: Chapter<W, E>,
+  storage: ProgressStorage | null,
+): { state: EngineState<W, E>; resume?: Resume; notice?: string } {
+  if (!storage) return { state: createEngine(chapter) };
+  const loaded = loadProgress<E>(storage, chapter.slug);
+  if (loaded.status === 'ok') {
+    const state = restoreEngine(chapter, loaded.progress.engine);
+    if (state) {
+      return {
+        state,
+        resume: { act: state.act, replay: loaded.progress.replay, now: loaded.progress.now },
+      };
+    }
+  }
+  const notice =
+    loaded.status === 'reset' || loaded.status === 'ok'
+      ? 'Tu progreso guardado era de una versión anterior del curso y se reinició.'
+      : undefined;
+  return { state: createEngine(chapter), ...(notice ? { notice } : {}) };
+}
+
+/**
+ * The mission engine on the desktop: the engine's state, what the terminals and the clock
+ * report, the user's answers and hints, and the progress in localStorage.
+ */
+export function useMissions<W, E extends EngineEvent>(
+  chapter: Chapter<W, E>,
+  options: MissionsOptions<W>,
+) {
+  const [boot] = useState(() => initial(chapter, options.storage));
+  const [state, setState] = useState(boot.state);
+  const opts = useRef(options);
+  useEffect(() => {
+    opts.current = options;
+  });
+  // Lines of the act, to rebuild the world after a refresh.
+  const replay = useRef<string[]>(boot.resume?.replay ?? []);
+
+  useEffect(() => {
+    const { storage, now } = opts.current;
+    if (storage) saveProgress(storage, chapter.slug, state, replay.current, now());
+  }, [chapter, state]);
+
+  const report = useCallback(
+    (events: readonly E[]) => {
+      setState((s) => observe(chapter, s, opts.current.world(), events));
+    },
+    [chapter],
+  );
+
+  /** A line the user ran (for the replay). */
+  const recordLine = useCallback((line: string) => {
+    replay.current = [...replay.current, line];
+  }, []);
+
+  const answer = useCallback(
+    (questionId: string, optionId: string) =>
+      setState((s) => answerQuestion(chapter, s, opts.current.world(), questionId, optionId)),
+    [chapter],
+  );
+
+  const hint = useCallback(() => setState((s) => requestHint(chapter, s)), [chapter]);
+
+  // The latest state, for checks that must answer at once (a guard, before the line runs).
+  const latest = useRef(state);
+  useEffect(() => {
+    latest.current = state;
+  }, [state]);
+
+  /** Checks the mission guards. If one stops the line, its message goes to the chat. */
+  const stop = useCallback(
+    (line: string): boolean => {
+      const messages = guard(chapter, latest.current, opts.current.world(), line);
+      if (!messages) return false;
+      setState((s) => blocked(s, messages));
+      return true;
+    },
+    [chapter],
+  );
+
+  const restart = useCallback(() => {
+    replay.current = [];
+    setState((s) => restartAct(chapter, s));
+  }, [chapter]);
+
+  const next = useCallback(() => {
+    replay.current = [];
+    setState((s) => nextAct(chapter, s));
+  }, [chapter]);
+
+  return {
+    state,
+    resume: boot.resume,
+    notice: boot.notice,
+    report,
+    recordLine,
+    answer,
+    hint,
+    stop,
+    restart,
+    next,
+  };
+}
+
+export interface PlayedMessage {
+  seq: number;
+  /** Person id, or `me` for the user's answers. */
+  from: string;
+  text: string;
+  time: string;
+}
+
+/** How long a character "types" a message, in ms. */
+export const typingTime = (text: string) => Math.min(600 + text.length * 22, 2600);
+
+/**
+ * Plays the transcript like a real chat: each character message waits a moment, shows
+ * "escribiendo…" and arrives. The user's answers appear at once. Until the chat is opened for
+ * the first time only the first message arrives (it is what brings the user to the chat).
+ * Entries of saved progress (`startAt`) appear at once.
+ */
+export function useChatPlayback(
+  transcript: Entry[],
+  options: {
+    chatOpened: boolean;
+    /** Entries before this index are already shown (saved progress). */
+    startAt: number;
+    time: () => string;
+    onDeliver: (message: PlayedMessage) => void;
+  },
+) {
+  const [played, setPlayed] = useState<PlayedMessage[]>(() =>
+    toMessages(transcript.slice(0, options.startAt), options.time()),
+  );
+  const [typing, setTyping] = useState<string | null>(null);
+  const [cursor, setCursor] = useState(options.startAt);
+  const onDeliver = useRef(options.onDeliver);
+  useEffect(() => {
+    onDeliver.current = options.onDeliver;
+  });
+  const time = useRef(options.time);
+  useEffect(() => {
+    time.current = options.time;
+  });
+
+  // A restart or a shorter transcript: start over from what is there.
+  const [length, setLength] = useState(transcript.length);
+  if (transcript.length !== length) {
+    setLength(transcript.length);
+    if (transcript.length < cursor) {
+      setCursor(transcript.length);
+      setPlayed(toMessages(transcript, options.time()));
+    }
+  }
+
+  const entry = transcript[cursor];
+  const messagesSoFar = played.filter((m) => m.from !== 'me').length;
+  const blockedUntilOpened = !options.chatOpened && messagesSoFar >= 1;
+
+  useEffect(() => {
+    if (!entry) return;
+    if (entry.kind !== 'message') {
+      // Answers show at once; markers are not chat messages.
+      const timer = setTimeout(() => {
+        if (entry.kind === 'answer') {
+          const message = { seq: entry.seq, from: 'me', text: entry.text, time: time.current() };
+          setPlayed((p) => [...p, message]);
+        }
+        setCursor((c) => c + 1);
+      }, 0);
+      return () => clearTimeout(timer);
+    }
+    if (blockedUntilOpened) return;
+    const pause = 700;
+    const typeFor = typingTime(entry.text);
+    const typingTimer = setTimeout(() => setTyping(entry.from), pause);
+    const sendTimer = setTimeout(() => {
+      const message = { seq: entry.seq, from: entry.from, text: entry.text, time: time.current() };
+      setTyping(null);
+      setPlayed((p) => [...p, message]);
+      setCursor((c) => c + 1);
+      onDeliver.current(message);
+    }, pause + typeFor);
+    return () => {
+      clearTimeout(typingTimer);
+      clearTimeout(sendTimer);
+    };
+  }, [entry, blockedUntilOpened]);
+
+  /** Everything in the transcript has been shown. */
+  const caughtUp = cursor >= transcript.length;
+  return { played, typing, caughtUp };
+}
+
+function toMessages(transcript: Entry[], time: string): PlayedMessage[] {
+  return transcript.flatMap((e): PlayedMessage[] =>
+    e.kind === 'message'
+      ? [{ seq: e.seq, from: e.from, text: e.text, time }]
+      : e.kind === 'answer'
+        ? [{ seq: e.seq, from: 'me', text: e.text, time }]
+        : [],
+  );
+}

@@ -6,10 +6,13 @@ export {
   endOfInput,
   interrupt,
   isStreaming,
+  placeOf,
   poll,
   prompt,
   run,
+  type Place,
   type SshServer,
   type Workstation,
+  type WorkstationEvent,
   type WorkstationResult,
 } from './workstation';

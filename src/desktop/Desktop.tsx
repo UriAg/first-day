@@ -24,7 +24,11 @@ interface DesktopProps {
   apps: AppDefinition[];
   initial?: InitialWindow[];
   /** Badge count per app (for example, unread chat messages). */
-  badges?: Record<string, number>;
+  badges?: Record<string, number | string>;
+  /** A panel launcher that pulses for a moment. */
+  highlight?: string | null;
+  /** Asks to open an app from outside (a chapter event). `seq` tells repeated requests apart. */
+  openRequest?: { appId: string; seq: number } | undefined;
   notifications?: DesktopNotification[];
   onDismissNotification?: (id: string) => void;
   /** Reports which app is in front (or null if none is visible). */
@@ -64,6 +68,8 @@ export function Desktop({
   apps,
   initial = [],
   badges = {},
+  highlight = null,
+  openRequest,
   notifications = [],
   onDismissNotification,
   onFocusChange,
@@ -110,6 +116,13 @@ export function Desktop({
     },
     [byId, state],
   );
+
+  // An app opened from outside (compared during render, without an effect).
+  const [handledOpen, setHandledOpen] = useState<number | undefined>(undefined);
+  if (openRequest && openRequest.seq !== handledOpen) {
+    setHandledOpen(openRequest.seq);
+    open(openRequest.appId);
+  }
 
   // Ids of extra windows (terminal-2, terminal-3…), never reused in the session.
   const windowCount = useRef(new Map<string, number>());
@@ -294,6 +307,7 @@ export function Desktop({
         )}
         focusedId={state.focusedId}
         badges={badges}
+        highlight={highlight}
         onLogout={onLogout}
         open={open}
         dispatch={dispatch}
