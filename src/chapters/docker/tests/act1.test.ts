@@ -207,8 +207,9 @@ describe('M1.5 — Escuchá a la app', () => {
 
   it("Nest's lines carry its ANSI colors; nginx's do not", () => {
     const api = path(['docker logs --tail 1 lumen-api']).stdout;
-    expect(api).toMatch(
-      /^\x1b\[32m\[Nest\] 1 {2}- \x1b\[39m\d\d\/\d\d\/2025, .* \x1b\[32m {4}LOG\x1b\[39m \x1b\[33m\[HTTP\] \x1b\[39m\x1b\[32m.*\x1b\[39m\n$/,
+    // ESC written as \e so the pattern has no control characters.
+    expect(api.replaceAll('\x1b', '\\e')).toMatch(
+      /^\\e\[32m\[Nest\] 1 {2}- \\e\[39m\d\d\/\d\d\/2025, .* \\e\[32m {4}LOG\\e\[39m \\e\[33m\[HTTP\] \\e\[39m\\e\[32m.*\\e\[39m\n$/,
     );
     expect(path(['docker logs --tail 1 lumen-web']).stdout).not.toContain('\x1b');
     // grep still finds the text, as on a real server.
