@@ -25,9 +25,9 @@ Los principios aplicados al diseño de cada capítulo están en [contenido/princ
 
 ## Tipos de capítulo
 
-| Tipo | Ejemplos | Entorno | Lo gráfico |
-|---|---|---|---|
-| **A. Herramientas** | Docker, Kubernetes, Git, Linux | SO simulado con terminal, navegador y chat | Mapa vivo del sistema que cambia con cada comando |
+| Tipo                      | Ejemplos                                | Entorno                                                  | Lo gráfico                                                               |
+| ------------------------- | --------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------ |
+| **A. Herramientas**       | Docker, Kubernetes, Git, Linux          | SO simulado con terminal, navegador y chat               | Mapa vivo del sistema que cambia con cada comando                        |
 | **B. Diseño de software** | SOLID, arquitectura hexagonal, patrones | Explorador de código, editor y ejecución en el navegador | Mapa de la arquitectura, impacto de un cambio y comparativas lado a lado |
 
 La mecánica central del tipo B es el **"cambio de requerimiento"**: el mismo sistema está implementado de dos formas, llega un requerimiento nuevo y se ve qué hay que tocar en cada una.
@@ -37,8 +37,8 @@ La mecánica central del tipo B es el **"cambio de requerimiento"**: el mismo si
 Todos los capítulos ocurren en **Lumen**, una tienda online ficticia que crece con el tiempo:
 
 - **Docker:** primer día en Lumen, operando el servidor de producción.
-- **Kubernetes** *(candidato)*: Lumen creció y un servidor ya no alcanza.
-- **Arquitectura hexagonal / SOLID** *(candidato)*: el backend de Lumen se volvió difícil de cambiar.
+- **Kubernetes** _(candidato)_: Lumen creció y un servidor ya no alcanza.
+- **Arquitectura hexagonal / SOLID** _(candidato)_: el backend de Lumen se volvió difícil de cambiar.
 
 Así hay continuidad: el usuario reconoce el sistema y los personajes, y cada capítulo se apoya en el anterior sin depender de él. Cada capítulo tiene que poder jugarse solo.
 

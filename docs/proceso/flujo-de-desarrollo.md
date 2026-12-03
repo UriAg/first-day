@@ -4,6 +4,7 @@
 > Es el equivalente, para el código, del [flujo de iteración](flujo-de-iteracion.md) de los guiones.
 
 ## Roles
+
 - **Claude** implementa, testea y revisa de forma autónoma, y registra las decisiones técnicas.
 - **Uri** prueba en los hitos y aprueba commits a `main` y publicaciones.
 
@@ -19,7 +20,7 @@
 2. **Implementar.** Con los agentes:
    - `ingeniero-simulador`: comandos, reglas de Docker, shell.
    - `implementador-escenario`: actos, misiones, apps de Lumen, Manual y tests de escenario.
-   - La UI (shell, Mapa, Navegador) la implementa Claude directamente: depende mucho del contexto visual.
+   - La UI (escritorio, Mapa, Navegador) la implementa Claude directamente: depende mucho del contexto visual.
 3. **Verificar.**
    - `typecheck`, `lint` y `test` en verde. No se cierra un bloque con tests en rojo ni tests salteados.
    - Tests de escenario de las misiones del bloque.
@@ -32,11 +33,13 @@
    - **En los hitos:** playtest real con los 3 perfiles (registrado en `capitulos/docker/iteraciones.md`), resumen a Uri, prueba conjunta y, con su aprobación, merge a `main`.
 
 ## Ramas y commits
+
 - Una rama por bloque: `bloque/b2-simulador-lectura`.
 - Se mergea a `main` al cerrar el bloque. En los hitos, se mergea después de la aprobación de Uri.
 - El repo se sube a GitHub en B7, con la aprobación de Uri, salvo que él decida subirlo antes.
 
 ## Definición de terminado (todo bloque)
+
 - [ ] Cumple el "terminado cuando" del plan
 - [ ] `typecheck`, `lint` y `test` en verde; CI en verde si ya hay remoto
 - [ ] Probado en el navegador lo que es visible
