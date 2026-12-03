@@ -17,7 +17,11 @@ export interface ChatConversation {
   /** La otra persona está escribiendo. */
   typing?: boolean;
   unread?: number;
+  /** Estado de la persona (los canales no tienen). */
+  presence?: 'disponible' | 'ocupada' | 'ausente';
 }
+
+const PRESENCE_LABEL = { disponible: 'Disponible', ocupada: 'Ocupada', ausente: 'Ausente' };
 
 interface CharlaProps {
   me: string;
@@ -48,6 +52,9 @@ export function Charla({ me, conversations, onOpenLink }: CharlaProps) {
         <span className="charla__seccion charla__seccion--activa">Chats</span>
         <span className="charla__seccion">Equipos</span>
         <span className="charla__seccion">Archivos</span>
+        <span className="charla__yo" title={`${me} · Disponible`}>
+          <Avatar initials={me.charAt(0)} color="#2f7d6d" presence="disponible" />
+        </span>
       </nav>
 
       <aside className="charla__lista" aria-label="Conversaciones">
@@ -66,7 +73,7 @@ export function Charla({ me, conversations, onOpenLink }: CharlaProps) {
                   aria-current={c.id === active?.id}
                   onClick={() => setActiveId(c.id)}
                 >
-                  <Avatar initials={c.initials} color={c.color} />
+                  <Avatar initials={c.initials} color={c.color} presence={c.presence} />
                   <span className="charla__resumen">
                     <strong>{c.name}</strong>
                     <span>{c.typing ? 'escribiendo…' : last ? last.text : c.subtitle}</span>
@@ -86,7 +93,7 @@ export function Charla({ me, conversations, onOpenLink }: CharlaProps) {
       {active && (
         <section className="charla__conversacion" aria-label={`Conversación con ${active.name}`}>
           <header>
-            <Avatar initials={active.initials} color={active.color} />
+            <Avatar initials={active.initials} color={active.color} presence={active.presence} />
             <div>
               <strong>{active.name}</strong>
               <span>{active.subtitle}</span>
@@ -144,10 +151,25 @@ function withLinks(text: string, onOpenLink?: (url: string) => void): ReactNode[
   );
 }
 
-function Avatar({ initials, color }: { initials: string; color: string }) {
+function Avatar({
+  initials,
+  color,
+  presence,
+}: {
+  initials: string;
+  color: string;
+  presence?: ChatConversation['presence'];
+}) {
   return (
-    <span className="charla__avatar" style={{ background: color }} aria-hidden="true">
-      {initials}
+    <span className="charla__avatar" style={{ background: color }}>
+      <span aria-hidden="true">{initials}</span>
+      {presence && (
+        <span
+          className={`charla__presencia charla__presencia--${presence}`}
+          title={PRESENCE_LABEL[presence]}
+          aria-label={PRESENCE_LABEL[presence]}
+        />
+      )}
     </span>
   );
 }

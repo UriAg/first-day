@@ -32,13 +32,32 @@ function wait(ms: number) {
     });
   }
 }
+/** Prende la notebook e inicia sesión, como hace el usuario al entrar. */
+function start() {
+  render(<App />);
+  fireEvent.click(screen.getByRole('button', { name: 'Iniciar sesión' }));
+  wait(500);
+}
+
 const taskbar = () => screen.getByRole('toolbar', { name: 'Ventanas abiertas' });
 const desktopIcon = (name: string) =>
   within(screen.getByRole('list', { name: 'Escritorio' })).getByRole('button', { name });
 
 describe('llegada al escritorio (Prólogo)', () => {
-  it('arranca tranquilo: sin ventanas abiertas y con los íconos en el escritorio', () => {
+  it('primero la pantalla de inicio de sesión; los mensajes no corren hasta entrar', () => {
     render(<App />);
+    expect(screen.getByRole('dialog', { name: 'Inicio de sesión' })).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Escritorio' })).not.toBeInTheDocument();
+    wait(5000);
+    expect(screen.queryByRole('list', { name: 'Notificaciones' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Iniciar sesión' }));
+    wait(500);
+    expect(screen.queryByRole('dialog', { name: 'Inicio de sesión' })).not.toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'Escritorio' })).toBeInTheDocument();
+  });
+
+  it('arranca tranquilo: sin ventanas abiertas y con los íconos en el escritorio', () => {
+    start();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(within(taskbar()).queryAllByRole('button')).toHaveLength(0);
     for (const name of ['Terminal', 'Navegador web', 'Charla', 'Primer Día']) {
@@ -47,7 +66,7 @@ describe('llegada al escritorio (Prólogo)', () => {
   });
 
   it('a los segundos llega Lucía: notificación y aviso en el ícono de Charla del panel', () => {
-    render(<App />);
+    start();
     expect(screen.getByRole('button', { name: 'Abrir Charla' })).toBeInTheDocument();
     wait(3000);
     const notifications = screen.getByRole('list', { name: 'Notificaciones' });
@@ -56,7 +75,7 @@ describe('llegada al escritorio (Prólogo)', () => {
   });
 
   it('al abrir Charla, Lucía escribe y manda el link a la Wiki, que abre el Navegador', () => {
-    render(<App />);
+    start();
     wait(3000);
     fireEvent.click(
       within(screen.getByRole('list', { name: 'Notificaciones' })).getByText('Lucía'),
@@ -84,7 +103,7 @@ describe('llegada al escritorio (Prólogo)', () => {
   });
 
   it('los mensajes que llegan con Charla en segundo plano quedan sin leer', () => {
-    render(<App />);
+    start();
     fireEvent.doubleClick(desktopIcon('Charla'));
     wait(1500);
     fireEvent.doubleClick(desktopIcon('Terminal'));
@@ -97,7 +116,7 @@ describe('llegada al escritorio (Prólogo)', () => {
 
 describe('ventanas', () => {
   it('abre una app con doble clic en su ícono, una sola vez', () => {
-    render(<App />);
+    start();
     fireEvent.doubleClick(desktopIcon('Navegador web'));
     fireEvent.doubleClick(desktopIcon('Navegador web'));
     expect(screen.getAllByRole('dialog', { name: 'Navegador web' })).toHaveLength(1);
@@ -108,13 +127,13 @@ describe('ventanas', () => {
   });
 
   it('el título de la Terminal muestra la sesión en prod-01', () => {
-    render(<App />);
+    start();
     fireEvent.click(screen.getByRole('button', { name: 'Abrir Terminal' }));
     expect(screen.getByRole('dialog', { name: 'dev@prod-01: ~' })).toBeInTheDocument();
   });
 
   it('abre apps desde el menú, con búsqueda', () => {
-    render(<App />);
+    start();
     fireEvent.click(screen.getByRole('button', { name: 'Menú de aplicaciones' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Buscar aplicaciones' }), {
       target: { value: 'prim' },
@@ -126,7 +145,7 @@ describe('ventanas', () => {
   });
 
   it('minimiza, restaura y cierra ventanas', () => {
-    render(<App />);
+    start();
     fireEvent.doubleClick(desktopIcon('Charla'));
     const charla = screen.getByRole('dialog', { name: 'Charla' });
     fireEvent.click(within(charla).getByRole('button', { name: 'Minimizar' }));
@@ -138,7 +157,7 @@ describe('ventanas', () => {
   });
 
   it('el navegador solo conoce los sitios de Lumen', () => {
-    render(<App />);
+    start();
     fireEvent.click(screen.getByRole('button', { name: 'Abrir Navegador web' }));
     const browser = screen.getByRole('dialog', { name: 'Navegador web' });
     const address = within(browser).getByRole('textbox', { name: 'Dirección' });
@@ -153,8 +172,17 @@ describe('ventanas', () => {
     expect(address).toHaveValue('https://wiki.lumen.example/plataforma/onboarding');
   });
 
+  it('el reloj del panel abre el calendario del mes', () => {
+    start();
+    fireEvent.click(screen.getByRole('button', { name: /^Calendario/ }));
+    const calendar = screen.getByRole('dialog', { name: 'Calendario' });
+    expect(within(calendar).getAllByRole('columnheader')).toHaveLength(7);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Calendario' })).not.toBeInTheDocument();
+  });
+
   it('la guía Primer Día cambia entre Mapa y Manual', () => {
-    render(<App />);
+    start();
     fireEvent.doubleClick(desktopIcon('Primer Día'));
     fireEvent.click(screen.getByRole('tab', { name: 'Manual' }));
     expect(screen.getByRole('tabpanel')).toHaveTextContent('manual');

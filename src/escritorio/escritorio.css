@@ -892,3 +892,315 @@
   color: #3b46c4;
   word-break: break-all;
 }
+
+/* ---------- Inicio de sesión ---------- */
+
+.sesion {
+  position: fixed;
+  inset: 0;
+  z-index: 300000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 48px;
+  color: #fff;
+  background:
+    radial-gradient(1200px 700px at 78% 18%, rgba(92, 196, 166, 0.28), transparent 60%),
+    radial-gradient(900px 600px at 12% 88%, rgba(79, 91, 213, 0.22), transparent 60%),
+    linear-gradient(160deg, #0f2a2c 0%, #12202b 45%, #0b1218 100%);
+  transition:
+    opacity 450ms ease,
+    transform 450ms ease;
+  user-select: none;
+}
+.sesion--saliendo {
+  opacity: 0;
+  transform: scale(1.03);
+  pointer-events: none;
+}
+.sesion__reloj {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.4);
+}
+.sesion__hora {
+  font-size: 84px;
+  font-weight: 300;
+  line-height: 1;
+}
+.sesion__fecha {
+  margin-top: 8px;
+  font-size: 20px;
+}
+.sesion__fecha::first-letter {
+  text-transform: uppercase;
+}
+.sesion__tarjeta {
+  width: 300px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 28px 24px 24px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 16px;
+  background: rgba(15, 20, 26, 0.55);
+  backdrop-filter: blur(12px);
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+}
+.sesion__avatar {
+  width: 72px;
+  height: 72px;
+  display: grid;
+  place-items: center;
+  margin-bottom: 6px;
+  border-radius: 50%;
+  background: var(--acento, #5cc4a6);
+  color: #0f1d1a;
+  font-size: 32px;
+  font-weight: 700;
+}
+.sesion__tarjeta strong {
+  font-size: 18px;
+}
+.sesion__maquina {
+  color: #b9c3cc;
+  font-size: 13px;
+}
+.sesion__tarjeta button {
+  margin-top: 16px;
+  width: 100%;
+  padding: 10px;
+  border: 0;
+  border-radius: 8px;
+  background: #5cc4a6;
+  color: #0f1d1a;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.sesion__tarjeta button:hover,
+.sesion__tarjeta button:focus-visible {
+  background: #7fd8bd;
+  outline: none;
+}
+
+/* ---------- Animaciones del escritorio ---------- */
+
+.ventana {
+  animation: ventana-abre 160ms ease-out;
+}
+@keyframes ventana-abre {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(6px);
+  }
+}
+.menu,
+.calendario {
+  animation: desplegable-abre 140ms ease-out;
+}
+@keyframes desplegable-abre {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ventana,
+  .menu,
+  .calendario,
+  .notificacion {
+    animation: none;
+  }
+}
+
+/* ---------- Calendario del reloj ---------- */
+
+.panel__reloj {
+  height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  white-space: nowrap;
+}
+.panel__reloj:hover,
+.panel__reloj[aria-expanded='true'] {
+  background: var(--panel-hover);
+}
+.calendario {
+  position: absolute;
+  right: 6px;
+  bottom: 44px;
+  width: 280px;
+  padding: 14px;
+  background: #22272e;
+  border: 1px solid var(--panel-borde);
+  border-radius: 8px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
+  color: var(--texto);
+}
+.calendario__hoy {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+.calendario__hoy::first-letter,
+.calendario__mes::first-letter {
+  text-transform: uppercase;
+}
+.calendario__mes {
+  margin: 2px 0 10px;
+  color: var(--texto-suave);
+}
+.calendario table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: center;
+  font-size: 13px;
+}
+.calendario th {
+  padding-bottom: 6px;
+  color: var(--texto-suave);
+  font-weight: 400;
+}
+.calendario td {
+  height: 30px;
+}
+.calendario__dia--hoy {
+  border-radius: 50%;
+  background: var(--acento);
+  color: #0f1d1a;
+  font-weight: 700;
+}
+
+/* ---------- Navegador: favicons, candado y carga ---------- */
+
+.navegador__pestana {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.navegador__pestana > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.navegador__favicon {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 4px;
+  color: #fff;
+  font-weight: 700;
+  line-height: 1;
+}
+.navegador__marcadores button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.navegador__inicio button {
+  align-items: flex-start;
+}
+.navegador__girando {
+  width: 14px;
+  height: 14px;
+  border: 2px solid #c9d2dc;
+  border-top-color: #2f80d1;
+  border-radius: 50%;
+  animation: girar 700ms linear infinite;
+}
+@keyframes girar {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.navegador__barra button {
+  display: grid;
+  place-items: center;
+}
+.navegador__barra form {
+  position: relative;
+}
+.navegador__candado {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  color: #5b6672;
+  pointer-events: none;
+}
+.navegador__candado svg {
+  width: 13px;
+  height: 13px;
+  fill: currentColor;
+  stroke: currentColor;
+  stroke-width: 1.4;
+}
+.navegador__candado + input {
+  padding-left: 32px;
+}
+.navegador__pagina {
+  position: relative;
+}
+.navegador__carga {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 3px;
+  background: #2f80d1;
+  animation: cargar 450ms ease-out forwards;
+}
+@keyframes cargar {
+  from {
+    width: 5%;
+  }
+  to {
+    width: 90%;
+  }
+}
+
+/* ---------- Charla: presencia ---------- */
+
+.charla__avatar {
+  position: relative;
+}
+.charla__presencia {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 11px;
+  height: 11px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+}
+.charla__presencia--disponible {
+  background: #2fb36b;
+}
+.charla__presencia--ocupada {
+  background: #e5484d;
+}
+.charla__presencia--ausente {
+  background: #f2b84b;
+}
+.charla__riel {
+  position: relative;
+}
+.charla__yo {
+  margin-top: auto;
+  display: flex;
+  justify-content: center;
+}
+.charla__riel .charla__presencia {
+  border-color: #e7e8f0;
+}
+.notificacion .notificacion__app {
+  display: block;
+  -webkit-line-clamp: unset;
+  font-size: 11px;
+  color: var(--texto-suave);
+}

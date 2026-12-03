@@ -10,6 +10,7 @@ import { Charla, type ChatConversation } from './apps/Charla';
 import { Navegador, type Site } from './apps/Navegador';
 import { PrimerDia } from './apps/PrimerDia';
 import { Escritorio } from './Escritorio';
+import { Sesion } from './Sesion';
 import { BrowserIcon, ChatIcon, GuideIcon, TerminalIcon } from './iconos';
 import { Terminal } from './terminal/Terminal';
 import type { AppContext, AppDefinition, DesktopNotification } from './tipos';
@@ -32,11 +33,13 @@ const SITES: Site[] = [
   {
     title: 'Lumen · Tienda',
     url: STORE_URL,
+    color: '#e0803a',
     render: () => <p className="navegador__relleno">La tienda se conecta al simulador en B4.</p>,
   },
   {
     title: 'Wiki · Onboarding',
     url: WIKI_ONBOARDING_URL,
+    color: '#3b6fd8',
     render: () => <p className="navegador__relleno">La wiki de onboarding llega en B3.</p>,
   },
 ];
@@ -68,7 +71,8 @@ function TerminalApp({ focused, setTitle }: AppContext) {
   return <Terminal prompt={prompt} run={run} banner={BANNER} focused={focused} />;
 }
 
-export function EscritorioDocker() {
+/** El escritorio ya con la sesión iniciada: recién acá empiezan a correr los mensajes. */
+function EscritorioLumen() {
   const [focusedApp, setFocusedApp] = useState<string | null>(null);
   const focusedRef = useRef<string | null>(null);
   const [chatOpened, setChatOpened] = useState(false);
@@ -115,6 +119,7 @@ export function EscritorioDocker() {
         messages: chat.delivered.map((m) => ({ author: LUCIA.name, ...m })),
         typing: chat.typing,
         unread,
+        presence: 'disponible',
       },
       {
         id: 'plataforma',
@@ -189,5 +194,13 @@ export function EscritorioDocker() {
       onDismissNotification={(id) => setNotifications((prev) => prev.filter((n) => n.id !== id))}
       onFocusChange={onFocusChange}
     />
+  );
+}
+
+export function EscritorioDocker() {
+  return (
+    <Sesion user="dev" machine="Notebook de Lumen">
+      <EscritorioLumen />
+    </Sesion>
   );
 }

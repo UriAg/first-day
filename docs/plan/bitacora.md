@@ -7,6 +7,7 @@
 - **Hecho:**
 - **Decisiones técnicas (y por qué):**
   - **xterm le pone la clase `terminal` a su propio elemento.** El contenedor se llama `consola` para que los estilos no se apliquen dos veces (era el hueco negro arriba y a la izquierda).
+  - **La pantalla de inicio no pide contraseña:** la simulación no tiene cuentas, y un campo de contraseña falso no enseña nada.
 - **Desvíos del plan:**
 - **Pendientes:**
 -->
@@ -40,7 +41,8 @@
   - Shell simulado genérico (`src/simuladores/shell/`): tokenizer (comillas, `|`, `&&`, `;`), filesystem virtual con dueños y permisos, y builtins `cd`, `ls` (`-a`, `-l`, `-h`), `cat`, `grep` (`-i`, `-v`, `-n`, `-c`, `-E`, `-F`…), `head`, `tail`, `pwd`, `echo`, `whoami`, `hostname`, `clear`, `help` e `history`. Los comandos de otros simuladores entran como `externals`.
   - Archivos de prod-01 (`src/capitulos/docker/mundo/archivos.ts`): `compose.yaml` y `.env` en `/srv/lumen`, más `.bashrc` y `/etc/hostname`.
   - **Llegada del Prólogo** (observaciones de Uri): el escritorio arranca sin ventanas. A los segundos llega una notificación de Lucía y un globito de novedades en el ícono de Charla del panel. Al abrir Charla, Lucía aparece escribiendo y manda el link a la Wiki, que abre el Navegador. Los mensajes salen de `src/capitulos/docker/prologo.ts`, derivado del guion; es provisorio hasta el motor de B3.
-  - Tests: tokenizer, builtins, shell, editor de línea, gestor de ventanas, escritorio (jsdom) y los criterios de "terminado cuando" del plan (201 tests en total).
+  - **Iteración de realismo** (Uri: "ves por dónde va la mano?"): pantalla de inicio de sesión, calendario en el reloj, animaciones de ventanas y menús, notificaciones con app y hora, presencia en Charla, y favicons, candado y barra de carga en el Navegador.
+  - Tests: tokenizer, builtins, shell, editor de línea, gestor de ventanas, escritorio (jsdom) y los criterios de "terminado cuando" del plan (205 tests en total).
   - Probado en el navegador, a 800 y 1366 px: abrir apps desde íconos, menú y panel; arrastrar, acomodar, maximizar y despegar ventanas; minimizar y restaurar desde el panel; marcadores y sitio inexistente en el Navegador. En la Terminal: `ls -a`, `cd /srv/lumen && ls -la`, `cat .env | grep -i key; cat nope; pwd` y `docker ps` (`command not found` hasta B2).
 - **Decisiones técnicas (y por qué):**
   - **Apps con nombres y diseño propios** (Charla, Navegador web, logo del menú genérico), no Teams, Chrome ni Linux Mint. El repo es público y la regla es que todo sea ficticio; además evita problemas de marcas. Los íconos son SVG propios.

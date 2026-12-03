@@ -229,7 +229,9 @@ La interfaz es **la computadora de tu primer día**: un escritorio Linux genéri
 ```
 
 - **Ventanas:** se abren, se enfocan, se mueven, se redimensionan, se minimizan, se maximizan y se cierran. Arrastrar una ventana al borde izquierdo o derecho la acomoda en esa mitad, y al borde superior la maximiza, como en los escritorios reales. Así se puede tener la Terminal al lado del Navegador o del Mapa (lo pide M1.5).
-- **Disposición inicial:** Charla a la izquierda y la Terminal a la derecha, para que la primera indicación de Lucía y la terminal se vean juntas.
+- **Llegada:** pantalla de inicio de sesión (sin contraseña) y después un escritorio sin ventanas. Los mensajes llegan como en una notebook real: notificación arriba a la derecha, globito de novedades en el panel y "escribiendo…" en el chat.
+- **Detalles de un escritorio real:** calendario al tocar el reloj, animaciones cortas al abrir ventanas y menús (se desactivan con `prefers-reduced-motion`), favicons, candado y barra de carga en el Navegador, y presencia en Charla.
+- **Criterio:** ante cada pieza de la interfaz, la pregunta es "¿así se ve y se comporta en una notebook de trabajo real?". Los nombres y los logos siguen siendo propios.
 - **Gestor de ventanas puro:** `escritorio/ventanas/` es un reducer sin React, con tests, igual que el resto de la lógica.
 - **Reutilizable:** el escritorio recibe la lista de apps (id, nombre, ícono, tamaño por defecto y contenido). Otros capítulos arman su propio escritorio con otras apps (por ejemplo, un editor de código para los capítulos de diseño).
 

@@ -1,10 +1,12 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { HOME, normalizeUrl } from './url';
 
 export interface Site {
   /** Nombre para la pestaña y los marcadores. */
   title: string;
   url: string;
+  /** Color del favicon (una inicial sobre ese color). */
+  color: string;
   render: () => ReactNode;
 }
 
@@ -28,6 +30,18 @@ export function Navegador({ sites, bookmarks, request }: NavegadorProps) {
   const site = sites.find((s) => normalizeUrl(s.url) === current);
   // Como en un navegador real, el primer clic en la barra selecciona toda la dirección.
   const selectOnMouseUp = useRef(false);
+  // Cada navegación muestra una carga breve, para que no se sienta instantáneo e irreal.
+  const [loads, setLoads] = useState(0);
+  const [loading, setLoading] = useState(false);
+  useEffect(() => {
+    if (loads === 0) return;
+    const timer = setTimeout(() => setLoading(false), LOAD_MS);
+    return () => clearTimeout(timer);
+  }, [loads]);
+  const startLoad = () => {
+    setLoading(true);
+    setLoads((n) => n + 1);
+  };
 
   const go = (url: string) => {
     const next = normalizeUrl(url);
@@ -36,6 +50,7 @@ export function Navegador({ sites, bookmarks, request }: NavegadorProps) {
     setHistory(kept);
     setIndex(kept.length - 1);
     setAddress(next === HOME ? '' : next);
+    if (next !== HOME) startLoad();
   };
   // Un pedido nuevo navega una vez (se compara durante el render, sin efecto).
   const [handledSeq, setHandledSeq] = useState<number | undefined>(undefined);
@@ -50,6 +65,7 @@ export function Navegador({ sites, bookmarks, request }: NavegadorProps) {
     setIndex(next);
     const url = history[next] ?? HOME;
     setAddress(url === HOME ? '' : url);
+    if (url !== HOME) startLoad();
   };
 
   const tabTitle = current === HOME ? 'Nueva pestaña' : (site?.title ?? hostOf(current));
@@ -57,11 +73,20 @@ export function Navegador({ sites, bookmarks, request }: NavegadorProps) {
   return (
     <div className="navegador">
       <div className="navegador__pestanas">
-        <span className="navegador__pestana">{tabTitle}</span>
+        <span className="navegador__pestana">
+          {loading ? (
+            <span className="navegador__girando" aria-label="Cargando" />
+          ) : (
+            current !== HOME && (
+              <Favicon title={site?.title ?? hostOf(current)} color={site?.color} />
+            )
+          )}
+          <span>{tabTitle}</span>
+        </span>
       </div>
       <div className="navegador__barra">
         <button type="button" aria-label="Atrás" disabled={index === 0} onClick={() => move(-1)}>
-          ←
+          <Flecha d="M10 3L5 8l5 5" />
         </button>
         <button
           type="button"
@@ -69,10 +94,10 @@ export function Navegador({ sites, bookmarks, request }: NavegadorProps) {
           disabled={index >= history.length - 1}
           onClick={() => move(1)}
         >
-          →
+          <Flecha d="M6 3l5 5-5 5" />
         </button>
         <button type="button" aria-label="Recargar" onClick={() => go(current)}>
-          ⟳
+          <Flecha d="M13 8a5 5 0 1 1-1.5-3.5M13 3v3h-3" />
         </button>
         <form
           onSubmit={(e) => {
@@ -81,6 +106,14 @@ export function Navegador({ sites, bookmarks, request }: NavegadorProps) {
             (document.activeElement as HTMLElement | null)?.blur();
           }}
         >
+          {current.startsWith('https://') && address === current && (
+            <span className="navegador__candado" title="La conexión es segura" aria-hidden="true">
+              <svg viewBox="0 0 16 16">
+                <rect x="3.5" y="7" width="9" height="7" rx="1.5" />
+                <path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" />
+              </svg>
+            </span>
+          )}
           <input
             aria-label="Dirección"
             placeholder="Buscar o escribir una dirección"
@@ -103,12 +136,14 @@ export function Navegador({ sites, bookmarks, request }: NavegadorProps) {
           const s = sites.find((x) => x.url === url);
           return (
             <button key={url} type="button" onClick={() => go(url)}>
+              <Favicon title={s?.title ?? url} color={s?.color} />
               {s?.title ?? url}
             </button>
           );
         })}
       </div>
       <div className="navegador__pagina">
+        {loading && <div className="navegador__carga" aria-hidden="true" />}
         {current === HOME ? (
           <div className="navegador__inicio">
             <h2>Accesos rápidos</h2>
@@ -117,6 +152,7 @@ export function Navegador({ sites, bookmarks, request }: NavegadorProps) {
                 const s = sites.find((x) => x.url === url);
                 return (
                   <button key={url} type="button" onClick={() => go(url)}>
+                    <Favicon title={s?.title ?? url} color={s?.color} size={28} />
                     <strong>{s?.title ?? url}</strong>
                     <span>{hostOf(url)}</span>
                   </button>
@@ -138,6 +174,43 @@ export function Navegador({ sites, bookmarks, request }: NavegadorProps) {
         )}
       </div>
     </div>
+  );
+}
+
+const LOAD_MS = 450;
+
+function Favicon({
+  title,
+  color = '#7b8794',
+  size = 16,
+}: {
+  title: string;
+  color?: string | undefined;
+  size?: number;
+}) {
+  return (
+    <span
+      className="navegador__favicon"
+      style={{ background: color, width: size, height: size, fontSize: size * 0.6 }}
+      aria-hidden="true"
+    >
+      {title.charAt(0).toUpperCase()}
+    </span>
+  );
+}
+
+function Flecha({ d }: { d: string }) {
+  return (
+    <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+      <path
+        d={d}
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
   );
 }
 

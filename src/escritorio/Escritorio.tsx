@@ -185,6 +185,7 @@ export function Escritorio({
               key={n.id}
               notification={n}
               icon={byId.get(n.appId)?.icon}
+              appName={byId.get(n.appId)?.name ?? ''}
               onOpen={() => {
                 open(n.appId);
                 onDismissNotification?.(n.id);
@@ -242,11 +243,13 @@ export function Escritorio({
 function Notificacion({
   notification,
   icon: Icon,
+  appName,
   onOpen,
   onDismiss,
 }: {
   notification: DesktopNotification;
   icon: AppDefinition['icon'] | undefined;
+  appName: string;
   onOpen: () => void;
   onDismiss: () => void;
 }) {
@@ -261,6 +264,7 @@ function Notificacion({
       <button type="button" className="notificacion__cuerpo" onClick={onOpen}>
         {Icon && <Icon size={32} />}
         <span>
+          <span className="notificacion__app">{appName} · ahora</span>
           <strong>{notification.title}</strong>
           <span>{notification.body}</span>
         </span>

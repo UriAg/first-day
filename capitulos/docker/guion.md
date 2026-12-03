@@ -55,6 +55,7 @@ Levantado con Docker Compose desde `/srv/lumen` (proyecto `lumen`). Los servicio
 
 ### Prólogo — "Tu escritorio" _(3 a 4 minutos)_
 
+- **Inicio de sesión:** lo primero es la pantalla de bloqueo de la notebook de Lumen, con la hora, la fecha y el usuario `dev`. No pide contraseña. Todo lo que pasa solo (los mensajes de Lucía) arranca recién al entrar.
 - **Llegada tranquila:** el escritorio arranca sin ventanas abiertas, como una notebook recién prendida. El usuario puede mirar el escritorio y abrir lo que quiera.
 - A los pocos segundos llega el primer mensaje de Lucía por Charla, el chat de la empresa, con una **notificación** en pantalla y un **aviso de mensaje nuevo** en el ícono de Charla del panel:
   - _"¡Hola! Soy Lucía, la tech lead del equipo. ¡Bienvenida/o a Lumen!"_
