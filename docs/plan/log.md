@@ -73,3 +73,54 @@
   - Several terminals at once (useful for `logs -f` in one and commands in another): today there is one window per app. To be evaluated in B4 with M1.5.
   - Simple, original wallpaper and icons. If Uri wants others, they are replaced without touching the logic.
   - `Tab` autocompletion is left for after the MVP.
+
+## B2 — Docker simulator: read (2026-12-03)
+
+- **Done:**
+  - **Script first** (iteration 3, v0.4): the Act 1 world details the simulator needed and the script did not say. These are time zone and start time, the last deploy, images and sizes, the logs of each service, container users and prompts, the environment, the filesystem, `exec` without `-it`, and `curl` producing logs until B4. Decisions D15–D19 are in `chapters/docker/iterations.md`.
+  - **Docker simulator** (`src/simulators/docker/`):
+    - Pure `DockerWorld` model and a `Machine` (host shell + world + open `exec -it` sessions + a `logs -f` stream).
+    - Commands:
+      - `ps` with `-a`, `-q`, `--no-trunc`, `--format` and `--filter` (name, id, status, exited, health, label, ancestor, network, volume)
+      - `images` with `-a`, `-q`, `--format`, `--filter` and a repository
+      - `inspect`, plus `container inspect` and `image inspect`, with `-f` and `--type`
+      - `logs` with `--tail`/`-n`, `--since`, `--until`, `-t` and `-f`
+      - `exec` with `-i`, `-t`, `-u`, `-w`, `-e` and `-d`, running `sh`, `printenv`, `env`, `ls`, `cat`, `grep` and `curl` inside
+      - `compose ps` with `-a`, `-q`, `--services` and `--format`, finding the project by directory, `-p` or `-f`
+      - `--version`
+    - Real CLI formats: go-units durations and sizes, tabwriter, the command ellipsis, IPv4+IPv6 ports, RFC3339Nano, Go templates with maps vs structs, JSON escaped like Go, and Cobra-style flags with exit 125.
+    - Events `command.executed` and `entity.discovered`.
+    - Write commands and anything else outside the subset answer `simulador: … todavía no está disponible`.
+  - **Shell:** `printenv` and `env` builtins; externals now receive whether stdin and stdout are a terminal, so `logs -f` and `exec -it` inside a pipe answer honestly instead of streaming or opening a session.
+  - **Act 1 content** (`src/chapters/docker/`):
+    - `world/act1.ts`: the 6 containers, 6 images (8 tags), network, volume and Compose 2.29 labels. Monday 2025-12-08 09:40 UTC, after Friday's deploy.
+    - `apps/lumen.ts`: api, web and worker `AppBehavior`s. NestJS and nginx log formats, the store's historic and live traffic with documentation IPs and no personal data, and the worker's periodic lines.
+  - **Simulated clock** (`desktop/simClock.ts`): each course starts at its own simulated time and advances 1:1 with real time. The login screen, panel, calendar and chat read it, all in UTC.
+  - **Shared server** (`desktop/dockerServer.ts`): one world per desktop, advanced every second. Every Terminal window is its own SSH session on it.
+  - **Terminal:** `logs -f` holds the terminal, prints new lines as the world advances, ignores typing and stops with `Ctrl+C`.
+  - **Tests** (362 in total, +148):
+    - Golden snapshots of 60 command lines over a small fixture world independent of any chapter (`docker.test.ts`).
+    - Unit tests of formats, templates and flags (`format.test.ts`).
+    - Every expected and alternative path of M1.1–M1.7 and the Act 1 challenge, with goldens of `ps`, `ps -a`, `images`, `logs --tail 20` and `compose ps` (`chapters/docker/tests/act1.test.ts`).
+  - **Tested in the browser:**
+    - The login screen and panel show Monday 8 December, 09:40.
+    - `docker ps -a --format`, `exec -it lumen-api sh` → `printenv | grep DB` → `exit`, and `cd /srv/lumen && docker compose ps`.
+    - `exec … curl -s localhost:3000/health`.
+    - `logs -f --tail 3 lumen-web`: busy, typing ignored, `Ctrl+C` gives the prompt back.
+    - No console errors.
+- **Technical decisions (and why):**
+  - **UTC everywhere** (server, logs, desktop clock): the script decided it so `ls -l`, `logs -t`, `inspect` and the clock agree.
+  - **The template sees structs and maps like Go does:** labels and port maps print as `map[k:v]`, the rest as `{v}`. A nil `omitempty` field (`State.Health` without a healthcheck) is absent from the JSON but prints `<nil>` in a template, like the real CLI.
+  - **`ps --format '{{json .}}'` has sorted keys plus `LocalVolumes` and `Size`**, because the CLI marshals that context as a map.
+  - **A template field the simulator does not know is an honest error**, not `<no value>`: our `inspect` has a subset of fields, and `<no value>` would claim the field does not exist.
+  - **The simulator tests use their own fixture world** (`fixture.ts`) and do not import chapters, which keeps the layer rule and makes the goldens about Docker, not about Lumen.
+  - **The world lives in a `DockerServer` outside React state**, read and replaced by each terminal's session hook; terminals subscribe to it for `logs -f`. In B3 it moves to the store shared with the engine.
+- **Deviations from the plan:**
+  - The `simulator-engineer` subagent hung without writing anything for more than 10 minutes. Uri noticed; Claude stopped it and implemented the simulator and the content directly.
+  - The goldens could not come from block R's outputs (R has not run yet). They were checked against the documented formats of Engine 27 / Compose 2.29; the doubtful points are marked `TODO(reference)`.
+- **Pending:**
+  - `TODO(reference)` items to close with block R: `MemorySwap` with only `mem_limit`, exec exit code 126 vs 127, the exact redis and mysql versions, and Cobra's argument-count error format.
+  - Redirections (`2>/dev/null`, `2>&1`) still answer "not available" in the shell. They are common with `docker logs`, so they are worth adding before the Act 2 playtest.
+  - Script items for the next iteration: in M2.1, `docker logs` writes errors to stderr, which `| grep` does not see without `2>&1`; and in M2.2, how `PAYMENT_API_KEY` stays consistent after Act 2.
+  - The browser automation's `ctrl+c` key does not reach xterm (the browser takes it as copy). A real keyboard sends `\x03` and the app handles it; it was checked by sending `\x03` directly.
+  - The preview tool starts Vite in the session's old scratch folder; the check used a Vite started from the project folder on port 5174.

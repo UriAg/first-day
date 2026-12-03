@@ -1,0 +1,731 @@
+/**
+ * Read-only docker commands: `ps`, `images`, `inspect`, `logs` and `compose ps`.
+ * Output copies the Docker CLI (Engine 27, Compose v2). See technical design §2.3.
+ */
+import { lookup, normalizePath, simulatorMessage } from '../shell';
+import {
+  flagBool,
+  flagValue,
+  flagValues,
+  parseFlags,
+  type CommandSpec,
+  type ParsedFlags,
+} from './args';
+import {
+  ellipsis,
+  formatPorts,
+  goQuote,
+  goTime,
+  humanDuration,
+  humanSize,
+  rfc3339Nano,
+  shortId,
+  tabwrite,
+} from './format';
+import { inspectContainer, inspectImage, inspectNetwork } from './inspect';
+import type { CommandEnv, DockerCommand, Out } from './output';
+import { TemplateError, compileTemplate, goJson, goMap, unescapeFormat } from './template';
+import type { Container, DockerWorld, Image } from './types';
+import { commandLine, findContainer, findImage } from './world';
+
+// --- Shared helpers ---
+
+function parseOrFail(args: string[], spec: CommandSpec, out: Out): ParsedFlags | number {
+  const parsed = parseFlags(args, spec);
+  if (!parsed.ok) {
+    out.err(parsed.stderr);
+    return parsed.exitCode;
+  }
+  if (flagBool(parsed.flags, 'help')) {
+    out.out(
+      simulatorMessage(
+        `la ayuda completa de '${spec.path}' todavía no está disponible. El Manual de Primer Día explica cada comando`,
+      ),
+    );
+    return 0;
+  }
+  return parsed.flags;
+}
+
+/** Cobra's message for a wrong number of arguments. */
+function argsError(out: Out, path: string, rule: string, usage: string): number {
+  out.err(
+    `docker: '${path}' requires ${rule}\n\nUsage:  ${usage}\n\nSee '${path} --help' for more information\n`,
+  );
+  return 1;
+}
+
+/**
+ * Renders rows with a `--format`. `table` adds the header row and aligns with tabwriter, as the
+ * CLI does. Returns false (after writing the error) if the template is not supported.
+ */
+function renderFormat(
+  format: string,
+  rows: Record<string, unknown>[],
+  headers: Record<string, string>,
+  out: Out,
+): boolean {
+  const isTable = format.startsWith('table');
+  const source = unescapeFormat(isTable ? format.slice(5).trim() : format);
+  try {
+    const template = compileTemplate(source);
+    if (!isTable) {
+      for (const row of rows) out.out(template(row) + '\n');
+      return true;
+    }
+    const lines = [template(headers), ...rows.map((row) => template(row))];
+    out.out(tabwrite(lines.map((line) => line.split('\t'))));
+    return true;
+  } catch (error) {
+    if (error instanceof TemplateError) {
+      out.err(simulatorMessage(`la plantilla de --format no se pudo usar: ${error.message}`));
+      return false;
+    }
+    throw error;
+  }
+}
+
+function statusText(world: DockerWorld, c: Container): string {
+  const { state } = c;
+  switch (state.status) {
+    case 'running': {
+      const health =
+        state.health === 'starting'
+          ? ' (health: starting)'
+          : state.health
+            ? ` (${state.health})`
+            : '';
+      return `Up ${humanDuration(world.now - state.startedAt)}${health}`;
+    }
+    case 'restarting':
+      return `Restarting (${state.exitCode}) ${humanDuration(world.now - state.finishedAt)} ago`;
+    case 'exited':
+      return `Exited (${state.exitCode}) ${humanDuration(world.now - state.finishedAt)} ago`;
+    case 'paused':
+      return `Up ${humanDuration(world.now - state.startedAt)} (Paused)`;
+    case 'created':
+      return 'Created';
+    case 'dead':
+      return 'Dead';
+  }
+}
+
+function portsText(c: Container): string {
+  if (c.state.status !== 'running') return '';
+  return formatPorts(c.config.exposedPorts, c.config.ports);
+}
+
+function labelsText(labels: Record<string, string>): string {
+  return Object.entries(goMap(labels))
+    .map(([k, v]) => `${k}=${v}`)
+    .join(',');
+}
+
+function discoverContainer(out: Out, c: Container): void {
+  out.discovered('container', c.name);
+  for (const b of c.config.ports) out.discovered('port', String(b.hostPort));
+}
+
+// --- docker ps ---
+
+const PS_SPEC: CommandSpec = {
+  path: 'docker ps',
+  flags: [
+    { long: 'all', short: 'a' },
+    { long: 'quiet', short: 'q' },
+    { long: 'no-trunc' },
+    { long: 'format', value: true },
+    { long: 'filter', short: 'f', value: true },
+  ],
+  unsupported: ['last', 'latest', 'size'],
+};
+
+const PS_HEADERS = {
+  ID: 'CONTAINER ID',
+  Image: 'IMAGE',
+  Command: 'COMMAND',
+  CreatedAt: 'CREATED AT',
+  RunningFor: 'CREATED',
+  Ports: 'PORTS',
+  State: 'STATE',
+  Status: 'STATUS',
+  Names: 'NAMES',
+  Labels: 'LABELS',
+  Networks: 'NETWORKS',
+  Mounts: 'MOUNTS',
+};
+
+const PS_DEFAULT =
+  'table {{.ID}}\t{{.Image}}\t{{.Command}}\t{{.RunningFor}}\t{{.Status}}\t{{.Ports}}\t{{.Names}}';
+
+const STATUSES = ['created', 'restarting', 'running', 'removing', 'paused', 'exited', 'dead'];
+
+type Filter = (c: Container) => boolean;
+
+function psFilter(world: DockerWorld, spec: string, out: Out): Filter | null {
+  const eq = spec.indexOf('=');
+  const key = eq === -1 ? spec : spec.slice(0, eq);
+  const value = eq === -1 ? '' : spec.slice(eq + 1);
+  switch (key) {
+    case 'name':
+      return (c) => {
+        try {
+          return new RegExp(value).test(c.name);
+        } catch {
+          return c.name.includes(value);
+        }
+      };
+    case 'id':
+      return (c) => c.id.startsWith(value);
+    case 'status':
+      if (!STATUSES.includes(value)) {
+        out.err(`Error response from daemon: invalid filter 'status=${value}'\n`);
+        return null;
+      }
+      return (c) => c.state.status === value;
+    case 'exited':
+      return (c) => c.state.status === 'exited' && String(c.state.exitCode) === value;
+    case 'health':
+      return (c) => (c.state.health ?? 'none') === value;
+    case 'label': {
+      const [lk = '', lv] = value.split(/=(.*)/s);
+      return (c) =>
+        Object.hasOwn(c.config.labels, lk) && (lv === undefined || c.config.labels[lk] === lv);
+    }
+    case 'ancestor': {
+      const image = findImage(world, value);
+      return (c) => image !== undefined && c.imageId === image.id;
+    }
+    case 'network':
+      return (c) => c.config.networks.some((n) => n.name === value);
+    case 'volume':
+      return (c) => c.config.mounts.some((m) => m.name === value || m.destination === value);
+    default:
+      if (['before', 'since', 'publish', 'expose', 'isolation', 'is-task'].includes(key)) {
+        out.err(simulatorMessage(`el filtro ${key} todavía no está disponible en este escenario`));
+        return null;
+      }
+      out.err(`Error response from daemon: invalid filter '${key}'\n`);
+      return null;
+  }
+}
+
+/**
+ * The CLI marshals this context to JSON as a map, so `{{json .}}` lists the keys sorted and also
+ * has LocalVolumes and Size (always 0B without `--size`).
+ */
+function psRow(world: DockerWorld, c: Container, noTrunc: boolean): Record<string, unknown> {
+  const command = commandLine(c);
+  return goMap({
+    ID: noTrunc ? c.id : shortId(c.id),
+    Image: c.image,
+    Command: goQuote(noTrunc ? command : ellipsis(command, 20)),
+    CreatedAt: goTime(c.created),
+    RunningFor: `${humanDuration(world.now - c.created)} ago`,
+    Ports: portsText(c),
+    State: c.state.status,
+    Status: statusText(world, c),
+    Names: c.name,
+    Labels: labelsText(c.config.labels),
+    Networks: c.config.networks.map((n) => n.name).join(','),
+    Mounts: c.config.mounts.map((m) => ellipsis(m.name, 15)).join(','),
+    LocalVolumes: String(c.config.mounts.filter((m) => m.type === 'volume').length),
+    Size: '0B',
+  });
+}
+
+export const ps: DockerCommand = (args, env, out) => {
+  const flags = parseOrFail(args, PS_SPEC, out);
+  if (typeof flags === 'number') return flags;
+  if (flags.operands.length > 0) {
+    return argsError(out, 'docker ps', 'no arguments', 'docker ps [OPTIONS]');
+  }
+  const { world } = env;
+  const filters: Filter[] = [];
+  for (const spec of flagValues(flags, 'filter')) {
+    const filter = psFilter(world, spec, out);
+    if (filter === null) return 1;
+    filters.push(filter);
+  }
+  // A status filter other than running implies --all, as in the daemon.
+  const all =
+    flagBool(flags, 'all') || flagValues(flags, 'filter').some((f) => /^(status|exited)=/.test(f));
+  const containers = world.containers
+    .filter((c) => all || c.state.status === 'running')
+    .filter((c) => filters.every((f) => f(c)))
+    .sort((a, b) => b.created - a.created);
+
+  const noTrunc = flagBool(flags, 'no-trunc');
+  if (flagBool(flags, 'quiet')) {
+    for (const c of containers) out.out((noTrunc ? c.id : shortId(c.id)) + '\n');
+    return 0;
+  }
+  const rows = containers.map((c) => psRow(world, c, noTrunc));
+  if (!renderFormat(flagValue(flags, 'format') ?? PS_DEFAULT, rows, PS_HEADERS, out)) return 1;
+  for (const c of containers) discoverContainer(out, c);
+  return 0;
+};
+
+// --- docker images ---
+
+const IMAGES_SPEC: CommandSpec = {
+  path: 'docker images',
+  flags: [
+    { long: 'all', short: 'a' },
+    { long: 'quiet', short: 'q' },
+    { long: 'no-trunc' },
+    { long: 'format', value: true },
+    { long: 'filter', short: 'f', value: true },
+  ],
+  unsupported: ['digests', 'tree'],
+};
+
+const IMAGES_HEADERS = {
+  Repository: 'REPOSITORY',
+  Tag: 'TAG',
+  ID: 'IMAGE ID',
+  CreatedSince: 'CREATED',
+  CreatedAt: 'CREATED AT',
+  Size: 'SIZE',
+  Digest: 'DIGEST',
+};
+
+const IMAGES_DEFAULT = 'table {{.Repository}}\t{{.Tag}}\t{{.ID}}\t{{.CreatedSince}}\t{{.Size}}';
+
+function splitRef(ref: string): [string, string] {
+  const colon = ref.lastIndexOf(':');
+  return [ref.slice(0, colon), ref.slice(colon + 1)];
+}
+
+/** Docker's reference filter: a glob on `repo` or `repo:tag`. */
+function refMatches(pattern: string, repo: string, tag: string): boolean {
+  const regex = new RegExp(
+    '^' +
+      pattern
+        .replace(/[.+^${}()|[\]\\]/g, '\\$&')
+        .replace(/\*/g, '[^/]*')
+        .replace(/\?/g, '[^/]') +
+      '$',
+  );
+  return pattern.includes(':') ? regex.test(`${repo}:${tag}`) : regex.test(repo);
+}
+
+export const images: DockerCommand = (args, env, out) => {
+  const flags = parseOrFail(args, IMAGES_SPEC, out);
+  if (typeof flags === 'number') return flags;
+  if (flags.operands.length > 1) {
+    return argsError(
+      out,
+      'docker images',
+      'at most 1 argument',
+      'docker images [OPTIONS] [REPOSITORY[:TAG]]',
+    );
+  }
+  const patterns: string[] = [...flags.operands];
+  let dangling: boolean | undefined;
+  for (const spec of flagValues(flags, 'filter')) {
+    const [key, value = ''] = spec.split(/=(.*)/s);
+    if (key === 'reference') patterns.push(value);
+    else if (key === 'dangling') dangling = value === 'true';
+    else if (['before', 'since', 'label', 'until'].includes(key ?? '')) {
+      out.err(simulatorMessage(`el filtro ${key} todavía no está disponible en este escenario`));
+      return 1;
+    } else {
+      out.err(`Error response from daemon: invalid filter '${key}'\n`);
+      return 1;
+    }
+  }
+
+  const noTrunc = flagBool(flags, 'no-trunc');
+  const rows: { image: Image; repo: string; tag: string }[] = [];
+  const sorted = [...env.world.images].sort((a, b) => b.created - a.created);
+  for (const image of sorted) {
+    const refs = image.tags.length
+      ? image.tags.map(splitRef)
+      : [['<none>', '<none>'] as [string, string]];
+    for (const [repo, tag] of refs) {
+      if (dangling !== undefined && dangling !== (image.tags.length === 0)) continue;
+      if (patterns.length && !patterns.every((p) => refMatches(p, repo, tag))) continue;
+      rows.push({ image, repo, tag });
+    }
+  }
+
+  const id = (image: Image) => (noTrunc ? `sha256:${image.id}` : shortId(image.id));
+  if (flagBool(flags, 'quiet')) {
+    for (const row of rows) out.out(id(row.image) + '\n');
+    return 0;
+  }
+  const data = rows.map(({ image, repo, tag }) => ({
+    Repository: repo,
+    Tag: tag,
+    ID: id(image),
+    CreatedSince: `${humanDuration(env.world.now - image.created)} ago`,
+    CreatedAt: goTime(image.created),
+    Size: humanSize(image.size),
+    Digest: '<none>',
+  }));
+  if (!renderFormat(flagValue(flags, 'format') ?? IMAGES_DEFAULT, data, IMAGES_HEADERS, out))
+    return 1;
+  for (const row of rows)
+    out.discovered('image', row.tag === '<none>' ? row.image.id : `${row.repo}:${row.tag}`);
+  return 0;
+};
+
+// --- docker inspect ---
+
+const INSPECT_SPEC: CommandSpec = {
+  path: 'docker inspect',
+  flags: [
+    { long: 'format', short: 'f', value: true },
+    { long: 'type', value: true },
+  ],
+  unsupported: ['size'],
+};
+
+const INSPECT_TYPES = ['container', 'image', 'network', 'volume'];
+
+/** `docker container inspect` and `docker image inspect` fix the type. */
+export function inspectCommand(fixedType?: string): DockerCommand {
+  return (args, env, out) => {
+    const spec = fixedType
+      ? {
+          ...INSPECT_SPEC,
+          path: `docker ${fixedType} inspect`,
+          flags: INSPECT_SPEC.flags.slice(0, 1),
+        }
+      : INSPECT_SPEC;
+    const flags = parseOrFail(args, spec, out);
+    if (typeof flags === 'number') return flags;
+    if (flags.operands.length === 0) {
+      return argsError(
+        out,
+        spec.path,
+        'at least 1 argument',
+        `${spec.path} [OPTIONS] ${fixedType ? fixedType.toUpperCase() : 'NAME|ID'} [${fixedType ? fixedType.toUpperCase() : 'NAME|ID'}...]`,
+      );
+    }
+    const type = fixedType ?? flagValue(flags, 'type');
+    if (type !== undefined && !INSPECT_TYPES.includes(type)) {
+      out.err(`"${type}" is not a valid value for --type\n`);
+      return 1;
+    }
+    const { world } = env;
+    const found: Record<string, unknown>[] = [];
+    const missing: string[] = [];
+    for (const ref of flags.operands) {
+      const object = inspectOne(world, ref, type, out);
+      if (object) found.push(object);
+      else missing.push(ref);
+    }
+
+    const format = flagValue(flags, 'format');
+    if (format === undefined || format === 'json') {
+      out.out(found.length ? goJson(found, '    ') + '\n' : '[]\n');
+    } else {
+      try {
+        const template = compileTemplate(format);
+        for (const object of found) out.out(template(object) + '\n');
+      } catch (error) {
+        if (!(error instanceof TemplateError)) throw error;
+        out.err(simulatorMessage(`la plantilla de -f no se pudo usar: ${error.message}`));
+        return 1;
+      }
+    }
+    if (missing.length) {
+      const noun = type === 'container' || type === 'image' ? `such ${type}` : 'such object';
+      for (const ref of missing) {
+        out.err(
+          type === 'image' ? `Error: No such image: ${ref}\n` : `Error: No ${noun}: ${ref}\n`,
+        );
+      }
+      return 1;
+    }
+    return 0;
+  };
+}
+
+function inspectOne(world: DockerWorld, ref: string, type: string | undefined, out: Out) {
+  if (type === undefined || type === 'container') {
+    const c = findContainer(world, ref);
+    if (c.ok) {
+      discoverContainer(out, c.value);
+      return inspectContainer(world, c.value);
+    }
+  }
+  if (type === undefined || type === 'image') {
+    const image = findImage(world, ref);
+    if (image) {
+      out.discovered('image', image.tags[0] ?? image.id);
+      return inspectImage(image);
+    }
+  }
+  if (type === undefined || type === 'network') {
+    const network = world.networks.find((n) => n.name === ref || n.id.startsWith(ref));
+    if (network) {
+      out.discovered('network', network.name);
+      return inspectNetwork(world, network);
+    }
+  }
+  if (type === undefined || type === 'volume') {
+    const volume = world.volumes.find((v) => v.name === ref);
+    if (volume) {
+      out.discovered('volume', volume.name);
+      return {
+        CreatedAt: new Date(volume.created).toISOString().replace('.000Z', 'Z'),
+        Driver: volume.driver,
+        Labels: goMap(volume.labels),
+        Mountpoint: `/var/lib/docker/volumes/${volume.name}/_data`,
+        Name: volume.name,
+        Options: null,
+        Scope: 'local',
+      };
+    }
+  }
+  return undefined;
+}
+
+// --- docker logs ---
+
+const LOGS_SPEC: CommandSpec = {
+  path: 'docker logs',
+  flags: [
+    { long: 'follow', short: 'f' },
+    { long: 'tail', short: 'n', value: true },
+    { long: 'since', value: true },
+    { long: 'until', value: true },
+    { long: 'timestamps', short: 't' },
+  ],
+  unsupported: ['details'],
+};
+
+/** Go `time.ParseDuration` for the usual cases: 10m, 1h30m, 90s, 1.5h. */
+function parseDuration(text: string): number | undefined {
+  const units: Record<string, number> = { ms: 1, s: 1000, m: 60_000, h: 3_600_000 };
+  if (!/^(\d+(\.\d+)?(ms|s|m|h))+$/.test(text)) return undefined;
+  let total = 0;
+  for (const [, num, , unit] of text.matchAll(/(\d+(\.\d+)?)(ms|s|m|h)/g)) {
+    total += Number(num) * (units[unit ?? 's'] ?? 0);
+  }
+  return total;
+}
+
+/** `--since`/`--until`: a relative duration, a Unix timestamp or an RFC 3339 date. */
+function parseTimeArg(text: string, now: number): number | undefined {
+  const duration = parseDuration(text);
+  if (duration !== undefined) return now - duration;
+  if (/^\d+(\.\d+)?$/.test(text)) return Number(text) * 1000;
+  if (/^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:\d{2})?)?$/.test(text)) {
+    const ms = Date.parse(
+      text.length === 10
+        ? `${text}T00:00:00Z`
+        : /Z|[+-]\d{2}:\d{2}$/.test(text)
+          ? text
+          : `${text}Z`,
+    );
+    return Number.isNaN(ms) ? undefined : ms;
+  }
+  return undefined;
+}
+
+export function formatLogLine(line: { time: number; text: string }, timestamps: boolean): string {
+  return (timestamps ? `${rfc3339Nano(line.time, 7)} ` : '') + line.text + '\n';
+}
+
+export const logs: DockerCommand = (args, env, out) => {
+  const flags = parseOrFail(args, LOGS_SPEC, out);
+  if (typeof flags === 'number') return flags;
+  if (flags.operands.length !== 1) {
+    return argsError(out, 'docker logs', 'exactly 1 argument', 'docker logs [OPTIONS] CONTAINER');
+  }
+  const { world } = env;
+  const found = findContainer(world, flags.operands[0] ?? '');
+  if (!found.ok) {
+    out.err(found.error + '\n');
+    return 1;
+  }
+  const container = found.value;
+
+  const sinceArg = flagValue(flags, 'since');
+  const untilArg = flagValue(flags, 'until');
+  const since = sinceArg === undefined ? -Infinity : parseTimeArg(sinceArg, world.now);
+  const until = untilArg === undefined ? Infinity : parseTimeArg(untilArg, world.now);
+  if (since === undefined || until === undefined) {
+    out.err(
+      simulatorMessage(
+        `ese formato de fecha para --since/--until todavía no está disponible. Probá con algo como 10m, 1h o 2025-12-08T09:00:00`,
+      ),
+    );
+    return 1;
+  }
+  const tailArg = flagValue(flags, 'tail') ?? 'all';
+  const tail = tailArg === 'all' ? Infinity : Number.parseInt(tailArg, 10);
+  if (Number.isNaN(tail)) {
+    out.err(simulatorMessage(`--tail espera un número o all`));
+    return 1;
+  }
+
+  let lines = container.logs.filter((l) => l.time >= since && l.time <= until);
+  if (tail !== Infinity) lines = tail <= 0 ? [] : lines.slice(-tail);
+  const timestamps = flagBool(flags, 'timestamps');
+  for (const line of lines) out.write(line.stream, formatLogLine(line, timestamps));
+  discoverContainer(out, container);
+
+  const follow = flagBool(flags, 'follow');
+  if (follow && container.state.status === 'running' && untilArg === undefined) {
+    if (!env.context.stdoutIsTTY) {
+      out.err(
+        simulatorMessage(
+          'seguir los logs (-f) a través de un pipe todavía no está disponible. Probá sin -f, o con -f sin pipe',
+        ),
+      );
+      return 1;
+    }
+    out.stream = { containerId: container.id, printed: container.logs.length, timestamps };
+  }
+  return 0;
+};
+
+// --- docker compose ps ---
+
+const COMPOSE_PS_SPEC: CommandSpec = {
+  path: 'docker compose ps',
+  flags: [
+    { long: 'all', short: 'a' },
+    { long: 'quiet', short: 'q' },
+    { long: 'services' },
+    { long: 'format', value: true },
+    { long: 'no-trunc' },
+  ],
+  unsupported: ['filter', 'status', 'orphans'],
+};
+
+const COMPOSE_HEADERS = {
+  Name: 'NAME',
+  Image: 'IMAGE',
+  Command: 'COMMAND',
+  Service: 'SERVICE',
+  RunningFor: 'CREATED',
+  Status: 'STATUS',
+  Ports: 'PORTS',
+  State: 'STATE',
+  ID: 'CONTAINER ID',
+};
+
+const COMPOSE_DEFAULT =
+  'table {{.Name}}\t{{.Image}}\t{{.Command}}\t{{.Service}}\t{{.RunningFor}}\t{{.Status}}\t{{.Ports}}';
+
+const COMPOSE_FILES = ['compose.yaml', 'compose.yml', 'docker-compose.yml', 'docker-compose.yaml'];
+
+/** Global `docker compose` options that come before the subcommand. */
+export interface ComposeOptions {
+  project?: string;
+  files: string[];
+}
+
+/**
+ * Compose looks for a compose file in the current directory and its parents. The project name is
+ * the `name:` of the file or, if missing, the name of its directory.
+ */
+function resolveProject(env: CommandEnv, options: ComposeOptions, out: Out): string | undefined {
+  const { shell } = env;
+  const readFile = (path: string) => {
+    const found = lookup(shell.fs, shell.cwd, path, shell.user);
+    if (!found.ok || found.node.kind !== 'file')
+      return { path, ok: false as const, error: found.ok ? 'EISDIR' : found.error };
+    return { path: found.path, ok: true as const, content: found.node.content };
+  };
+
+  let file: { path: string; content: string } | undefined;
+  if (options.files.length) {
+    const read = readFile(options.files[0] ?? '');
+    if (!read.ok) {
+      const abs = normalizePath(options.files[0] ?? '', shell.cwd, shell.home);
+      out.err(
+        `open ${abs}: ${read.error === 'EACCES' ? 'permission denied' : 'no such file or directory'}\n`,
+      );
+      return undefined;
+    }
+    file = read;
+  } else {
+    let dir = shell.cwd;
+    for (;;) {
+      for (const name of COMPOSE_FILES) {
+        const read = readFile(`${dir === '/' ? '' : dir}/${name}`);
+        if (read.ok) {
+          file = read;
+          break;
+        }
+      }
+      if (file || dir === '/') break;
+      dir = dir.slice(0, dir.lastIndexOf('/')) || '/';
+    }
+  }
+
+  if (options.project) return options.project;
+  if (!file) {
+    out.err('no configuration file provided: not found\n');
+    return undefined;
+  }
+  const named = /^name:\s*["']?([a-z0-9][a-z0-9_-]*)["']?\s*$/m.exec(file.content);
+  if (named?.[1]) return named[1];
+  const dir = file.path.slice(0, file.path.lastIndexOf('/'));
+  return (dir.slice(dir.lastIndexOf('/') + 1) || '/').toLowerCase().replace(/[^a-z0-9_-]/g, '');
+}
+
+export function composePs(options: ComposeOptions): DockerCommand {
+  return (args, env, out) => {
+    const flags = parseOrFail(args, COMPOSE_PS_SPEC, out);
+    if (typeof flags === 'number') return flags;
+    const project = resolveProject(env, options, out);
+    if (project === undefined) return 1;
+    const { world } = env;
+    const services = flags.operands;
+    const containers = world.containers
+      .filter((c) => c.config.labels['com.docker.compose.project'] === project)
+      .filter((c) => flagBool(flags, 'all') || c.state.status === 'running')
+      .filter(
+        (c) =>
+          services.length === 0 ||
+          services.includes(c.config.labels['com.docker.compose.service'] ?? ''),
+      )
+      .sort((a, b) => (a.name < b.name ? -1 : 1));
+
+    for (const service of services) {
+      if (
+        !world.containers.some(
+          (c) =>
+            c.config.labels['com.docker.compose.project'] === project &&
+            c.config.labels['com.docker.compose.service'] === service,
+        )
+      ) {
+        out.err(`no such service: ${service}\n`);
+        return 1;
+      }
+    }
+
+    if (flagBool(flags, 'services')) {
+      const names = [
+        ...new Set(containers.map((c) => c.config.labels['com.docker.compose.service'] ?? '')),
+      ];
+      for (const name of names) out.out(name + '\n');
+      return 0;
+    }
+    if (flagBool(flags, 'quiet')) {
+      for (const c of containers) out.out(c.id + '\n');
+      return 0;
+    }
+    const noTrunc = flagBool(flags, 'no-trunc');
+    const rows = containers.map((c) => ({
+      ...psRow(world, c, noTrunc),
+      ID: c.id,
+      Name: c.name,
+      Service: c.config.labels['com.docker.compose.service'] ?? '',
+      Ports: portsText(c),
+    }));
+    if (!renderFormat(flagValue(flags, 'format') ?? COMPOSE_DEFAULT, rows, COMPOSE_HEADERS, out))
+      return 1;
+    for (const c of containers) discoverContainer(out, c);
+    out.discovered('file', 'compose.yaml');
+    return 0;
+  };
+}

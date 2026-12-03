@@ -1,0 +1,316 @@
+/**
+ * `docker inspect` objects, in the field order of the Docker Engine API (v1.47).
+ * They carry the fields that matter in the chapters; a real one has more (see
+ * docs/architecture/simplifications.md).
+ */
+import { hexId, rfc3339Nano, shortId } from './format';
+import { goMap, goNilFields } from './template';
+import type { Container, DockerWorld, Image, Network } from './types';
+
+const DOCKER_ROOT = '/var/lib/docker';
+
+function exposedPortsObject(ports: string[]): Record<string, unknown> | null {
+  if (ports.length === 0) return null;
+  return goMap(Object.fromEntries(ports.map((p) => [p, {}])));
+}
+
+function portBindings(container: Container) {
+  const byPort: Record<string, { HostIp: string; HostPort: string }[]> = {};
+  for (const b of container.config.ports) {
+    const key = `${b.containerPort}/${b.protocol}`;
+    (byPort[key] ??= []).push({
+      HostIp: b.hostIp === '0.0.0.0' ? '' : b.hostIp,
+      HostPort: String(b.hostPort),
+    });
+  }
+  return goMap(byPort);
+}
+
+function networkPorts(container: Container) {
+  if (container.state.status !== 'running') return goMap({});
+  const ports: Record<string, { HostIp: string; HostPort: string }[] | null> = {};
+  for (const p of container.config.exposedPorts) ports[p] = null;
+  for (const b of container.config.ports) {
+    const key = `${b.containerPort}/${b.protocol}`;
+    const list = ports[key] ?? [];
+    list.push({ HostIp: b.hostIp, HostPort: String(b.hostPort) });
+    if (b.hostIp === '0.0.0.0') list.push({ HostIp: '::', HostPort: String(b.hostPort) });
+    ports[key] = list;
+  }
+  return goMap(ports);
+}
+
+const ZERO_TIME = '0001-01-01T00:00:00Z';
+
+export function inspectContainer(
+  world: DockerWorld,
+  container: Container,
+): Record<string, unknown> {
+  const { config, state } = container;
+  const [path = '', ...args] = [...config.entrypoint, ...config.cmd];
+  const running = state.status === 'running';
+  const dir = `${DOCKER_ROOT}/containers/${container.id}`;
+  const networks = Object.fromEntries(
+    config.networks.map((n) => {
+      const network = world.networks.find((w) => w.name === n.name);
+      return [
+        n.name,
+        {
+          IPAMConfig: null,
+          Links: null,
+          Aliases: n.aliases,
+          MacAddress: running ? macAddress(container.ipAddress) : '',
+          DriverOpts: null,
+          NetworkID: network?.id ?? '',
+          EndpointID: running ? hexId(`${container.id}/endpoint`) : '',
+          Gateway: running ? (network?.gateway ?? '') : '',
+          IPAddress: running ? container.ipAddress : '',
+          IPPrefixLen: running ? 16 : 0,
+          IPv6Gateway: '',
+          GlobalIPv6Address: '',
+          GlobalIPv6PrefixLen: 0,
+          DNSNames: running
+            ? [
+                container.name,
+                ...n.aliases.filter((a) => a !== container.name),
+                shortId(container.id),
+              ]
+            : null,
+        },
+      ];
+    }),
+  );
+
+  const result: Record<string, unknown> = {
+    Id: container.id,
+    Created: rfc3339Nano(container.created, 1),
+    Path: path,
+    Args: args,
+    State: goNilFields(
+      {
+        Status: state.status,
+        Running: running,
+        Paused: state.status === 'paused',
+        Restarting: state.status === 'restarting',
+        OOMKilled: state.oomKilled,
+        Dead: state.status === 'dead',
+        Pid: running ? state.pid : 0,
+        ExitCode: state.exitCode,
+        Error: '',
+        StartedAt: state.startedAt ? rfc3339Nano(state.startedAt, 2) : ZERO_TIME,
+        FinishedAt: state.finishedAt ? rfc3339Nano(state.finishedAt, 3) : ZERO_TIME,
+        ...(state.health ? { Health: { Status: state.health, FailingStreak: 0, Log: [] } } : {}),
+      },
+      state.health ? [] : ['Health'],
+    ),
+    Image: `sha256:${container.imageId}`,
+    ResolvConfPath: `${dir}/resolv.conf`,
+    HostnamePath: `${dir}/hostname`,
+    HostsPath: `${dir}/hosts`,
+    LogPath: `${dir}/${container.id}-json.log`,
+    Name: `/${container.name}`,
+    RestartCount: state.restartCount,
+    Driver: 'overlay2',
+    Platform: 'linux',
+    MountLabel: '',
+    ProcessLabel: '',
+    AppArmorProfile: 'docker-default',
+    ExecIDs: null,
+    HostConfig: {
+      Binds: config.mounts
+        .filter((m) => m.type === 'bind')
+        .map((m) => `${m.name}:${m.destination}`),
+      ContainerIDFile: '',
+      LogConfig: { Type: 'json-file', Config: goMap({}) },
+      NetworkMode: config.networks[0]?.name ?? 'bridge',
+      PortBindings: portBindings(container),
+      RestartPolicy: {
+        Name: config.restartPolicy.name,
+        MaximumRetryCount: config.restartPolicy.maximumRetryCount,
+      },
+      AutoRemove: false,
+      VolumeDriver: '',
+      VolumesFrom: null,
+      Privileged: false,
+      PublishAllPorts: false,
+      ReadonlyRootfs: false,
+      ShmSize: 67108864,
+      Runtime: 'runc',
+      Memory: config.memoryLimit,
+      // TODO(reference): MemorySwap the daemon reports when only --memory / mem_limit is set.
+      MemorySwap: config.memoryLimit ? config.memoryLimit * 2 : 0,
+      NanoCpus: 0,
+      CpuShares: 0,
+    },
+    Mounts: config.mounts.map((m) =>
+      m.type === 'volume'
+        ? {
+            Type: 'volume',
+            Name: m.name,
+            Source: `${DOCKER_ROOT}/volumes/${m.name}/_data`,
+            Destination: m.destination,
+            Driver: 'local',
+            Mode: 'z',
+            RW: !m.readOnly,
+            Propagation: '',
+          }
+        : {
+            Type: 'bind',
+            Source: m.name,
+            Destination: m.destination,
+            Mode: '',
+            RW: !m.readOnly,
+            Propagation: 'rprivate',
+          },
+    ),
+    Config: {
+      Hostname: shortId(container.id),
+      Domainname: '',
+      User: config.user,
+      AttachStdin: false,
+      AttachStdout: true,
+      AttachStderr: true,
+      ExposedPorts: exposedPortsObject(config.exposedPorts),
+      Tty: false,
+      OpenStdin: false,
+      StdinOnce: false,
+      Env: config.env,
+      Cmd: config.cmd.length ? config.cmd : null,
+      ...(config.healthcheck
+        ? {
+            Healthcheck: {
+              Test: config.healthcheck.test,
+              Interval: config.healthcheck.interval,
+              Timeout: config.healthcheck.timeout,
+              Retries: config.healthcheck.retries,
+            },
+          }
+        : {}),
+      Image: container.image,
+      Volumes: null,
+      WorkingDir: config.workingDir,
+      Entrypoint: config.entrypoint.length ? config.entrypoint : null,
+      OnBuild: null,
+      Labels: goMap(config.labels),
+    },
+    NetworkSettings: {
+      Bridge: '',
+      SandboxID: running ? hexId(`${container.id}/sandbox`) : '',
+      SandboxKey: running
+        ? `/var/run/docker/netns/${hexId(`${container.id}/netns`).slice(0, 12)}`
+        : '',
+      Ports: networkPorts(container),
+      HairpinMode: false,
+      LinkLocalIPv6Address: '',
+      LinkLocalIPv6PrefixLen: 0,
+      SecondaryIPAddresses: null,
+      SecondaryIPv6Addresses: null,
+      EndpointID: '',
+      Gateway: '',
+      GlobalIPv6Address: '',
+      GlobalIPv6PrefixLen: 0,
+      IPAddress: '',
+      IPPrefixLen: 0,
+      IPv6Gateway: '',
+      MacAddress: '',
+      Networks: goMap(networks),
+    },
+  };
+  return result;
+}
+
+/** Docker derives the MAC of a container from its IPv4 address: 02:42:ac:12:00:03. */
+function macAddress(ip: string): string {
+  const bytes = ip.split('.').map((n) => Number(n).toString(16).padStart(2, '0'));
+  return ['02', '42', ...bytes].join(':');
+}
+
+export function inspectImage(image: Image): Record<string, unknown> {
+  const { config } = image;
+  return {
+    Id: `sha256:${image.id}`,
+    RepoTags: image.tags,
+    RepoDigests: [],
+    Parent: '',
+    Comment: 'buildkit.dockerfile.v0',
+    Created: rfc3339Nano(image.created, 4),
+    DockerVersion: '',
+    Author: '',
+    Config: {
+      Hostname: '',
+      Domainname: '',
+      User: config.user,
+      AttachStdin: false,
+      AttachStdout: false,
+      AttachStderr: false,
+      ExposedPorts: exposedPortsObject(config.exposedPorts),
+      Tty: false,
+      OpenStdin: false,
+      StdinOnce: false,
+      Env: config.env,
+      Cmd: config.cmd,
+      Image: '',
+      Volumes: null,
+      WorkingDir: config.workingDir,
+      Entrypoint: config.entrypoint.length ? config.entrypoint : null,
+      OnBuild: null,
+      Labels: Object.keys(config.labels).length ? goMap(config.labels) : null,
+    },
+    Architecture: image.architecture,
+    Os: image.os,
+    Size: image.size,
+    GraphDriver: {
+      Data: {
+        MergedDir: `${DOCKER_ROOT}/overlay2/${hexId(`${image.id}/layer`)}/merged`,
+        UpperDir: `${DOCKER_ROOT}/overlay2/${hexId(`${image.id}/layer`)}/diff`,
+        WorkDir: `${DOCKER_ROOT}/overlay2/${hexId(`${image.id}/layer`)}/work`,
+      },
+      Name: 'overlay2',
+    },
+    RootFS: {
+      Type: 'layers',
+      Layers: [0, 1, 2, 3].map((i) => `sha256:${hexId(`${image.id}/rootfs/${i}`)}`),
+    },
+    Metadata: { LastTagTime: ZERO_TIME },
+  };
+}
+
+export function inspectNetwork(world: DockerWorld, network: Network): Record<string, unknown> {
+  const containers = world.containers.filter(
+    (c) => c.state.status === 'running' && c.config.networks.some((n) => n.name === network.name),
+  );
+  return {
+    Name: network.name,
+    Id: network.id,
+    Created: rfc3339Nano(network.created, 5),
+    Scope: 'local',
+    Driver: network.driver,
+    EnableIPv6: false,
+    IPAM: {
+      Driver: 'default',
+      Options: null,
+      Config: [{ Subnet: network.subnet, Gateway: network.gateway }],
+    },
+    Internal: false,
+    Attachable: false,
+    Ingress: false,
+    ConfigFrom: { Network: '' },
+    ConfigOnly: false,
+    Containers: goMap(
+      Object.fromEntries(
+        containers.map((c) => [
+          c.id,
+          {
+            Name: c.name,
+            EndpointID: hexId(`${c.id}/endpoint`),
+            MacAddress: macAddress(c.ipAddress),
+            IPv4Address: `${c.ipAddress}/16`,
+            IPv6Address: '',
+          },
+        ]),
+      ),
+    ),
+    Options: goMap({}),
+    Labels: goMap(network.labels),
+  };
+}

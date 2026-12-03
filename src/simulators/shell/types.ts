@@ -67,15 +67,21 @@ export interface ShellResult {
   output?: OutputChunk[];
 }
 
+/** Whether stdin and stdout of an external command are the terminal or a pipe. */
+export interface ExternalContext {
+  stdinIsTTY: boolean;
+  stdoutIsTTY: boolean;
+}
+
 /**
- * External command (e.g. `docker` in B2). Receives argv without the name, stdin (from a pipe;
- * `''` without a pipe) and the state.
- *
- * Open design: in B2 the result may gain an optional stream field (`logs -f`) without breaking
- * this type. Not implemented today.
+ * External command (e.g. `docker`). Receives argv without the name, stdin (from a pipe; `''`
+ * without a pipe), the state and whether it runs on a terminal or inside a pipe. Effects outside
+ * the shell (a stream, a nested session) are collected by whoever provides the command: see
+ * `src/simulators/docker/machine.ts`.
  */
 export type ExternalCommand = (
   args: string[],
   stdin: string,
   state: ShellState,
+  context: ExternalContext,
 ) => Omit<ShellResult, 'clear'>;

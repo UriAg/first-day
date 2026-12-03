@@ -258,6 +258,7 @@ const HELP_LINES: [string, string][] = [
   ['tail [-n N] [archivo...]', 'últimas líneas (10 por defecto)'],
   ['echo [texto...]', 'imprimir texto (expande $VARIABLES)'],
   ['whoami, hostname', 'tu usuario y el nombre del servidor'],
+  ['printenv [VAR...], env', 'ver las variables de entorno'],
   ['history', 'los comandos que ejecutaste'],
   ['clear', 'limpiar la pantalla (o Ctrl+L)'],
   ['help [comando]', 'esta ayuda'],

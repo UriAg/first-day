@@ -6,8 +6,8 @@ import { formatClock, formatLongDate, formatMonth, monthGrid } from './clock';
 
 describe('panel clock', () => {
   it('uses the short Spanish format', () => {
-    expect(formatClock(new Date(2026, 11, 3, 16, 16))).toBe('jue 3 de dic, 16:16');
-    expect(formatClock(new Date(2026, 0, 5, 9, 5))).toBe('lun 5 de ene, 09:05');
+    expect(formatClock(new Date(Date.UTC(2026, 11, 3, 16, 16)))).toBe('jue 3 de dic, 16:16');
+    expect(formatClock(new Date(Date.UTC(2026, 0, 5, 9, 5)))).toBe('lun 5 de ene, 09:05');
   });
 });
 
@@ -21,8 +21,8 @@ describe('calendar', () => {
   });
 
   it('names the day and the month in Spanish', () => {
-    expect(formatLongDate(new Date(2026, 11, 3))).toBe('jueves, 3 de diciembre');
-    expect(formatMonth(new Date(2026, 11, 3))).toBe('diciembre de 2026');
+    expect(formatLongDate(new Date(Date.UTC(2026, 11, 3)))).toBe('jueves, 3 de diciembre');
+    expect(formatMonth(new Date(Date.UTC(2026, 11, 3)))).toBe('diciembre de 2026');
   });
 });
 

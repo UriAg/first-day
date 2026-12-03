@@ -1,6 +1,6 @@
 # Chapter 1 — Docker: "Primer día en Lumen"
 
-> Chapter script. **Version 0.3 — iteration 2 (onboarding Wiki)** (see the [iteration log](iterations.md)).
+> Chapter script. **Version 0.4 — iteration 3 (Act 1 world details)** (see the [iteration log](iterations.md)).
 > Follows the [chapter template](../../docs/content/chapter-template.md) and the [teaching principles](../../docs/content/teaching-principles.md).
 > MVP = Acts 1 to 3. Acts 4 to 7 are sketched for the following deliveries.
 > Basis: [research](research.md) + real production experience as reinforcement.
@@ -55,6 +55,28 @@ Started with Docker Compose from `/srv/lumen` (project `lumen`). Services have a
 - Local images: `lumen-api` and `lumen-web` with the tags `4f2a91c` (current) and `latest` (same ID), plus `9c1d2e0` (the previous version, not in use). Seeded for the Act 4 rollback and the Act 7 cleanup.
 - API variables: `DB_HOST=db` (the **service** name), `REDIS_HOST=redis`.
 - **How the variables arrive:** each service declares in `environment:` only the ones it uses, interpolated from `.env` (`PAYMENT_API_KEY: ${PAYMENT_API_KEY}` in `api`, `SMTP_PASSWORD: ${SMTP_PASSWORD}` in `worker`). So when a variable changes in `.env`, `docker compose up -d` recreates **only** the services that use it. This behavior is real and is the basis of Acts 2 and 4. If the services shared an `env_file`, all of them would be recreated; that is left as a note in the Manual.
+
+#### World details for Act 1 (what the simulator shows)
+
+Decided in iteration 3 so the simulator does not invent them. IDs, digests and exact byte sizes are implementation data: the code picks them, deterministic and consistent between commands.
+
+- **Time.** The server and the notebook use the same time zone, UTC, so `ls -l`, `docker logs -t`, `inspect` and the panel clock agree. Act 1 starts on **Monday at 09:40**, in early December. The clock then advances with real time (1 simulated second = 1 real second).
+- **Last deploy:** the previous Friday at 18:20, when `4f2a91c` was deployed with `docker compose up -d`. So `web`, `api` and `worker` show `Up 2 days`; `migrations` shows `Exited (0) 2 days ago`, a few seconds after starting. `redis` and `db` were not recreated by that deploy and show `Up 3 weeks`. `compose.yaml` has the deploy's date; `.env` is older.
+- **Images:** `lumen-api` and `lumen-web` were built on the CI the day of each deploy; `9c1d2e0` is about two weeks older. Sizes are plausible for each base: an API on Node about 200–250 MB, nginx with the front end about 50 MB, `redis:7.2` and `mysql:8.0` as on Docker Hub.
+- **Logs** (`docker logs` shows only what the process wrote since its container started):
+  - `api`: a short NestJS start-up (modules loaded, connected to `db` and `redis`, `Nest application successfully started`, listening on 3000), then one line per HTTP request: method, path, status and time. Healthchecks do not log.
+  - `web`: nginx's start-up notices and access log lines for each request from the store.
+  - `worker`: start-up, then every few minutes a line about processed emails and invoices.
+  - `migrations`: the migrations it ran (all already applied: `No pending migrations`) and its exit.
+  - `redis` and `db`: their usual start-up lines.
+  - Logs carry no personal data: orders and customers appear only as numeric IDs.
+- **Inside the containers** (`docker exec`):
+  - `lumen-api`, `lumen-worker` and `lumen-migrations` (same image): Alpine with Node, working directory `/app`, user `node`. The image includes `curl` because the healthcheck uses it. An interactive `sh` shows the BusyBox prompt `/app $` (`/app #` with `-u 0`).
+  - `lumen-web`: Alpine with nginx, working directory `/`, user `root`.
+  - The environment each container sees is the one in `compose.yaml` interpolated from `.env`, plus what the image defines (`PATH`, `NODE_ENV=production`, `HOSTNAME` = the short container ID).
+  - The container filesystem only has what the missions need (`/app/package.json`, `/app/dist/`, `/etc/os-release`…). Anything else is answered honestly by the simulator.
+- **`docker exec` without `-it`** runs the command and returns its output; `docker exec lumen-api sh` without `-it` returns immediately with no output, as in real Docker.
+- **The store's requests** reach the logs from B4 on, when the Browser is connected. Until then, a `curl` from inside a container also produces the matching log lines.
 
 ### Prologue — "Tu escritorio" _(3 to 4 minutes)_
 

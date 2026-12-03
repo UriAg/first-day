@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { MenuIcon, NetworkIcon, VolumeIcon } from './icons';
 import { formatClock, formatLongDate, formatMonth, monthGrid } from './clock';
+import { useNow } from './simClock';
 import type { AppDefinition } from './types';
 import type { WindowAction, WindowState } from './windows/windowManager';
 
@@ -206,12 +207,8 @@ function useDismiss(
 
 /** Panel clock. Clicking it shows the month calendar, like on real desktops. */
 function Clock() {
-  const [now, setNow] = useState(() => new Date());
+  const now = useNow(5_000);
   const [open, setOpen] = useState(false);
-  useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), 15_000);
-    return () => clearInterval(timer);
-  }, []);
   return (
     <>
       <button
@@ -233,7 +230,7 @@ const WEEKDAYS = ['lu', 'ma', 'mi', 'ju', 'vi', 'sá', 'do'];
 function Calendar({ today, onClose }: { today: Date; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   useDismiss(ref, '.panel__clock', onClose);
-  const weeks = monthGrid(today.getFullYear(), today.getMonth());
+  const weeks = monthGrid(today.getUTCFullYear(), today.getUTCMonth());
   return (
     <div className="calendar" ref={ref} role="dialog" aria-label="Calendario">
       <p className="calendar__today">{formatLongDate(today)}</p>
@@ -254,8 +251,8 @@ function Calendar({ today, onClose }: { today: Date; onClose: () => void }) {
               {week.map((day, j) => (
                 <td
                   key={j}
-                  className={day === today.getDate() ? 'calendar__day--today' : undefined}
-                  aria-current={day === today.getDate() ? 'date' : undefined}
+                  className={day === today.getUTCDate() ? 'calendar__day--today' : undefined}
+                  aria-current={day === today.getUTCDate() ? 'date' : undefined}
                 >
                   {day ?? ''}
                 </td>

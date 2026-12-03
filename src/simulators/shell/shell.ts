@@ -4,6 +4,7 @@
  */
 import { cat } from './builtins/cat';
 import { cd, clear, echo, help, history, hostname, pwd, whoami } from './builtins/basic';
+import { env, printenv } from './builtins/env';
 import { grep } from './builtins/grep';
 import { head, tail } from './builtins/headtail';
 import { ls } from './builtins/ls';
@@ -23,6 +24,8 @@ const BUILTINS = new Map<string, Builtin>([
   ['tail', tail],
   ['echo', echo],
   ['whoami', whoami],
+  ['printenv', printenv],
+  ['env', env],
   ['hostname', hostname],
   ['clear', clear],
   ['history', history],
@@ -48,7 +51,6 @@ const NOT_SIMULATED = new Set([
   'df',
   'diff',
   'du',
-  'env',
   'exit',
   'export',
   'file',
@@ -67,7 +69,6 @@ const NOT_SIMULATED = new Set([
   'mv',
   'nano',
   'ping',
-  'printenv',
   'ps',
   'rm',
   'rmdir',
@@ -248,7 +249,10 @@ function runCommand(fields: string[], ctx: CommandContext, io: Io): PipelineOutc
   if (Object.hasOwn(ctx.externals, name)) {
     const external = ctx.externals[name];
     if (external !== undefined) {
-      const result = external(args, ctx.stdin ?? '', state);
+      const result = external(args, ctx.stdin ?? '', state, {
+        stdinIsTTY: ctx.stdin === null,
+        stdoutIsTTY: ctx.stdoutIsTTY,
+      });
       if (result.output !== undefined) {
         for (const chunk of result.output) io.write(chunk.stream, chunk.text);
       } else {

@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LUMEN } from '../companies';
 import { baseDirs, baseFiles, baseMeta } from '../chapters/docker/world/files';
+import { act1World } from '../chapters/docker/world/act1';
+import { lumenBehaviors } from '../chapters/docker/apps/lumen';
+import { DockerServer } from './dockerServer';
+import { useSimClock } from './simClock';
 import {
   LUCIA,
   STORE_URL,
@@ -49,11 +53,20 @@ const titleFromPrompt = (prompt: string) => prompt.replace(/\$ $/, '').replace('
 
 /**
  * Each Terminal window is a new SSH session: closing and reopening it starts again in `~`.
- * The server files do not depend on the session (in B2 they move to the world state).
+ * The Docker world is the server's, shared by every window.
  */
-function TerminalApp({ focused, setTitle }: AppContext) {
-  const session = useShellSession({ files: baseFiles, dirs: baseDirs, meta: baseMeta });
-  const { prompt, run: runLine } = session;
+function TerminalApp({ focused, setTitle, server }: AppContext & { server: DockerServer }) {
+  const session = useShellSession({ server, files: baseFiles, dirs: baseDirs, meta: baseMeta });
+  const { prompt, run: runLine, busy, interrupt, pollOutput } = session;
+
+  const subscribe = useCallback(
+    (write: (text: string, done: boolean) => void) =>
+      server.subscribe(() => {
+        const result = pollOutput();
+        if (result.text || result.done) write(result.text, result.done);
+      }),
+    [server, pollOutput],
+  );
 
   useEffect(() => {
     setTitle(titleFromPrompt(prompt()));
@@ -68,7 +81,17 @@ function TerminalApp({ focused, setTitle }: AppContext) {
     [runLine, prompt, setTitle],
   );
 
-  return <Terminal prompt={prompt} run={run} banner={BANNER} focused={focused} />;
+  return (
+    <Terminal
+      prompt={prompt}
+      run={run}
+      banner={BANNER}
+      focused={focused}
+      busy={busy}
+      onInterrupt={interrupt}
+      subscribe={subscribe}
+    />
+  );
 }
 
 /**
@@ -82,6 +105,15 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
   const [readCount, setReadCount] = useState(0);
   const [notifications, setNotifications] = useState<DesktopNotification[]>([]);
   const [browserRequest, setBrowserRequest] = useState<{ url: string; seq: number }>();
+
+  // prod-01: one Docker world for the whole desktop, advanced by the simulated clock.
+  const clock = useSimClock();
+  const [server] = useState(() => new DockerServer(act1World(), lumenBehaviors));
+  useEffect(() => {
+    server.tick(clock.now());
+    const timer = setInterval(() => server.tick(clock.now()), 1_000);
+    return () => clearInterval(timer);
+  }, [server, clock]);
 
   // A message arriving with the chat in the background raises a notification, like on a real desktop.
   const onDeliver = useCallback((message: DeliveredMessage, index: number) => {
@@ -145,7 +177,7 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
         defaultSize: { width: 760, height: 480 },
         onDesktop: true,
         pinned: true,
-        render: (ctx) => <TerminalApp {...ctx} />,
+        render: (ctx) => <TerminalApp {...ctx} server={server} />,
       },
       {
         id: BROWSER_ID,
@@ -185,7 +217,7 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
         render: () => <Guide chapter="Docker" stage="Prólogo" />,
       },
     ],
-    [conversations, browserRequest],
+    [conversations, browserRequest, server],
   );
 
   return (

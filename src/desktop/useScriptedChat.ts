@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { formatTime } from './clock';
+import { useSimClock } from './simClock';
 
 export interface ScriptStep {
   text: string;
@@ -23,6 +24,7 @@ export function useScriptedChat(
   chatOpened: boolean,
   onDeliver: (message: DeliveredMessage, index: number) => void,
 ) {
+  const clock = useSimClock();
   const [delivered, setDelivered] = useState<DeliveredMessage[]>([]);
   const [typing, setTyping] = useState(false);
   const onDeliverRef = useRef(onDeliver);
@@ -39,7 +41,7 @@ export function useScriptedChat(
     const typingTimer =
       next.typingMs > 0 ? setTimeout(() => setTyping(true), next.delayMs) : undefined;
     const sendTimer = setTimeout(() => {
-      const message = { text: next.text, time: formatTime(new Date()) };
+      const message = { text: next.text, time: formatTime(new Date(clock.now())) };
       setTyping(false);
       setDelivered((prev) => [...prev, message]);
       onDeliverRef.current(message, index);
@@ -48,7 +50,7 @@ export function useScriptedChat(
       clearTimeout(typingTimer);
       clearTimeout(sendTimer);
     };
-  }, [next, ready, index]);
+  }, [next, ready, index, clock]);
 
   return { delivered, typing };
 }

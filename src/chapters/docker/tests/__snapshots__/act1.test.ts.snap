@@ -1,0 +1,69 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`M1.1 — ¿Qué hay corriendo? > docker ps lists the 5 running services with state and ports (golden) 1`] = `
+"CONTAINER ID   IMAGE               COMMAND                  CREATED       STATUS                PORTS                                 NAMES
+50ca56d46db0   lumen-web:4f2a91c   "/docker-entrypoint.…"   2 days ago    Up 2 days             0.0.0.0:80->80/tcp, [::]:80->80/tcp   lumen-web
+9fc3b88489dc   lumen-api:4f2a91c   "docker-entrypoint.s…"   2 days ago    Up 2 days             3000/tcp                              lumen-worker
+fcfef2c61214   lumen-api:4f2a91c   "docker-entrypoint.s…"   2 days ago    Up 2 days (healthy)   3000/tcp                              lumen-api
+ae6236247376   redis:7.2           "docker-entrypoint.s…"   3 weeks ago   Up 3 weeks            6379/tcp                              lumen-redis
+f8c6c8e0879e   mysql:8.0           "docker-entrypoint.s…"   3 weeks ago   Up 3 weeks            3306/tcp, 33060/tcp                   lumen-db
+"
+`;
+
+exports[`M1.2 — ¿Hay algo que no esté corriendo? > docker ps -a shows lumen-migrations Exited (0) (golden) 1`] = `
+"CONTAINER ID   IMAGE               COMMAND                  CREATED       STATUS                  PORTS                                 NAMES
+50ca56d46db0   lumen-web:4f2a91c   "/docker-entrypoint.…"   2 days ago    Up 2 days               0.0.0.0:80->80/tcp, [::]:80->80/tcp   lumen-web
+9fc3b88489dc   lumen-api:4f2a91c   "docker-entrypoint.s…"   2 days ago    Up 2 days               3000/tcp                              lumen-worker
+fcfef2c61214   lumen-api:4f2a91c   "docker-entrypoint.s…"   2 days ago    Up 2 days (healthy)     3000/tcp                              lumen-api
+c8b41a60b2f4   lumen-api:4f2a91c   "docker-entrypoint.s…"   2 days ago    Exited (0) 2 days ago                                         lumen-migrations
+ae6236247376   redis:7.2           "docker-entrypoint.s…"   3 weeks ago   Up 3 weeks              6379/tcp                              lumen-redis
+f8c6c8e0879e   mysql:8.0           "docker-entrypoint.s…"   3 weeks ago   Up 3 weeks              3306/tcp, 33060/tcp                   lumen-db
+"
+`;
+
+exports[`M1.3 — ¿De qué está hecho cada uno? > docker images shows three lumen-api tags, two with the same ID (golden) 1`] = `
+"REPOSITORY   TAG       IMAGE ID       CREATED        SIZE
+lumen-web    4f2a91c   192bcd9c913f   2 days ago     52.3MB
+lumen-web    latest    192bcd9c913f   2 days ago     52.3MB
+lumen-api    4f2a91c   7e336b0006f4   2 days ago     238MB
+lumen-api    latest    7e336b0006f4   2 days ago     238MB
+lumen-web    9c1d2e0   505d13ba8d61   2 weeks ago    52.2MB
+lumen-api    9c1d2e0   8209a1742340   2 weeks ago    237MB
+mysql        8.0       463228328d24   6 weeks ago    772MB
+redis        7.2       c377823ed866   2 months ago   117MB
+"
+`;
+
+exports[`M1.5 — Escuchá a la app > docker logs lumen-api --tail 20 shows the last 20 lines (golden) 1`] = `
+"[Nest] 1  - 12/08/2025, 8:34:09 AM     LOG [HTTP] GET /products 200 18ms
+[Nest] 1  - 12/08/2025, 8:35:34 AM     LOG [HTTP] GET /products/214 200 13ms
+[Nest] 1  - 12/08/2025, 8:39:54 AM     LOG [HTTP] GET /products 200 14ms
+[Nest] 1  - 12/08/2025, 8:41:48 AM     LOG [HTTP] GET /products 200 32ms
+[Nest] 1  - 12/08/2025, 8:50:43 AM     LOG [HTTP] GET /products 200 13ms
+[Nest] 1  - 12/08/2025, 8:53:16 AM     LOG [CheckoutService] Order 13165 paid
+[Nest] 1  - 12/08/2025, 8:53:16 AM     LOG [HTTP] POST /checkout 201 13ms
+[Nest] 1  - 12/08/2025, 8:56:37 AM     LOG [HTTP] GET /products/183 200 5ms
+[Nest] 1  - 12/08/2025, 9:00:04 AM     LOG [HTTP] GET /products 200 12ms
+[Nest] 1  - 12/08/2025, 9:11:25 AM     LOG [HTTP] GET /products 200 20ms
+[Nest] 1  - 12/08/2025, 9:15:38 AM     LOG [HTTP] GET /products 200 28ms
+[Nest] 1  - 12/08/2025, 9:17:26 AM     LOG [HTTP] GET /products/206 200 14ms
+[Nest] 1  - 12/08/2025, 9:19:17 AM     LOG [HTTP] GET /products 200 8ms
+[Nest] 1  - 12/08/2025, 9:20:01 AM     LOG [HTTP] GET /products 200 6ms
+[Nest] 1  - 12/08/2025, 9:21:34 AM     LOG [HTTP] GET /products 200 6ms
+[Nest] 1  - 12/08/2025, 9:27:26 AM     LOG [HTTP] GET /products/288 200 4ms
+[Nest] 1  - 12/08/2025, 9:35:07 AM     LOG [CheckoutService] Order 13167 paid
+[Nest] 1  - 12/08/2025, 9:35:07 AM     LOG [HTTP] POST /checkout 201 26ms
+[Nest] 1  - 12/08/2025, 9:36:54 AM     LOG [HTTP] GET /products 200 15ms
+[Nest] 1  - 12/08/2025, 9:39:24 AM     LOG [HTTP] GET /products 200 8ms
+"
+`;
+
+exports[`M1.7 — ¿Quién levantó todo esto? > expected path: cd /srv/lumen, cat compose.yaml, docker compose ps (golden) 1`] = `
+"NAME           IMAGE               COMMAND                  SERVICE   CREATED       STATUS                PORTS
+lumen-api      lumen-api:4f2a91c   "docker-entrypoint.s…"   api       2 days ago    Up 2 days (healthy)   3000/tcp
+lumen-db       mysql:8.0           "docker-entrypoint.s…"   db        3 weeks ago   Up 3 weeks            3306/tcp, 33060/tcp
+lumen-redis    redis:7.2           "docker-entrypoint.s…"   redis     3 weeks ago   Up 3 weeks            6379/tcp
+lumen-web      lumen-web:4f2a91c   "/docker-entrypoint.…"   web       2 days ago    Up 2 days             0.0.0.0:80->80/tcp, [::]:80->80/tcp
+lumen-worker   lumen-api:4f2a91c   "docker-entrypoint.s…"   worker    2 days ago    Up 2 days             3000/tcp
+"
+`;
