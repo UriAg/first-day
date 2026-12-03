@@ -1,35 +1,35 @@
-# Principios didácticos
+# Teaching principles
 
-> Las reglas que cumple **todo** capítulo. La rúbrica del [flujo de iteración](../process/iteration-workflow.md) las verifica.
+> The rules **every** chapter follows. The rubric in the [iteration workflow](../process/iteration-workflow.md) checks them.
 
-## Cómo se enseña
+## How we teach
 
-1. **Primero la necesidad, después la herramienta.** Nunca "aprendé `docker logs`". La misión plantea un problema y el comando, patrón o técnica aparece como la solución.
-2. **Uno o dos conceptos nuevos por misión.** Las misiones siguientes los reutilizan.
-3. **Ningún concepto se usa antes de presentarlo,** ni en un objetivo ni en una pista.
-4. **Siempre el porqué.** Cada concepto tiene su entrada en el Manual que explica qué pasa por debajo, no solo qué hace.
-5. **Todo concepto se ve.** Cada concepto importante tiene su representación en el Mapa (tipo A) o en el diagrama de arquitectura (tipo B).
-6. **Repaso activo.** Cada acto cierra con un desafío sin guía que obliga a recordar lo aprendido.
+1. **First the need, then the tool.** Never "learn `docker logs`". The mission raises a problem and the command, pattern or technique shows up as the solution.
+2. **One or two new concepts per mission.** The following missions reuse them.
+3. **No concept is used before it is introduced,** not in a goal and not in a hint.
+4. **Always the why.** Every concept has its Manual entry explaining what happens underneath, not just what it does.
+5. **Every concept can be seen.** Every important concept has its representation on the Map (type A) or in the architecture diagram (type B).
+6. **Active recall.** Every act ends with an unguided challenge that forces the user to remember what they learned.
 
-## Cómo se juega
+## How it plays
 
-7. **Se valida el resultado, no el camino.** Las validaciones son condiciones sobre el estado (o respuestas del usuario), nunca sobre el texto exacto de un comando. Se aceptan los caminos alternativos válidos.
-8. **Las trampas no se fuerzan.** Una trampa didáctica es un camino intuitivo que falla. Si el usuario cae, aprende del error; si lo evita, igual recibe la explicación de por qué el otro camino falla.
-9. **Los caminos peligrosos tienen feedback narrativo.** Un personaje advierte antes de una acción destructiva, como lo haría un compañero de equipo.
-10. **Sin callejones sin salida.** La ayuda es escalonada (pista conceptual → pista de comando → solución explicada) y siempre se puede reiniciar el acto.
-11. **Variedad.** Se combinan misiones de responder, reparar, verificar e intervenir. No todo es un cuestionario.
-12. **Respuestas con opciones.** Cuando el usuario tiene que responder, elige entre opciones. Los distractores se eligen para enseñar: son los errores comunes.
+7. **Validate the outcome, not the path.** Validations are conditions on the state (or the user's answers), never on the exact text of a command. Valid alternative paths are accepted.
+8. **Traps are not forced.** A teaching trap is an intuitive path that fails. If the user falls in, they learn from the mistake; if they avoid it, they still get the explanation of why the other path fails.
+9. **Dangerous paths get narrative feedback.** A character warns before a destructive action, as a teammate would.
+10. **No dead ends.** Help is tiered (conceptual hint → command hint → explained solution) and the act can always be restarted.
+11. **Variety.** Answer, repair, verify and intervene missions are mixed. Not everything is a quiz.
+12. **Answers with options.** When the user has to answer, they choose among options. Distractors are chosen to teach: they are the common mistakes.
 
-## Cómo se cuenta
+## How we tell it
 
-13. **Historia lineal y motivada.** Cada misión nace de algo de la historia (un ticket, un pedido, un evento), no de "ahora vamos a ver X".
-14. **Los incidentes surgen del estado.** Lo que pasa es consecuencia de lo que hay y de lo que hizo el usuario, no un texto fijo (tipo A). En el tipo B, el código se ejecuta de verdad.
-15. **Personajes con voz consistente.** El mentor puede equivocarse, pero no engaña.
-16. **Todo es ficticio.** No hay empresas, personas ni datos reales. La experiencia real inspira los incidentes, pero no se transcribe.
-17. **Termina en un playground** acotado para explorar libremente.
-18. **Hay documentación interna, como en un trabajo real.** Cada capítulo tiene una Wiki de onboarding: corta, en la voz de la empresa, separada del Manual didáctico. Enseña también a usar la documentación con criterio, porque orienta, pero el sistema es la fuente de verdad.
+13. **Linear, motivated story.** Every mission comes from something in the story (a ticket, a request, an event), not from "now let's look at X".
+14. **Incidents emerge from the state.** What happens is a consequence of what exists and what the user did, not fixed text (type A). In type B, the code really runs.
+15. **Characters with a consistent voice.** The mentor can be wrong, but never deceives.
+16. **Everything is fictional.** No real companies, people or data. Real experience inspires the incidents, but is not transcribed.
+17. **It ends in a bounded playground** for free exploration.
+18. **There is internal documentation, as in a real job.** Every chapter has an onboarding Wiki: short, in the company's voice, separate from the teaching Manual. It also teaches how to use documentation with judgment: it guides you, but the system is the source of truth.
 
-## Qué se enseña
+## What we teach
 
-19. **Lo que se usa de verdad.** El contenido sale de una investigación de uso real en el día a día, no de un índice de documentación.
-20. **Honestidad técnica.** Comandos, salidas, errores y comportamientos coinciden con la herramienta real. Si el simulador simplifica algo, el Manual lo aclara.
+19. **What is really used.** The content comes from research on real day-to-day usage, not from a documentation index.
+20. **Technical honesty.** Commands, outputs, errors and behaviors match the real tool. If the simulator simplifies something, the Manual says so.

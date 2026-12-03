@@ -1,49 +1,49 @@
-# Diseño técnico
+# Technical design
 
-> Cómo se construye Primer Día: contratos entre capas, modelo de contenido y estrategia de testing.
-> Complementa la [estructura del proyecto](project-structure.md). Las interfaces de abajo son la intención de diseño; el código final puede ajustar nombres, pero no el espíritu de los contratos.
-
----
-
-## 1. Stack (confirmado)
-
-| Necesidad               | Elección                                              | Nota                                                                     |
-| ----------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------ |
-| Lenguaje y build        | TypeScript (estricto) + Vite                          |                                                                          |
-| UI                      | React                                                 |                                                                          |
-| Estado de la UI         | Zustand                                               | Stores finos que envuelven al motor y al simulador                       |
-| Actualización de estado | Immer                                                 | El simulador es inmutable, pero escribirlo con mutaciones es más legible |
-| Terminal                | `@xterm/xterm` + `@xterm/addon-fit`                   | Editor de línea propio encima de xterm                                   |
-| Mapa                    | React Flow (`@xyflow/react`)                          | Nodos y aristas con animaciones CSS                                      |
-| YAML                    | `yaml`                                                | Para parsear `compose.yaml`                                              |
-| Manual                  | Markdown + `react-markdown`                           | Una entrada por concepto                                                 |
-| Tests                   | Vitest (+ Testing Library para UI)                    | Playwright en B7, solo como smoke test                                   |
-| Calidad                 | ESLint (con reglas de límites entre capas) + Prettier |                                                                          |
-| CI                      | GitHub Actions: typecheck, lint, test y build         |                                                                          |
-| Hosting                 | Vercel                                                | Deploy en cada push a `main`                                             |
-
-Las versiones se fijan en el bloque B0 con la última estable de cada una.
-
-**Plataforma:** el MVP es **solo para desktop** (≥ 1024 px). Una terminal en el celular es una mala experiencia; en pantallas chicas se muestra un aviso.
+> How Primer Día is built: contracts between layers, content model and testing strategy.
+> It complements the [project structure](project-structure.md). The interfaces below are the design intent; the final code may adjust names, but not the spirit of the contracts.
 
 ---
 
-## 2. Simulador (`src/simulators/docker/`)
+## 1. Stack (confirmed)
 
-TypeScript puro: sin React, sin DOM, sin conocimiento del motor ni del capítulo.
+| Need               | Choice                                          | Note                                                                   |
+| ------------------ | ----------------------------------------------- | ---------------------------------------------------------------------- |
+| Language and build | TypeScript (strict) + Vite                      |                                                                        |
+| UI                 | React                                           |                                                                        |
+| UI state           | Zustand                                         | Thin stores wrapping the engine and the simulator                      |
+| State updates      | Immer                                           | The simulator is immutable, but writing it with mutations reads better |
+| Terminal           | `@xterm/xterm` + `@xterm/addon-fit`             | Our own line editor on top of xterm                                    |
+| Map                | React Flow (`@xyflow/react`)                    | Nodes and edges with CSS animations                                    |
+| YAML               | `yaml`                                          | To parse `compose.yaml`                                                |
+| Manual             | Markdown + `react-markdown`                     | One entry per concept                                                  |
+| Tests              | Vitest (+ Testing Library for UI)               | Playwright in B7, only as a smoke test                                 |
+| Quality            | ESLint (with layer-boundary rules) + Prettier   |                                                                        |
+| CI                 | GitHub Actions: typecheck, lint, test and build |                                                                        |
+| Hosting            | Vercel                                          | Deploy on every push to `main`                                         |
 
-### 2.1 Estado
+Versions are pinned in block B0 to the latest stable release of each.
+
+**Platform:** the MVP is **desktop only** (≥ 1024 px). A terminal on a phone is a bad experience; small screens show a notice.
+
+---
+
+## 2. Simulator (`src/simulators/docker/`)
+
+Pure TypeScript: no React, no DOM, no knowledge of the engine or the chapter.
+
+### 2.1 State
 
 ```ts
 interface DockerWorld {
-  clock: SimClock; // tiempo simulado (ms desde el "arranque")
-  images: Image[]; // repo, tags, id, capas, tamaño, arquitectura
+  clock: SimClock; // simulated time (ms since "boot")
+  images: Image[]; // repo, tags, id, layers, size, architecture
   containers: Container[];
-  networks: Network[]; // incluye bridge por defecto (sin DNS) y redes de usuario (con DNS)
+  networks: Network[]; // includes the default bridge (no DNS) and user networks (with DNS)
   volumes: Volume[];
-  host: Host; // puertos tomados, disco, memoria total
-  fs: VirtualFS; // filesystem del host: /srv/lumen/compose.yaml, .env...
-  registry: Registry; // imágenes "remotas" disponibles para pull
+  host: Host; // taken ports, disk, total memory
+  fs: VirtualFS; // host filesystem: /srv/lumen/compose.yaml, .env...
+  registry: Registry; // "remote" images available for pull
 }
 
 interface Container {
@@ -52,59 +52,59 @@ interface Container {
   image: ImageRef;
   config: ContainerConfig; // env, cmd, labels, ports, mounts, restartPolicy, memLimit, healthcheck
   state: ContainerState; // status, exitCode, oomKilled, startedAt, finishedAt, restartCount, health
-  logs: LogLine[]; // stdout/stderr con timestamp simulado
+  logs: LogLine[]; // stdout/stderr with simulated timestamps
   createdAt: number;
 }
 ```
 
-**Regla clave:** `config` se fija al **crear** el contenedor y es inmutable, salvo lo que `docker update` puede cambiar en Docker real (recursos y restart policy). Así, la trampa del Acto 2 surge del modelo y no de un caso especial.
+**Key rule:** `config` is fixed when the container is **created** and is immutable, except for what `docker update` can change in real Docker (resources and restart policy). That way, the Act 2 trap comes from the model and not from a special case.
 
-### 2.2 Comportamiento de las apps
+### 2.2 App behavior
 
-Las imágenes "cobran vida" mediante comportamientos que **provee el capítulo**, no el simulador:
+Images "come alive" through behaviors that **the chapter provides**, not the simulator:
 
 ```ts
 interface AppBehavior {
-  onStart(ctx: AppContext): StartResult; // arranca, o crashea con código y logs
-  onTick?(ctx: AppContext, dt: number): TickResult; // consumo de memoria, procesamiento de colas, logs periódicos
-  onHttp?(ctx: AppContext, req: HttpRequest): HttpResponse; // para el Navegador y para curl
+  onStart(ctx: AppContext): StartResult; // starts, or crashes with an exit code and logs
+  onTick?(ctx: AppContext, dt: number): TickResult; // memory use, queue processing, periodic logs
+  onHttp?(ctx: AppContext, req: HttpRequest): HttpResponse; // for the Browser and for curl
   onHealthcheck?(ctx: AppContext): boolean;
 }
-// AppContext: config del contenedor, red alcanzable (DNS), otros contenedores, reloj
+// AppContext: container config, reachable network (DNS), other containers, clock
 ```
 
-Ejemplos de Lumen: la `api` responde 500 en `/checkout` si no tiene `PAYMENT_API_KEY`. El `worker` aumenta su memoria al procesar un batch, y si supera `memLimit`, el simulador lo mata (`OOMKilled`, exit 137) y aplica la restart policy.
+Lumen examples: the `api` answers 500 on `/checkout` if it has no `PAYMENT_API_KEY`. The `worker` grows its memory while processing a batch, and if it exceeds `memLimit`, the simulator kills it (`OOMKilled`, exit 137) and applies the restart policy.
 
-El simulador implementa las reglas de Docker (límites, restart policies, DNS, puertos). Las apps solo dicen qué hacen.
+The simulator implements Docker's rules (limits, restart policies, DNS, ports). Apps only say what they do.
 
-### 2.3 Comandos
+### 2.3 Commands
 
 ```ts
 type Command = (args: ParsedArgs, world: DockerWorld, io: CommandIO) => CommandResult;
 
 interface CommandResult {
-  world: DockerWorld; // estado nuevo
+  world: DockerWorld; // new state
   exitCode: number;
-  events: SimEvent[]; // ver 2.4
-  stream?: StreamHandle; // para logs -f, compose logs -f: emite líneas hasta Ctrl+C
+  events: SimEvent[]; // see 2.4
+  stream?: StreamHandle; // for logs -f, compose logs -f: emits lines until Ctrl+C
 }
 ```
 
-- **Registro de comandos** por nombre y subcomando, con un parser de flags declarativo que acepta flags en cualquier orden, `-it`, `--flag=valor` y `--flag valor`.
-- **Fidelidad de salida:** tablas con el mismo formato de columnas que Docker real (`ps`, `images`, `stats`, `compose ps`) y tiempos relativos ("Up 3 days", "Exited (0) 2 hours ago").
-- **`inspect -f`:** un subconjunto documentado de Go templates: `{{.A.B}}`, `{{json .X}}`, `{{.A}}` sobre mapas y listas. Si se usa algo fuera del subconjunto, se responde con un mensaje honesto ("no soportado en el simulador"), no con una salida inventada.
-- **Fuera del subconjunto soportado:** cualquier comando no soportado responde `simulador: 'docker X' todavía no está disponible en este escenario`. Nunca simula un éxito falso.
+- **Command registry** by name and subcommand, with a declarative flag parser that accepts flags in any order, `-it`, `--flag=value` and `--flag value`.
+- **Output fidelity:** tables with the same column format as real Docker (`ps`, `images`, `stats`, `compose ps`) and relative times ("Up 3 days", "Exited (0) 2 hours ago").
+- **`inspect -f`:** a documented subset of Go templates: `{{.A.B}}`, `{{json .X}}`, `{{.A}}` over maps and lists. Anything outside the subset gets an honest message ("no soportado en el simulador"), not a made-up output.
+- **Outside the supported subset:** any unsupported command answers `simulador: 'docker X' todavía no está disponible en este escenario`. It never simulates a false success.
 
-### 2.4 Eventos
+### 2.4 Events
 
-El simulador emite eventos de dominio que el motor y el Mapa consumen:
+The simulator emits domain events that the engine and the Map consume:
 
 ```ts
 type SimEvent =
   | { type: 'command.executed'; raw: string; argv: string[]; exitCode: number }
   | { type: 'entity.discovered'; kind: 'container'|'image'|'network'|'volume'|'port'|'file'; id: string }
   | { type: 'container.created' | 'container.started' | 'container.stopped' | 'container.removed'; id: string }
-  | { type: 'container.restarted'; id: string; policy: boolean }   // manual o por restart policy
+  | { type: 'container.restarted'; id: string; policy: boolean }   // manual or by restart policy
   | { type: 'container.recreated'; oldId: string; newId: string; service: string }
   | { type: 'container.oom'; id: string }
   | { type: 'http.request'; from: string; to: string; path: string; status: number }
@@ -112,23 +112,23 @@ type SimEvent =
   ...
 ```
 
-`entity.discovered` se emite cuando una entidad **aparece en la salida** de un comando. Así funciona la niebla del Mapa sin lógica especial por misión.
+`entity.discovered` is emitted when an entity **appears in the output** of a command. That is how the Map's fog works without special logic per mission.
 
 ### 2.5 Shell (`src/simulators/shell/`)
 
-Es independiente de Docker y reutilizable por otros capítulos de tipo A:
+It is independent of Docker and reusable by other type A chapters:
 
-- Tokenizer con comillas, pipes (`|`) y `&&`.
+- Tokenizer with quotes, pipes (`|`) and `&&`.
 - Builtins: `cd`, `ls`, `cat`, `grep`, `head`, `tail`, `clear`, `help`, `history`.
-- `docker exec -it <c> sh` abre un **shell anidado** con su propio prompt y el filesystem del contenedor. Ahí están disponibles `printenv`, `env`, `ls`, `cat`, `curl`, `exit` y los binarios que el comportamiento de la app declare (`redis-cli`, `mysql`).
+- `docker exec -it <c> sh` opens a **nested shell** with its own prompt and the container's filesystem. There, `printenv`, `env`, `ls`, `cat`, `curl`, `exit` and the binaries declared by the app's behavior (`redis-cli`, `mysql`) are available.
 
 ---
 
-## 3. Motor de misiones (`src/engine/`)
+## 3. Mission engine (`src/engine/`)
 
-No sabe qué es Docker: trabaja con un `World` genérico y con eventos.
+It does not know what Docker is: it works with a generic `World` and with events.
 
-### 3.1 Modelo de contenido
+### 3.1 Content model
 
 ```ts
 interface Chapter {
@@ -143,32 +143,32 @@ interface Chapter {
 interface Act {
   id: string;
   title: string;
-  initialState: () => World; // snapshot determinista
+  initialState: () => World; // deterministic snapshot
   transition: ChatMessage[]; // "Al día siguiente…"
   missions: Mission[];
-  challenge: Mission; // desafío sin guía
+  challenge: Mission; // unguided challenge
   unlocks: ManualEntryId[];
   estimatedMinutes: number;
 }
 
 interface Mission {
   id: string; // "M2.3"
-  type: 'responder' | 'reparar' | 'verificar' | 'intervenir' | 'desafio';
+  type: 'answer' | 'repair' | 'verify' | 'intervene' | 'challenge';
   trigger: ChatMessage[];
-  objective: string;
-  complete: Condition; // cuándo se completa
-  question?: Question; // respuesta con opciones
-  hints: [Hint, Hint, Hint]; // conceptual → comando → solución
-  guards?: Guard[]; // frenar acciones peligrosas antes de ejecutarlas
-  reactions?: Reaction[]; // responder a eventos (caer en la trampa, camino directo...)
+  goal: string;
+  complete: Condition; // when it is completed
+  question?: Question; // answer with options
+  hints: [Hint, Hint, Hint]; // conceptual → command → solution
+  guards?: Guard[]; // stop dangerous actions before running them
+  reactions?: Reaction[]; // respond to events (falling into the trap, direct path...)
   mapReveal?: MapDirective[];
   manual?: ManualEntryId[];
 }
 ```
 
-### 3.2 Condiciones
+### 3.2 Conditions
 
-Las condiciones son **funciones TypeScript tipadas**, no un DSL en JSON. Un DSL obligaría a reinventar un lenguaje; las funciones son verificables por el compilador y testeables. Para que se lean como el guion, se escriben con helpers:
+Conditions are **typed TypeScript functions**, not a JSON DSL. A DSL would mean reinventing a language; functions are checked by the compiler and testable. So they read like the script, they are written with helpers:
 
 ```ts
 complete: all(
@@ -184,37 +184,37 @@ reactions: [
 ];
 ```
 
-`ctx` incluye: el estado actual del simulador, el historial de eventos del acto, las respuestas dadas y el snapshot inicial del acto.
+`ctx` includes: the simulator's current state, the act's event history, the answers given and the act's initial snapshot.
 
-Dónde vive cada helper:
+Where each helper lives:
 
-- **Combinadores genéricos** (`all`, `any`, `not`, `on`, `whenCommand`, `answered`): `src/engine/`.
-- **Predicados específicos de Docker** (`container(...)`, `image(...)`, `network(...)`): `src/simulators/docker/predicados.ts`. Son funciones puras sobre `DockerWorld` que devuelven un booleano; no dependen del motor.
+- **Generic combinators** (`all`, `any`, `not`, `on`, `whenCommand`, `answered`): `src/engine/`.
+- **Docker-specific predicates** (`container(...)`, `image(...)`, `network(...)`): `src/simulators/docker/predicates.ts`. They are pure functions over `DockerWorld` that return a boolean; they do not depend on the engine.
 
-Así se respetan las reglas de dependencia de la sección 7.
+That respects the dependency rules in section 7.
 
-### 3.3 Ciclo de vida
+### 3.3 Lifecycle
 
 ```
-acto: cargar snapshot → transición → misión 1 … misión N → desafío → cierre → siguiente acto
-misión: trigger (chat) → [comando → simulador → eventos → reactions → ¿complete?]* → cierre
+act: load snapshot → transition → mission 1 … mission N → challenge → close → next act
+mission: trigger (chat) → [command → simulator → events → reactions → complete?]* → close
 ```
 
-- Las condiciones se evalúan después de cada comando y de cada tick del reloj, por cambios que ocurren solos (por ejemplo, un worker en loop).
-- **Ayudas:** botón "Pedir ayuda" con escalado; nunca se activan solas.
-- **Reiniciar acto:** vuelve al snapshot. Las acciones destructivas que rompen el acto se resuelven con guards y, como último recurso, con "reiniciar acto" (ver pendientes del guion).
+- Conditions are evaluated after every command and every clock tick, for changes that happen on their own (for example, a worker in a loop).
+- **Help:** a "Pedir ayuda" button with escalation; it never triggers on its own.
+- **Restart act:** goes back to the snapshot. Destructive actions that break the act are handled with guards and, as a last resort, with "restart act" (see the script's pending items).
 
-### 3.4 Progreso
+### 3.4 Progress
 
-`localStorage`, con esquema versionado: `{ version, chapters: { [slug]: { act, mission, completed[], answers } } }`. Si la versión cambia, se migra o se resetea con aviso. El estado completo del simulador **no** se persiste: al volver, se retoma desde el inicio de la misión en curso, reconstruida con el snapshot del acto más un replay de los comandos del acto.
+`localStorage`, with a versioned schema: `{ version, chapters: { [slug]: { act, mission, completed[], answers } } }`. If the version changes, it is migrated or reset with a notice. The full simulator state is **not** persisted: on return, play resumes from the start of the current mission, rebuilt from the act's snapshot plus a replay of the act's commands.
 
 ---
 
-## 4. Interfaz (`src/desktop/`, `src/visualizations/`)
+## 4. Interface (`src/desktop/`, `src/visualizations/`)
 
-### Un escritorio Linux simulado
+### A simulated Linux desktop
 
-La interfaz es **la computadora de tu primer día**: un escritorio Linux genérico, con un panel inferior, un menú de aplicaciones, íconos en el escritorio y ventanas que se mueven. Se parece a un entorno real (como Cinnamon), pero **no copia ninguna distribución ni marca**: los íconos, el fondo y los nombres de las apps son propios.
+The interface is **the computer of your first day**: a generic Linux desktop, with a bottom panel, an application menu, desktop icons and windows that move. It looks like a real environment (like Cinnamon), but **does not copy any distribution or brand**: icons, wallpaper and app names are our own.
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────────┐
@@ -224,77 +224,77 @@ La interfaz es **la computadora de tu primer día**: un escritorio Linux genéri
 │ [Primer Día] │                             │ │ dev@prod-01:~$ █               │ │
 │              └─────────────────────────────┘ └────────────────────────────────┘ │
 ├──────────────────────────────────────────────────────────────────────────────┤
-│ [menú] [lanzadores] │ ventanas abiertas …            │ red · vol · ES · jue 3 de dic │
+│ [menu] [launchers] │ open windows …                   │ net · vol · ES · jue 3 de dic │
 └──────────────────────────────────────────────────────────────────────────────┘
 ```
 
-- **Ventanas:** se abren, se enfocan, se mueven, se redimensionan, se minimizan, se maximizan y se cierran. Arrastrar una ventana al borde izquierdo o derecho la acomoda en esa mitad, y al borde superior la maximiza, como en los escritorios reales. Así se puede tener la Terminal al lado del Navegador o del Mapa (lo pide M1.5).
-- **Catálogo y empresas:** al entrar a la web se ve el **catálogo de Primer Día**, fuera de la historia (`src/catalog/`): cursos agrupados por tema, cada uno con su empresa, su rol y su estado ("Próximamente" para los candidatos). Al elegir uno se prende la notebook de **esa empresa**: su pantalla de inicio de sesión y su escritorio. "Cerrar sesión", en el menú, vuelve al catálogo. Los datos de cada empresa (nombre, notebook, personajes y sitios internos) viven en `src/companies/<slug>.ts`, que es TypeScript puro y no conoce ni la UI ni los capítulos; el catálogo de cursos está en `src/chapters/catalog.ts`.
-- **Llegada:** pantalla de inicio de sesión de la notebook de la empresa (sin contraseña ni selector) y después un escritorio sin ventanas. Los mensajes llegan como en una notebook real: notificación arriba a la derecha, globito de novedades en el panel y "escribiendo…" en el chat.
-- **Detalles de un escritorio real:** calendario al tocar el reloj, animaciones cortas al abrir ventanas y menús (se desactivan con `prefers-reduced-motion`), favicons, candado y barra de carga en el Navegador, y presencia en Charla.
-- **Criterio:** ante cada pieza de la interfaz, la pregunta es "¿así se ve y se comporta en una notebook de trabajo real?". Los nombres y los logos siguen siendo propios.
-- **Gestor de ventanas puro:** `desktop/windows/` es un reducer sin React, con tests, igual que el resto de la lógica.
-- **Reutilizable:** el escritorio recibe la lista de apps (id, nombre, ícono, tamaño por defecto y contenido). Otros capítulos arman su propio escritorio con otras apps (por ejemplo, un editor de código para los capítulos de diseño).
+- **Windows:** they open, focus, move, resize, minimize, maximize and close. Dragging a window to the left or right edge snaps it to that half, and to the top edge maximizes it, as in real desktops. That way the Terminal can sit next to the Browser or the Map (M1.5 needs it).
+- **Catalog and companies:** entering the website you see the **Primer Día catalog**, outside the story (`src/catalog/`): courses grouped by topic, each with its company, its role and its status ("Próximamente" for candidates). Picking one turns on **that company's** notebook: its login screen and its desktop. "Cerrar sesión", in the menu, goes back to the catalog. Each company's data (name, notebook, characters and internal sites) lives in `src/companies/<slug>.ts`, which is pure TypeScript and knows nothing about the UI or the chapters; the course catalog is in `src/chapters/catalog.ts`.
+- **Arrival:** the company notebook's login screen (no password, no user picker) and then a desktop with no windows. Messages arrive as on a real notebook: a notification at the top right, an unread badge on the panel and "escribiendo…" in the chat.
+- **Real desktop details:** a calendar when clicking the clock, short animations when opening windows and menus (disabled with `prefers-reduced-motion`), favicons, padlock and loading bar in the Browser, and presence in Charla.
+- **Criterion:** for every piece of the interface, the question is "does it look and behave like this on a real work notebook?". Names and logos are still our own.
+- **Pure window manager:** `desktop/windows/` is a reducer without React, with tests, like the rest of the logic.
+- **Reusable:** the desktop receives the list of apps (id, name, icon, default size and content). Other chapters build their own desktop with other apps (for example, a code editor for the design chapters).
 
-### Apps dentro de la historia y fuera de ella
+### Apps inside and outside the story
 
-| App            | Qué es                                                                                                                                                                                                                       | ¿Dentro de la historia? |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
-| **Terminal**   | xterm con una sesión SSH ya abierta en `prod-01`. El título muestra `dev@prod-01: ~`, como un emulador de terminal real.                                                                                                     | Sí                      |
-| **Charla**     | El chat de la empresa (del estilo de Teams o Slack, con nombre propio): conversaciones a la izquierda, mensajes, opciones de respuesta y tickets. Lucía y el equipo asignan las misiones por acá.                            | Sí                      |
-| **Navegador**  | Un navegador con pestañas, barra de direcciones y marcadores. Los sitios son de Lumen: la **tienda** (sus requests van al simulador con `onHttp`) y la **Wiki** interna, que es un sitio de la intranet y no una app aparte. | Sí                      |
-| **Primer Día** | La guía del curso: **Mapa** (React Flow, con niebla), **Manual** (entradas desbloqueadas), progreso y "Pedir ayuda". Tiene un estilo visual distinto a propósito: es lo único que está fuera de la historia.                 | No                      |
+| App            | What it is                                                                                                                                                                                                        | Inside the story? |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
+| **Terminal**   | xterm with an SSH session already open on `prod-01`. The title shows `dev@prod-01: ~`, like a real terminal emulator.                                                                                             | Yes               |
+| **Charla**     | The company chat (in the style of Teams or Slack, with its own name): conversations on the left, messages, answer options and tickets. Lucía and the team assign the missions here.                               | Yes               |
+| **Navegador**  | A browser with tabs, address bar and bookmarks. The sites are Lumen's: the **store** (its requests go to the simulator via `onHttp`) and the internal **Wiki**, which is an intranet site and not a separate app. | Yes               |
+| **Primer Día** | The course guide: **Map** (React Flow, with fog), **Manual** (unlocked entries), progress and "Pedir ayuda". It has a deliberately different visual style: it is the only thing outside the story.                | No                |
 
-- **La Wiki vive en el Navegador**, como en una empresa real (`wiki.lumen.example`). Mantiene su estilo de wiki corporativa: breadcrumb, "última edición" y contenido que puede cambiar durante la historia.
-- **El Navegador no tiene internet.** Un sitio que no es de Lumen muestra una página del simulador que lo dice. No se finge un error de DNS.
-- **La notebook no es el servidor.** El escritorio es la computadora del usuario; los archivos de Lumen están en `prod-01` y se ven por la Terminal. Por eso no hay un explorador de archivos que muestre `/srv/lumen` (eso arruinaría M1.7).
-- **Lo que no existe en la simulación lo dice:** si el escritorio muestra algo que no se puede usar, responde con un aviso del simulador, nunca con un éxito falso.
+- **The Wiki lives in the Browser**, as at a real company (`wiki.lumen.example`). It keeps its corporate-wiki style: breadcrumb, "última edición" and content that can change during the story.
+- **The Browser has no internet.** A site that is not Lumen's shows a simulator page that says so. A DNS error is not faked.
+- **The notebook is not the server.** The desktop is the user's computer; Lumen's files are on `prod-01` and are seen through the Terminal. That is why there is no file explorer showing `/srv/lumen` (it would spoil M1.7).
+- **What does not exist in the simulation says so:** if the desktop shows something that cannot be used, it answers with a simulator notice, never with a false success.
 
 ---
 
-## 5. Contenido (`src/chapters/docker/`)
+## 5. Content (`src/chapters/docker/`)
 
 ```
 src/chapters/docker/
 ├── index.ts            Chapter
-├── world/              snapshots por acto (builders sobre un estado base de Lumen)
-├── apps/               AppBehavior de web, api, worker, redis, db, migrations
-├── actos/              prologo.ts, acto1.ts, acto2.ts, acto3.ts
-├── manual/             *.md, una entrada por concepto
-├── wiki/               páginas de la Wiki de Lumen (derivadas de chapters/docker/lumen-wiki.md)
-└── tests/              tests de escenario (ver 6)
+├── world/              per-act snapshots (builders over a Lumen base state)
+├── apps/               AppBehavior for web, api, worker, redis, db, migrations
+├── acts/               prologue.ts, act1.ts, act2.ts, act3.ts
+├── manual/             *.md, one entry per concept
+├── wiki/               Lumen Wiki pages (derived from chapters/docker/lumen-wiki.md)
+└── tests/              scenario tests (see 6)
 ```
 
-Cada misión del código referencia el `id` del guion (`M2.3`). El guion es la fuente de verdad.
+Each mission in the code references the script's `id` (`M2.3`). The script is the source of truth.
 
 ---
 
 ## 6. Testing
 
-| Nivel                               | Qué cubre                                                                                                                                                                                                               | Herramienta                    |
-| ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
-| **Unitario: simulador**             | Cada comando: salida con golden files y efecto sobre el estado. Reglas de Docker: recreación por cambio de config, OOM, restart policies, DNS, puertos                                                                  | Vitest                         |
-| **Unitario: motor**                 | Condiciones, guards, reactions, progreso                                                                                                                                                                                | Vitest                         |
-| **Escenario (playtest automático)** | Para cada misión: el **camino esperado**, cada **camino alternativo** y cada **camino peligroso** del guion, ejecutados como secuencias de comandos y respuestas, con aserción sobre la misión completada o el feedback | Vitest                         |
-| **UI**                              | Componentes críticos (Terminal, opciones del Chat)                                                                                                                                                                      | Testing Library                |
-| **Smoke E2E**                       | Se carga la app y se completa el Prólogo                                                                                                                                                                                | Playwright (B7)                |
-| **Playtest real**                   | Recorrer cada acto en el navegador con los 3 perfiles                                                                                                                                                                   | Manual, al cierre de cada hito |
+| Level                             | What it covers                                                                                                                                                                                               | Tool                                   |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------- |
+| **Unit: simulator**               | Each command: output with golden files and effect on the state. Docker rules: recreation on config change, OOM, restart policies, DNS, ports                                                                 | Vitest                                 |
+| **Unit: engine**                  | Conditions, guards, reactions, progress                                                                                                                                                                      | Vitest                                 |
+| **Scenario (automatic playtest)** | For each mission: the **expected path**, every **alternative path** and every **dangerous path** in the script, run as sequences of commands and answers, asserting on the completed mission or the feedback | Vitest                                 |
+| **UI**                            | Critical components (Terminal, Chat options)                                                                                                                                                                 | Testing Library                        |
+| **Smoke E2E**                     | The app loads and the Prologue is completed                                                                                                                                                                  | Playwright (B7)                        |
+| **Real playtest**                 | Play through each act in the browser with the 3 profiles                                                                                                                                                     | Manual, at the close of each milestone |
 
-Los **tests de escenario** son la traducción ejecutable del guion. Si el guion cambia, estos tests fallan y obligan a actualizar el contenido.
+**Scenario tests** are the executable translation of the script. If the script changes, these tests fail and force the content to be updated.
 
-### Fidelidad respecto de Docker real
+### Fidelity to real Docker
 
-Los golden files de salidas se escriben a partir de **salidas reales de Docker**, capturadas con un stack de referencia de Lumen que se puede correr de verdad (`reference/`: un compose mínimo con imágenes livianas). Esto permite verificar comportamientos clave, como qué recrea `up -d` o qué estado deja un `run` fallido, contra Docker de verdad y no solo contra la documentación. Ver el bloque R del plan.
+The output golden files are written from **real Docker outputs**, captured with a Lumen reference stack that can actually run (`reference/`: a minimal compose with lightweight images). This lets key behaviors, such as what `up -d` recreates or what state a failed `run` leaves, be checked against real Docker and not only against the documentation. See block R of the plan.
 
 ---
 
-## 7. Reglas de dependencia (verificadas por lint)
+## 7. Dependency rules (checked by lint)
 
 ```
 catalog                  →  chapters (catalog), companies
-desktop / visualizations →  engine, simulators (vía stores), chapters, companies
-chapters                 →  engine (tipos y helpers), simulators (tipos y AppBehavior), companies
-companies                →  (nada)
-engine                   →  (nada de Docker; solo tipos genéricos de World/Event)
-simulators               →  (nada)
+desktop / visualizations →  engine, simulators (via stores), chapters, companies
+chapters                 →  engine (types and helpers), simulators (types and AppBehavior), companies
+companies                →  (nothing)
+engine                   →  (nothing from Docker; only generic World/Event types)
+simulators               →  (nothing)
 ```

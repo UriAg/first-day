@@ -19,7 +19,7 @@ export interface ScriptedMessage {
   typingMs: number;
 }
 
-export const prologoMessages: ScriptedMessage[] = [
+export const prologueMessages: ScriptedMessage[] = [
   {
     text: '¡Hola! Soy Lucía, la tech lead del equipo. ¡Bienvenida/o a Lumen!',
     trigger: 'start',

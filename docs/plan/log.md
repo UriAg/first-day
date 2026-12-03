@@ -1,75 +1,75 @@
-# Bitácora de desarrollo
+# Development log
 
-> Una entrada por bloque, al cerrarlo. Formato definido en el [flujo de desarrollo](../process/development-workflow.md).
+> One entry per block, when it closes. Format defined in the [development workflow](../process/development-workflow.md).
 
 <!--
-## B<n> — <nombre> (AAAA-MM-DD)
-- **Hecho:**
-- **Decisiones técnicas (y por qué):**
-  - **xterm le pone la clase `terminal` a su propio elemento.** El contenedor se llama `consola` para que los estilos no se apliquen dos veces (era el hueco negro arriba y a la izquierda).
-  - **La pantalla de inicio no pide contraseña:** la simulación no tiene cuentas, y un campo de contraseña falso no enseña nada.
-- **Desvíos del plan:**
-- **Pendientes:**
+## B<n> — <name> (YYYY-MM-DD)
+- **Done:**
+- **Technical decisions (and why):**
+- **Deviations from the plan:**
+- **Pending:**
 -->
 
-## B0 — Fundaciones (2026-12-03)
+## B0 — Foundations (2026-12-03)
 
-- **Hecho:**
-  - Proyecto Vite + React + TypeScript estricto (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`).
-  - ESLint con límites entre capas, Prettier y Vitest (Node por defecto; jsdom por archivo para UI).
-  - Carpetas de las capas con placeholders.
-  - CI en GitHub Actions: typecheck, lint, format, test y build.
-  - Repo git con la documentación como primer commit en `main`.
-  - Versiones fijadas (`save-exact`): React 19.3, Vite 8.4, TypeScript 6.0, Vitest 5.1, ESLint 10.
-- **Decisiones técnicas (y por qué):**
-  - **La capa de UI se llama `src/desktop/`**, no `src/shell/`. Chocaba con `src/simulators/shell/` (el shell simulado): el lint de capas no podía distinguir "UI" de "shell simulado" y bloqueaba `docker → shell`, que es una dependencia válida. Ya se actualizaron los docs.
-  - **Límites con `no-restricted-imports`** (sin plugin extra), más un test (`src/test/layers.test.ts`) que verifica que las importaciones prohibidas fallan y las permitidas pasan. Así la regla no se rompe en silencio.
-  - **`tsc --noEmit`** con un solo `tsconfig`, sin project references. Es más simple, y Vite se encarga del build.
-  - **`.gitattributes` con `eol=lf`**, para no mezclar finales de línea en Windows.
-  - **`.claude/launch.json`** para levantar el preview (`npm run dev` en el puerto 5173).
-- **Desvíos del plan:** ninguno, salvo el renombre de la capa de UI.
-- **Pendientes:**
-  - El CI recién se ejecuta cuando haya un remoto en GitHub (B7, o antes si Uri decide).
-  - Prettier reformateó tablas y énfasis de los `.md`, sin cambios de contenido.
+- **Done:**
+  - Vite + React + strict TypeScript project (`noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`).
+  - ESLint with layer boundaries, Prettier and Vitest (Node by default; jsdom per file for UI).
+  - Layer folders with placeholders.
+  - CI on GitHub Actions: typecheck, lint, format, test and build.
+  - Git repo with the documentation as the first commit on `main`.
+  - Pinned versions (`save-exact`): React 19.3, Vite 8.4, TypeScript 6.0, Vitest 5.1, ESLint 10.
+- **Technical decisions (and why):**
+  - **The UI layer is called `src/desktop/`**, not `src/shell/`. It clashed with `src/simulators/shell/` (the simulated shell): the layer lint could not tell "UI" from "simulated shell" and blocked `docker → shell`, which is a valid dependency. The docs are updated.
+  - **Boundaries with `no-restricted-imports`** (no extra plugin), plus a test (`src/test/layers.test.ts`) that checks forbidden imports fail and allowed ones pass. That way the rule cannot break silently.
+  - **`tsc --noEmit`** with a single `tsconfig`, no project references. It is simpler, and Vite handles the build.
+  - **`.gitattributes` with `eol=lf`**, so line endings are not mixed on Windows.
+  - **`.claude/launch.json`** to start the preview (`npm run dev` on port 5173).
+- **Deviations from the plan:** none, except renaming the UI layer.
+- **Pending:**
+  - CI only runs once there is a GitHub remote and a push.
+  - Prettier reformatted tables and emphasis in the `.md` files, with no content changes.
 
-## B1 — Terminal y shell (2026-12-03)
+## B1 — Terminal and shell (2026-12-03)
 
-- **Hecho:**
-  - **Escritorio Linux simulado** (`src/desktop/`), pedido por Uri al revisar B1: fondo con íconos, panel inferior (menú con búsqueda, lanzadores, ventanas abiertas, red, volumen, teclado y reloj) y ventanas que se mueven, se redimensionan, se minimizan, se maximizan y se acomodan en una mitad al arrastrarlas al borde. Es genérico y reutilizable: cada capítulo le pasa su lista de apps.
-  - Apps del capítulo Docker: **Terminal** (el título sigue al directorio, como un emulador real), **Charla** (el chat de la empresa), **Navegador web** (pestaña, historial, barra de direcciones y marcadores a la tienda y a la Wiki) y **Primer Día** (Mapa y Manual, con estilo propio por estar fuera de la historia). Salvo la Terminal, tienen contenido de relleno.
-  - Terminal con xterm.js y un editor de línea propio (`terminal/lineEditor.ts`): historial con flechas, `Ctrl+C`, `Ctrl+L`, `Ctrl+A/E/U`, pegado de varias líneas y líneas más largas que el ancho de la terminal.
-  - Shell simulado genérico (`src/simulators/shell/`): tokenizer (comillas, `|`, `&&`, `;`), filesystem virtual con dueños y permisos, y builtins `cd`, `ls` (`-a`, `-l`, `-h`), `cat`, `grep` (`-i`, `-v`, `-n`, `-c`, `-E`, `-F`…), `head`, `tail`, `pwd`, `echo`, `whoami`, `hostname`, `clear`, `help` e `history`. Los comandos de otros simuladores entran como `externals`.
-  - Archivos de prod-01 (`src/chapters/docker/world/files.ts`): `compose.yaml` y `.env` en `/srv/lumen`, más `.bashrc` y `/etc/hostname`.
-  - **Llegada del Prólogo** (observaciones de Uri): el escritorio arranca sin ventanas. A los segundos llega una notificación de Lucía y un globito de novedades en el ícono de Charla del panel. Al abrir Charla, Lucía aparece escribiendo y manda el link a la Wiki, que abre el Navegador. Los mensajes salen de `src/chapters/docker/prologue.ts`, derivado del guion; es provisorio hasta el motor de B3.
-  - **Iteración de realismo** (Uri: "ves por dónde va la mano?"): pantalla de inicio de sesión, calendario en el reloj, animaciones de ventanas y menús, notificaciones con app y hora, presencia en Charla, y favicons, candado y barra de carga en el Navegador.
-  - **Catálogo y empresas** (Uri: la web va a enseñar cosas que no entran en Lumen): cada curso es un primer día que se juega solo, en una empresa ficticia reutilizable (`src/companies/`, Lumen es la primera). Al entrar se ve el catálogo de Primer Día, fuera de la historia (`src/catalog/`): cursos por tema, con empresa y rol. Al elegir uno se prende la notebook de esa empresa, con un login sin selector y un link para volver al catálogo; "Cerrar sesión" también vuelve al catálogo. Visión, plantilla de capítulo, diseño técnico, estructura y guion actualizados; el lint impide que `companies/` importe otras capas. Se descartaron la elección dentro del login (no escala y el login de una empresa no puede ofrecer cursos de otra) y una carpeta de cursos en el escritorio.
-  - **Catálogo con la estética del escritorio** (Uri: el selector no combinaba con lo que viene después): mismo fondo, tarjetas de vidrio y acento verde agua que la pantalla de inicio de sesión, con el logo de cada empresa.
-  - **Repo en inglés** (Uri): código, identificadores, clases CSS, comentarios, tests, nombres de archivos y carpetas (`src/desktop`, `src/simulators`, `src/engine`, `chapters/`, `docs/architecture`…), agentes, skills, ramas (`block/<id>-<name>`) y commits. Lo que ve el usuario sigue en español. La prosa de los docs también sigue en español por ahora.
-  - Tests: tokenizer, builtins, shell, editor de línea, gestor de ventanas, escritorio (jsdom) y los criterios de "terminado cuando" del plan (214 tests en total).
-  - Probado en el navegador, a 800 y 1366 px: abrir apps desde íconos, menú y panel; arrastrar, acomodar, maximizar y despegar ventanas; minimizar y restaurar desde el panel; marcadores y sitio inexistente en el Navegador. En la Terminal: `ls -a`, `cd /srv/lumen && ls -la`, `cat .env | grep -i key; cat nope; pwd` y `docker ps` (`command not found` hasta B2).
-- **Decisiones técnicas (y por qué):**
-  - **Apps con nombres y diseño propios** (Charla, Navegador web, logo del menú genérico), no Teams, Chrome ni Linux Mint. El repo es público y la regla es que todo sea ficticio; además evita problemas de marcas. Los íconos son SVG propios.
-  - **La Wiki es un sitio del Navegador** (`wiki.lumen.example`), no una app: así es en una empresa real. Las direcciones usan `.example`, que está reservado y no apunta a nada.
-  - **Mapa y Manual viven en la app Primer Día**, con estilo de papel y amarillo y un aviso de "fuera de la historia". Es la forma de mantener la separación Wiki ≠ Manual en un escritorio realista.
-  - **El Navegador no tiene internet:** un sitio que no es de Lumen muestra un aviso del simulador, no un error de DNS falso.
-  - **No hay explorador de archivos:** la notebook no es el servidor, y mostrar `/srv/lumen` en un explorador arruinaría M1.7.
-  - **Gestor de ventanas como reducer puro** (`desktop/windows/windowManager.ts`), con tests. Las mitades y el maximizado se guardan como layout y no como coordenadas, así se adaptan si cambia el tamaño de la pantalla.
-  - **Cada ventana de Terminal es una sesión nueva:** al cerrarla y abrirla de nuevo arranca en `~`, como un SSH nuevo.
-  - **La sesión arranca en `~`**, no en `/srv/lumen`, como un login SSH real. Descubrir la ruta del proyecto es M1.7.
-  - **`.env` con dueño `dev` y permisos 600.** Es lo correcto para secretos y `dev` lo puede leer porque es su dueño. Así `ls -la` muestra una buena práctica real.
-  - **Locale `C.UTF-8`:** `ls` ordena por bytes (`.env` antes que `compose.yaml`). Es el orden real de un servidor con ese locale.
-  - **Salida ordenada:** `ShellResult.output` trae stdout y stderr intercalados en el orden real, para que `cat .env; cat nope` se vea como en bash.
-  - **El editor de línea devuelve el texto ANSI de cada acción**, calculado en el momento en que ocurre. La versión anterior redibujaba con el estado final y rompía los pegados. Además el redibujo contempla las líneas que ocupan varias filas (antes duplicaba filas al pasar el ancho). Cada línea de un pegado se procesa por separado, para que un `cd` actualice el prompt de la siguiente.
-  - **Lo que no se simula responde con honestidad:** la sintaxis no soportada dice `simulador: … todavía no está disponible` sin ejecutar nada, y los comandos reales no simulados (`vim`, `rm`, `exit`…) lo aclaran en vez de decir `command not found`. Todo quedó registrado en `docs/architecture/simplifications.md`.
-- **Desvíos del plan:**
-  - El mosaico fijo del plan se reemplazó por el escritorio con ventanas (decisión de Uri). Se actualizaron el diseño técnico (§4), el plan (B1, B3 y B4), la estructura del proyecto y el guion (apps del Prólogo y direcciones del Navegador).
-  - Builtins de más (`pwd`, `echo`, `whoami`, `hostname`): son baratos y un usuario los prueba en los primeros minutos.
-  - El prompt del plan pasó de `/srv/lumen` a `~` (ver decisiones).
-- **Pendientes:**
-  - `exit` en la terminal principal responde "no disponible". El guion tiene que definir qué pasa (iteración del guion antes de B5).
-  - Los `TODO(referencia)` del shell (mensajes de `ls`, `grep`, `head` y `hostname`) se cierran con las salidas reales del bloque R.
-  - El escritorio está pensado para pantallas de notebook o más grandes. En pantallas chicas funciona, pero apretado; no hay versión para celular.
-  - El reloj del panel muestra la hora real. En B2, cuando exista el reloj simulado, tiene que mostrar la hora del mundo para que coincida con los logs.
-  - Varias terminales a la vez (útil para `logs -f` en una y comandos en otra): hoy hay una sola ventana por app. Se evalúa en B4 con M1.5.
-  - Fondo de pantalla e íconos propios y simples. Si Uri quiere otros, se reemplazan sin tocar la lógica.
-  - El autocompletado con `Tab` queda para después del MVP.
+- **Done:**
+  - **Simulated Linux desktop** (`src/desktop/`), requested by Uri when reviewing B1: wallpaper with icons, bottom panel (menu with search, launchers, open windows, network, volume, keyboard and clock) and windows that move, resize, minimize, maximize and snap to a half when dragged to the edge. It is generic and reusable: each chapter passes its list of apps.
+  - Docker chapter apps: **Terminal** (the title follows the directory, like a real emulator), **Charla** (the company chat), **Navegador web** (tab, history, address bar and bookmarks to the store and the Wiki) and **Primer Día** (Map and Manual, with their own style because they are outside the story). Except the Terminal, they have placeholder content.
+  - Terminal with xterm.js and our own line editor (`terminal/lineEditor.ts`): history with arrows, `Ctrl+C`, `Ctrl+L`, `Ctrl+A/E/U`, multi-line paste and lines longer than the terminal width.
+  - Generic simulated shell (`src/simulators/shell/`): tokenizer (quotes, `|`, `&&`, `;`), virtual filesystem with owners and permissions, and builtins `cd`, `ls` (`-a`, `-l`, `-h`), `cat`, `grep` (`-i`, `-v`, `-n`, `-c`, `-E`, `-F`…), `head`, `tail`, `pwd`, `echo`, `whoami`, `hostname`, `clear`, `help` and `history`. Commands from other simulators come in as `externals`.
+  - prod-01 files (`src/chapters/docker/world/files.ts`): `compose.yaml` and `.env` in `/srv/lumen`, plus `.bashrc` and `/etc/hostname`.
+  - **Prologue arrival** (Uri's observations): the desktop starts with no windows. A few seconds later a notification from Lucía arrives, with an unread badge on the Charla icon in the panel. When Charla opens, Lucía shows as typing and sends the link to the Wiki, which opens the Browser. The messages come from `src/chapters/docker/prologue.ts`, derived from the script; it is temporary until the B3 engine.
+  - **Realism iteration** (Uri: "ves por dónde va la mano?"): login screen, calendar on the clock, window and menu animations, notifications with app and time, presence in Charla, and favicons, padlock and loading bar in the Browser.
+  - **Catalog and companies** (Uri: the website will teach things that do not fit Lumen): each course is a first day played on its own, at a reusable fictional company (`src/companies/`, Lumen is the first). Entering the website shows the Primer Día catalog, outside the story (`src/catalog/`): courses by topic, with company and role. Picking one turns on that company's notebook, with a login without a user picker and a link back to the catalog; "Cerrar sesión" also goes back to the catalog. Vision, chapter template, technical design, structure and script updated; lint stops `companies/` from importing other layers. Discarded: choosing inside the login (it does not scale, and one company's login cannot offer another company's courses) and a courses folder on the desktop.
+  - **Catalog with the desktop aesthetic** (Uri: the selector did not match what comes after): same wallpaper, glass cards and teal accent as the login screen, with each company's logo.
+  - **Repo in English** (Uri): code, identifiers, CSS classes, comments, tests, file and folder names (`src/desktop`, `src/simulators`, `src/engine`, `chapters/`, `docs/architecture`…), agents, skills, docs, branches (`block/<id>-<name>`) and commits. What the user sees stays in Spanish.
+  - Tests: tokenizer, builtins, shell, line editor, window manager, desktop (jsdom) and the plan's "done when" criteria (214 tests in total).
+  - Tested in the browser, at 800 and 1366 px: opening apps from icons, menu and panel; dragging, snapping, maximizing and unsnapping windows; minimizing and restoring from the panel; bookmarks and a non-existent site in the Browser. In the Terminal: `ls -a`, `cd /srv/lumen && ls -la`, `cat .env | grep -i key; cat nope; pwd` and `docker ps` (`command not found` until B2).
+- **Technical decisions (and why):**
+  - **Apps with their own names and design** (Charla, Navegador web, generic menu logo), not Teams, Chrome or Linux Mint. The repo is public and the rule is that everything is fictional; it also avoids trademark problems. The icons are our own SVGs.
+  - **The Wiki is a Browser site** (`wiki.lumen.example`), not an app: that is how it is at a real company. Addresses use `.example`, which is reserved and points nowhere.
+  - **Map and Manual live in the Primer Día app**, with a paper-and-yellow style and an "outside the story" notice. It is how the Wiki ≠ Manual separation is kept on a realistic desktop.
+  - **The Browser has no internet:** a site that is not Lumen's shows a simulator notice, not a fake DNS error.
+  - **There is no file explorer:** the notebook is not the server, and showing `/srv/lumen` in an explorer would spoil M1.7.
+  - **Window manager as a pure reducer** (`desktop/windows/windowManager.ts`), with tests. Halves and maximized state are stored as layout and not as coordinates, so they adapt if the screen size changes.
+  - **Each Terminal window is a new session:** closing it and opening it again starts in `~`, like a new SSH session.
+  - **The session starts in `~`**, not in `/srv/lumen`, like a real SSH login. Finding the project path is M1.7.
+  - **xterm puts the `terminal` class on its own element.** Our container uses a different class so styles are not applied twice (that was the black gap at the top left).
+  - **The login screen asks for no password:** the simulation has no accounts, and a fake password field teaches nothing.
+  - **`.env` owned by `dev` with permissions 600.** It is correct for secrets and `dev` can read it because it is the owner. That way `ls -la` shows a real good practice.
+  - **`C.UTF-8` locale:** `ls` sorts by bytes (`.env` before `compose.yaml`). It is the real order on a server with that locale.
+  - **Ordered output:** `ShellResult.output` carries stdout and stderr interleaved in the real order, so `cat .env; cat nope` looks like bash.
+  - **The line editor returns the ANSI text of each action**, computed when it happens. The previous version redrew from the final state and broke pastes. The redraw also handles lines that take several rows (it used to duplicate rows past the width). Each pasted line is processed separately, so a `cd` updates the next line's prompt.
+  - **What is not simulated answers honestly:** unsupported syntax says `simulador: … todavía no está disponible` without running anything, and real commands that are not simulated (`vim`, `rm`, `exit`…) say so instead of `command not found`. All of it is recorded in `docs/architecture/simplifications.md`.
+- **Deviations from the plan:**
+  - The plan's fixed tiling was replaced by the desktop with windows (Uri's decision). The technical design (§4), the plan (B1, B3 and B4), the project structure and the script (Prologue apps and Browser addresses) were updated.
+  - Extra builtins (`pwd`, `echo`, `whoami`, `hostname`): they are cheap and a user tries them in the first minutes.
+  - The plan's prompt went from `/srv/lumen` to `~` (see decisions).
+- **Pending:**
+  - `exit` in the main terminal answers "not available". The script has to define what happens (script iteration before B5).
+  - The shell's `TODO(reference)` items (`ls`, `grep`, `head` and `hostname` messages) are closed with the real outputs from block R.
+  - The desktop is designed for notebook-size screens or larger. On small screens it works, but cramped; there is no phone version.
+  - The panel clock shows real time. In B2, once the simulated clock exists, it has to show world time so it matches the logs.
+  - Several terminals at once (useful for `logs -f` in one and commands in another): today there is one window per app. To be evaluated in B4 with M1.5.
+  - Simple, original wallpaper and icons. If Uri wants others, they are replaced without touching the logic.
+  - `Tab` autocompletion is left for after the MVP.

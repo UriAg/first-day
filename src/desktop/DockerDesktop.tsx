@@ -5,7 +5,7 @@ import {
   LUCIA,
   STORE_URL,
   WIKI_ONBOARDING_URL,
-  prologoMessages,
+  prologueMessages,
 } from '../chapters/docker/prologue';
 import { Chat, type ChatConversation } from './apps/Chat';
 import { Browser, type Site } from './apps/Browser';
@@ -91,7 +91,7 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
       { id: `lucia-${index}`, appId: CHAT_ID, title: LUCIA.name, body: message.text },
     ]);
   }, []);
-  const chat = useScriptedChat(prologoMessages, chatOpened, onDeliver);
+  const chat = useScriptedChat(prologueMessages, chatOpened, onDeliver);
   const deliveredRef = useRef(0);
   useEffect(() => {
     deliveredRef.current = chat.delivered.length;

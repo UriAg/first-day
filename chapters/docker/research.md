@@ -1,172 +1,172 @@
-# Docker en el día a día — Investigación para el Capítulo 1
+# Day-to-day Docker — Research for Chapter 1
 
-> Objetivo: definir **qué usa realmente un dev con Docker en producción y en su día a día**, qué conceptos necesita entender y qué problemas típicos enfrenta. Es la base para escribir el guion del capítulo. La experiencia personal de Uri se usa después, como refuerzo y contraste.
-
----
-
-## 1. Fuentes y nivel de confianza
-
-| Tipo      | Fuentes                                                                                                                                                                               | Para qué sirvió                                                                           |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| Oficial   | Docker Docs: _Get Started workshop_, _Building best practices_, guías de Compose                                                                                                      | Secuencia didáctica canónica y buenas prácticas                                           |
-| Libros    | _Docker Deep Dive_ (Poulton), _Docker: Up & Running_ 3ª ed. (Kane & Matthias, 2023), _Docker in Action_ 2ª ed. (Nickoloff & Kuenzli), _Learn Docker in a Month of Lunches_ (Stoneman) | Estructura de temas y progresión. Se pudieron ver índices parciales, no el texto completo |
-| Seguridad | OWASP Docker Security Cheat Sheet, CIS / Aqua                                                                                                                                         | Qué prácticas de seguridad entran en el día a día                                         |
-| Uso real  | Encuesta Stack Overflow 2025, artículos de troubleshooting y post-mortems, foros de Docker                                                                                            | Problemas frecuentes y comandos más usados                                                |
-
-**Contexto de adopción:** en la encuesta de Stack Overflow 2025, Docker llegó a ~71% de uso (≈74% entre profesionales), el mayor salto interanual de cualquier tecnología relevada. Saber Docker ya es una expectativa básica, no un plus.
-
-**Advertencia:** varias fuentes de "uso real" son blogs. Lo que aparece abajo como consenso es lo que se repite entre fuentes oficiales, libros y práctica; lo dudoso está marcado.
+> Goal: define **what a dev really uses from Docker in production and day to day**, which concepts they need to understand and which typical problems they face. It is the basis for writing the chapter script. Uri's personal experience is used later, as reinforcement and contrast.
 
 ---
 
-## 2. La progresión en la que coinciden todas las fuentes
+## 1. Sources and confidence level
 
-El workshop oficial y los libros siguen prácticamente el mismo orden:
+| Type     | Sources                                                                                                                                                                                 | What it was used for                                                                          |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Official | Docker Docs: _Get Started workshop_, _Building best practices_, Compose guides                                                                                                          | Canonical teaching sequence and best practices                                                |
+| Books    | _Docker Deep Dive_ (Poulton), _Docker: Up & Running_ 3rd ed. (Kane & Matthias, 2023), _Docker in Action_ 2nd ed. (Nickoloff & Kuenzli), _Learn Docker in a Month of Lunches_ (Stoneman) | Topic structure and progression. Partial tables of contents were available, not the full text |
+| Security | OWASP Docker Security Cheat Sheet, CIS / Aqua                                                                                                                                           | Which security practices are part of day-to-day work                                          |
+| Real use | Stack Overflow Survey 2025, troubleshooting articles and post-mortems, Docker forums                                                                                                    | Frequent problems and most-used commands                                                      |
 
-1. Qué es un contenedor y qué es una imagen
-2. Correr contenedores (`run`, puertos, ciclo de vida)
-3. Construir imágenes propias (Dockerfile)
-4. Actualizar la app (rebuild + reemplazar el contenedor)
-5. Compartir imágenes (registry, tags)
-6. Persistir datos (volúmenes)
-7. Bind mounts (desarrollo)
-8. Apps multi-contenedor (redes)
+**Adoption context:** in the Stack Overflow 2025 survey, Docker reached ~71% usage (≈74% among professionals), the largest year-over-year jump of any surveyed technology. Knowing Docker is now a baseline expectation, not a plus.
+
+**Caveat:** several "real use" sources are blogs. What appears below as consensus is what repeats across official sources, books and practice; anything doubtful is marked.
+
+---
+
+## 2. The progression all sources agree on
+
+The official workshop and the books follow practically the same order:
+
+1. What a container is and what an image is
+2. Running containers (`run`, ports, lifecycle)
+3. Building your own images (Dockerfile)
+4. Updating the app (rebuild + replace the container)
+5. Sharing images (registry, tags)
+6. Persisting data (volumes)
+7. Bind mounts (development)
+8. Multi-container apps (networks)
 9. Docker Compose
-10. Buenas prácticas de imágenes (capas, cache, multi-stage, seguridad)
-11. _(Después)_ Orquestación: Swarm / Kubernetes
+10. Image best practices (layers, cache, multi-stage, security)
+11. _(Later)_ Orchestration: Swarm / Kubernetes
 
-**Detalle didáctico a copiar:** el workshop oficial introduce cada tema **desde un problema**. Por ejemplo, "Persist the DB" arranca con _"la lista de tareas está vacía cada vez que levantás el contenedor"_. Es exactamente el enfoque "primero la necesidad, después el comando" que queremos.
+**Teaching detail to copy:** the official workshop introduces every topic **from a problem**. For example, "Persist the DB" starts with _"the todo list is empty every time you start the container"_. It is exactly the "first the need, then the command" approach we want.
 
-**Diferencia con nuestro enfoque:** las fuentes enseñan desde el lado de quien _construye_ (Dockerfile primero). En un trabajo real, lo primero que hace un dev nuevo suele ser **operar algo que ya existe**: mirar qué corre, leer logs, diagnosticar. Por eso nuestra historia puede invertir el orden: **operar → diagnosticar → construir/desplegar**.
-
----
-
-## 3. Mapa de uso por niveles
-
-### Nivel 1 — Núcleo diario (imprescindible)
-
-| Necesidad                  | Comandos                                             | Conceptos                                                               |
-| -------------------------- | ---------------------------------------------------- | ----------------------------------------------------------------------- |
-| Ver qué está corriendo     | `docker ps`, `docker ps -a`                          | Estados de un contenedor (running, exited, restarting)                  |
-| Leer logs                  | `docker logs`, `-f`, `--tail`, `--since`             | stdout/stderr como logs del contenedor                                  |
-| Entrar a un contenedor     | `docker exec -it <c> sh`                             | El contenedor es un proceso aislado con su propio filesystem            |
-| Inspeccionar configuración | `docker inspect` (con `--format`)                    | Env vars, puertos, mounts, restart policy y estado viven en la metadata |
-| Correr un contenedor       | `docker run -d --name -p -e -v --restart`            | Puertos `host:contenedor`, variables de entorno                         |
-| Ciclo de vida              | `start`, `stop`, `restart`, `rm`                     | Un contenedor **no se edita**: se recrea con otra configuración         |
-| Imágenes                   | `docker images`, `pull`, `rmi`                       | Imagen vs contenedor, tags                                              |
-| Compose                    | `docker compose up -d`, `down`, `ps`, `logs`, `exec` | El sistema completo declarado en un archivo                             |
-
-### Nivel 2 — Frecuente (semanal o en cada deploy)
-
-| Necesidad            | Comandos                                                                                       | Conceptos                                               |
-| -------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| Construir imágenes   | `docker build -t app:1.4.2 .`                                                                  | Dockerfile, capas, cache de build                       |
-| Versionar y publicar | `docker tag`, `push`, `login`                                                                  | Registry, tags inmutables vs `latest`                   |
-| Persistir datos      | `docker volume ls/create/inspect`, `-v`                                                        | Volumen vs bind mount vs capa escribible del contenedor |
-| Conectar servicios   | `docker network ls/create/inspect`, `--network`                                                | Red definida por el usuario, DNS por nombre de servicio |
-| Recursos             | `docker stats`, `--memory`, `--cpus`                                                           | Límites de recursos, OOM                                |
-| Limpieza             | `docker system df`, `image prune`, `system prune`                                              | Imágenes huérfanas (dangling), volúmenes sin uso, logs  |
-| Copiar archivos      | `docker cp`                                                                                    | Funciona aunque el contenedor esté detenido             |
-| Compose avanzado     | `healthcheck`, `depends_on: condition: service_healthy`, `restart: unless-stopped`, `env_file` | Orden de arranque vs "estar listo"                      |
-
-### Nivel 3 — Ocasional / intermedio
-
-- Builds multi-stage y `.dockerignore` (imágenes chicas y builds rápidos)
-- Rotación de logs (`json-file` con `max-size` y `max-file`)
-- `docker events` (quién mató a un contenedor y cuándo)
-- Usuario no-root (`USER`), no meter secretos en la imagen, no exponer `docker.sock`
-- Fijar versiones de las imágenes base y despliegue por digest
-- Arquitecturas distintas (`--platform`, amd64 vs arm64: "en mi Mac anda")
-
-### Fuera de alcance del Capítulo 1
-
-Swarm, Kubernetes (capítulo propio), internals profundos (namespaces y cgroups en detalle, overlay networking), Docker rootless, firma de imágenes, BuildKit avanzado, drivers de almacenamiento.
+**Difference from our approach:** the sources teach from the side of whoever _builds_ (Dockerfile first). At a real job, the first thing a new dev usually does is **operate something that already exists**: look at what is running, read logs, diagnose. So our story can invert the order: **operate → diagnose → build/deploy**.
 
 ---
 
-## 4. Modelo mental: lo que hay que _entender_, no solo tipear
+## 3. Usage map by level
 
-Estos conceptos son la verdadera meta didáctica; los comandos son el vehículo. Cada uno debería tener una **visualización** en el simulador.
+### Level 1 — Daily core (essential)
 
-1. **Imagen vs contenedor:** la imagen es la plantilla (de solo lectura), el contenedor es una instancia en ejecución. Una imagen, muchos contenedores.
-2. **Capas y cache:** cada instrucción del Dockerfile es una capa. Si una cambia, se invalidan las siguientes, así que el orden importa.
-3. **Ciclo de vida y códigos de salida:** `0` terminó bien; `1` error de la app; `137` muerto por SIGKILL (OOM o kill); `143` SIGTERM.
-4. **Los contenedores son descartables:** la configuración no se cambia "en caliente"; se recrea el contenedor. Lo que importa persistir va afuera, en volúmenes.
-5. **Puertos `host:contenedor`:** publicar un puerto solo hace falta para acceder _desde el host_, no entre contenedores.
-6. **`localhost` dentro de un contenedor es el propio contenedor.** Es la confusión más repetida en foros.
-7. **Redes definidas por el usuario y DNS:** en una red propia, los contenedores se encuentran por nombre. En la red `bridge` por defecto **no hay DNS**.
-8. **Tres tipos de almacenamiento:** capa escribible (se pierde al borrar el contenedor), volumen (lo gestiona Docker) y bind mount (una carpeta del host).
-9. **Un tag es un puntero, no una versión:** `latest` se mueve y rompe los rollbacks. Usar versión semántica o el SHA del commit.
-10. **Proceso principal y señales:** el contenedor vive mientras vive su proceso principal. Con `CMD` en forma shell, la app puede no recibir SIGTERM.
+| Need                  | Commands                                             | Concepts                                                                  |
+| --------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------- |
+| See what is running   | `docker ps`, `docker ps -a`                          | Container states (running, exited, restarting)                            |
+| Read logs             | `docker logs`, `-f`, `--tail`, `--since`             | stdout/stderr as the container's logs                                     |
+| Get into a container  | `docker exec -it <c> sh`                             | A container is an isolated process with its own filesystem                |
+| Inspect configuration | `docker inspect` (with `--format`)                   | Env vars, ports, mounts, restart policy and state live in the metadata    |
+| Run a container       | `docker run -d --name -p -e -v --restart`            | `host:container` ports, environment variables                             |
+| Lifecycle             | `start`, `stop`, `restart`, `rm`                     | A container **is not edited**: it is recreated with another configuration |
+| Images                | `docker images`, `pull`, `rmi`                       | Image vs container, tags                                                  |
+| Compose               | `docker compose up -d`, `down`, `ps`, `logs`, `exec` | The whole system declared in a file                                       |
 
----
+### Level 2 — Frequent (weekly or on every deploy)
 
-## 5. Problemas típicos de producción (materia prima para los incidentes)
+| Need                | Commands                                                                                       | Concepts                                               |
+| ------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| Build images        | `docker build -t app:1.4.2 .`                                                                  | Dockerfile, layers, build cache                        |
+| Version and publish | `docker tag`, `push`, `login`                                                                  | Registry, immutable tags vs `latest`                   |
+| Persist data        | `docker volume ls/create/inspect`, `-v`                                                        | Volume vs bind mount vs the container's writable layer |
+| Connect services    | `docker network ls/create/inspect`, `--network`                                                | User-defined network, DNS by service name              |
+| Resources           | `docker stats`, `--memory`, `--cpus`                                                           | Resource limits, OOM                                   |
+| Cleanup             | `docker system df`, `image prune`, `system prune`                                              | Dangling images, unused volumes, logs                  |
+| Copy files          | `docker cp`                                                                                    | Works even if the container is stopped                 |
+| Advanced Compose    | `healthcheck`, `depends_on: condition: service_healthy`, `restart: unless-stopped`, `env_file` | Startup order vs "being ready"                         |
 
-| #   | Síntoma que ve el dev                                     | Causa real                                                      | Cómo se diagnostica                           | Concepto que enseña                                      |
-| --- | --------------------------------------------------------- | --------------------------------------------------------------- | --------------------------------------------- | -------------------------------------------------------- |
-| 1   | "Un endpoint devuelve 500"                                | Error de la app                                                 | `logs --tail`, `logs -f`                      | Los logs son stdout del contenedor                       |
-| 2   | La app no arranca: "missing env var"                      | Variable de entorno faltante o mal escrita                      | `logs`, `inspect`                             | Recrear con `-e` / `env_file`; el contenedor no se edita |
-| 3   | El contenedor se reinicia en loop                         | Crash al arrancar + restart policy                              | `ps` (Restarting), `logs`, `inspect`          | Restart policies, códigos de salida                      |
-| 4   | Se muere sin errores en el log, exit 137                  | Falta de memoria (OOMKilled)                                    | `inspect` → `OOMKilled: true`, `stats`        | Límites de memoria                                       |
-| 5   | "port is already allocated"                               | Otro contenedor o proceso usa el puerto del host                | `ps`, revisar puertos publicados              | Puertos `host:contenedor`                                |
-| 6   | La app no conecta a la DB ("ECONNREFUSED localhost:5432") | Usar `localhost` o la red por defecto                           | `exec` + `getent hosts db`, `network inspect` | Redes de usuario, DNS por nombre                         |
-| 7   | Se perdieron los datos después de recrear la DB           | Datos en la capa escribible, sin volumen                        | `inspect` (mounts), `volume ls`               | Volúmenes                                                |
-| 8   | Deploy roto y el rollback "no vuelve atrás"               | Se desplegó `latest`, que ya apunta a la imagen rota            | `images`, historial de tags                   | Tags inmutables                                          |
-| 9   | Disco del servidor lleno                                  | Imágenes viejas, logs sin rotar, volúmenes huérfanos            | `system df`, `df -h`                          | Limpieza, rotación de logs                               |
-| 10  | La API arranca antes que la DB y falla                    | `depends_on` sin healthcheck                                    | `compose ps`, `logs`                          | Healthchecks; "arrancado" ≠ "listo"                      |
-| 11  | "En mi máquina anda" pero en el servidor no               | Arquitectura distinta (arm vs amd64) o versiones base sin fijar | `inspect` (Architecture), `--platform`        | Reproducibilidad                                         |
-| 12  | El build tarda 10 minutos por cada cambio                 | Mal orden de capas en el Dockerfile                             | Salida de `build` (CACHED vs no)              | Cache de capas                                           |
-| 13  | Una credencial quedó dentro de la imagen                  | `ENV`/`COPY` de secretos en el Dockerfile                       | `history`, `inspect`                          | Secretos fuera de la imagen                              |
+### Level 3 — Occasional / intermediate
 
-Los incidentes 1 a 10 son los más repetidos entre las fuentes. Los 11 a 13 son más intermedios: candidatos para el final del capítulo o para un capítulo 2.
+- Multi-stage builds and `.dockerignore` (small images and fast builds)
+- Log rotation (`json-file` with `max-size` and `max-file`)
+- `docker events` (who killed a container and when)
+- Non-root user (`USER`), no secrets in the image, do not expose `docker.sock`
+- Pinning base image versions and deploying by digest
+- Different architectures (`--platform`, amd64 vs arm64: "it works on my Mac")
 
----
+### Out of scope for Chapter 1
 
-## 6. Implicancias para el simulador
-
-### Entidades que tiene que modelar el motor (MVP)
-
-- **Imágenes:** nombre, tag, digest, capas, tamaño, arquitectura
-- **Contenedores:** id, nombre, imagen, estado, código de salida, puertos, env, mounts, red, restart policy, límite de memoria, logs (generados por la "app" simulada)
-- **Volúmenes**, **redes** (con DNS en las redes de usuario), **registry** simulado
-- **Host:** puertos ocupados, disco usado
-- **Apps simuladas** que _reaccionan_ al estado: la API falla si no encuentra la DB, la DB pierde datos sin volumen, el navegador del SO simulado muestra la web si el puerto está publicado
-
-> Clave: los incidentes no se "guionan" como texto, **emergen del estado**. Si el usuario no monta un volumen, los datos se pierden de verdad en la simulación.
-
-### Comandos mínimos para el MVP
-
-`ps`, `logs`, `exec` (con un shell acotado), `inspect`, `run` (flags principales), `start`/`stop`/`restart`/`rm`, `images`, `pull`, `build` (con Dockerfile simulado), `tag`, `volume`, `network`, `stats`, `system df`/`prune`, `compose up/down/ps/logs`.
-
-### Columna vertebral posible de la historia (borrador, NO es el guion)
-
-| Acto                    | Situación                                                           | Problemas que entran                      |
-| ----------------------- | ------------------------------------------------------------------- | ----------------------------------------- |
-| Prólogo                 | Primer día en una empresa ficticia (por ejemplo, una tienda online) | —                                         |
-| 1. Reconocimiento       | "Averiguá qué está corriendo en el servidor"                        | `ps`, `images`, `inspect`, `logs`, `exec` |
-| 2. Primer incidente     | "Un usuario reporta un error en `/checkout`"                        | 1, 2, 3                                   |
-| 3. El servidor se queja | Caídas raras y deploy bloqueado                                     | 4, 5                                      |
-| 4. Nueva versión        | Construir y desplegar la v2; algo sale mal y hay que volver atrás   | Build, tags, 8, 12                        |
-| 5. Los datos            | La DB "olvidó" los pedidos                                          | 7                                         |
-| 6. Ordenar la casa      | Pasar todo a Compose con redes y healthchecks                       | 6, 10                                     |
-| 7. Mantenimiento        | Disco lleno                                                         | 9                                         |
-| Playground              | El entorno queda libre y acotado                                    | —                                         |
-
-Es probable que sea demasiado para un MVP. Una opción es hacer los actos 1 a 3 como primera entrega jugable y sumar el resto por bloques.
+Swarm, Kubernetes (its own chapter), deep internals (namespaces and cgroups in detail, overlay networking), rootless Docker, image signing, advanced BuildKit, storage drivers.
 
 ---
 
-## 7. Preguntas para contrastar con el documento de Uri
+## 4. Mental model: what you have to _understand_, not just type
 
-1. ¿Qué de tu día a día **no aparece** acá? Eso es lo más valioso: lo que los libros no cuentan.
-2. ¿Qué incidentes de la tabla viviste de verdad? Los que te pasaron suelen ser los mejores para el guion porque sabés cómo se _sienten_.
-3. ¿Usás Compose en producción, o algo distinto (ECS, un PaaS, scripts)? Define qué tan central es Compose en el capítulo.
-4. ¿Hay algo de la tabla que nunca usaste? Puede indicar que es menos "diario" de lo que dicen los blogs.
+These concepts are the real teaching goal; the commands are the vehicle. Each one should have a **visualization** in the simulator.
+
+1. **Image vs container:** the image is the (read-only) template, the container is a running instance. One image, many containers.
+2. **Layers and cache:** each Dockerfile instruction is a layer. If one changes, the following ones are invalidated, so order matters.
+3. **Lifecycle and exit codes:** `0` finished fine; `1` app error; `137` killed by SIGKILL (OOM or kill); `143` SIGTERM.
+4. **Containers are disposable:** configuration is not changed "hot"; the container is recreated. What must persist goes outside, in volumes.
+5. **`host:container` ports:** publishing a port is only needed to access it _from the host_, not between containers.
+6. **`localhost` inside a container is the container itself.** It is the most repeated confusion in forums.
+7. **User-defined networks and DNS:** on your own network, containers find each other by name. On the default `bridge` network **there is no DNS**.
+8. **Three kinds of storage:** writable layer (lost when the container is deleted), volume (managed by Docker) and bind mount (a host folder).
+9. **A tag is a pointer, not a version:** `latest` moves and breaks rollbacks. Use semantic versioning or the commit SHA.
+10. **Main process and signals:** the container lives as long as its main process lives. With `CMD` in shell form, the app may not receive SIGTERM.
 
 ---
 
-## Fuentes
+## 5. Typical production problems (raw material for the incidents)
+
+| #   | Symptom the dev sees                                             | Real cause                                                       | How it is diagnosed                           | Concept it teaches                                           |
+| --- | ---------------------------------------------------------------- | ---------------------------------------------------------------- | --------------------------------------------- | ------------------------------------------------------------ |
+| 1   | "An endpoint returns 500"                                        | App error                                                        | `logs --tail`, `logs -f`                      | Logs are the container's stdout                              |
+| 2   | The app does not start: "missing env var"                        | Missing or misspelled environment variable                       | `logs`, `inspect`                             | Recreate with `-e` / `env_file`; the container is not edited |
+| 3   | The container restarts in a loop                                 | Crash at startup + restart policy                                | `ps` (Restarting), `logs`, `inspect`          | Restart policies, exit codes                                 |
+| 4   | It dies with no errors in the log, exit 137                      | Out of memory (OOMKilled)                                        | `inspect` → `OOMKilled: true`, `stats`        | Memory limits                                                |
+| 5   | "port is already allocated"                                      | Another container or process uses the host port                  | `ps`, check published ports                   | `host:container` ports                                       |
+| 6   | The app cannot connect to the DB ("ECONNREFUSED localhost:5432") | Using `localhost` or the default network                         | `exec` + `getent hosts db`, `network inspect` | User networks, DNS by name                                   |
+| 7   | Data was lost after recreating the DB                            | Data in the writable layer, no volume                            | `inspect` (mounts), `volume ls`               | Volumes                                                      |
+| 8   | Broken deploy and the rollback "does not go back"                | `latest` was deployed, and it already points to the broken image | `images`, tag history                         | Immutable tags                                               |
+| 9   | Server disk full                                                 | Old images, unrotated logs, orphaned volumes                     | `system df`, `df -h`                          | Cleanup, log rotation                                        |
+| 10  | The API starts before the DB and fails                           | `depends_on` without a healthcheck                               | `compose ps`, `logs`                          | Healthchecks; "started" ≠ "ready"                            |
+| 11  | "It works on my machine" but not on the server                   | Different architecture (arm vs amd64) or unpinned base versions  | `inspect` (Architecture), `--platform`        | Reproducibility                                              |
+| 12  | The build takes 10 minutes for every change                      | Bad layer order in the Dockerfile                                | `build` output (CACHED or not)                | Layer cache                                                  |
+| 13  | A credential ended up inside the image                           | `ENV`/`COPY` of secrets in the Dockerfile                        | `history`, `inspect`                          | Secrets outside the image                                    |
+
+Incidents 1 to 10 are the most repeated across sources. 11 to 13 are more intermediate: candidates for the end of the chapter or for a chapter 2.
+
+---
+
+## 6. Implications for the simulator
+
+### Entities the engine has to model (MVP)
+
+- **Images:** name, tag, digest, layers, size, architecture
+- **Containers:** id, name, image, state, exit code, ports, env, mounts, network, restart policy, memory limit, logs (generated by the simulated "app")
+- **Volumes**, **networks** (with DNS on user networks), simulated **registry**
+- **Host:** taken ports, used disk
+- **Simulated apps** that _react_ to the state: the API fails if it cannot find the DB, the DB loses data without a volume, the simulated OS browser shows the website if the port is published
+
+> Key: incidents are not "scripted" as text, **they emerge from the state**. If the user does not mount a volume, the data is really lost in the simulation.
+
+### Minimum commands for the MVP
+
+`ps`, `logs`, `exec` (with a limited shell), `inspect`, `run` (main flags), `start`/`stop`/`restart`/`rm`, `images`, `pull`, `build` (with a simulated Dockerfile), `tag`, `volume`, `network`, `stats`, `system df`/`prune`, `compose up/down/ps/logs`.
+
+### Possible backbone of the story (draft, NOT the script)
+
+| Act                     | Situation                                                            | Problems it brings in                     |
+| ----------------------- | -------------------------------------------------------------------- | ----------------------------------------- |
+| Prologue                | First day at a fictional company (for example, an online store)      | —                                         |
+| 1. Reconnaissance       | "Find out what is running on the server"                             | `ps`, `images`, `inspect`, `logs`, `exec` |
+| 2. First incident       | "A user reports an error on `/checkout`"                             | 1, 2, 3                                   |
+| 3. The server complains | Strange crashes and a blocked deploy                                 | 4, 5                                      |
+| 4. New version          | Build and deploy v2; something goes wrong and it must be rolled back | Build, tags, 8, 12                        |
+| 5. The data             | The DB "forgot" the orders                                           | 7                                         |
+| 6. Tidy up              | Move everything to Compose with networks and healthchecks            | 6, 10                                     |
+| 7. Maintenance          | Disk full                                                            | 9                                         |
+| Playground              | The environment is left free and bounded                             | —                                         |
+
+It is probably too much for an MVP. One option is to make Acts 1 to 3 the first playable delivery and add the rest in blocks.
+
+---
+
+## 7. Questions to contrast with Uri's document
+
+1. What from your day-to-day **does not appear** here? That is the most valuable part: what the books do not tell.
+2. Which incidents in the table did you really live through? The ones that happened to you are usually the best for the script, because you know how they _feel_.
+3. Do you use Compose in production, or something else (ECS, a PaaS, scripts)? It defines how central Compose is in the chapter.
+4. Is there anything in the table you never used? It may mean it is less "daily" than the blogs say.
+
+---
+
+## Sources
 
 - [Docker Docs — Get Started workshop](https://docs.docker.com/get-started/workshop/)
 - [Docker Docs — Persist the DB](https://docs.docker.com/get-started/workshop/05_persisting_data.md)

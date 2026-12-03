@@ -1,18 +1,29 @@
-# Primer Día — Aprendé haciendo en producción (simulada)
+# Primer Día — Learn by doing in (simulated) production
 
-Una web para aprender tecnologías y diseño de software **resolviendo situaciones reales** en un entorno simulado: un servidor de producción con Docker, un clúster de Kubernetes o un backend que hay que refactorizar. Cada capítulo es una historia: entrás a trabajar en **Lumen**, una tienda online ficticia, y vas aprendiendo a medida que aparecen los problemas.
+A website to learn technologies and software design by **solving real situations** in a simulated environment: a production server running Docker, a Kubernetes cluster or a backend that needs refactoring. Each course is a first day at a fictional company: you start working there and learn as problems show up. The first company is **Lumen**, an online store.
 
-> 🚧 En diseño. El primer capítulo es **Docker**.
+The website is in Spanish; the code and docs are in English.
 
-## Capítulos
+> 🚧 In design. The first chapter is **Docker**.
 
-| Capítulo                       | Estado                              |
-| ------------------------------ | ----------------------------------- |
-| Docker — "Primer día en Lumen" | Guion v0.3 (Actos 1 a 3) · B0 hecho |
+## Chapters
 
-## Cómo está organizado
+| Chapter                        | Status                                     |
+| ------------------------------ | ------------------------------------------ |
+| Docker — "Primer día en Lumen" | Script v0.3 (Acts 1 to 3) · B0 and B1 done |
 
-- [`docs/vision.md`](docs/vision.md): qué es el proyecto y por qué
-- [`docs/content/`](docs/content/): principios didácticos y plantilla de capítulo
-- [`docs/process/`](docs/process/): cómo se diseñan e iteran los capítulos
-- [`chapters/`](chapters/): el diseño de cada capítulo
+## How it is organized
+
+- [`docs/vision.md`](docs/vision.md): what the project is and why
+- [`docs/content/`](docs/content/): teaching principles and chapter template
+- [`docs/process/`](docs/process/): how chapters are designed and iterated, and how code is built
+- [`chapters/`](chapters/): the design of each chapter
+- [`src/`](src/): the app (React + TypeScript + Vite)
+
+## Running it
+
+```bash
+npm ci
+npm run dev
+npm test
+```

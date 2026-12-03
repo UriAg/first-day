@@ -51,17 +51,17 @@ const desktopIcon = (name: string) =>
 describe('Primer Día catalog', () => {
   it('shows courses by topic with their company; Docker available and the rest coming soon', () => {
     render(<App />);
-    const contenedores = screen.getByRole('region', { name: 'Contenedores y orquestación' });
-    const docker = within(contenedores).getByRole('article', { name: 'Docker' });
+    const containersTopic = screen.getByRole('region', { name: 'Contenedores y orquestación' });
+    const docker = within(containersTopic).getByRole('article', { name: 'Docker' });
     expect(docker).toHaveTextContent('Lumen');
     expect(docker).toHaveTextContent('tienda online');
     expect(within(docker).getByRole('button', { name: 'Empezar Docker' })).toBeEnabled();
-    const kubernetes = within(contenedores).getByRole('article', { name: /Kubernetes/ });
+    const kubernetes = within(containersTopic).getByRole('article', { name: /Kubernetes/ });
     expect(kubernetes).toHaveTextContent('Próximamente');
     expect(within(kubernetes).queryByRole('button')).not.toBeInTheDocument();
-    const diseno = screen.getByRole('region', { name: 'Diseño de software' });
+    const designTopic = screen.getByRole('region', { name: 'Diseño de software' });
     expect(
-      within(diseno).getByRole('article', { name: /Arquitectura hexagonal/ }),
+      within(designTopic).getByRole('article', { name: /Arquitectura hexagonal/ }),
     ).toHaveTextContent('Empresa a definir');
   });
 

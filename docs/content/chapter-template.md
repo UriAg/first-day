@@ -1,117 +1,120 @@
-# Plantilla de capítulo
+# Chapter template
 
-> Estructura obligatoria de un capítulo. Ejemplo de referencia: [capítulo Docker](../../chapters/docker/script.md).
+> Required structure of a chapter. Reference example: [Docker chapter](../../chapters/docker/script.md).
 
-## Archivos de un capítulo
+## Chapter files
 
 ```
 chapters/<slug>/
-├── research.md   Qué se usa de verdad (ver "Investigación")
-├── script.md           El diseño completo (ver "Guion")
-├── lumen-wiki.md      Documentación interna de la empresa (ver "Wiki")
-├── iterations.md     Log de iteraciones (formato en el flujo de iteración)
-└── private/           Contexto personal o de trabajo: NO se commitea
+├── research.md        What is really used (see "Research")
+├── script.md          The full design (see "Script")
+├── <company>-wiki.md  The company's internal docs (see "Wiki"), e.g. lumen-wiki.md
+├── iterations.md      Iteration log (format in the iteration workflow)
+└── private/           Personal or work context: NOT committed
 ```
 
 ---
 
-## Investigación (`research.md`)
+## Research (`research.md`)
 
-1. **Fuentes y nivel de confianza:** documentación oficial, libros de referencia y uso real (encuestas, foros, post-mortems). Se aclara qué es consenso y qué es dudoso.
-2. **Progresión en la que coinciden las fuentes,** y en qué difiere nuestro enfoque.
-3. **Mapa de uso por niveles:** núcleo diario / frecuente / ocasional / fuera de alcance. Para cada necesidad: herramientas o comandos y conceptos.
-4. **Modelo mental:** los conceptos que hay que _entender_. Son la verdadera meta didáctica.
-5. **Problemas típicos de producción:** síntoma → causa → diagnóstico → concepto que enseña. Es la materia prima de los incidentes.
-6. **Implicancias para el simulador:** qué entidades modelar y qué acciones soportar.
-7. **Preguntas para contrastar** con la experiencia real.
-8. **Fuentes** con links.
-
----
-
-## Wiki (`lumen-wiki.md`)
-
-La documentación interna que encontrarías al entrar a trabajar en el área del capítulo. Se lee en la app **Wiki**, dentro de la historia. Ejemplo: [wiki del capítulo Docker](../../chapters/docker/lumen-wiki.md).
-
-- **Corta:** una página de onboarding. Lo que necesitás para tu primera semana, no un tratado.
-- **Contenido típico:** qué es el sistema, cómo está armado (diagrama), dónde corre, convenciones, reglas de oro, un runbook básico y lo que todavía falta.
-- **Voz de la empresa, no del curso.** No explica la tecnología (eso es del Manual), explica _cómo se trabaja acá_.
-- **Realista:** puede tener un dato desactualizado o un TODO, **siempre usados a propósito en el guion** (por ejemplo, "la documentación orienta, el sistema es la fuente de verdad").
-- **No resuelve las misiones:** dice qué hay, no cómo diagnosticar.
-- Al principio del archivo, un comentario HTML con las notas de diseño: qué huecos son intencionales y en qué misión se usan.
+1. **Sources and confidence level:** official documentation, reference books and real usage (surveys, forums, post-mortems). State what is consensus and what is doubtful.
+2. **The progression the sources agree on,** and where our approach differs.
+3. **Usage map by level:** daily core / frequent / occasional / out of scope. For each need: tools or commands, and concepts.
+4. **Mental model:** the concepts that must be _understood_. They are the real teaching goal.
+5. **Typical production problems:** symptom → cause → diagnosis → concept it teaches. The raw material for incidents.
+6. **Implications for the simulator:** which entities to model and which actions to support.
+7. **Questions to check** against real experience.
+8. **Sources** with links.
 
 ---
 
-## Guion (`script.md`)
+## Wiki (`<company>-wiki.md`)
 
-### 0. Premisa
+The internal documentation you would find when joining the chapter's area. It is read in the Browser, inside the story, as a site of the company's intranet. Example: [Docker chapter wiki](../../chapters/docker/lumen-wiki.md).
 
-- **Ficha del curso** (se refleja en el catálogo, `src/chapters/catalog.ts`):
-  - `empresa`: en qué empresa ficticia pasa (ver "Cursos y empresas" en la [visión](../vision.md)). Si ninguna existente encaja de forma creíble, se propone una nueva.
-  - `rol`: qué puesto tiene el usuario.
-  - `momento`: en qué punto de la historia de la empresa ocurre ("primer día", "seis meses después"…). El curso se juega solo: lo que pasó antes se cuenta, no se exige.
-  - `tema`: el grupo del catálogo (contenedores, arquitectura…).
-- **Situación:** por qué el usuario está ahí y qué le toca resolver.
-- **Orden de aprendizaje** que sigue el capítulo, y por qué.
-- **Estructura:** prólogo → actos → playground.
-- **El sistema:** qué hay al inicio (tipo A: servidores, servicios y archivos; tipo B: el código y su arquitectura).
-- **Personajes** y **apps** del entorno.
-- **Prólogo jugable** (3 a 4 minutos): lectura de la Wiki de onboarding, recorrido por la interfaz y entrada del Manual "¿Qué es X?".
+- **Written in Spanish with voseo:** the user reads it inside the website. Only the design notes at the top are in English.
+- **Short:** one onboarding page. What you need for your first week, not a treatise.
+- **Typical content:** what the system is, how it is built (diagram), where it runs, conventions, golden rules, a basic runbook and what is still missing.
+- **The company's voice, not the course's.** It does not explain the technology (that is the Manual's job); it explains _how things are done here_.
+- **Realistic:** it may have outdated data or a TODO, **always used on purpose in the script** (for example, "the docs guide you, the system is the source of truth").
+- **It does not solve missions:** it says what exists, not how to diagnose.
+- At the top of the file, an HTML comment with the design notes: which gaps are intentional and in which mission they are used.
 
-### 1. Principios
+---
 
-Un link a los [principios didácticos](teaching-principles.md), más cualquier excepción o nota propia del capítulo.
+## Script (`script.md`)
 
-### 2…N. Actos
+The script is written in English. What the user sees (chat messages, Manual texts, UI labels, wiki) is quoted in Spanish with voseo, exactly as it will appear.
 
-Cada acto define:
+### 0. Premise
 
-| Campo                     | Descripción                                                 |
-| ------------------------- | ----------------------------------------------------------- |
-| `objetivo`                | Qué aprende el usuario en este acto                         |
-| `al_terminar_sabe`        | Lista concreta de habilidades                               |
-| `estado_inicial`          | Snapshot determinista con el que arranca el acto            |
-| `transicion_narrativa`    | Cómo justifica la historia ese estado ("al día siguiente…") |
-| `misiones`                | Lista de misiones (ficha abajo)                             |
-| `desafio_cierre`          | Desafío sin guía, solo con pista conceptual                 |
-| `conceptos_desbloqueados` | Entradas del Manual que quedan disponibles                  |
-| `duracion_estimada`       | Entre 15 y 25 minutos                                       |
+- **Course card** (mirrored in the catalog, `src/chapters/catalog.ts`):
+  - `company`: which fictional company it happens at (see "Courses and companies" in the [vision](../vision.md)). If no existing one fits credibly, propose a new one.
+  - `role`: the user's job.
+  - `moment`: at which point of the company's story it happens ("first day", "six months later"…). The course is playable on its own: what happened before is told, never required.
+  - `topic`: the catalog group (containers, architecture…).
+- **Situation:** why the user is there and what they have to solve.
+- **Learning order** the chapter follows, and why.
+- **Structure:** prologue → acts → playground.
+- **The system:** what exists at the start (type A: servers, services and files; type B: the code and its architecture).
+- **Characters** and **apps** of the environment.
+- **Playable prologue** (3 to 4 minutes): reading the onboarding Wiki, a tour of the interface and the Manual entry "¿Qué es X?".
 
-### Ficha de misión
+### 1. Principles
 
-| Campo                  | Descripción                                                                         |
-| ---------------------- | ----------------------------------------------------------------------------------- |
-| `id`                   | `M<acto>.<n>`                                                                       |
-| `titulo`               | Frase corta, en la voz de la historia                                               |
-| `tipo`                 | `responder` · `reparar` · `verificar` · `intervenir` · `desafio`                    |
-| `disparador`           | Mensaje, ticket o evento que plantea la necesidad                                   |
-| `objetivo`             | Qué tiene que lograr el usuario, como resultado                                     |
-| `conceptos_nuevos`     | Uno o dos como máximo                                                               |
-| `camino_esperado`      | El recorrido típico                                                                 |
-| `caminos_alternativos` | Otros caminos válidos, y los peligrosos con su feedback                             |
-| `trampa`               | _(opcional)_ Camino intuitivo que falla. Debe tener explicación para quien la evita |
-| `validacion`           | Condición sobre el **estado** y/o respuesta con opciones                            |
-| `ayudas`               | Tres niveles: conceptual → acción/comando → solución explicada                      |
-| `mapa`                 | Qué se revela o anima en la visualización                                           |
-| `manual`               | Entradas del Manual que se desbloquean (el porqué)                                  |
+A link to the [teaching principles](teaching-principles.md), plus any exception or note specific to the chapter.
 
-**Campos adicionales para el tipo B (diseño de software):**
+### 2…N. Acts
 
-| Campo              | Descripción                                                                                                                     |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
-| `codigo_base`      | Qué parte del proyecto se explora o modifica                                                                                    |
-| `cambio_requerido` | El requerimiento nuevo que dispara la misión                                                                                    |
-| `comparativa`      | Las dos implementaciones (por ejemplo, acoplada vs hexagonal) y qué se compara: archivos tocados, dependencias, tests afectados |
-| `ejecucion`        | Qué se ejecuta para ver el resultado (tests, request, salida)                                                                   |
+Each act defines:
 
-### Esquema de actos futuros
+| Field                  | Description                                          |
+| ---------------------- | ---------------------------------------------------- |
+| `objective`            | What the user learns in this act                     |
+| `knows_after`          | Concrete list of skills                              |
+| `initial_state`        | Deterministic snapshot the act starts from           |
+| `narrative_transition` | How the story justifies that state ("the next day…") |
+| `missions`             | List of missions (card below)                        |
+| `closing_challenge`    | Unguided challenge, with only a conceptual hint      |
+| `unlocked_concepts`    | Manual entries that become available                 |
+| `estimated_length`     | Between 15 and 25 minutes                            |
 
-Actos fuera de la entrega actual, con los incidentes previstos.
+### Mission card
 
-### Notas de campo
+| Field               | Description                                                                            |
+| ------------------- | -------------------------------------------------------------------------------------- |
+| `id`                | `M<act>.<n>`                                                                           |
+| `title`             | Short phrase, in the story's voice                                                     |
+| `type`              | `answer` · `repair` · `verify` · `intervene` · `challenge`                             |
+| `trigger`           | Message, ticket or event that raises the need                                          |
+| `goal`              | What the user has to achieve, as an outcome                                            |
+| `new_concepts`      | One or two at most                                                                     |
+| `expected_path`     | The typical route                                                                      |
+| `alternative_paths` | Other valid routes, and the dangerous ones with their feedback                         |
+| `trap`              | _(optional)_ Intuitive path that fails. Must have an explanation for whoever avoids it |
+| `validation`        | Condition on the **state** and/or an answer with options                               |
+| `hints`             | Three levels: conceptual → action/command → explained solution                         |
+| `map`               | What is revealed or animated in the visualization                                      |
+| `manual`            | Manual entries that get unlocked (the why)                                             |
 
-Tips laterales que no merecen una misión.
+**Extra fields for type B (software design):**
 
-### Acciones soportadas
+| Field             | Description                                                                                                                   |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `base_code`       | Which part of the project is explored or changed                                                                              |
+| `required_change` | The new requirement that triggers the mission                                                                                 |
+| `comparison`      | The two implementations (for example, coupled vs hexagonal) and what is compared: files touched, dependencies, tests affected |
+| `execution`       | What runs to see the result (tests, request, output)                                                                          |
 
-- **Tipo A:** la lista exacta de comandos, flags y comportamientos implícitos que el simulador tiene que soportar para esta entrega.
-- **Tipo B:** las acciones de edición y ejecución necesarias.
+### Future acts outline
+
+Acts outside the current delivery, with the planned incidents.
+
+### Field notes
+
+Side tips that do not deserve a mission.
+
+### Supported actions
+
+- **Type A:** the exact list of commands, flags and implicit behaviors the simulator must support for this delivery.
+- **Type B:** the editing and execution actions needed.

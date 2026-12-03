@@ -1,104 +1,104 @@
-# Capítulo 1 — Log de iteraciones
+# Chapter 1 — Iteration log
 
-Proceso: [flujo de iteración](../../docs/process/iteration-workflow.md)
-
----
-
-## Iteración 1 — v0.1 → v0.2 (2026-12-03)
-
-### Insumos
-
-- [Investigación de Docker en el día a día](research.md)
-- Experiencia real de producción aportada por Uri (como refuerzo, sin datos identificables en el guion)
-- Decisión de Uri: el MVP son los Actos 1 a 3
-
-### Decisiones
-
-| #   | Decisión                                                                                                   | Por qué                                                                                                                                                                                                            |
-| --- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| D1  | **Historia continua dividida en actos-checkpoint**, en vez de subcapítulos sueltos o una sola sesión larga | Conserva la inmersión ("mi servidor") con sesiones de 15 a 25 minutos, que se pueden retomar, testear y entregar por bloque. Una sola sesión serían 2 a 3 horas sin cortes, y un error temprano contaminaría todo. |
-| D2  | Cada acto arranca de un **estado inicial determinista**, justificado en la historia ("al día siguiente…")  | Permite saltar o reiniciar actos y testearlos por separado, y evita arrastrar estados rotos.                                                                                                                       |
-| D3  | **Prólogo jugable** de 2 minutos (interfaz) y entrada del Manual "¿Qué es Docker?"                         | El playtest con la Novata mostró que el Acto 1 asumía saber qué es Docker y cómo se usa la interfaz.                                                                                                               |
-| D4  | **Desafío sin guía** al cierre de cada acto                                                                | Repaso activo: si no hay recuperación sin ayuda, no hay forma de saber si el concepto quedó.                                                                                                                       |
-| D5  | Las respuestas del Chat son **con opciones**, no texto libre                                               | Validación robusta, y los distractores también enseñan (por ejemplo, `latest` en M1.3).                                                                                                                            |
-| D6  | **Las trampas no se fuerzan:** M2.3 pasa a tener dos ramas                                                 | Antes era Lucía la que ordenaba el `restart`. Si el usuario ya sabía, se lo obligaba a equivocarse. Ahora la trampa aparece si cae en ella, y si no, se le explica igual.                                          |
-| D7  | Los servicios usan `container_name` y las variables entran por `environment:` interpoladas desde `.env`    | Realismo: con un `env_file` compartido, `up -d` recrearía API y worker a la vez, y la misión enseñaría algo falso.                                                                                                 |
-| D8  | `DB_HOST=db` (nombre del servicio), no `lumen-db`                                                          | Es coherente con lo que enseña el Acto 6 (DNS por nombre de servicio).                                                                                                                                             |
-| D9  | Hay una imagen vieja (`9c1d2e0`) presente desde el inicio                                                  | M1.3 gana una trampa real ("lo que hay" vs "lo que corre"), y quedan sembrados el rollback (Acto 4) y la limpieza (Acto 7).                                                                                        |
-
-### Rúbrica (solo ⚠️ y ❌)
-
-| Criterio             | Estado  | Detalle                                                                                                                                              |
-| -------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| A3 Dependencias      | ❌ → ✅ | M1.7 usaba "servicio" sin haberlo presentado y no había diferencia entre servicio y contenedor. Se agregó al Manual de M1.7.                         |
-| A7 Desafío de cierre | ❌ → ✅ | No existía. Se agregaron desafíos en los tres actos.                                                                                                 |
-| A8 Trampas forzadas  | ❌ → ✅ | Se corrigió M2.3 (D6).                                                                                                                               |
-| C1 Realismo          | ❌ → ✅ | Recreación de servicios con `.env` compartido (D7). Se agregaron el `pull` implícito de `run` y el estado `Created` cuando falla el bind del puerto. |
-| E3 Variedad          | ⚠️      | El Acto 1 sigue siendo mayormente de "responder". Se mitiga con M1.5 (Navegador en vivo) y con el Mapa que se revela. Se evalúa en el playtest real. |
-| E4 Duración          | ⚠️      | El Acto 1 (7 misiones + desafío) está en el límite de 25 minutos. Se mide en el playtest real; si se pasa, M1.2 se fusiona con M1.1.                 |
-| A5 Visualización     | ⚠️      | Los códigos de salida y la restart policy tienen una visualización débil (íconos). Se revisa cuando se diseñe el Mapa.                               |
-
-### Hallazgos del playtest mental
-
-- **Novata:**
-  - No sabe qué es Docker → D3.
-  - En M1.4, la sintaxis de templates de `-f` es críptica → la pista de comando da el template exacto y el Manual explica que es sintaxis de templates de Go (sin profundizar).
-  - En M1.5, `-f` "cuelga" la terminal → se agregó el aviso de `Ctrl+C`.
-- **Práctico:**
-  - M2.3 con rama directa le resulta natural; la explicación posterior le da el porqué que le faltaba.
-  - En M3.2, el patrón repetido en los logs es lo que ve en la realidad → se agregó.
-- **Rompe-todo:**
-  - `docker compose down` en el Acto 2 → Lucía lo frena antes de ejecutarlo.
-  - En el desafío del Acto 2 usa `up -d` sin servicio → es válido y el estado es correcto (D7).
-  - `docker rm -f lumen-db` → **pendiente** (ver abajo).
-
-### Pendientes para la próxima iteración
-
-- **Política de acciones destructivas:** qué pasa si el usuario borra la base o hace `prune` en medio de un acto. Propuesta: Lucía advierte antes en las acciones de alto riesgo, y si el usuario igual rompe el estado, se ofrece "reiniciar el acto" con una explicación de qué se rompió. Se define junto con el motor.
-- Diseño visual del Mapa (A5).
-- Textos finales del Chat y del Manual (por ahora están como intención, no como copy definitivo).
-- Medir la duración real en el playtest con la app.
-
-### Consultas a Uri
-
-Ninguna bloqueante.
+Process: [iteration workflow](../../docs/process/iteration-workflow.md)
 
 ---
 
-## Iteración 2 — v0.2 → v0.3 (2026-12-03)
+## Iteration 1 — v0.1 → v0.2 (2026-12-03)
 
-### Insumos
+### Inputs
 
-- Observación de Uri: cada sección necesita documentación interna, como la que encontrás al entrar a un trabajo. En Docker debe ser corta y servir de introducción como trabajador.
+- [Research on day-to-day Docker](research.md)
+- Real production experience contributed by Uri (as reinforcement, with no identifiable data in the script)
+- Uri's decision: the MVP is Acts 1 to 3
 
-### Decisiones
+### Decisions
 
-| #   | Decisión                                                                                                                   | Por qué                                                                                                                       |
-| --- | -------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| D10 | Nueva app **Wiki** con la página de onboarding de Lumen ([lumen-wiki.md](lumen-wiki.md))                                   | Simula la documentación real de un primer día. Se generaliza a todos los capítulos (plantilla + principio 18).                |
-| D11 | **Wiki ≠ Manual**: la Wiki está dentro de la historia (cómo se trabaja acá) y el Manual fuera (cómo funciona y por qué)    | Si se mezclan, la Wiki se vuelve un curso y pierde realismo.                                                                  |
-| D12 | La Wiki tiene **un dato desactualizado** (versión `9c1d2e0`) y **un TODO** (ruta del proyecto), los dos usados a propósito | Enseña a usar la documentación con criterio: orienta, pero el sistema es la fuente de verdad. Refuerza M1.3 y justifica M1.7. |
-| D13 | El runbook dice `docker restart` para un servicio colgado                                                                  | Es correcto para ese caso, y por eso hace más creíble la trampa de M2.3 sin que la Wiki mienta.                               |
-| D14 | Al cierre del MVP, el usuario **actualiza la Wiki**                                                                        | Es una recompensa narrativa: ya sabe más que la documentación.                                                                |
+| #   | Decision                                                                                             | Why                                                                                                                                                                                                                      |
+| --- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| D1  | **Continuous story split into checkpoint acts**, instead of loose sub-chapters or one long session   | Keeps the immersion ("my server") with 15 to 25 minute sessions that can be resumed, tested and delivered per block. A single session would be 2 to 3 hours without breaks, and an early mistake would taint everything. |
+| D2  | Each act starts from a **deterministic initial state**, justified in the story ("al día siguiente…") | Allows skipping or restarting acts and testing them separately, and avoids carrying broken states.                                                                                                                       |
+| D3  | **Playable 2-minute Prologue** (interface) and the Manual entry "¿Qué es Docker?"                    | The playtest with the Novice showed that Act 1 assumed knowing what Docker is and how the interface is used.                                                                                                             |
+| D4  | **Unguided challenge** at the close of each act                                                      | Active recall: without unaided recall, there is no way to know whether the concept stuck.                                                                                                                                |
+| D5  | Chat answers are **with options**, not free text                                                     | Robust validation, and the distractors also teach (for example, `latest` in M1.3).                                                                                                                                       |
+| D6  | **Traps are not forced:** M2.3 now has two branches                                                  | Before, Lucía ordered the `restart`. If the user already knew, they were forced to make the mistake. Now the trap appears if they fall in, and if not, it is explained anyway.                                           |
+| D7  | Services use `container_name` and variables come in through `environment:` interpolated from `.env`  | Realism: with a shared `env_file`, `up -d` would recreate the API and the worker at once, and the mission would teach something false.                                                                                   |
+| D8  | `DB_HOST=db` (the service name), not `lumen-db`                                                      | Consistent with what Act 6 teaches (DNS by service name).                                                                                                                                                                |
+| D9  | There is an old image (`9c1d2e0`) present from the start                                             | M1.3 gains a real trap ("what is there" vs "what is running"), and rollback (Act 4) and cleanup (Act 7) are seeded.                                                                                                      |
 
-### Rúbrica (solo ⚠️ y ❌)
+### Rubric (only ⚠️ and ❌)
 
-| Criterio               | Estado | Detalle                                                                                                                  |
-| ---------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------ |
-| A3 Dependencias        | ✅     | La Wiki no usa conceptos que no se presenten después en el Manual; solo nombra servicios y convenciones.                 |
-| B3 El mentor no engaña | ✅     | La Wiki desactualizada no es un engaño de un personaje: es una situación realista, señalada como "editada hace 4 meses". |
-| E4 Duración            | ⚠️     | El Prólogo pasa de 2 a 3-4 minutos. El total del Acto 1 sigue en el límite; se mide en el Hito 1.                        |
+| Criterion            | Status  | Detail                                                                                                                                   |
+| -------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| A3 Dependencies      | ❌ → ✅ | M1.7 used "service" without introducing it and there was no difference between service and container. Added to the M1.7 Manual entry.    |
+| A7 Closing challenge | ❌ → ✅ | It did not exist. Challenges were added to the three acts.                                                                               |
+| A8 Forced traps      | ❌ → ✅ | M2.3 was fixed (D6).                                                                                                                     |
+| C1 Realism           | ❌ → ✅ | Service recreation with a shared `.env` (D7). Added the implicit `pull` of `run` and the `Created` state when the port bind fails.       |
+| E3 Variety           | ⚠️      | Act 1 is still mostly "answer". Mitigated with M1.5 (live Browser) and with the Map that reveals itself. Evaluated in the real playtest. |
+| E4 Length            | ⚠️      | Act 1 (7 missions + challenge) is at the 25-minute limit. Measured in the real playtest; if it runs over, M1.2 merges with M1.1.         |
+| A5 Visualization     | ⚠️      | Exit codes and the restart policy have a weak visualization (icons). Reviewed when the Map is designed.                                  |
 
-### Playtest mental
+### Mental playtest findings
 
-- **Novata:** la Wiki le da el mapa general antes de empezar y reduce la sensación de "no sé qué es nada". Riesgo: que la saltee. Por eso el Prólogo valida que llegó al final.
-- **Práctico:** reconoce la wiki "a medias" de cualquier trabajo; el dato viejo en M1.3 le resulta creíble.
-- **Rompe-todo:** responde `9c1d2e0` en M1.3 copiando la Wiki → Lucía repregunta. Es válido y enseña.
+- **Novice:**
+  - Does not know what Docker is → D3.
+  - In M1.4, the `-f` template syntax is cryptic → the command hint gives the exact template and the Manual explains it is Go template syntax (without going deep).
+  - In M1.5, `-f` "hangs" the terminal → added the `Ctrl+C` notice.
+- **Practitioner:**
+  - M2.3 with the direct branch feels natural; the explanation afterwards gives the why that was missing.
+  - In M3.2, the repeated pattern in the logs is what they see in reality → added.
+- **Breaker:**
+  - `docker compose down` in Act 2 → Lucía stops it before it runs.
+  - In the Act 2 challenge, uses `up -d` without a service → it is valid and the state is correct (D7).
+  - `docker rm -f lumen-db` → **pending** (see below).
 
-### Revisión
+### Pending for the next iteration
 
-Cambio acotado: se validó con la rúbrica y el playtest mental en esta misma iteración, sin lanzar revisor y verificador, porque no hay comportamientos técnicos nuevos.
+- **Destructive actions policy:** what happens if the user deletes the database or runs `prune` in the middle of an act. Proposal: Lucía warns before high-risk actions, and if the user still breaks the state, "restart the act" is offered with an explanation of what broke. Defined together with the engine.
+- Visual design of the Map (A5).
+- Final Chat and Manual texts (for now they are intent, not final copy).
+- Measure the real length in the playtest with the app.
 
-### Pendientes
+### Questions for Uri
 
-- Diseño visual de la Wiki (estilo de wiki corporativa) en B3.
+None blocking.
+
+---
+
+## Iteration 2 — v0.2 → v0.3 (2026-12-03)
+
+### Inputs
+
+- Uri's observation: each section needs internal documentation, like the one you find when you start a job. For Docker it must be short and work as an introduction as a worker.
+
+### Decisions
+
+| #   | Decision                                                                                                            | Why                                                                                                                                  |
+| --- | ------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| D10 | New **Wiki** app with Lumen's onboarding page ([lumen-wiki.md](lumen-wiki.md))                                      | Simulates the real documentation of a first day. Generalized to all chapters (template + principle 18).                              |
+| D11 | **Wiki ≠ Manual**: the Wiki is inside the story (how we work here) and the Manual outside it (how it works and why) | If they are mixed, the Wiki turns into a course and loses realism.                                                                   |
+| D12 | The Wiki has **one outdated fact** (version `9c1d2e0`) and **one TODO** (project path), both used on purpose        | Teaches using documentation with judgment: it guides you, but the system is the source of truth. Reinforces M1.3 and justifies M1.7. |
+| D13 | The runbook says `docker restart` for a hung service                                                                | It is correct for that case, which makes the M2.3 trap more credible without the Wiki lying.                                         |
+| D14 | At the close of the MVP, the user **updates the Wiki**                                                              | It is a narrative reward: they now know more than the documentation.                                                                 |
+
+### Rubric (only ⚠️ and ❌)
+
+| Criterion                      | Status | Detail                                                                                                            |
+| ------------------------------ | ------ | ----------------------------------------------------------------------------------------------------------------- |
+| A3 Dependencies                | ✅     | The Wiki uses no concepts that are not introduced later in the Manual; it only names services and conventions.    |
+| B3 The mentor does not deceive | ✅     | The outdated Wiki is not a character's deception: it is a realistic situation, flagged as "editada hace 4 meses". |
+| E4 Length                      | ⚠️     | The Prologue goes from 2 to 3-4 minutes. Act 1's total is still at the limit; measured at Milestone 1.            |
+
+### Mental playtest
+
+- **Novice:** the Wiki gives the big picture before starting and reduces the feeling of "I don't know what anything is". Risk: skipping it. That is why the Prologue checks they reached the end.
+- **Practitioner:** recognizes the "half-done" wiki of any job; the old fact in M1.3 feels credible.
+- **Breaker:** answers `9c1d2e0` in M1.3 copying the Wiki → Lucía asks again. It is valid and teaches.
+
+### Review
+
+Small change: validated with the rubric and the mental playtest in this same iteration, without launching the reviewer and the verifier, because there are no new technical behaviors.
+
+### Pending
+
+- Visual design of the Wiki (corporate-wiki style) in B3.

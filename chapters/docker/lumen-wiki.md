@@ -1,15 +1,16 @@
 <!--
-  DOCUMENTACIÓN INTERNA DE LUMEN (contenido "dentro del mundo").
-  Es lo que el usuario encuentra en la Wiki de la intranet (marcador del Navegador), como en su primer día en un trabajo real.
-  NO es el Manual: la Wiki es la documentación de la empresa (qué hay y cómo se trabaja acá);
-  el Manual es la explicación didáctica (cómo funciona Docker y por qué).
-  Notas de diseño (para el guion, no se muestran):
-  - Es corta, útil y realista, con huecos típicos de una wiki real: un TODO y un dato desactualizado.
-  - No responde las misiones: dice qué hay, no cómo diagnosticar.
-  - Dato desactualizado a propósito: la "versión en producción" (9c1d2e0) → trampa de M1.3.
-  - Hueco a propósito: la ruta del proyecto está como TODO → M1.7 se resuelve con los labels.
-  - El runbook dice "si un servicio se cuelga, docker restart": es correcto para ese caso,
-    y por eso es tentador aplicarlo en M2.3, que es otro caso (cambio de config).
+  LUMEN INTERNAL DOCUMENTATION ("in-world" content).
+  It is what the user finds in the intranet Wiki (a Browser bookmark), as on their first day at a real job.
+  It is NOT the Manual: the Wiki is the company's documentation (what there is and how work is done here);
+  the Manual is the teaching explanation (how Docker works and why).
+  The body is in Spanish because the user reads it on the website.
+  Design notes (for the script, not shown):
+  - It is short, useful and realistic, with the typical gaps of a real wiki: a TODO and an outdated fact.
+  - It does not answer the missions: it says what there is, not how to diagnose.
+  - Outdated on purpose: the "version in production" (9c1d2e0) → M1.3 trap.
+  - Gap on purpose: the project path is a TODO → M1.7 is solved with the labels.
+  - The runbook says "if a service hangs, docker restart": it is correct for that case,
+    which is why it is tempting to apply it in M2.3, which is a different case (config change).
 -->
 
 # 👋 Bienvenida al equipo de Plataforma

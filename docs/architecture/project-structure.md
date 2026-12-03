@@ -1,104 +1,103 @@
-# Estructura del proyecto
+# Project structure
 
-> Esta es la estructura de alto nivel. El detalle técnico (modelo de datos, contratos entre capas) está en el [diseño técnico](technical-design.md).
+> This is the high-level structure. The technical detail (data model, contracts between layers) is in the [technical design](technical-design.md).
 
-## Repositorio
+## Repository
 
 ```
 /
-├── CLAUDE.md                     Instrucciones para Claude Code en este repo
+├── CLAUDE.md                     Instructions for Claude Code in this repo
 ├── README.md
 ├── .claude/
-│   ├── agents/                   Agentes especializados (ver "Agentes")
+│   ├── agents/                   Specialized agents (see "Agents")
 │   └── skills/
-│       ├── iterate-chapter/      Orquesta el diseño de un capítulo
-│       └── implement-block/      Orquesta la implementación de un bloque del plan
+│       ├── iterate-chapter/      Coordinates the design of a chapter
+│       └── implement-block/      Coordinates the implementation of a plan block
 ├── docs/
-│   ├── vision.md                 Qué es el proyecto y por qué
-│   ├── process/                  Flujos de iteración (diseño) y de desarrollo (código)
-│   ├── content/                  Principios didácticos y plantilla de capítulo
-│   ├── architecture/             Estructura, diseño técnico y simplificaciones
-│   └── plan/                     Plan de desarrollo y bitácora (log.md)
-├── chapters/                     Diseño de cada capítulo (documentos, no código)
+│   ├── vision.md                 What the project is and why
+│   ├── process/                  Iteration (design) and development (code) workflows
+│   ├── content/                  Teaching principles and chapter template
+│   ├── architecture/             Structure, technical design and simplifications
+│   └── plan/                     Development plan and log (log.md)
+├── chapters/                     Design of each chapter (documents, not code)
 │   └── docker/
 │       ├── research.md
-│       ├── script.md             El guion: fuente de verdad del contenido
+│       ├── script.md             The script: source of truth for the content
 │       ├── lumen-wiki.md
 │       ├── iterations.md
-│       └── private/              Contexto personal, fuera de git (.gitignore)
-└── src/                          La aplicación
-    ├── catalog/                  Catálogo de cursos de Primer Día (UI, fuera de la historia)
-    ├── companies/                Empresas ficticias reutilizables: Lumen, …
-    ├── desktop/                  El "SO" simulado (UI): escritorio, ventanas, apps
-    ├── engine/                   Motor genérico de misiones
+│       └── private/              Personal context, outside git (.gitignore)
+└── src/                          The app
+    ├── catalog/                  Primer Día course catalog (UI, outside the story)
+    ├── companies/                Reusable fictional companies: Lumen, …
+    ├── desktop/                  The simulated "OS" (UI): desktop, windows, apps
+    ├── engine/                   Generic mission engine
     ├── simulators/
-    │   ├── shell/                Shell genérico: tokenizer, filesystem virtual y builtins
-    │   └── docker/               Modelo de estado y comandos de Docker
-    ├── visualizations/           Mapa y diagramas
+    │   ├── shell/                Generic shell: tokenizer, virtual filesystem and builtins
+    │   └── docker/               Docker state model and commands
+    ├── visualizations/           Map and diagrams
     └── chapters/
-        ├── catalog.ts            Catálogo de cursos
-        └── docker/               El guion traducido a datos para el motor
+        ├── catalog.ts            Course catalog
+        └── docker/               The script translated into data for the engine
 ```
 
-**Separación clave:** `chapters/` contiene **el diseño** (lo que se discute y se itera) y `src/chapters/` contiene **el contenido ejecutable** (lo que corre). El guion es la fuente de verdad, y los datos se derivan de él.
+**Key separation:** `chapters/` holds **the design** (what is discussed and iterated) and `src/chapters/` holds **the executable content** (what runs). The script is the source of truth, and the data is derived from it.
 
-## Capas de la aplicación
+## App layers
 
 ```
  ┌───────────────────────────────────────────────┐
- │ desktop      Escritorio Linux: ventanas,      │  React (UI)
- │              Terminal, Charla, Navegador, …   │
+ │ desktop      Linux desktop: windows,          │  React (UI)
+ │              Terminal, Chat, Browser, …       │
  └──────────────┬────────────────────────────────┘
-                │ eventos / estado
+                │ events / state
  ┌──────────────▼──────────────┐  ┌──────────────┐
- │ engine                       │◄─┤ chapters     │  datos (TS)
- │ actos, misiones, validación, │  │ (contenido)  │
- │ pistas, progreso             │  └──────────────┘
+ │ engine                       │◄─┤ chapters     │  data (TS)
+ │ acts, missions, validation,  │  │ (content)    │
+ │ hints, progress              │  └──────────────┘
  └──────────────┬──────────────┘
-                │ consulta el estado
+                │ queries the state
  ┌──────────────▼──────────────┐
- │ simulators/<tool>            │  TS puro, sin UI
- │ estado + comandos + salidas  │
+ │ simulators/<tool>            │  pure TS, no UI
+ │ state + commands + outputs   │
  └─────────────────────────────┘
 ```
 
-Reglas de dependencia:
+Dependency rules:
 
-- **`simulators/`** es TypeScript puro: no conoce la UI ni el motor. Recibe un comando y un estado, y devuelve un estado nuevo y una salida. Se puede testear completo sin navegador.
-- **`engine/`** no sabe qué es Docker. Evalúa condiciones sobre el estado de un simulador, gestiona misiones, pistas y progreso.
-- **`companies/`** son datos de cada empresa ficticia (nombre, notebook, personajes, sitios). No conocen los capítulos, el motor, los simuladores ni la UI, para poder reutilizarse en varios cursos.
-- **`chapters/`** son datos: actos, misiones, mensajes, validaciones y estados iniciales. Agregar un capítulo no debería requerir tocar el motor.
-- **`desktop/`** y **`visualizations/`** solo presentan y envían acciones.
+- **`simulators/`** is pure TypeScript: it knows nothing about the UI or the engine. It receives a command and a state, and returns a new state and an output. It can be fully tested without a browser.
+- **`engine/`** does not know what Docker is. It evaluates conditions on a simulator's state and manages missions, hints and progress.
+- **`companies/`** is data about each fictional company (name, notebook, characters, sites). It knows nothing about chapters, the engine, the simulators or the UI, so it can be reused across courses.
+- **`chapters/`** is data: acts, missions, messages, validations and initial states. Adding a chapter should not require touching the engine.
+- **`desktop/`** and **`visualizations/`** only present and dispatch actions.
 
-## Stack (confirmado; detalle en el [diseño técnico](technical-design.md))
+## Stack (confirmed; details in the [technical design](technical-design.md))
 
-| Necesidad                 | Elección                  | Por qué                                                           |
-| ------------------------- | ------------------------- | ----------------------------------------------------------------- |
-| UI                        | React + TypeScript + Vite | Ecosistema maduro y tipado para un dominio complejo               |
-| Terminal                  | xterm.js                  | Es el estándar (lo usa VS Code)                                   |
-| Mapa                      | React Flow o SVG propio   | Diagramas interactivos y animables                                |
-| Editor de código (tipo B) | Monaco                    | Mismo editor que VS Code                                          |
-| Tests                     | Vitest                    | Rápido, nativo de Vite; el simulador y el motor se testean sin UI |
-| Progreso                  | `localStorage`            | No requiere backend                                               |
-| Hosting                   | Vercel o Netlify          | Sitio estático, deploy en cada push                               |
+| Need                 | Choice                    | Why                                                                  |
+| -------------------- | ------------------------- | -------------------------------------------------------------------- |
+| UI                   | React + TypeScript + Vite | Mature ecosystem and typing for a complex domain                     |
+| Terminal             | xterm.js                  | It is the standard (VS Code uses it)                                 |
+| Map                  | React Flow or custom SVG  | Interactive, animatable diagrams                                     |
+| Code editor (type B) | Monaco                    | Same editor as VS Code                                               |
+| Tests                | Vitest                    | Fast, native to Vite; the simulator and engine are tested without UI |
+| Progress             | `localStorage`            | No backend needed                                                    |
+| Hosting              | Vercel or Netlify         | Static site, deploy on every push                                    |
 
-## Agentes
+## Agents
 
-Viven en `.claude/agents/` y siguen el [flujo de iteración](../process/iteration-workflow.md):
+They live in `.claude/agents/` and follow the [iteration workflow](../process/iteration-workflow.md):
 
-| Agente               | Rol                                                                                                   | Escribe                       |
-| -------------------- | ----------------------------------------------------------------------------------------------------- | ----------------------------- |
-| `topic-researcher`   | Investiga qué se usa de verdad en el día a día de una tecnología o concepto                           | `chapters/<slug>/research.md` |
-| `scriptwriter`       | Diseña y ajusta el guion siguiendo la plantilla y los principios                                      | `chapters/<slug>/script.md`   |
-| `teaching-reviewer`  | Aplica la rúbrica (didáctica, narrativa, jugabilidad, alcance) y el playtest con tres perfiles        | Solo devuelve hallazgos       |
-| `technical-verifier` | Verifica realismo y factibilidad: comandos, salidas y comportamientos contra la documentación oficial | Solo devuelve hallazgos       |
+| Agent                  | Role                                                                                                  | Writes                        |
+| ---------------------- | ----------------------------------------------------------------------------------------------------- | ----------------------------- |
+| `topic-researcher`     | Researches what is really used day to day in a technology or concept                                  | `chapters/<slug>/research.md` |
+| `scriptwriter`         | Designs and adjusts the script following the template and the principles                              | `chapters/<slug>/script.md`   |
+| `teaching-reviewer`    | Applies the rubric (teaching, narrative, playability, scope) and the playtest with three profiles     | Only returns findings         |
+| `technical-verifier`   | Checks realism and feasibility: commands, outputs and behaviors against the official documentation    | Only returns findings         |
+| `simulator-engineer`   | Implements Docker commands and rules, the shell and the virtual filesystem, faithfully and with tests | `src/simulators/`             |
+| `scenario-implementer` | Translates the script into executable content and writes the scenario tests                           | `src/chapters/<slug>/`        |
 
-| `simulator-engineer` | Implementa comandos y reglas de Docker, el shell y el filesystem virtual, con fidelidad y tests | `src/simulators/` |
-| `scenario-implementer` | Traduce el guion a contenido ejecutable y escribe los tests de escenario | `src/chapters/<slug>/` |
+Two skills coordinate them:
 
-Dos skills los coordinan:
+- **`iterate-chapter`** (design): research → script → review and verification in parallel → adjust → log → summary for Uri.
+- **`implement-block`** (code): prepare → implement → verify → review → log → commit. See the [development workflow](../process/development-workflow.md).
 
-- **`iterate-chapter`** (diseño): investigación → guion → revisión y verificación en paralelo → ajuste → log → resumen para Uri.
-- **`implement-block`** (código): preparar → implementar → verificar → revisar → bitácora → commit. Ver el [flujo de desarrollo](../process/development-workflow.md).
-
-El detalle técnico está en el [diseño técnico](technical-design.md) y el orden de trabajo, en el [plan de desarrollo](../plan/development-plan.md).
+The technical detail is in the [technical design](technical-design.md) and the order of work, in the [development plan](../plan/development-plan.md).

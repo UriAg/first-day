@@ -1,155 +1,155 @@
-# Plan de desarrollo — MVP (Capítulo Docker, Actos 1 a 3)
+# Development plan — MVP (Docker chapter, Acts 1 to 3)
 
-> Se construye por **bloques**. Cada bloque cierra con tests en verde, una revisión y un commit.
-> Los **hitos** coinciden con los actos: cada uno deja un acto jugable de punta a punta, y ahí se hace la revisión con Uri, la prueba y el commit.
-> Cómo se ejecuta un bloque: [flujo de desarrollo](../process/development-workflow.md). Diseño: [diseño técnico](../architecture/technical-design.md).
+> Built in **blocks**. Each block closes with green tests, a review and a commit.
+> The **milestones** match the acts: each one leaves an act playable end to end, and that is where the review with Uri, the test and the commit happen.
+> How a block is carried out: [development workflow](../process/development-workflow.md). Design: [technical design](../architecture/technical-design.md).
 
 ---
 
-## Estrategia: un acto completo por vez
+## Strategy: one complete act at a time
 
-En vez de construir todo el simulador, después todo el motor y al final la interfaz, cada hito entrega **un acto jugable de punta a punta**. Cada bloque suma solo lo que necesita ese acto.
+Instead of building the whole simulator, then the whole engine and finally the interface, each milestone delivers **an act playable end to end**. Each block adds only what that act needs.
 
-- **Por qué:** se prueba temprano con algo real, los problemas de diseño (del guion o del motor) aparecen en el Acto 1 y no en el 3, y cada hito es una entrega que se puede probar y subir al repo.
-- **Riesgo que se acepta:** algunas decisiones del motor pueden necesitar ajustes cuando llegue el Acto 3 (por ejemplo, el reloj y los procesos en el tiempo). Se mitiga diseñando el reloj desde B2, aunque recién se use a fondo en B6.
+- **Why:** testing starts early with something real, design problems (in the script or the engine) show up in Act 1 and not in Act 3, and each milestone is a delivery that can be tested and committed.
+- **Accepted risk:** some engine decisions may need adjustments when Act 3 arrives (for example, the clock and processes over time). Mitigated by designing the clock from B2, even if it is only fully used in B6.
 
 ```
-B0 Fundaciones ─► B1 Terminal y shell ─► B2 Simulador: lectura ─► B3 Motor + Chat + Manual ─► B4 Mapa + Navegador
+B0 Foundations ─► B1 Terminal and shell ─► B2 Simulator: read ─► B3 Engine + Chat + Manual ─► B4 Map + Browser
                                                                                                     │
-                                                                         ◆ HITO 1: Acto 1 jugable ◄─┘
-R  Stack de referencia (en paralelo desde B0; necesario antes de B5)
-                                                                    B5 Mutaciones + Compose ─► ◆ HITO 2: Acto 2 jugable
-                                                                    B6 Recursos y fallas    ─► ◆ HITO 3: Acto 3 = MVP
-                                                                    B7 Pulido y lanzamiento ─► ◆ PUBLICACIÓN
+                                                                       ◆ MILESTONE 1: Act 1 playable ◄─┘
+R  Reference stack (in parallel from B0; needed before B5)
+                                                                    B5 Mutations + Compose ─► ◆ MILESTONE 2: Act 2 playable
+                                                                    B6 Resources and failures ─► ◆ MILESTONE 3: Act 3 = MVP
+                                                                    B7 Polish and launch     ─► ◆ RELEASE
 ```
 
-Tamaño relativo: **S** (chico), **M** (mediano), **L** (grande).
+Relative size: **S** (small), **M** (medium), **L** (large).
 
 ---
 
-## B0 — Fundaciones · S
+## B0 — Foundations · S
 
-**Objetivo:** un proyecto vacío pero con la estructura y las reglas definitivas.
+**Goal:** an empty project, but with the final structure and rules.
 
-- Vite + React + TypeScript estricto, ESLint (con reglas de límites entre capas) y Prettier.
-- Vitest configurado; carpetas `src/desktop`, `src/engine`, `src/simulators`, `src/visualizations` y `src/chapters` con un placeholder cada una.
-- GitHub Actions: typecheck, lint, test y build.
-- `git init` y primer commit con la documentación existente.
+- Vite + React + strict TypeScript, ESLint (with layer-boundary rules) and Prettier.
+- Vitest configured; folders `src/desktop`, `src/engine`, `src/simulators`, `src/visualizations` and `src/chapters` with a placeholder each.
+- GitHub Actions: typecheck, lint, test and build.
+- `git init` and a first commit with the existing documentation.
 
-**Terminado cuando:** `npm run dev`, `npm test` y `npm run build` funcionan, y el lint falla si `engine/` importa algo de `simulators/docker`.
+**Done when:** `npm run dev`, `npm test` and `npm run build` work, and lint fails if `engine/` imports anything from `simulators/docker`.
 
-## R — Stack de referencia · S _(en paralelo)_
+## R — Reference stack · S _(in parallel)_
 
-**Objetivo:** tener un Lumen _real_ para verificar el comportamiento de Docker y capturar salidas reales.
+**Goal:** a _real_ Lumen to verify Docker's behavior and capture real outputs.
 
-- `reference/compose.yaml` que replica el sistema de Lumen con imágenes livianas: nginx, una API mínima en Node, redis, mysql y un worker que consume memoria a propósito.
-- Script que corre las situaciones del guion (restart vs `up -d`, `run` con puerto ocupado, OOM) y guarda las salidas en `reference/outputs/`.
-- **Necesita Docker instalado:** lo corre Uri en su máquina, o queda pendiente si no está disponible.
+- `reference/compose.yaml` replicating Lumen's system with lightweight images: nginx, a minimal Node API, redis, mysql and a worker that uses memory on purpose.
+- A script that runs the script's situations (restart vs `up -d`, `run` with a taken port, OOM) and saves the outputs in `reference/outputs/`.
+- **Needs Docker installed:** Uri runs it on his machine, or it stays pending if not available.
 
-**Terminado cuando:** las salidas reales de los comandos del Acto 1 y de las situaciones clave de los Actos 2 y 3 quedan capturadas y versionadas.
+**Done when:** the real outputs of the Act 1 commands and of the key situations of Acts 2 and 3 are captured and versioned.
 
-## B1 — Terminal y shell · M
+## B1 — Terminal and shell · M
 
-**Objetivo:** una computadora y una terminal que se sientan reales, con un filesystem simulado.
+**Goal:** a computer and a terminal that feel real, with a simulated filesystem.
 
-- Escritorio Linux simulado y reutilizable: panel inferior con menú, lanzadores, ventanas abiertas y reloj; íconos en el escritorio; ventanas que se mueven, se redimensionan, se minimizan, se maximizan y se acomodan en una mitad de la pantalla. Apps Terminal, Charla, Navegador y Primer Día, con contenido de relleno salvo la Terminal. Catálogo de cursos fuera de la historia; al elegir uno, la pantalla de inicio de sesión de la notebook de su empresa. "Cerrar sesión" vuelve al catálogo.
-- xterm.js con editor de línea: historial con flechas, `Ctrl+C`, `Ctrl+L`, prompt `dev@prod-01:~$`. La sesión arranca en el home, como un login SSH real; no en `/srv/lumen`, porque descubrir esa ruta es parte de M1.7.
-- `src/simulators/shell`: tokenizer (comillas, `|`, `&&`), filesystem virtual y builtins `cd`, `ls`, `cat`, `grep` (con `-i`), `head`, `tail`, `clear`, `help` e `history`.
-- Archivos de Lumen en `/srv/lumen`: `compose.yaml` y `.env`.
+- Simulated, reusable Linux desktop: bottom panel with menu, launchers, open windows and clock; desktop icons; windows that move, resize, minimize, maximize and snap to half the screen. Terminal, Charla, Navegador and Primer Día apps, with placeholder content except the Terminal. Course catalog outside the story; picking one shows the login screen of its company's notebook. "Cerrar sesión" goes back to the catalog.
+- xterm.js with a line editor: history with arrows, `Ctrl+C`, `Ctrl+L`, prompt `dev@prod-01:~$`. The session starts in the home directory, like a real SSH login; not in `/srv/lumen`, because finding that path is part of M1.7.
+- `src/simulators/shell`: tokenizer (quotes, `|`, `&&`), virtual filesystem and builtins `cd`, `ls`, `cat`, `grep` (with `-i`), `head`, `tail`, `clear`, `help` and `history`.
+- Lumen files in `/srv/lumen`: `compose.yaml` and `.env`.
 
-**Terminado cuando:** las apps se abren desde el escritorio, el menú y el panel; las ventanas se pueden manejar como en un escritorio real; se puede navegar y leer el `compose.yaml` con `cd`, `ls`, `cat` y `cat .env | grep KEY`, y el tokenizer y los builtins tienen tests unitarios.
+**Done when:** apps open from the desktop, the menu and the panel; windows can be handled as on a real desktop; you can navigate and read `compose.yaml` with `cd`, `ls`, `cat` and `cat .env | grep KEY`, and the tokenizer and builtins have unit tests.
 
-## B2 — Simulador Docker: lectura · L
+## B2 — Docker simulator: read · L
 
-**Objetivo:** todo lo que necesita el Acto 1, sin mutaciones.
+**Goal:** everything Act 1 needs, without mutations.
 
-- Modelo `DockerWorld`, reloj simulado y snapshot inicial del Acto 1 (los 6 contenedores, imágenes con 3 tags, red, volumen y labels de Compose).
-- Comandos: `ps` (`-a`, `--format`, `--filter`), `images`, `inspect` (subconjunto de templates de `-f`), `logs` (`--tail`, `--since`, `-f` con stream), `exec` (no interactivo, `-it sh` con shell anidado y `-u`; adentro: `printenv`, `env`, `curl`, `ls`, `cat`) y `compose ps`.
-- `AppBehavior` de las apps de Lumen, en su versión "todo sano": logs de arranque y respuestas HTTP.
-- Eventos `entity.discovered` y `command.executed`.
-- Mensaje honesto para los comandos no soportados.
+- `DockerWorld` model, simulated clock and Act 1 initial snapshot (the 6 containers, images with 3 tags, network, volume and Compose labels).
+- Commands: `ps` (`-a`, `--format`, `--filter`), `images`, `inspect` (subset of `-f` templates), `logs` (`--tail`, `--since`, `-f` with stream), `exec` (non-interactive, `-it sh` with a nested shell and `-u`; inside: `printenv`, `env`, `curl`, `ls`, `cat`) and `compose ps`.
+- `AppBehavior` for Lumen's apps, in their "all healthy" version: startup logs and HTTP responses.
+- `entity.discovered` and `command.executed` events.
+- Honest message for unsupported commands.
 
-**Terminado cuando:** cada comando tiene un test con golden output (de las salidas de R, si ya existen) y todos los caminos de las misiones M1.1 a M1.7 funcionan en la terminal.
+**Done when:** each command has a test with golden output (from R's outputs, if they exist) and every path of missions M1.1 to M1.7 works in the terminal.
 
-## B3 — Motor de misiones, Chat y Manual · L
+## B3 — Mission engine, Chat and Manual · L
 
-**Objetivo:** el Acto 1 se puede **jugar** (sin Mapa todavía).
+**Goal:** Act 1 can be **played** (no Map yet).
 
-- `src/engine`: tipos del modelo de contenido, combinadores de condiciones, guards, reactions, ciclo de vida de acto y misión, ayudas escalonadas, reinicio de acto y progreso en `localStorage`.
-- `src/simulators/docker/predicados.ts`.
-- Charla (el chat de la empresa): mensajes de personajes, respuestas con opciones y tickets.
-- Manual, dentro de la app Primer Día: las entradas desbloqueadas.
-- Wiki: sitio de la intranet dentro del Navegador, con la página de onboarding de Lumen y su estilo de wiki corporativa. Detecta si se leyó hasta el final (lo valida el Prólogo).
-- Contenido: Prólogo (con la Wiki) y Acto 1 completo, con el desafío, en `src/chapters/docker/`, más las entradas del Manual de esos conceptos.
-- **Tests de escenario** de cada misión del Acto 1: camino esperado y alternativos.
+- `src/engine`: content model types, condition combinators, guards, reactions, act and mission lifecycle, tiered help, act restart and progress in `localStorage`.
+- `src/simulators/docker/predicates.ts`.
+- Charla (the company chat): character messages, answers with options and tickets.
+- Manual, inside the Primer Día app: the unlocked entries.
+- Wiki: intranet site inside the Browser, with Lumen's onboarding page and its corporate-wiki style. Detects whether it was read to the end (the Prologue validates it).
+- Content: Prologue (with the Wiki) and the complete Act 1, with its challenge, in `src/chapters/docker/`, plus the Manual entries for those concepts.
+- **Scenario tests** for each Act 1 mission: expected and alternative paths.
 
-**Terminado cuando:** el Acto 1 se completa de principio a fin en el navegador, el progreso sobrevive a un refresh y los tests de escenario del Acto 1 pasan.
+**Done when:** Act 1 can be completed from start to finish in the browser, progress survives a refresh and the Act 1 scenario tests pass.
 
-## B4 — Mapa y Navegador · M
+## B4 — Map and Browser · M
 
-**Objetivo:** lo gráfico del Acto 1.
+**Goal:** the visual part of Act 1.
 
-- Mapa con React Flow, dentro de la app Primer Día: contenedores, imágenes (con flechas a sus contenedores), red, volumen y puertos del host. Niebla según `entity.discovered`, íconos de salud y restart policy, y el marco del proyecto Compose (M1.7).
-- Animación del flujo navegador → web → api a cada request (M1.5).
-- Navegador: la tienda de Lumen conectada a `onHttp`.
+- Map with React Flow, inside the Primer Día app: containers, images (with arrows to their containers), network, volume and host ports. Fog driven by `entity.discovered`, health and restart-policy icons, and the Compose project frame (M1.7).
+- Animation of the browser → web → api flow on each request (M1.5).
+- Browser: Lumen's store connected to `onHttp`.
 
-**Terminado cuando:** el Mapa se revela tal como describe el guion en cada misión del Acto 1, y navegar la tienda genera logs visibles con `logs -f`.
+**Done when:** the Map reveals itself as the script describes in each Act 1 mission, and browsing the store produces logs visible with `logs -f`.
 
-### ◆ HITO 1 — Acto 1 jugable
+### ◆ MILESTONE 1 — Act 1 playable
 
-Playtest real con los 3 perfiles, log en `chapters/docker/iterations.md`, revisión con Uri y commit.
-
----
-
-## B5 — Mutaciones y Compose · L
-
-**Objetivo:** el Acto 2.
-
-- Comandos: `restart`, `stop`, `start`, `rm` (`-f`), `run` (`-d`, `--name`, `-p`, `pull` implícito), `compose up -d [servicio]` (`--force-recreate`), `compose config`, `compose logs` y `compose down`.
-- Compose: parseo de `compose.yaml`, interpolación desde `.env` y **recreación por cambio de configuración** (hash por servicio, verificado contra R).
-- Comportamiento de la `api`: error 500 en `/checkout` sin `PAYMENT_API_KEY`. El Navegador muestra la compra fallida y la exitosa.
-- Mapa: el "sobre" con la configuración congelada frente al `.env`, y la animación de recreación.
-- Contenido: Acto 2 completo, con sus dos ramas y el desafío. Guard para `compose down`.
-- Tests de escenario del Acto 2, incluidas las dos ramas de M2.3.
-
-**Terminado cuando:** el Acto 2 se juega por las dos ramas y el desafío, y los tests pasan.
-
-### ◆ HITO 2 — Acto 2 jugable
-
-Igual que el Hito 1.
-
-## B6 — Recursos y fallas · L
-
-**Objetivo:** el Acto 3 y el cierre del MVP.
-
-- Modelo de memoria por contenedor, OOM killer (exit 137, `OOMKilled`), restart policies con loop y backoff, `RestartCount`.
-- Comandos: `stats --no-stream`, `update --restart`, `exec ... redis-cli llen`.
-- Conflicto de puertos: el error real y el contenedor que queda en estado `Created`.
-- Comportamiento del `worker`: batch que consume memoria, cola en Redis que baja cuando se arregla.
-- Mapa: barra de memoria, "explosión" por OOM, enchufes del host ocupados o libres.
-- Contenido: Acto 3 completo con el desafío, el cierre del MVP (actualizar la Wiki) y el **Playground**.
-- Tests de escenario del Acto 3.
-
-**Terminado cuando:** el Acto 3 y el desafío se completan, y el playground está disponible al terminar.
-
-### ◆ HITO 3 — MVP completo
-
-Igual que el Hito 1, con un playtest de los tres actos seguidos.
-
-## B7 — Pulido y lanzamiento · M
-
-**Objetivo:** que alguien que llega de LinkedIn lo pueda usar sin explicación.
-
-- Portada de Primer Día con el selector de capítulos y actos (y "saltar a un acto" con aviso).
-- Aviso para pantallas chicas, accesibilidad básica (contraste, foco, teclado) y rendimiento.
-- Smoke E2E con Playwright.
-- Deploy en Vercel.
-- **Publicación:** se sube el repo a GitHub como público. Necesita la aprobación de Uri.
-
-**Terminado cuando:** está publicado en una URL pública y la publicación está aprobada.
+Real playtest with the 3 profiles, log in `chapters/docker/iterations.md`, review with Uri and commit.
 
 ---
 
-## Después del MVP
+## B5 — Mutations and Compose · L
 
-Cada acto siguiente (4 a 7) es un ciclo `iterate-chapter` (guion) seguido de uno o dos bloques de desarrollo, con su hito y su commit. Los próximos capítulos (Kubernetes, hexagonal) arrancan con `iterate-chapter` para su guion.
+**Goal:** Act 2.
+
+- Commands: `restart`, `stop`, `start`, `rm` (`-f`), `run` (`-d`, `--name`, `-p`, implicit `pull`), `compose up -d [service]` (`--force-recreate`), `compose config`, `compose logs` and `compose down`.
+- Compose: parsing `compose.yaml`, interpolation from `.env` and **recreation on configuration change** (hash per service, checked against R).
+- `api` behavior: error 500 on `/checkout` without `PAYMENT_API_KEY`. The Browser shows the failed purchase and the successful one.
+- Map: the "envelope" with the frozen configuration versus the `.env`, and the recreation animation.
+- Content: the complete Act 2, with its two branches and the challenge. Guard for `compose down`.
+- Act 2 scenario tests, including both branches of M2.3.
+
+**Done when:** Act 2 can be played through both branches and the challenge, and the tests pass.
+
+### ◆ MILESTONE 2 — Act 2 playable
+
+Same as Milestone 1.
+
+## B6 — Resources and failures · L
+
+**Goal:** Act 3 and the close of the MVP.
+
+- Per-container memory model, OOM killer (exit 137, `OOMKilled`), restart policies with loop and backoff, `RestartCount`.
+- Commands: `stats --no-stream`, `update --restart`, `exec ... redis-cli llen`.
+- Port conflict: the real error and the container left in the `Created` state.
+- `worker` behavior: a batch that uses memory, a Redis queue that goes down once it is fixed.
+- Map: memory bar, OOM "explosion", host sockets taken or free.
+- Content: the complete Act 3 with its challenge, the MVP close (updating the Wiki) and the **Playground**.
+- Act 3 scenario tests.
+
+**Done when:** Act 3 and its challenge can be completed, and the playground is available at the end.
+
+### ◆ MILESTONE 3 — MVP complete
+
+Same as Milestone 1, with a playtest of the three acts in a row.
+
+## B7 — Polish and launch · M
+
+**Goal:** someone arriving from LinkedIn can use it without explanation.
+
+- Primer Día home page with the chapter and act picker (and "jump to an act" with a notice).
+- Small-screen notice, basic accessibility (contrast, focus, keyboard) and performance.
+- Smoke E2E with Playwright.
+- Deploy on Vercel.
+- **Release:** the repo is made public on GitHub. Needs Uri's approval.
+
+**Done when:** it is published at a public URL and the release is approved.
+
+---
+
+## After the MVP
+
+Each following act (4 to 7) is an `iterate-chapter` cycle (script) followed by one or two development blocks, with its milestone and its commit. The next chapters (Kubernetes, hexagonal) start with `iterate-chapter` for their script.

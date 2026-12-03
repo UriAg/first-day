@@ -1,41 +1,41 @@
 ---
 name: iterate-chapter
-description: Ejecuta una iteración completa de diseño de un capítulo (nuevo o existente) siguiendo el flujo del proyecto. Investigación si falta, guion, revisión didáctica y verificación técnica en paralelo, ajuste, log de iteraciones y resumen para Uri. Usar cuando se pida crear un capítulo, sumar actos, iterar un guion o aplicar observaciones de Uri a un capítulo.
+description: Runs a full design iteration of a chapter (new or existing) following the project workflow. Research if missing, script, teaching review and technical verification in parallel, adjustments, iteration log and a summary for Uri. Use it when asked to create a chapter, add acts, iterate a script or apply Uri's feedback to a chapter.
 ---
 
-# Iterar un capítulo
+# Iterate a chapter
 
-Seguí el ciclo de `docs/process/iteration-workflow.md`. Los agentes están en `.claude/agents/`.
+Follow the cycle in `docs/process/iteration-workflow.md`. The agents are in `.claude/agents/`.
 
-## 0. Preparar
+## 0. Prepare
 
-- Identificá el `<slug>` del capítulo (por ejemplo, `docker`) y qué se pide en esta iteración: capítulo nuevo, actos nuevos u observaciones de Uri.
-- Leé `chapters/<slug>/iterations.md` (si existe): pendientes y decisiones previas.
-- Si hay observaciones de Uri, anotalas como insumo.
+- Identify the chapter `<slug>` (for example, `docker`) and what this iteration asks for: a new chapter, new acts or Uri's feedback.
+- Read `chapters/<slug>/iterations.md` (if it exists): pending items and earlier decisions.
+- If there is feedback from Uri, note it as input.
 
-## 1. Insumos
+## 1. Inputs
 
-- Si no existe `chapters/<slug>/research.md`, o la iteración necesita temas que no cubre, lanzá **`topic-researcher`**.
-- Si existe `chapters/<slug>/private/`, avisale al scriptwriter que puede usarlo como inspiración. Recordá la regla: nada de su contenido sale de esa carpeta.
+- If `chapters/<slug>/research.md` does not exist, or the iteration needs topics it does not cover, launch **`topic-researcher`**.
+- If `chapters/<slug>/private/` exists, tell the scriptwriter it can use it as inspiration. Remember the rule: none of its content leaves that folder.
 
-## 2. Diseño
+## 2. Design
 
-Lanzá **`scriptwriter`** con: el slug, qué se pide en esta iteración, los pendientes del log y las observaciones de Uri.
+Launch **`scriptwriter`** with: the slug, what this iteration asks for, the pending items from the log and Uri's feedback.
 
-## 3. Validación (en paralelo)
+## 3. Validation (in parallel)
 
-Lanzá en el mismo mensaje **`teaching-reviewer`** y **`technical-verifier`** sobre el guion actualizado.
+Launch **`teaching-reviewer`** and **`technical-verifier`** in the same message, on the updated script.
 
-## 4. Ajuste
+## 4. Adjust
 
-- Si hay ❌, lanzá **`scriptwriter`** con los hallazgos para corregirlos.
-- Si los cambios son grandes (un acto nuevo, una reestructura), repetí el paso 3 solo sobre lo afectado.
-- Si los cambios son chicos, alcanza con que vos verifiques que se aplicaron.
-- Máximo 3 vueltas. Si sigue habiendo ❌, registralo como consulta a Uri.
+- If there are ❌, launch **`scriptwriter`** with the findings to fix them.
+- If the changes are big (a new act, a restructure), repeat step 3 only on what was affected.
+- If the changes are small, it is enough for you to check they were applied.
+- At most 3 rounds. If ❌ remain, record them as questions for Uri.
 
-## 5. Cierre
+## 5. Close
 
-1. Agregá la iteración a `chapters/<slug>/iterations.md` con el formato de la sección 5 del flujo: versión, insumos, decisiones con su porqué, rúbrica (⚠️/❌), playtest, cambios, pendientes y consultas.
-2. Actualizá la versión en el encabezado del guion.
-3. Presentale a Uri un **resumen corto**: qué se decidió, qué cambió, qué quedó pendiente y las consultas (solo las que el flujo marca como "decide Uri").
-4. **No hagas commit ni push** hasta que Uri apruebe el cierre de la iteración.
+1. Add the iteration to `chapters/<slug>/iterations.md` with the format in section 5 of the workflow: version, inputs, decisions with their why, rubric (⚠️/❌), playtest, changes, pending items and questions.
+2. Update the version in the script header.
+3. Give Uri a **short summary**: what was decided, what changed, what is pending, and the questions (only the ones the workflow marks as "Uri decides").
+4. Commit on the working branch; **do not push or merge into `main`** until Uri approves closing the iteration.

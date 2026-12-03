@@ -42,8 +42,8 @@ describe('Lumen prod-01 server (B1: done when)', () => {
   it('ls hides .env and ls -la shows it with mode 600 owned by dev', () => {
     const state = run(session(), 'cd /srv/lumen').state;
     expect(execute('ls', state).stdout).toBe('compose.yaml\n');
-    const largo = execute('ls -la', state).stdout;
-    expect(largo).toMatch(/-rw------- 1 dev\s+dev\s+\d+ .+ \.env/);
+    const longListing = execute('ls -la', state).stdout;
+    expect(longListing).toMatch(/-rw------- 1 dev\s+dev\s+\d+ .+ \.env/);
   });
 
   it('cat .env | grep KEY finds the payments key', () => {
@@ -53,7 +53,7 @@ describe('Lumen prod-01 server (B1: done when)', () => {
   });
 
   it('the compose file declares what the script needs', () => {
-    for (const nombre of [
+    for (const name of [
       'lumen-web',
       'lumen-api',
       'lumen-worker',
@@ -61,7 +61,7 @@ describe('Lumen prod-01 server (B1: done when)', () => {
       'lumen-db',
       'lumen-migrations',
     ]) {
-      expect(composeYaml).toContain(`container_name: ${nombre}`);
+      expect(composeYaml).toContain(`container_name: ${name}`);
     }
     expect(composeYaml).toContain('mem_limit: 256m');
     expect(composeYaml).toContain('PAYMENT_API_KEY: ${PAYMENT_API_KEY}');
