@@ -3,6 +3,7 @@
 **Primer Día**: web didáctica que enseña tecnologías y diseño de software mediante **escenarios de producción simulados**. Todos los capítulos ocurren en **Lumen**, una tienda online ficticia. Ver `docs/vision.md`.
 
 ## Dónde está cada cosa
+
 - `docs/vision.md`: propósito, tipos de capítulo y alcance
 - `docs/contenido/principios-didacticos.md`: reglas que cumple todo capítulo
 - `docs/contenido/plantilla-capitulo.md`: estructura obligatoria de investigación y guion
@@ -15,12 +16,14 @@
 - `src/`: la aplicación (se crea en B0)
 
 ## Cómo se trabaja
+
 - **Capítulos:** para crear o iterar un capítulo, usá la skill `iterar-capitulo`, que coordina los agentes `investigador-tematico`, `guionista`, `revisor-didactico` y `verificador-tecnico`.
 - **Código:** para cada bloque del plan, usá la skill `implementar-bloque`, que coordina `ingeniero-simulador` e `implementador-escenario`. El guion manda: las ambigüedades se resuelven en el guion, no en el código.
 - **Roles:** Claude diseña e itera de forma autónoma; Uri aporta observaciones y aprueba el cierre de cada iteración. Las decisiones que requieren consultar a Uri están en el flujo de iteración (sección 1).
 - **Commits:** no hagas commit ni push sin la aprobación de Uri al cierre de una iteración.
 
 ## Reglas que no se rompen
+
 - **Todo es ficticio.** El repo es público. Nada de nombres, empresas, servidores, fechas ni datos reales. `capitulos/*/privado/` está fuera de git, y su contenido nunca se copia fuera de esa carpeta.
 - **Honestidad técnica.** El simulador puede simplificar, pero no enseñar algo falso.
 - **El guion es la fuente de verdad** del contenido. El código en `src/capitulos/` se deriva de él.
