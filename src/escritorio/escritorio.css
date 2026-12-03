@@ -1,0 +1,124 @@
+.escritorio {
+  --fondo: #f4f5f7;
+  --superficie: #ffffff;
+  --borde: #dfe3e8;
+  --texto: #1d2733;
+  --texto-suave: #5b6672;
+  --acento: #1f7a63;
+  --terminal: #0f1419;
+
+  height: 100vh;
+  width: 100vw;
+  display: grid;
+  grid-template-rows: 48px 1fr;
+  grid-template-columns: 300px minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-areas:
+    'barra barra barra'
+    'chat terminal panel';
+  background: var(--fondo);
+  color: var(--texto);
+}
+
+@media (prefers-color-scheme: dark) {
+  .escritorio {
+    --fondo: #12161c;
+    --superficie: #1a2028;
+    --borde: #2a323d;
+    --texto: #e3e8ee;
+    --texto-suave: #9aa5b1;
+    --acento: #5cc4a6;
+  }
+}
+
+.barra {
+  grid-area: barra;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0 16px;
+  background: var(--superficie);
+  border-bottom: 1px solid var(--borde);
+}
+.barra__marca {
+  color: var(--acento);
+}
+.barra__contexto {
+  color: var(--texto-suave);
+  font-size: 14px;
+}
+.barra__ayuda {
+  margin-left: auto;
+}
+
+.chat {
+  grid-area: chat;
+  overflow-y: auto;
+  padding: 16px;
+  background: var(--superficie);
+  border-right: 1px solid var(--borde);
+}
+.chat__mensaje {
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--fondo);
+}
+.chat__mensaje p {
+  margin: 4px 0 0;
+}
+.chat__autor {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--acento);
+}
+.chat__nota {
+  font-size: 13px;
+  color: var(--texto-suave);
+}
+
+.zona-terminal {
+  grid-area: terminal;
+  min-height: 0;
+  padding: 8px;
+  background: var(--terminal);
+}
+.terminal {
+  height: 100%;
+}
+
+.panel {
+  grid-area: panel;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--superficie);
+  border-left: 1px solid var(--borde);
+}
+.panel__pestanas {
+  display: flex;
+  border-bottom: 1px solid var(--borde);
+}
+.panel__pestana {
+  padding: 10px 16px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--texto-suave);
+  font: inherit;
+  cursor: pointer;
+}
+.panel__pestana[aria-selected='true'] {
+  color: var(--texto);
+  border-bottom-color: var(--acento);
+}
+.panel__pestana:focus-visible {
+  outline: 2px solid var(--acento);
+  outline-offset: -2px;
+}
+.panel__contenido {
+  flex: 1;
+  overflow: auto;
+  padding: 16px;
+}
+.panel__placeholder {
+  color: var(--texto-suave);
+}

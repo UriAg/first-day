@@ -53,7 +53,7 @@ Tamaño relativo: **S** (chico), **M** (mediano), **L** (grande).
 **Objetivo:** una terminal que se sienta real, con un filesystem simulado.
 
 - Disposición en mosaico (Chat, Terminal y panel con pestañas), con contenido de relleno.
-- xterm.js con editor de línea: historial con flechas, `Ctrl+C`, `Ctrl+L`, prompt `dev@prod-01:/srv/lumen$`.
+- xterm.js con editor de línea: historial con flechas, `Ctrl+C`, `Ctrl+L`, prompt `dev@prod-01:~$`. La sesión arranca en el home, como un login SSH real; no en `/srv/lumen`, porque descubrir esa ruta es parte de M1.7.
 - `src/simuladores/shell`: tokenizer (comillas, `|`, `&&`), filesystem virtual y builtins `cd`, `ls`, `cat`, `grep` (con `-i`), `head`, `tail`, `clear`, `help` e `history`.
 - Archivos de Lumen en `/srv/lumen`: `compose.yaml` y `.env`.
 

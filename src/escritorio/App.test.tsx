@@ -1,11 +1,25 @@
 // @vitest-environment jsdom
-import { render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 
+// xterm necesita canvas y medidas reales: en jsdom se reemplaza por un stub.
+vi.mock('./terminal/Terminal', () => ({
+  Terminal: () => <div aria-label="Terminal" />,
+}));
+
 describe('App', () => {
-  it('muestra el nombre de la web', () => {
+  it('muestra la marca, el chat, la terminal y el panel de apps', () => {
     render(<App />);
-    expect(screen.getByRole('heading', { name: 'Primer Día' })).toBeInTheDocument();
+    expect(screen.getByText('Primer Día')).toBeInTheDocument();
+    expect(screen.getByRole('complementary', { name: 'Chat' })).toBeInTheDocument();
+    expect(screen.getByRole('tablist', { name: 'Apps' })).toBeInTheDocument();
+  });
+
+  it('cambia de pestaña en el panel', () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Wiki' }));
+    expect(screen.getByRole('tab', { name: 'Wiki' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tabpanel')).toHaveTextContent('wiki');
   });
 });
