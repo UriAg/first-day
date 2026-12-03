@@ -66,5 +66,12 @@ export default tseslint.config(
     'capitulos/ es contenido: solo usa tipos y helpers del motor y los simuladores.',
   ),
 
+  limite(
+    ['src/empresas/**'],
+    ['motor', 'simuladores', 'escritorio', 'visualizaciones', 'capitulos', 'catalogo'],
+    'empresas/ son datos de las empresas ficticias: se reutilizan entre cursos y no conocen otras capas.',
+    sinReact,
+  ),
+
   prettier,
 );

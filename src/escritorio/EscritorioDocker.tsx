@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { LUMEN } from '../empresas';
 import { baseDirs, baseFiles, baseMeta } from '../capitulos/docker/mundo/archivos';
 import {
   LUCIA,
@@ -72,7 +73,7 @@ function TerminalApp({ focused, setTitle }: AppContext) {
 
 /**
  * El escritorio del curso Docker, ya con la sesión iniciada: recién acá empiezan a correr
- * los mensajes. Cerrar sesión vuelve a la pantalla de inicio.
+ * los mensajes. Cerrar sesión vuelve al catálogo.
  */
 export function EscritorioDocker({ onLogout }: { onLogout: () => void }) {
   const [focusedApp, setFocusedApp] = useState<string | null>(null);
@@ -166,7 +167,7 @@ export function EscritorioDocker({ onLogout }: { onLogout: () => void }) {
         pinned: true,
         render: (ctx) => (
           <Charla
-            me="dev"
+            me={LUMEN.user}
             conversations={conversations}
             onOpenLink={(url) => {
               setBrowserRequest((prev) => ({ url, seq: (prev?.seq ?? 0) + 1 }));

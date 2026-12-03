@@ -52,7 +52,7 @@ Tamaño relativo: **S** (chico), **M** (mediano), **L** (grande).
 
 **Objetivo:** una computadora y una terminal que se sientan reales, con un filesystem simulado.
 
-- Escritorio Linux simulado y reutilizable: panel inferior con menú, lanzadores, ventanas abiertas y reloj; íconos en el escritorio; ventanas que se mueven, se redimensionan, se minimizan, se maximizan y se acomodan en una mitad de la pantalla. Apps Terminal, Charla, Navegador y Primer Día, con contenido de relleno salvo la Terminal. Pantalla de inicio de sesión donde se elige el curso, y "Cerrar sesión" para volver a elegir.
+- Escritorio Linux simulado y reutilizable: panel inferior con menú, lanzadores, ventanas abiertas y reloj; íconos en el escritorio; ventanas que se mueven, se redimensionan, se minimizan, se maximizan y se acomodan en una mitad de la pantalla. Apps Terminal, Charla, Navegador y Primer Día, con contenido de relleno salvo la Terminal. Catálogo de cursos fuera de la historia; al elegir uno, la pantalla de inicio de sesión de la notebook de su empresa. "Cerrar sesión" vuelve al catálogo.
 - xterm.js con editor de línea: historial con flechas, `Ctrl+C`, `Ctrl+L`, prompt `dev@prod-01:~$`. La sesión arranca en el home, como un login SSH real; no en `/srv/lumen`, porque descubrir esa ruta es parte de M1.7.
 - `src/simuladores/shell`: tokenizer (comillas, `|`, `&&`), filesystem virtual y builtins `cd`, `ls`, `cat`, `grep` (con `-i`), `head`, `tail`, `clear`, `help` e `history`.
 - Archivos de Lumen en `/srv/lumen`: `compose.yaml` y `.env`.

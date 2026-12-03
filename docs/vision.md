@@ -32,20 +32,36 @@ Los principios aplicados al diseño de cada capítulo están en [contenido/princ
 
 La mecánica central del tipo B es el **"cambio de requerimiento"**: el mismo sistema está implementado de dos formas, llega un requerimiento nuevo y se ve qué hay que tocar en cada una.
 
-## Universo compartido: Lumen
+## Cursos y empresas
 
-Todos los capítulos ocurren en **Lumen**, una tienda online ficticia que crece con el tiempo:
+La web va a enseñar muchas tecnologías, arquitecturas y prácticas, y no todas entran en la historia de una sola empresa. Por eso el contenido se organiza en tres piezas:
 
-- **Docker:** primer día en Lumen, operando el servidor de producción.
-- **Kubernetes** _(candidato)_: Lumen creció y un servidor ya no alcanza.
-- **Arquitectura hexagonal / SOLID** _(candidato)_: el backend de Lumen se volvió difícil de cambiar.
+- **Curso** (en el repo, _capítulo_): un primer día de trabajo que se juega solo. Tiene su historia, sus misiones y su estado inicial, y no depende de haber hecho otro curso.
+- **Empresa:** una empresa ficticia que se reutiliza entre cursos. Tiene su negocio, su stack, sus personajes, su Wiki, sus sitios internos y la notebook que le da al usuario. **Lumen**, una tienda online, es la primera.
+- **Simulador:** la herramienta simulada (shell, Docker…). No pertenece a ninguna empresa: el mismo simulador sirve en cualquiera.
 
-Así hay continuidad: el usuario reconoce el sistema y los personajes, y cada capítulo se apoya en el anterior sin depender de él. Cada capítulo tiene que poder jugarse solo.
+Cada curso declara en qué empresa pasa, qué rol tiene el usuario y en qué momento de la historia de esa empresa ocurre:
+
+- **Si la tecnología encaja en una empresa existente,** el curso sigue ahí. La continuidad es un guiño para quien hizo otro curso, nunca un requisito.
+- **Si no encaja,** se crea una empresa nueva, con el negocio en el que ese problema es creíble. Una empresa no se deforma para que entre una tecnología.
+- **El rol puede cambiar** de un curso a otro: backend, operaciones, datos…
+
+Cursos actuales y candidatos:
+
+| Curso                                            | Empresa   | Momento                                                                                                                 |
+| ------------------------------------------------ | --------- | ----------------------------------------------------------------------------------------------------------------------- |
+| **Docker**                                       | Lumen     | Primer día, operando el servidor de producción                                                                          |
+| **Kubernetes** _(candidato)_                     | Lumen     | Lumen creció y un servidor ya no alcanza                                                                                |
+| **Arquitectura hexagonal / SOLID** _(candidato)_ | A definir | Un backend que se volvió difícil de cambiar. Puede pasar en Lumen o en una empresa nueva: se decide al diseñar el curso |
+
+**Dónde se elige:** al entrar a la web se ve el **catálogo de Primer Día**, fuera de la historia: cursos agrupados por tema, cada uno con su empresa y su rol. Al elegir uno se prende la notebook de esa empresa. "Cerrar sesión" vuelve al catálogo.
+
+Decidido por Uri el 2026-12-03.
 
 ## Nombre e idioma
 
-- **La web se llama Primer Día.** Cada capítulo arranca con tu primer día en la empresa.
-- **Lumen es solo la empresa ficticia** de la historia. Tiene otro nombre para no confundirla con la web.
+- **La web se llama Primer Día.** Cada curso es tu primer día en una empresa.
+- **Las empresas son ficticias** y tienen nombre propio, para no confundirlas con la web. Lumen es la primera.
 - Todo el contenido está en **español con voseo rioplatense**.
 
 Decidido por Uri el 2026-12-03.

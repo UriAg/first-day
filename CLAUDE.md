@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-**Primer Día**: web didáctica que enseña tecnologías y diseño de software mediante **escenarios de producción simulados**. Todos los capítulos ocurren en **Lumen**, una tienda online ficticia. Ver `docs/vision.md`.
+**Primer Día**: web didáctica que enseña tecnologías y diseño de software mediante **escenarios de producción simulados**. Cada curso es un primer día en una **empresa ficticia** reutilizable; la primera es **Lumen**, una tienda online. Ver `docs/vision.md` ("Cursos y empresas").
 
 ## Dónde está cada cosa
 
@@ -13,7 +13,7 @@
 - `docs/plan/plan-de-desarrollo.md`: bloques y hitos del MVP. `docs/plan/bitacora.md`: lo hecho en cada bloque
 - `docs/proceso/flujo-de-desarrollo.md`: cómo se ejecuta un bloque
 - `capitulos/<slug>/`: diseño de cada capítulo (investigación, guion, iteraciones)
-- `src/`: la aplicación (se crea en B0)
+- `src/`: la aplicación. `src/empresas/` tiene las empresas ficticias y `src/capitulos/catalogo.ts`, el catálogo de cursos
 
 ## Cómo se trabaja
 

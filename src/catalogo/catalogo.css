@@ -1,0 +1,132 @@
+/* Catálogo de Primer Día: fuera de la historia, con el mismo estilo de papel y amarillo de la guía. */
+
+.catalogo {
+  position: fixed;
+  inset: 0;
+  overflow-y: auto;
+  padding: 48px 24px 64px;
+  background: #fbf6ea;
+  color: #3a2e1c;
+  color-scheme: light;
+}
+.catalogo > * {
+  max-width: 960px;
+  margin-inline: auto;
+}
+.catalogo__cabecera {
+  margin-bottom: 36px;
+}
+.catalogo__marca {
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 6px;
+  background: #f2b84b;
+  font-weight: 800;
+  font-size: 15px;
+}
+.catalogo__cabecera h1 {
+  margin: 14px 0 8px;
+  font-size: 32px;
+  line-height: 1.2;
+}
+.catalogo__cabecera p {
+  max-width: 620px;
+  margin: 0;
+  color: #6b5a3e;
+  font-size: 16px;
+}
+.catalogo__tema {
+  margin-bottom: 32px;
+}
+.catalogo__tema h2 {
+  margin: 0 0 12px;
+  font-size: 14px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #8a6d3b;
+}
+.catalogo__cursos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.catalogo__cursos > li {
+  display: flex;
+}
+.catalogo__curso {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 18px 20px;
+  border: 1px solid #ead9b0;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(58, 46, 28, 0.06);
+}
+.catalogo__curso--proximamente {
+  background: #f6efdc;
+  box-shadow: none;
+}
+.catalogo__curso--proximamente > :not(h3) {
+  opacity: 0.7;
+}
+.catalogo__curso h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 19px;
+}
+.catalogo__curso h3 em {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: #ead9b0;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 600;
+}
+.catalogo__premisa {
+  margin: 0;
+}
+.catalogo__ficha {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  font-size: 13px;
+}
+.catalogo__ficha div {
+  display: flex;
+  gap: 6px;
+}
+.catalogo__ficha dt {
+  color: #8a6d3b;
+}
+.catalogo__ficha dt::after {
+  content: ':';
+}
+.catalogo__ficha dd {
+  margin: 0;
+}
+.catalogo__curso button {
+  align-self: flex-start;
+  margin-top: auto;
+  padding: 8px 18px;
+  border: 0;
+  border-radius: 8px;
+  background: #c2410c;
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.catalogo__curso button:hover,
+.catalogo__curso button:focus-visible {
+  background: #9a3412;
+  outline: 2px solid #f2b84b;
+  outline-offset: 2px;
+}

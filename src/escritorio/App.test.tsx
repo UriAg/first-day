@@ -32,9 +32,14 @@ function wait(ms: number) {
     });
   }
 }
-/** Prende la notebook e inicia sesión, como hace el usuario al entrar. */
-function start() {
+/** Elige Docker en el catálogo y prende la notebook de Lumen, sin iniciar sesión. */
+function openDocker() {
   render(<App />);
+  fireEvent.click(screen.getByRole('button', { name: 'Empezar Docker' }));
+}
+/** Elige Docker e inicia sesión, como hace el usuario al entrar. */
+function start() {
+  openDocker();
   fireEvent.click(screen.getByRole('button', { name: 'Iniciar sesión' }));
   wait(500);
 }
@@ -43,27 +48,47 @@ const taskbar = () => screen.getByRole('toolbar', { name: 'Ventanas abiertas' })
 const desktopIcon = (name: string) =>
   within(screen.getByRole('list', { name: 'Escritorio' })).getByRole('button', { name });
 
-describe('inicio de sesión y elección del curso', () => {
-  it('se elige qué aprender antes de entrar: Docker disponible, el resto próximamente', () => {
+describe('catálogo de Primer Día', () => {
+  it('muestra los cursos por tema, con su empresa; Docker disponible y el resto próximamente', () => {
     render(<App />);
-    const cursos = screen.getByRole('group', { name: '¿Qué querés aprender?' });
-    expect(within(cursos).getByRole('radio', { name: /Docker/ })).toBeChecked();
-    expect(within(cursos).getByRole('radio', { name: /Kubernetes/ })).toBeDisabled();
-    expect(within(cursos).getByRole('radio', { name: /Arquitectura hexagonal/ })).toBeDisabled();
+    const contenedores = screen.getByRole('region', { name: 'Contenedores y orquestación' });
+    const docker = within(contenedores).getByRole('article', { name: 'Docker' });
+    expect(docker).toHaveTextContent('Lumen · tienda online');
+    expect(within(docker).getByRole('button', { name: 'Empezar Docker' })).toBeEnabled();
+    const kubernetes = within(contenedores).getByRole('article', { name: /Kubernetes/ });
+    expect(kubernetes).toHaveTextContent('Próximamente');
+    expect(within(kubernetes).queryByRole('button')).not.toBeInTheDocument();
+    const diseno = screen.getByRole('region', { name: 'Diseño de software' });
+    expect(
+      within(diseno).getByRole('article', { name: /Arquitectura hexagonal/ }),
+    ).toHaveTextContent('A definir');
   });
 
-  it('cerrar sesión vuelve a la pantalla de inicio', () => {
+  it('al elegir un curso se prende la notebook de su empresa, sin elegir nada más', () => {
+    openDocker();
+    const login = screen.getByRole('dialog', { name: 'Inicio de sesión' });
+    expect(login).toHaveTextContent('Notebook de Lumen');
+    expect(within(login).queryByRole('radio')).not.toBeInTheDocument();
+  });
+
+  it('desde el inicio de sesión se puede volver al catálogo', () => {
+    openDocker();
+    fireEvent.click(screen.getByRole('button', { name: /Volver al catálogo/ }));
+    expect(screen.getByRole('button', { name: 'Empezar Docker' })).toBeInTheDocument();
+  });
+
+  it('cerrar sesión vuelve al catálogo', () => {
     start();
     fireEvent.click(screen.getByRole('button', { name: 'Menú de aplicaciones' }));
     fireEvent.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
-    expect(screen.getByRole('dialog', { name: 'Inicio de sesión' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Empezar Docker' })).toBeInTheDocument();
     expect(screen.queryByRole('list', { name: 'Escritorio' })).not.toBeInTheDocument();
   });
 });
 
 describe('llegada al escritorio (Prólogo)', () => {
   it('primero la pantalla de inicio de sesión; los mensajes no corren hasta entrar', () => {
-    render(<App />);
+    openDocker();
     expect(screen.getByRole('dialog', { name: 'Inicio de sesión' })).toBeInTheDocument();
     expect(screen.queryByRole('list', { name: 'Escritorio' })).not.toBeInTheDocument();
     wait(5000);

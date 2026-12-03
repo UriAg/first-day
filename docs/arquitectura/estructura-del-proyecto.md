@@ -28,6 +28,8 @@
 │       ├── iteraciones.md
 │       └── privado/              Contexto personal, fuera de git (.gitignore)
 └── src/                          La aplicación (se crea en el paso 4)
+    ├── catalogo/                 Catálogo de cursos de Primer Día (UI, fuera de la historia)
+    ├── empresas/                 Empresas ficticias reutilizables: Lumen, …
     ├── escritorio/               El "SO" simulado (UI): escritorio, ventanas, apps
     ├── motor/                    Motor genérico de misiones
     ├── simuladores/
@@ -63,6 +65,7 @@ Reglas de dependencia:
 
 - **`simuladores/`** es TypeScript puro: no conoce la UI ni el motor. Recibe un comando y un estado, y devuelve un estado nuevo y una salida. Se puede testear completo sin navegador.
 - **`motor/`** no sabe qué es Docker. Evalúa condiciones sobre el estado de un simulador, gestiona misiones, pistas y progreso.
+- **`empresas/`** son datos de cada empresa ficticia (nombre, notebook, personajes, sitios). No conocen los capítulos, el motor, los simuladores ni la UI, para poder reutilizarse en varios cursos.
 - **`capitulos/`** son datos: actos, misiones, mensajes, validaciones y estados iniciales. Agregar un capítulo no debería requerir tocar el motor.
 - **`escritorio/`** y **`visualizaciones/`** solo presentan y envían acciones.
 

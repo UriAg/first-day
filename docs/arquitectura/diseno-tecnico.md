@@ -229,8 +229,8 @@ La interfaz es **la computadora de tu primer día**: un escritorio Linux genéri
 ```
 
 - **Ventanas:** se abren, se enfocan, se mueven, se redimensionan, se minimizan, se maximizan y se cierran. Arrastrar una ventana al borde izquierdo o derecho la acomoda en esa mitad, y al borde superior la maximiza, como en los escritorios reales. Así se puede tener la Terminal al lado del Navegador o del Mapa (lo pide M1.5).
-- **Elección del curso:** la web enseña varias cosas, así que se elige qué aprender en la pantalla de inicio de sesión, como se elige la sesión en el login de Linux. El catálogo está en `src/capitulos/catalogo.ts` y cada curso arma su propio escritorio (con sus apps). "Cerrar sesión", en el menú, vuelve a esa pantalla para cambiar de curso.
-- **Llegada:** pantalla de inicio de sesión (sin contraseña) y después un escritorio sin ventanas. Los mensajes llegan como en una notebook real: notificación arriba a la derecha, globito de novedades en el panel y "escribiendo…" en el chat.
+- **Catálogo y empresas:** al entrar a la web se ve el **catálogo de Primer Día**, fuera de la historia (`src/catalogo/`): cursos agrupados por tema, cada uno con su empresa, su rol y su estado ("Próximamente" para los candidatos). Al elegir uno se prende la notebook de **esa empresa**: su pantalla de inicio de sesión y su escritorio. "Cerrar sesión", en el menú, vuelve al catálogo. Los datos de cada empresa (nombre, notebook, personajes y sitios internos) viven en `src/empresas/<slug>.ts`, que es TypeScript puro y no conoce ni la UI ni los capítulos; el catálogo de cursos está en `src/capitulos/catalogo.ts`.
+- **Llegada:** pantalla de inicio de sesión de la notebook de la empresa (sin contraseña ni selector) y después un escritorio sin ventanas. Los mensajes llegan como en una notebook real: notificación arriba a la derecha, globito de novedades en el panel y "escribiendo…" en el chat.
 - **Detalles de un escritorio real:** calendario al tocar el reloj, animaciones cortas al abrir ventanas y menús (se desactivan con `prefers-reduced-motion`), favicons, candado y barra de carga en el Navegador, y presencia en Charla.
 - **Criterio:** ante cada pieza de la interfaz, la pregunta es "¿así se ve y se comporta en una notebook de trabajo real?". Los nombres y los logos siguen siendo propios.
 - **Gestor de ventanas puro:** `escritorio/ventanas/` es un reducer sin React, con tests, igual que el resto de la lógica.
@@ -291,8 +291,10 @@ Los golden files de salidas se escriben a partir de **salidas reales de Docker**
 ## 7. Reglas de dependencia (verificadas por lint)
 
 ```
-escritorio / visualizaciones  →  motor, simuladores (vía stores)
-capitulos                →  motor (tipos y helpers), simuladores (tipos y AppBehavior)
+catalogo                 →  capitulos (catálogo), empresas
+escritorio / visualizaciones  →  motor, simuladores (vía stores), capitulos, empresas
+capitulos                →  motor (tipos y helpers), simuladores (tipos y AppBehavior), empresas
+empresas                 →  (nada)
 motor                    →  (nada de Docker; solo tipos genéricos de World/Event)
 simuladores              →  (nada)
 ```

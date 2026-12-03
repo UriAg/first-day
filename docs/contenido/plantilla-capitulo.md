@@ -45,7 +45,12 @@ La documentación interna que encontrarías al entrar a trabajar en el área del
 
 ### 0. Premisa
 
-- **Situación:** qué rol tiene el usuario en Lumen y por qué está ahí.
+- **Ficha del curso** (se refleja en el catálogo, `src/capitulos/catalogo.ts`):
+  - `empresa`: en qué empresa ficticia pasa (ver "Cursos y empresas" en la [visión](../vision.md)). Si ninguna existente encaja de forma creíble, se propone una nueva.
+  - `rol`: qué puesto tiene el usuario.
+  - `momento`: en qué punto de la historia de la empresa ocurre ("primer día", "seis meses después"…). El curso se juega solo: lo que pasó antes se cuenta, no se exige.
+  - `tema`: el grupo del catálogo (contenedores, arquitectura…).
+- **Situación:** por qué el usuario está ahí y qué le toca resolver.
 - **Orden de aprendizaje** que sigue el capítulo, y por qué.
 - **Estructura:** prólogo → actos → playground.
 - **El sistema:** qué hay al inicio (tipo A: servidores, servicios y archivos; tipo B: el código y su arquitectura).

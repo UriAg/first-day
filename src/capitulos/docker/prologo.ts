@@ -1,18 +1,13 @@
+import { LUMEN } from '../../empresas/lumen';
+
 /**
  * Mensajes de Lucía en el Prólogo. Fuente de verdad: capitulos/docker/guion.md, "Prólogo".
  * Es una versión provisoria: en B3 el motor de misiones manda estos mensajes y valida el Prólogo.
  */
 
-export const LUCIA = {
-  id: 'lucia',
-  name: 'Lucía',
-  title: 'Tech lead',
-  initials: 'LU',
-  color: '#b4568c',
-} as const;
-
-export const WIKI_ONBOARDING_URL = 'https://wiki.lumen.example/plataforma/onboarding';
-export const STORE_URL = 'https://lumen.example';
+export const LUCIA = LUMEN.people.lucia;
+export const WIKI_ONBOARDING_URL = `${LUMEN.sites.wiki}/plataforma/onboarding`;
+export const STORE_URL = LUMEN.sites.store;
 
 export interface ScriptedMessage {
   text: string;

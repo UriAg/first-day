@@ -1,3 +1,5 @@
+import { courses, coursesByTopic } from '../capitulos/catalogo';
+import { companies } from '../empresas';
 import { describe, expect, it } from 'vitest';
 import { HOME, normalizeUrl } from './apps/url';
 import { formatClock, formatLongDate, formatMonth, monthGrid } from './reloj';
@@ -29,5 +31,22 @@ describe('barra de direcciones', () => {
     expect(normalizeUrl('lumen.example/')).toBe('https://lumen.example');
     expect(normalizeUrl(' http://wiki.lumen.example/x ')).toBe('http://wiki.lumen.example/x');
     expect(normalizeUrl('')).toBe(HOME);
+  });
+});
+
+describe('coursesByTopic', () => {
+  it('agrupa los cursos por tema, en el orden en que aparecen', () => {
+    const groups = coursesByTopic();
+    expect(groups.map((g) => g.topic)).toEqual([
+      'Contenedores y orquestación',
+      'Diseño de software',
+    ]);
+    expect(groups[0]?.courses.map((c) => c.slug)).toEqual(['docker', 'kubernetes']);
+  });
+
+  it('cada curso con empresa apunta a una empresa que existe', () => {
+    for (const course of courses) {
+      if (course.company) expect(companies[course.company]).toBeDefined();
+    }
   });
 });
