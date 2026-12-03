@@ -1,6 +1,6 @@
 <!--
   DOCUMENTACIÓN INTERNA DE LUMEN (contenido "dentro del mundo").
-  Es lo que el usuario encuentra en la app "Wiki" del SO simulado, como en su primer día en un trabajo real.
+  Es lo que el usuario encuentra en la Wiki de la intranet (marcador del Navegador), como en su primer día en un trabajo real.
   NO es el Manual: la Wiki es la documentación de la empresa (qué hay y cómo se trabaja acá);
   el Manual es la explicación didáctica (cómo funciona Docker y por qué).
   Notas de diseño (para el guion, no se muestran):

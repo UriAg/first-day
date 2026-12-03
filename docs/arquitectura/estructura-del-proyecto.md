@@ -43,8 +43,8 @@
 
 ```
  ┌───────────────────────────────────────────────┐
- │ escritorio   Escritorio, Terminal, Chat,      │  React (UI)
- │              Navegador, Mapa, Manual          │
+ │ escritorio   Escritorio Linux: ventanas,      │  React (UI)
+ │              Terminal, Charla, Navegador, …   │
  └──────────────┬────────────────────────────────┘
                 │ eventos / estado
  ┌──────────────▼──────────────┐  ┌──────────────┐

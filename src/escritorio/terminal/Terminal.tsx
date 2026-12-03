@@ -16,12 +16,15 @@ export interface TerminalProps {
   run: (line: string, columns: number) => TerminalRunResult;
   /** Mensaje que se muestra al abrir la terminal. */
   banner?: string;
+  /** Si la ventana pasa al frente, la terminal toma el foco del teclado. */
+  focused?: boolean;
 }
 
 const toCrlf = (text: string) => text.replace(/\r?\n/g, '\r\n');
 
-export function Terminal({ prompt, run, banner }: TerminalProps) {
+export function Terminal({ prompt, run, banner, focused = true }: TerminalProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const termRef = useRef<XTerm | null>(null);
   // Las funciones cambian entre renders; xterm se crea una sola vez y lee siempre la última.
   const handlers = useRef({ prompt, run });
   useEffect(() => {
@@ -42,7 +45,12 @@ export function Terminal({ prompt, run, banner }: TerminalProps) {
     const fit = new FitAddon();
     term.loadAddon(fit);
     term.open(container);
-    fit.fit();
+    termRef.current = term;
+    // Minimizada, la ventana mide 0: ajustar ahí dejaría la terminal con 1 columna.
+    const refit = () => {
+      if (container.clientWidth > 0 && container.clientHeight > 0) fit.fit();
+    };
+    refit();
 
     const editor = new LineEditor();
     const view = () => ({ prompt: handlers.current.prompt(), cols: term.cols });
@@ -87,16 +95,20 @@ export function Terminal({ prompt, run, banner }: TerminalProps) {
       for (const chunk of data.match(/[^\r\n]*(\r\n|\r|\n)|[^\r\n]+$/g) ?? []) handleChunk(chunk);
     });
 
-    const resize = new ResizeObserver(() => fit.fit());
+    const resize = new ResizeObserver(refit);
     resize.observe(container);
-    term.focus();
 
     return () => {
       resize.disconnect();
       disposable.dispose();
+      termRef.current = null;
       term.dispose();
     };
   }, [banner]);
 
-  return <div className="terminal" ref={containerRef} aria-label="Terminal" />;
+  useEffect(() => {
+    if (focused) termRef.current?.focus();
+  }, [focused]);
+
+  return <div className="consola" ref={containerRef} aria-label="Terminal" />;
 }

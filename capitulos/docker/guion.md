@@ -55,9 +55,15 @@ Levantado con Docker Compose desde `/srv/lumen` (proyecto `lumen`). Los servicio
 
 ### Prólogo — "Tu escritorio" _(3 a 4 minutos)_
 
-- Lucía da la bienvenida por el Chat: _"Antes de tocar nada, leé la página de onboarding de la Wiki. Es cortita."_
+- **Llegada tranquila:** el escritorio arranca sin ventanas abiertas, como una notebook recién prendida. El usuario puede mirar el escritorio y abrir lo que quiera.
+- A los pocos segundos llega el primer mensaje de Lucía por Charla, el chat de la empresa, con una **notificación** en pantalla y un **aviso de mensaje nuevo** en el ícono de Charla del panel:
+  - _"¡Hola! Soy Lucía, la tech lead del equipo. ¡Bienvenida/o a Lumen!"_
+- Cuando el usuario abre Charla, Lucía aparece **escribiendo…** y manda dos mensajes más:
+  - _"Ya tenés acceso a prod-01, nuestro servidor de producción. La Terminal del escritorio está conectada ahí."_
+  - _"Antes de tocar nada, leé la página de onboarding de nuestra Wiki. Es cortita: https://wiki.lumen.example/plataforma/onboarding"_
+- **El link abre la Wiki en el Navegador**, como en un chat real. Además, la Wiki está en los marcadores del Navegador, así que el usuario sabe dónde encontrarla después.
 - **Wiki de onboarding** ([contenido](wiki-lumen.md)): la documentación interna que encontrarías en tu primer día. Explica qué es Lumen, cómo está armado, dónde corre, las convenciones, las reglas de oro y un runbook básico.
-- Después, recorrido guiado y breve por las demás apps: Terminal (`help`), Navegador (la tienda), Mapa (vacío, con niebla) y Manual.
+- Después, recorrido guiado y breve por el escritorio: Terminal (`help`), Navegador (la tienda y la Wiki en los marcadores) y la app Primer Día (el Mapa vacío, con niebla, y el Manual).
 - El Manual ofrece la entrada **"¿Qué es Docker y para qué sirve?"**, opcional para quien ya lo sabe.
 - **Validación:** leyó la Wiki (llegó al final de la página), abrió cada app y ejecutó `help`.
 
@@ -75,14 +81,16 @@ Levantado con Docker Compose desde `/srv/lumen` (proyecto `lumen`). Los servicio
 
 ### Personajes y "apps" del SO simulado
 
-| App           | Función                                                                                              |
-| ------------- | ---------------------------------------------------------------------------------------------------- |
-| **Chat**      | Lucía y el equipo te asignan misiones y responden. Es el hilo narrativo.                             |
-| **Wiki**      | La documentación interna de Lumen: el onboarding del equipo. Está dentro de la historia.             |
-| **Terminal**  | Donde se trabaja: `docker`, `docker compose` y un shell mínimo (`cd`, `ls`, `cat`, `grep`, `clear`). |
-| **Navegador** | La tienda de Lumen. Sirve para reproducir errores y verificar arreglos.                              |
-| **Mapa**      | El diagrama vivo del sistema: contenedores, imágenes, red, volumen y puertos.                        |
-| **Manual**    | Las explicaciones del _por qué_ de cada concepto, que se desbloquean a medida que aparecen.          |
+El usuario trabaja en **la notebook que le dio Lumen**: un escritorio Linux con ventanas, panel y menú. Ver el [diseño técnico](../../docs/arquitectura/diseno-tecnico.md#4-interfaz-srcescritorio-srcvisualizaciones).
+
+| App                                     | Función                                                                                                                               |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| **Charla**                              | El chat de la empresa. Lucía y el equipo te asignan misiones y responden. Es el hilo narrativo.                                       |
+| **Terminal**                            | Una sesión SSH ya abierta en `prod-01`: `docker`, `docker compose` y un shell mínimo (`cd`, `ls`, `cat`, `grep`, `clear`).            |
+| **Navegador**                           | La tienda de Lumen, para reproducir errores y verificar arreglos, y la **Wiki** interna (el onboarding del equipo) en los marcadores. |
+| **Primer Día** _(fuera de la historia)_ | El **Mapa** (el diagrama vivo del sistema) y el **Manual** (el _por qué_ de cada concepto, que se desbloquea a medida que aparece).   |
+
+Direcciones del Navegador: la tienda está en `https://lumen.example` y la Wiki en `https://wiki.lumen.example/plataforma/onboarding`. Son dominios `.example`, reservados para ejemplos, así que no apuntan a nada real.
 
 ---
 

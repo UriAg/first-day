@@ -212,25 +212,40 @@ misión: trigger (chat) → [comando → simulador → eventos → reactions →
 
 ## 4. Interfaz (`src/escritorio/`, `src/visualizaciones/`)
 
-### Disposición (MVP)
+### Un escritorio Linux simulado
 
-Un escritorio en mosaico, no ventanas arrastrables (eso queda para después del MVP):
+La interfaz es **la computadora de tu primer día**: un escritorio Linux genérico, con un panel inferior, un menú de aplicaciones, íconos en el escritorio y ventanas que se mueven. Se parece a un entorno real (como Cinnamon), pero **no copia ninguna distribución ni marca**: los íconos, el fondo y los nombres de las apps son propios.
 
 ```
-┌─ barra superior: Primer Día · capítulo · acto · progreso · [Pedir ayuda] ──────┐
-├──────────┬────────────────────────────────┬──────────────────────────────────┤
-│  Chat    │  Terminal                      │  [Mapa|Navegador|Wiki|Manual]    │
-│ (misión, │  (xterm)                       │  panel con pestañas              │
-│  opciones│                                │                                  │
-│  ticket) │                                │                                  │
-└──────────┴────────────────────────────────┴──────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ [Terminal]   ┌─ Charla ───────────[_][□][x]┐ ┌─ dev@prod-01: ~ ──────[_][□][x]┐ │
+│ [Navegador]  │ Lucía · Tech lead           │ │ dev@prod-01:~$ ls -a           │ │
+│ [Charla]     │ ¡Bienvenida/o a Lumen! …    │ │ .  ..  .bashrc                 │ │
+│ [Primer Día] │                             │ │ dev@prod-01:~$ █               │ │
+│              └─────────────────────────────┘ └────────────────────────────────┘ │
+├──────────────────────────────────────────────────────────────────────────────┤
+│ [menú] [lanzadores] │ ventanas abiertas …            │ red · vol · ES · jue 3 de dic │
+└──────────────────────────────────────────────────────────────────────────────┘
 ```
 
-- **La Terminal y el panel derecho se ven a la vez.** Es lo que pide M1.5: logs en vivo mientras se navega.
-- **Mapa:** React Flow. Muestra contenedores, imágenes, red, volúmenes y los "enchufes" (puertos) del host, con niebla para lo no descubierto. Anima requests, recreaciones (caja que sale y caja que entra) y la memoria.
-- **Navegador:** una mini app de la tienda Lumen hecha en React. Sus requests van al simulador (`onHttp`) y muestran la respuesta real del estado (500, página, etc.).
-- **Wiki:** la documentación interna de la empresa, dentro de la historia. Es markdown con estilo de wiki corporativa: breadcrumb, "última edición" y la posibilidad de que el contenido cambie durante la historia (por ejemplo, cuando el usuario la actualiza al final del MVP).
-- **Manual:** cajón con las entradas desbloqueadas, en markdown. Es didáctico y está fuera de la historia; visualmente se distingue de la Wiki.
+- **Ventanas:** se abren, se enfocan, se mueven, se redimensionan, se minimizan, se maximizan y se cierran. Arrastrar una ventana al borde izquierdo o derecho la acomoda en esa mitad, y al borde superior la maximiza, como en los escritorios reales. Así se puede tener la Terminal al lado del Navegador o del Mapa (lo pide M1.5).
+- **Disposición inicial:** Charla a la izquierda y la Terminal a la derecha, para que la primera indicación de Lucía y la terminal se vean juntas.
+- **Gestor de ventanas puro:** `escritorio/ventanas/` es un reducer sin React, con tests, igual que el resto de la lógica.
+- **Reutilizable:** el escritorio recibe la lista de apps (id, nombre, ícono, tamaño por defecto y contenido). Otros capítulos arman su propio escritorio con otras apps (por ejemplo, un editor de código para los capítulos de diseño).
+
+### Apps dentro de la historia y fuera de ella
+
+| App            | Qué es                                                                                                                                                                                                                       | ¿Dentro de la historia? |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------- |
+| **Terminal**   | xterm con una sesión SSH ya abierta en `prod-01`. El título muestra `dev@prod-01: ~`, como un emulador de terminal real.                                                                                                     | Sí                      |
+| **Charla**     | El chat de la empresa (del estilo de Teams o Slack, con nombre propio): conversaciones a la izquierda, mensajes, opciones de respuesta y tickets. Lucía y el equipo asignan las misiones por acá.                            | Sí                      |
+| **Navegador**  | Un navegador con pestañas, barra de direcciones y marcadores. Los sitios son de Lumen: la **tienda** (sus requests van al simulador con `onHttp`) y la **Wiki** interna, que es un sitio de la intranet y no una app aparte. | Sí                      |
+| **Primer Día** | La guía del curso: **Mapa** (React Flow, con niebla), **Manual** (entradas desbloqueadas), progreso y "Pedir ayuda". Tiene un estilo visual distinto a propósito: es lo único que está fuera de la historia.                 | No                      |
+
+- **La Wiki vive en el Navegador**, como en una empresa real (`wiki.lumen.example`). Mantiene su estilo de wiki corporativa: breadcrumb, "última edición" y contenido que puede cambiar durante la historia.
+- **El Navegador no tiene internet.** Un sitio que no es de Lumen muestra una página del simulador que lo dice. No se finge un error de DNS.
+- **La notebook no es el servidor.** El escritorio es la computadora del usuario; los archivos de Lumen están en `prod-01` y se ven por la Terminal. Por eso no hay un explorador de archivos que muestre `/srv/lumen` (eso arruinaría M1.7).
+- **Lo que no existe en la simulación lo dice:** si el escritorio muestra algo que no se puede usar, responde con un aviso del simulador, nunca con un éxito falso.
 
 ---
 

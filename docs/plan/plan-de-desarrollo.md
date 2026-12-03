@@ -50,14 +50,14 @@ Tamaño relativo: **S** (chico), **M** (mediano), **L** (grande).
 
 ## B1 — Terminal y shell · M
 
-**Objetivo:** una terminal que se sienta real, con un filesystem simulado.
+**Objetivo:** una computadora y una terminal que se sientan reales, con un filesystem simulado.
 
-- Disposición en mosaico (Chat, Terminal y panel con pestañas), con contenido de relleno.
+- Escritorio Linux simulado y reutilizable: panel inferior con menú, lanzadores, ventanas abiertas y reloj; íconos en el escritorio; ventanas que se mueven, se redimensionan, se minimizan, se maximizan y se acomodan en una mitad de la pantalla. Apps Terminal, Charla, Navegador y Primer Día, con contenido de relleno salvo la Terminal.
 - xterm.js con editor de línea: historial con flechas, `Ctrl+C`, `Ctrl+L`, prompt `dev@prod-01:~$`. La sesión arranca en el home, como un login SSH real; no en `/srv/lumen`, porque descubrir esa ruta es parte de M1.7.
 - `src/simuladores/shell`: tokenizer (comillas, `|`, `&&`), filesystem virtual y builtins `cd`, `ls`, `cat`, `grep` (con `-i`), `head`, `tail`, `clear`, `help` e `history`.
 - Archivos de Lumen en `/srv/lumen`: `compose.yaml` y `.env`.
 
-**Terminado cuando:** se puede navegar y leer el `compose.yaml` con `cd`, `ls`, `cat` y `cat .env | grep KEY`, y el tokenizer y los builtins tienen tests unitarios.
+**Terminado cuando:** las apps se abren desde el escritorio, el menú y el panel; las ventanas se pueden manejar como en un escritorio real; se puede navegar y leer el `compose.yaml` con `cd`, `ls`, `cat` y `cat .env | grep KEY`, y el tokenizer y los builtins tienen tests unitarios.
 
 ## B2 — Simulador Docker: lectura · L
 
@@ -77,9 +77,9 @@ Tamaño relativo: **S** (chico), **M** (mediano), **L** (grande).
 
 - `src/motor`: tipos del modelo de contenido, combinadores de condiciones, guards, reactions, ciclo de vida de acto y misión, ayudas escalonadas, reinicio de acto y progreso en `localStorage`.
 - `src/simuladores/docker/predicados.ts`.
-- Chat: mensajes de personajes, respuestas con opciones y tickets.
-- Manual: cajón con las entradas desbloqueadas.
-- Wiki: app con la página de onboarding de Lumen y su estilo de wiki corporativa. Detecta si se leyó hasta el final (lo valida el Prólogo).
+- Charla (el chat de la empresa): mensajes de personajes, respuestas con opciones y tickets.
+- Manual, dentro de la app Primer Día: las entradas desbloqueadas.
+- Wiki: sitio de la intranet dentro del Navegador, con la página de onboarding de Lumen y su estilo de wiki corporativa. Detecta si se leyó hasta el final (lo valida el Prólogo).
 - Contenido: Prólogo (con la Wiki) y Acto 1 completo, con el desafío, en `src/capitulos/docker/`, más las entradas del Manual de esos conceptos.
 - **Tests de escenario** de cada misión del Acto 1: camino esperado y alternativos.
 
@@ -89,9 +89,9 @@ Tamaño relativo: **S** (chico), **M** (mediano), **L** (grande).
 
 **Objetivo:** lo gráfico del Acto 1.
 
-- Mapa con React Flow: contenedores, imágenes (con flechas a sus contenedores), red, volumen y puertos del host. Niebla según `entity.discovered`, íconos de salud y restart policy, y el marco del proyecto Compose (M1.7).
+- Mapa con React Flow, dentro de la app Primer Día: contenedores, imágenes (con flechas a sus contenedores), red, volumen y puertos del host. Niebla según `entity.discovered`, íconos de salud y restart policy, y el marco del proyecto Compose (M1.7).
 - Animación del flujo navegador → web → api a cada request (M1.5).
-- Navegador: mini tienda de Lumen conectada a `onHttp`.
+- Navegador: la tienda de Lumen conectada a `onHttp`.
 
 **Terminado cuando:** el Mapa se revela tal como describe el guion en cada misión del Acto 1, y navegar la tienda genera logs visibles con `logs -f`.
 

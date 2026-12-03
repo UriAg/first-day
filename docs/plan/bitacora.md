@@ -6,6 +6,7 @@
 ## B<n> — <nombre> (AAAA-MM-DD)
 - **Hecho:**
 - **Decisiones técnicas (y por qué):**
+  - **xterm le pone la clase `terminal` a su propio elemento.** El contenedor se llama `consola` para que los estilos no se apliquen dos veces (era el hueco negro arriba y a la izquierda).
 - **Desvíos del plan:**
 - **Pendientes:**
 -->
@@ -33,13 +34,22 @@
 ## B1 — Terminal y shell (2026-12-03)
 
 - **Hecho:**
-  - Disposición en mosaico (`src/escritorio/Escritorio.tsx`): barra superior, Chat con un mensaje de Lucía, Terminal y panel con pestañas (Mapa, Navegador, Wiki y Manual) con contenido de relleno.
+  - **Escritorio Linux simulado** (`src/escritorio/`), pedido por Uri al revisar B1: fondo con íconos, panel inferior (menú con búsqueda, lanzadores, ventanas abiertas, red, volumen, teclado y reloj) y ventanas que se mueven, se redimensionan, se minimizan, se maximizan y se acomodan en una mitad al arrastrarlas al borde. Es genérico y reutilizable: cada capítulo le pasa su lista de apps.
+  - Apps del capítulo Docker: **Terminal** (el título sigue al directorio, como un emulador real), **Charla** (el chat de la empresa), **Navegador web** (pestaña, historial, barra de direcciones y marcadores a la tienda y a la Wiki) y **Primer Día** (Mapa y Manual, con estilo propio por estar fuera de la historia). Salvo la Terminal, tienen contenido de relleno.
   - Terminal con xterm.js y un editor de línea propio (`terminal/lineEditor.ts`): historial con flechas, `Ctrl+C`, `Ctrl+L`, `Ctrl+A/E/U`, pegado de varias líneas y líneas más largas que el ancho de la terminal.
   - Shell simulado genérico (`src/simuladores/shell/`): tokenizer (comillas, `|`, `&&`, `;`), filesystem virtual con dueños y permisos, y builtins `cd`, `ls` (`-a`, `-l`, `-h`), `cat`, `grep` (`-i`, `-v`, `-n`, `-c`, `-E`, `-F`…), `head`, `tail`, `pwd`, `echo`, `whoami`, `hostname`, `clear`, `help` e `history`. Los comandos de otros simuladores entran como `externals`.
   - Archivos de prod-01 (`src/capitulos/docker/mundo/archivos.ts`): `compose.yaml` y `.env` en `/srv/lumen`, más `.bashrc` y `/etc/hostname`.
-  - Tests: tokenizer, builtins, shell, editor de línea y los criterios de "terminado cuando" del plan (180 tests en total).
-  - Probado en el navegador: `ls -a`, `cd /srv/lumen && ls -la`, `cat .env | grep -i key; cat nope; pwd` y `docker ps` (`command not found` hasta B2).
+  - **Llegada del Prólogo** (observaciones de Uri): el escritorio arranca sin ventanas. A los segundos llega una notificación de Lucía y un globito de novedades en el ícono de Charla del panel. Al abrir Charla, Lucía aparece escribiendo y manda el link a la Wiki, que abre el Navegador. Los mensajes salen de `src/capitulos/docker/prologo.ts`, derivado del guion; es provisorio hasta el motor de B3.
+  - Tests: tokenizer, builtins, shell, editor de línea, gestor de ventanas, escritorio (jsdom) y los criterios de "terminado cuando" del plan (201 tests en total).
+  - Probado en el navegador, a 800 y 1366 px: abrir apps desde íconos, menú y panel; arrastrar, acomodar, maximizar y despegar ventanas; minimizar y restaurar desde el panel; marcadores y sitio inexistente en el Navegador. En la Terminal: `ls -a`, `cd /srv/lumen && ls -la`, `cat .env | grep -i key; cat nope; pwd` y `docker ps` (`command not found` hasta B2).
 - **Decisiones técnicas (y por qué):**
+  - **Apps con nombres y diseño propios** (Charla, Navegador web, logo del menú genérico), no Teams, Chrome ni Linux Mint. El repo es público y la regla es que todo sea ficticio; además evita problemas de marcas. Los íconos son SVG propios.
+  - **La Wiki es un sitio del Navegador** (`wiki.lumen.example`), no una app: así es en una empresa real. Las direcciones usan `.example`, que está reservado y no apunta a nada.
+  - **Mapa y Manual viven en la app Primer Día**, con estilo de papel y amarillo y un aviso de "fuera de la historia". Es la forma de mantener la separación Wiki ≠ Manual en un escritorio realista.
+  - **El Navegador no tiene internet:** un sitio que no es de Lumen muestra un aviso del simulador, no un error de DNS falso.
+  - **No hay explorador de archivos:** la notebook no es el servidor, y mostrar `/srv/lumen` en un explorador arruinaría M1.7.
+  - **Gestor de ventanas como reducer puro** (`ventanas/gestor.ts`), con tests. Las mitades y el maximizado se guardan como layout y no como coordenadas, así se adaptan si cambia el tamaño de la pantalla.
+  - **Cada ventana de Terminal es una sesión nueva:** al cerrarla y abrirla de nuevo arranca en `~`, como un SSH nuevo.
   - **La sesión arranca en `~`**, no en `/srv/lumen`, como un login SSH real. Descubrir la ruta del proyecto es M1.7.
   - **`.env` con dueño `dev` y permisos 600.** Es lo correcto para secretos y `dev` lo puede leer porque es su dueño. Así `ls -la` muestra una buena práctica real.
   - **Locale `C.UTF-8`:** `ls` ordena por bytes (`.env` antes que `compose.yaml`). Es el orden real de un servidor con ese locale.
@@ -47,10 +57,14 @@
   - **El editor de línea devuelve el texto ANSI de cada acción**, calculado en el momento en que ocurre. La versión anterior redibujaba con el estado final y rompía los pegados. Además el redibujo contempla las líneas que ocupan varias filas (antes duplicaba filas al pasar el ancho). Cada línea de un pegado se procesa por separado, para que un `cd` actualice el prompt de la siguiente.
   - **Lo que no se simula responde con honestidad:** la sintaxis no soportada dice `simulador: … todavía no está disponible` sin ejecutar nada, y los comandos reales no simulados (`vim`, `rm`, `exit`…) lo aclaran en vez de decir `command not found`. Todo quedó registrado en `docs/arquitectura/simplificaciones.md`.
 - **Desvíos del plan:**
+  - El mosaico fijo del plan se reemplazó por el escritorio con ventanas (decisión de Uri). Se actualizaron el diseño técnico (§4), el plan (B1, B3 y B4), la estructura del proyecto y el guion (apps del Prólogo y direcciones del Navegador).
   - Builtins de más (`pwd`, `echo`, `whoami`, `hostname`): son baratos y un usuario los prueba en los primeros minutos.
   - El prompt del plan pasó de `/srv/lumen` a `~` (ver decisiones).
 - **Pendientes:**
   - `exit` en la terminal principal responde "no disponible". El guion tiene que definir qué pasa (iteración del guion antes de B5).
   - Los `TODO(referencia)` del shell (mensajes de `ls`, `grep`, `head` y `hostname`) se cierran con las salidas reales del bloque R.
-  - Con ventanas angostas la Terminal queda en unas 37 columnas y `ls -la` parte las líneas. Se revisa el diseño responsive en B3, junto con la Wiki.
+  - El escritorio está pensado para pantallas de notebook o más grandes. En pantallas chicas funciona, pero apretado; no hay versión para celular.
+  - El reloj del panel muestra la hora real. En B2, cuando exista el reloj simulado, tiene que mostrar la hora del mundo para que coincida con los logs.
+  - Varias terminales a la vez (útil para `logs -f` en una y comandos en otra): hoy hay una sola ventana por app. Se evalúa en B4 con M1.5.
+  - Fondo de pantalla e íconos propios y simples. Si Uri quiere otros, se reemplazan sin tocar la lógica.
   - El autocompletado con `Tab` queda para después del MVP.

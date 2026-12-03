@@ -1,5 +1,5 @@
-import { Escritorio } from './Escritorio';
+import { EscritorioDocker } from './EscritorioDocker';
 
 export function App() {
-  return <Escritorio />;
+  return <EscritorioDocker />;
 }
