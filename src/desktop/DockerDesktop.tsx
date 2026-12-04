@@ -262,6 +262,7 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
             options: pending.question.options.map((o) => ({ id: o.id, text: o.text })),
             open: pending.open,
             tried: pending.tried,
+            disabledText: pending.question.disabledText,
             onAnswer: (optionId: string) => answer(pending.question.id, optionId),
           }
         : undefined,

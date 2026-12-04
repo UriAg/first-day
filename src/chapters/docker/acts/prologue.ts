@@ -66,9 +66,9 @@ export const prologue: Act<DockerWorld, LumenEvent> = {
         },
       ],
       hints: [
-        'Tu Terminal arranca en tu notebook. Docker y los contenedores de Lumen están en el servidor, prod-01: primero hay que conectarse a él.',
-        'En la Terminal escribí `ssh prod-01`. Lucía te lo pasó en Charla, y también está en la wiki, en «Dónde corre».',
-        '`ssh prod-01` te conecta sin contraseña porque tu clave ya está en la notebook. Vas a ver la bienvenida de Ubuntu y el prompt cambia de `dev@lumen-nb:~$` a `dev@prod-01:~$`: ahora estás en el servidor. Los demás pasos están en «Primeros pasos», en Primer Día.',
+        'Lo que falta está en «Primeros pasos», en Primer Día. Si no sabés dónde está algo, hacé clic en el ítem: se ilumina la app que tenés que abrir.',
+        'El paso que más cuesta es el del servidor: en la Terminal escribí `ssh prod-01`. Lucía te lo pasó en Charla, y también está en la wiki, en «Dónde corre».',
+        'Tu Terminal arranca en tu notebook, y Docker está en prod-01. `ssh prod-01` te conecta sin contraseña porque tu clave ya está en la notebook: vas a ver la bienvenida de Ubuntu y el prompt cambia de `dev@lumen-nb:~$` a `dev@prod-01:~$`. Ahora estás en el servidor. El resto de los ítems está en la lista de «Primeros pasos»: hacé clic en cada uno para ver dónde está su app.',
       ],
       closing: [],
     },
@@ -82,7 +82,7 @@ export const prologue: Act<DockerWorld, LumenEvent> = {
         {
           id: 'p-ready',
           ask: [lucia('¿Cómo vas? ¿Pudiste entrar a prod-01?')],
-          options: [{ id: 'yes', text: 'Sí, ya estoy adentro', correct: true, reply: [] }],
+          options: [{ id: 'yes', text: 'Sí, ya entré', correct: true, reply: [] }],
         },
       ],
       hints: [],

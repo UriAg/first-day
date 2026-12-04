@@ -30,8 +30,12 @@ export interface ChatQuestion {
   open: boolean;
   /** Options already tried, which stay visible but marked. */
   tried: string[];
+  /** Shown while the options are not offered yet (default: {@link WAITING_TEXT}). */
+  disabledText?: string | undefined;
   onAnswer: (optionId: string) => void;
 }
+
+export const WAITING_TEXT = 'Vas a poder responder cuando lo hayas mirado en el servidor.';
 
 const PRESENCE_LABEL = { available: 'Disponible', busy: 'Ocupada', away: 'Ausente' };
 
@@ -146,9 +150,7 @@ export function Chat({ me, conversations, onOpenLink }: ChatProps) {
                   );
                 })
               ) : (
-                <p className="chat__waiting">
-                  Vas a poder responder cuando lo hayas mirado en el servidor.
-                </p>
+                <p className="chat__waiting">{active.question.disabledText ?? WAITING_TEXT}</p>
               )}
             </div>
           ) : (

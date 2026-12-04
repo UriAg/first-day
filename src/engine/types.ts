@@ -49,6 +49,8 @@ export interface Question<W, E extends EngineEvent> {
   options: Option[];
   /** The options only appear once this holds (for example, after a listing ran). */
   gate?: Condition<W, E>;
+  /** What the reply area says while the gate is closed. The interface has a default. */
+  disabledText?: string;
 }
 
 /** Tiered help: conceptual → command → explained solution. */
