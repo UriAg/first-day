@@ -41,14 +41,14 @@ How it works:
 
 Started with Docker Compose from `/srv/lumen` (project `lumen`). Services have an explicit `container_name`, a common practice on real servers that also simplifies the names:
 
-| Service      | Container          | Image               | What it does                                           | Ports           | Notes                                            |
-| ------------ | ------------------ | ------------------- | ------------------------------------------------------ | --------------- | ------------------------------------------------ |
-| `web`        | `lumen-web`        | `lumen-web:4f2a91c` | nginx serving the front end (Vue) and proxying the API | `80:80`         | `restart: unless-stopped`; no healthcheck                          |
-| `api`        | `lumen-api`        | `lumen-api:4f2a91c` | Backend (NestJS)                                       | internal `3000` | `restart: unless-stopped`; healthcheck `/health` (the only one)    |
-| `worker`     | `lumen-worker`     | `lumen-api:4f2a91c` | Processes queues: emails and invoices                  | —               | `restart: unless-stopped`; no healthcheck; `mem_limit: 256m`       |
-| `redis`      | `lumen-redis`      | `redis:7.2`         | Queues                                                 | —               | `restart: unless-stopped`; no healthcheck                          |
-| `db`         | `lumen-db`         | `mysql:8.0`         | Database                                               | —               | `restart: unless-stopped`; no healthcheck; volume `lumen_dbdata`   |
-| `migrations` | `lumen-migrations` | `lumen-api:4f2a91c` | Runs migrations and exits                              | —               | `restart: "no"`; no healthcheck; `Exited (0)`: normal              |
+| Service      | Container          | Image               | What it does                                           | Ports           | Notes                                                            |
+| ------------ | ------------------ | ------------------- | ------------------------------------------------------ | --------------- | ---------------------------------------------------------------- |
+| `web`        | `lumen-web`        | `lumen-web:4f2a91c` | nginx serving the front end (Vue) and proxying the API | `80:80`         | `restart: unless-stopped`; no healthcheck                        |
+| `api`        | `lumen-api`        | `lumen-api:4f2a91c` | Backend (NestJS)                                       | internal `3000` | `restart: unless-stopped`; healthcheck `/health` (the only one)  |
+| `worker`     | `lumen-worker`     | `lumen-api:4f2a91c` | Processes queues: emails and invoices                  | —               | `restart: unless-stopped`; no healthcheck; `mem_limit: 256m`     |
+| `redis`      | `lumen-redis`      | `redis:7.2`         | Queues                                                 | —               | `restart: unless-stopped`; no healthcheck                        |
+| `db`         | `lumen-db`         | `mysql:8.0`         | Database                                               | —               | `restart: unless-stopped`; no healthcheck; volume `lumen_dbdata` |
+| `migrations` | `lumen-migrations` | `lumen-api:4f2a91c` | Runs migrations and exits                              | —               | `restart: "no"`; no healthcheck; `Exited (0)`: normal            |
 
 - Network: `lumen_default`, created implicitly by Compose. Seeded for the Act 6 incident.
 - Files: `/srv/lumen/compose.yaml` and `/srv/lumen/.env`.
@@ -109,13 +109,13 @@ Pacing rule for every Lucía line in the chapter: _escribiendo…_ lasts about 1
 
 **"Primeros pasos" checklist** (Primer Día, outside the story; any order; clicking an item makes the matching panel icon pulse for 3 s, which is the whole "tour"):
 
-| #   | Item (Spanish, as shown)                                            | Done when                                                                                                     |
-| --- | ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| 1   | _"Leé los mensajes de Lucía en Charla"_                             | Charla was opened and Lucía's three Prologue messages were delivered                                          |
-| 2   | _"Leé la página de onboarding de la wiki hasta el final"_           | The Wiki page was scrolled to its last section ("Lo que todavía no tenemos") in the Browser                   |
-| 3   | _"Abrí la Terminal y escribí `help`"_                               | `help` ran in any Terminal (notebook or server)                                                               |
-| 4   | _"Conectate al servidor con `ssh prod-01`"_                         | An SSH connection to `prod-01` succeeded (interactive, or a one-shot `ssh prod-01 <command>`)                 |
-| 5   | _"Abrí el Manual: ahí está «¿Qué es Docker y para qué sirve?»"_     | The Manual tab of Primer Día was opened (reading the entry is optional)                                      |
+| #   | Item (Spanish, as shown)                                        | Done when                                                                                     |
+| --- | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| 1   | _"Leé los mensajes de Lucía en Charla"_                         | Charla was opened and Lucía's three Prologue messages were delivered                          |
+| 2   | _"Leé la página de onboarding de la wiki hasta el final"_       | The Wiki page was scrolled to its last section ("Lo que todavía no tenemos") in the Browser   |
+| 3   | _"Abrí la Terminal y escribí `help`"_                           | `help` ran in any Terminal (notebook or server)                                               |
+| 4   | _"Conectate al servidor con `ssh prod-01`"_                     | An SSH connection to `prod-01` succeeded (interactive, or a one-shot `ssh prod-01 <command>`) |
+| 5   | _"Abrí el Manual: ahí está «¿Qué es Docker y para qué sirve?»"_ | The Manual tab of Primer Día was opened (reading the entry is optional)                       |
 
 Opening the Browser is covered by item 2 and opening Primer Día by item 5, so "opened each app" is fully checked. When all five are ticked, Primer Día shows _"¡Listo! Ya conocés tu escritorio."_ and the checklist gives way to the act progress.
 
@@ -229,11 +229,11 @@ These rules apply to the Prologue and to every Act 1 mission, so each mission bl
   2. _"Para arrancar, contame: ¿qué servicios están corriendo?"_
 - **Question** _"¿Cuántos hay corriendo?"_ — offered after any successful `docker ps` (any flags) or `docker compose ps`.
 
-  | Option | Lucía's reply |
-  | --- | --- |
+  | Option   | Lucía's reply                                                                                                                                                                                            |
+  | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
   | **5** ✅ | _"Eso: web, api, worker, redis y db. Fijate que solo `lumen-web` tiene un puerto publicado, `0.0.0.0:80->80/tcp`: es la puerta de entrada desde internet. Los demás se hablan entre ellos por adentro."_ |
-  | 6 | _"Seis contenedores hay, sí (y seis servicios en la wiki), pero ¿están todos corriendo? Mirá bien la columna STATUS."_ |
-  | 1 | _"`lumen-web` es el único con un puerto publicado al servidor, pero no el único que corre. Contá las filas de `docker ps`."_ |
+  | 6        | _"Seis contenedores hay, sí (y seis servicios en la wiki), pero ¿están todos corriendo? Mirá bien la columna STATUS."_                                                                                   |
+  | 1        | _"`lumen-web` es el único con un puerto publicado al servidor, pero no el único que corre. Contá las filas de `docker ps`."_                                                                             |
 
 - **Hints:**
   1. _"Cada servicio de Lumen corre en un contenedor. Docker te puede listar los contenedores que están corriendo en el servidor."_
@@ -260,15 +260,15 @@ These rules apply to the Prologue and to every Act 1 mission, so each mission bl
   2. _"A veces lo que no está corriendo dice más."_
 - **Question** _"¿Está roto `lumen-migrations`?"_ — sent once `lumen-migrations` has been seen, and its options offered at the same time: any listing that shows stopped containers (`docker ps -a`, `docker ps --filter status=exited`, `docker compose ps -a`) or any `docker inspect lumen-migrations`. The question names the container, so it is only sent once the user can know it exists.
 
-  | Option | Lucía's reply |
-  | --- | --- |
+  | Option                                                   | Lucía's reply                                                                                                                                                                                                                   |
+  | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
   | **No: terminó con código 0, hizo su trabajo y salió** ✅ | _"Exacto. `migrations` corre en cada deploy, actualiza el esquema de la base y termina. `Exited` solo dice que el proceso terminó; el número dice cómo: 0 es que terminó bien. Si dijera `Exited (1)`, ahí sí me preocuparía."_ |
-  | Sí: está `Exited`, se cayó | _"`Exited` no quiere decir error: quiere decir que el proceso terminó. Lo importante es el número entre paréntesis, el código de salida. ¿Cuál tiene?"_ |
-  | Sí: tendría que estar `Up` como los demás | _"No todos los contenedores son para quedarse corriendo. Fijate qué dice la wiki que hace `migrations`… y qué número tiene al lado del `Exited`."_ |
+  | Sí: está `Exited`, se cayó                               | _"`Exited` no quiere decir error: quiere decir que el proceso terminó. Lo importante es el número entre paréntesis, el código de salida. ¿Cuál tiene?"_                                                                         |
+  | Sí: tendría que estar `Up` como los demás                | _"No todos los contenedores son para quedarse corriendo. Fijate qué dice la wiki que hace `migrations`… y qué número tiene al lado del `Exited`."_                                                                              |
 
 - **Hints:**
   1. _"`docker ps` muestra solo lo que está corriendo. Los contenedores que terminaron siguen existiendo: hay que pedirle a Docker que los muestre también."_
-  2. _"`docker ps -a` (de _all_) lista todos los contenedores, también los que terminaron. Mirá la columna STATUS."_
+  2. _"`docker ps -a` (de *all*) lista todos los contenedores, también los que terminaron. Mirá la columna STATUS."_
   3. _"`docker ps -a` muestra `lumen-migrations` con `Exited (0) 2 days ago`. `Exited` quiere decir que su proceso terminó, y el `0` es el código de salida: terminó bien. Es un trabajo que corre una vez en cada deploy y termina, así que no está roto."_
 - **Reactions:** none specific.
 - **Manual:** `container-lifecycle` — _"El ciclo de vida de un contenedor"_ · `exit-codes` — _"Códigos de salida"_.
@@ -291,11 +291,11 @@ These rules apply to the Prologue and to every Act 1 mission, so each mission bl
   1. _"Otra: ¿qué versión de la API tenemos en prod?"_
 - **Question** _"¿Qué versión de la API está corriendo?"_ — offered after any command run at any point in the act whose output showed the API's image: a `docker ps` with the IMAGE column (any flags, unless `--format` leaves it out), `docker compose ps`, `docker images`, or a `docker inspect` of a container that uses it (`lumen-api`, `lumen-worker` or `lumen-migrations`). The user who already saw the IMAGE column in M1.1 has really looked at the system; asking for the command again would be busywork.
 
-  | Option | Lucía's reply |
-  | --- | --- |
+  | Option           | Lucía's reply                                                                                                                                                                                                                                                                                                                |
+  | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
   | **`4f2a91c`** ✅ | _"¡Ahí está! Y fijate dos cosas: `docker images` muestra tres tags de `lumen-api`, pero `images` es lo que hay descargado y `ps` es lo que corre. Y la wiki dice `9c1d2e0`… está vieja 😅 Manda el servidor."_ then _"Otra cosa: `worker` y `migrations` usan la misma imagen que la API. Una imagen, varios contenedores."_ |
-  | `9c1d2e0` | _"Eso dice la wiki… ¿y el servidor qué dice?"_ then _"Ojo que `docker images` te muestra lo que está descargado, no lo que está corriendo."_ |
-  | `latest` | _"`latest` es una etiqueta más: hoy apunta a la misma imagen que otra, pero mañana puede apuntar a cualquier cosa. Fijate con qué tag se creó el contenedor de la API."_ |
+  | `9c1d2e0`        | _"Eso dice la wiki… ¿y el servidor qué dice?"_ then _"Ojo que `docker images` te muestra lo que está descargado, no lo que está corriendo."_                                                                                                                                                                                 |
+  | `latest`         | _"`latest` es una etiqueta más: hoy apunta a la misma imagen que otra, pero mañana puede apuntar a cualquier cosa. Fijate con qué tag se creó el contenedor de la API."_                                                                                                                                                     |
 
 - **Hints:**
   1. _"Cada contenedor se crea a partir de una imagen, y la imagen tiene un nombre y una etiqueta (tag). ¿De qué imagen salió el contenedor de la API?"_
@@ -322,21 +322,21 @@ These rules apply to the Prologue and to every Act 1 mission, so each mission bl
   2. _"¿Y está sana ahora? Docker guarda la ficha completa de cada contenedor; ahí está todo."_
 - **Question 1** _"¿Qué política de reinicio (restart policy) tiene `lumen-api`?"_ — offered after any `docker inspect lumen-api` (full JSON or with `-f`/`--format`).
 
-  | Option | Lucía's reply |
-  | --- | --- |
-  | **`unless-stopped`** ✅ | _"Así es. Si el proceso se muere, Docker la vuelve a arrancar sola. Y si la frenaste a mano, queda frenada, aunque se reinicie el server."_ |
-  | `always` | _"Casi. Las dos la levantan si se cae; la diferencia aparece cuando Docker vuelve a arrancar, por ejemplo después de reiniciar el server, con un contenedor que alguien frenó a mano. Fijate el valor exacto en la ficha."_ |
-  | `no` | _"Con `no`, si el proceso se muere queda `Exited` y nadie lo levanta. Tiene sentido para algo que corre una vez y termina, pero no para la API. Mirá de nuevo la ficha."_ |
-  | `on-failure` | _"`on-failure` la levantaría solo si sale con un código distinto de 0. Existe, pero no es la que tiene la API. Mirá el valor exacto."_ |
+  | Option                  | Lucía's reply                                                                                                                                                                                                               |
+  | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | **`unless-stopped`** ✅ | _"Así es. Si el proceso se muere, Docker la vuelve a arrancar sola. Y si la frenaste a mano, queda frenada, aunque se reinicie el server."_                                                                                 |
+  | `always`                | _"Casi. Las dos la levantan si se cae; la diferencia aparece cuando Docker vuelve a arrancar, por ejemplo después de reiniciar el server, con un contenedor que alguien frenó a mano. Fijate el valor exacto en la ficha."_ |
+  | `no`                    | _"Con `no`, si el proceso se muere queda `Exited` y nadie lo levanta. Tiene sentido para algo que corre una vez y termina, pero no para la API. Mirá de nuevo la ficha."_                                                   |
+  | `on-failure`            | _"`on-failure` la levantaría solo si sale con un código distinto de 0. Existe, pero no es la que tiene la API. Mirá el valor exacto."_                                                                                      |
 
 - **Question 2** _"¿Y cómo está de salud?"_ — offered right after question 1 is answered correctly.
 
-  | Option | Lucía's reply |
-  | --- | --- |
-  | **`healthy`** ✅ | _"Bien. Docker le pregunta a la API cada 30 segundos si está bien, y viene contestando que sí. Ojo: si un día dijera `unhealthy`, Docker no la reinicia por su cuenta; eso lo tenemos que ver nosotros."_ |
-  | `starting` | _"`starting` es lo que muestra en los primeros segundos, antes de confirmar el primer chequeo. Esta API lleva días arriba."_ |
-  | `unhealthy` | _"Si estuviera `unhealthy`, los chequeos estarían fallando y yo estaría nerviosa 😅 Fijate bien el estado."_ |
-  | No tiene chequeo de salud | _"La API sí tiene. Mirá `docker ps`: al lado del `Up` hay algo entre paréntesis, y eso solo aparece cuando hay un chequeo de salud."_ |
+  | Option                    | Lucía's reply                                                                                                                                                                                             |
+  | ------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | **`healthy`** ✅          | _"Bien. Docker le pregunta a la API cada 30 segundos si está bien, y viene contestando que sí. Ojo: si un día dijera `unhealthy`, Docker no la reinicia por su cuenta; eso lo tenemos que ver nosotros."_ |
+  | `starting`                | _"`starting` es lo que muestra en los primeros segundos, antes de confirmar el primer chequeo. Esta API lleva días arriba."_                                                                              |
+  | `unhealthy`               | _"Si estuviera `unhealthy`, los chequeos estarían fallando y yo estaría nerviosa 😅 Fijate bien el estado."_                                                                                              |
+  | No tiene chequeo de salud | _"La API sí tiene. Mirá `docker ps`: al lado del `Up` hay algo entre paréntesis, y eso solo aparece cuando hay un chequeo de salud."_                                                                     |
 
 - **Hints:**
   1. _"Docker guarda todo lo que sabe de cada contenedor: con qué configuración se creó y cómo está ahora. Hay un comando para ver esa ficha."_
@@ -394,20 +394,20 @@ These rules apply to the Prologue and to every Act 1 mission, so each mission bl
 - **Question 1** _"¿Qué host de base de datos usa la API?"_ — offered **after the trigger** once either of these ran: any `docker exec` into `lumen-api` or `lumen-worker` (both have the same `DB_HOST`; `lumen-migrations` shares it too, but it is not running, so `exec` there fails and does not count), or a `docker inspect` of `lumen-api` or `lumen-worker` that showed its environment (full JSON or `-f '{{.Config.Env}}'`). "After the trigger" matters: a full `inspect` from M1.4 would otherwise open the question before the user tries `exec`, which is this mission's concept. The inspect route stays valid (the state is the same) and gets a variant reply that still shows the `exec` way.
 - **Disabled text:** _"Vas a poder responder cuando lo hayas mirado desde adentro del contenedor."_
 
-  | Option | Lucía's reply |
-  | --- | --- |
+  | Option      | Lucía's reply                                                                                                                                                                                                                                                                                                                         |
+  | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
   | **`db`** ✅ | If a `docker exec` ran in this mission: _"Correcto. Ahora, la pregunta del millón:"_ → question 2. If only the inspect route ran: _"Correcto. La sacaste de la ficha, que también vale. Desde adentro se ve igual: probá `docker exec lumen-api printenv DB_HOST`; lo vas a usar mucho. Ahora, la pregunta del millón:"_ → question 2 |
-  | `localhost` | _"Mirá bien lo que dice la variable `DB_HOST` adentro del contenedor. No es lo que uno pondría en su notebook 😉"_ |
-  | `lumen-db` | _"Casi: ese es el nombre del contenedor de la base. Pero la API no usa ese nombre: fijate qué dice exactamente `DB_HOST`."_ |
-  | `prod-01` | _"La base corre en este mismo servidor, sí, pero la API no la busca por el nombre del servidor. Fijate qué dice `DB_HOST`."_ |
+  | `localhost` | _"Mirá bien lo que dice la variable `DB_HOST` adentro del contenedor. No es lo que uno pondría en su notebook 😉"_                                                                                                                                                                                                                    |
+  | `lumen-db`  | _"Casi: ese es el nombre del contenedor de la base. Pero la API no usa ese nombre: fijate qué dice exactamente `DB_HOST`."_                                                                                                                                                                                                           |
+  | `prod-01`   | _"La base corre en este mismo servidor, sí, pero la API no la busca por el nombre del servidor. Fijate qué dice `DB_HOST`."_                                                                                                                                                                                                          |
 
 - **Question 2** _"¿Y por qué `db` y no `localhost`?"_ — offered right after question 1. Options fixed by the design:
 
-  | Option | Lucía's reply |
-  | --- | --- |
+  | Option                                                         | Lucía's reply                                                                                                                                                                      |
+  | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
   | **Porque `localhost` sería el propio contenedor de la API** ✅ | _"Exacto. Cada contenedor tiene su propio `localhost`. Para hablar con otro, usa su nombre en la red y Docker lo traduce a una IP. De dónde sale ese `db`, lo ves en la próxima."_ |
-  | Porque la base está en otro servidor | _"No, todo corre en prod-01: lo dice la wiki y lo viste en `docker ps`. La razón es otra: ¿qué es `localhost` adentro de un contenedor?"_ |
-  | Es lo mismo, podría ser cualquiera de los dos | _"Probá esto: `docker exec lumen-api curl -s localhost:3000/health`. Contesta la API, no el servidor: adentro del contenedor, `localhost` es el contenedor. ¿Ahí está la base?"_ |
+  | Porque la base está en otro servidor                           | _"No, todo corre en prod-01: lo dice la wiki y lo viste en `docker ps`. La razón es otra: ¿qué es `localhost` adentro de un contenedor?"_                                          |
+  | Es lo mismo, podría ser cualquiera de los dos                  | _"Probá esto: `docker exec lumen-api curl -s localhost:3000/health`. Contesta la API, no el servidor: adentro del contenedor, `localhost` es el contenedor. ¿Ahí está la base?"_   |
 
 - **Hints:**
   1. _"La API sabe a qué base conectarse por su configuración, y esa configuración le llega como variables de entorno. Hay que mirarlas desde adentro del contenedor."_
@@ -436,7 +436,7 @@ These rules apply to the Prologue and to every Act 1 mission, so each mission bl
 - **Validation (state, no question):** `docker compose ps` (any flags) ran successfully against project `lumen`, by any of these routes:
   - from `/srv/lumen` or a subfolder (Compose looks for `compose.yaml` upwards): `cd /srv/lumen` and then `docker compose ps`, or `cd /srv/lumen && docker compose ps`;
   - from anywhere, naming the file or the project: `docker compose -f /srv/lumen/compose.yaml ps`, `docker compose --project-directory /srv/lumen ps` or `docker compose -p lumen ps`.
-  Finding the path by exploring (`ls /srv`) or with `docker compose ls` instead of the labels is valid: the state is what counts.
+    Finding the path by exploring (`ls /srv`) or with `docker compose ls` instead of the labels is valid: the state is what counts.
 - **Closing reply:**
   1. _"Eso. Todo esto lo levantó Docker Compose con ese `compose.yaml`: cada bloque es un servicio, y cada servicio, un contenedor."_
   2. _"Y lo del reinicio: Compose no queda corriendo, hace su trabajo y termina. Si el server se reinicia, el que vuelve a levantar todo es Docker, que arranca con el sistema y cumple la política `unless-stopped` que viste en la API (la tienen todos menos `migrations`). Compose la escribió; Docker la cumple."_
@@ -467,29 +467,29 @@ These rules apply to the Prologue and to every Act 1 mission, so each mission bl
 
   **1.** _"¿Qué versión corre el worker y cuál es su restart policy?"_ — gate: a `docker inspect lumen-worker` (full or with `-f`), or `docker compose config` against project `lumen` (it prints the file already interpolated); both show the image and the policy together. `cat compose.yaml` alone does not open it, because its image tag may be a variable (the file's exact content is fixed with Act 4, see `${TAG:-latest}` in section 5) — hint: _"La versión sale de la imagen con la que se creó el contenedor; la política de reinicio, de su configuración."_
 
-  | Option | Lucía's reply |
-  | --- | --- |
-  | **`4f2a91c`, `unless-stopped`** ✅ | _"Anotado."_ |
-  | `9c1d2e0`, `unless-stopped` | _"Esa versión está en el server, pero ¿la usa el worker?"_ |
-  | `4f2a91c`, `no` | _"La versión está bien. La política, revisala en el contenedor del worker."_ |
-  | `latest`, `always` | _"Revisá las dos: lo que dice el contenedor, no lo que uno supone."_ |
+  | Option                             | Lucía's reply                                                                |
+  | ---------------------------------- | ---------------------------------------------------------------------------- |
+  | **`4f2a91c`, `unless-stopped`** ✅ | _"Anotado."_                                                                 |
+  | `9c1d2e0`, `unless-stopped`        | _"Esa versión está en el server, pero ¿la usa el worker?"_                   |
+  | `4f2a91c`, `no`                    | _"La versión está bien. La política, revisala en el contenedor del worker."_ |
+  | `latest`, `always`                 | _"Revisá las dos: lo que dice el contenedor, no lo que uno supone."_         |
 
   **2.** _"¿Qué contenedores no se tocaron en el último deploy?"_ — gate: any listing with the STATUS column (`docker ps`, any flags; `docker compose ps`), or a `docker inspect` of `lumen-redis` or `lumen-db` — hint: _"Lo que recrea un deploy arranca de cero: fijate hace cuánto está arriba cada contenedor."_
 
-  | Option | Lucía's reply |
-  | --- | --- |
+  | Option                            | Lucía's reply                                                                   |
+  | --------------------------------- | ------------------------------------------------------------------------------- |
   | **`lumen-redis` y `lumen-db`** ✅ | _"Anotado. Están `Up 3 weeks`: el deploy recreó solo lo que cambió de imagen."_ |
-  | Ninguno: el deploy recrea todo | _"Fijate cuánto hace que está arriba cada uno."_ |
-  | `lumen-migrations` | _"Ese corrió en el deploy y terminó. Mirá los que siguen `Up`."_ |
-  | `lumen-web` y `lumen-api` | _"Mirá la columna STATUS de esos dos."_ |
+  | Ninguno: el deploy recrea todo    | _"Fijate cuánto hace que está arriba cada uno."_                                |
+  | `lumen-migrations`                | _"Ese corrió en el deploy y terminó. Mirá los que siguen `Up`."_                |
+  | `lumen-web` y `lumen-api`         | _"Mirá la columna STATUS de esos dos."_                                         |
 
   **3.** _"¿Hay alguna versión de la API descargada que **no** esté en uso?"_ — gate: `docker images` (any form, including `docker images lumen-api`) — hint: _"Que una imagen esté descargada no quiere decir que algún contenedor la use."_
 
-  | Option | Lucía's reply |
-  | --- | --- |
-  | **Sí: `9c1d2e0`** ✅ | _"Anotado. Esa es la versión anterior: la guardamos por si hay que volver atrás. Algún día habrá que limpiar, pero con cuidado."_ |
-  | Sí: `latest` | _"Fijate bien a qué imagen apunta `latest`."_ |
-  | No: todas están en uso | _"Compará lo que hay descargado con lo que está corriendo."_ |
+  | Option                 | Lucía's reply                                                                                                                     |
+  | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+  | **Sí: `9c1d2e0`** ✅   | _"Anotado. Esa es la versión anterior: la guardamos por si hay que volver atrás. Algún día habrá que limpiar, pero con cuidado."_ |
+  | Sí: `latest`           | _"Fijate bien a qué imagen apunta `latest`."_                                                                                     |
+  | No: todas están en uso | _"Compará lo que hay descargado con lo que está corriendo."_                                                                      |
 
 - **Reactions:** only the act-wide ones.
 
