@@ -150,8 +150,12 @@ export interface PlayedMessage {
   time: string;
 }
 
-/** How long a character "types" a message, in ms. */
-export const typingTime = (text: string) => Math.min(600 + text.length * 22, 2600);
+/** How long a character "types" a message (script: about 1 s plus 30 ms per character, up to 3 s). */
+export const typingTime = (text: string) => Math.min(1_000 + text.length * 30, 3_000);
+
+/** The very first message arrives this long after the desktop starts (script: +4 s). */
+export const FIRST_MESSAGE_MS = 4_000;
+const PAUSE_MS = 700;
 
 /**
  * Plays the transcript like a real chat: each character message waits a moment, shows
@@ -211,8 +215,8 @@ export function useChatPlayback(
       return () => clearTimeout(timer);
     }
     if (blockedUntilOpened) return;
-    const pause = 700;
     const typeFor = typingTime(entry.text);
+    const pause = messagesSoFar === 0 ? Math.max(PAUSE_MS, FIRST_MESSAGE_MS - typeFor) : PAUSE_MS;
     const typingTimer = setTimeout(() => setTyping(entry.from), pause);
     const sendTimer = setTimeout(() => {
       const message = { seq: entry.seq, from: entry.from, text: entry.text, time: time.current() };
@@ -225,7 +229,7 @@ export function useChatPlayback(
       clearTimeout(typingTimer);
       clearTimeout(sendTimer);
     };
-  }, [entry, blockedUntilOpened]);
+  }, [entry, blockedUntilOpened, messagesSoFar]);
 
   /** Everything in the transcript has been shown. */
   const caughtUp = cursor >= transcript.length;
