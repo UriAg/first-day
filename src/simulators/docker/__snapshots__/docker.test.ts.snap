@@ -1,0 +1,937 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`golden outputs > compose ps from the project directory 1`] = `
+{
+  "exit": 0,
+  "stderr": "",
+  "stdout": "NAME         IMAGE         COMMAND            SERVICE   CREATED        STATUS                  PORTS
+demo-app     demo-app:v2   "node server.js"   app       18 hours ago   Up 18 hours (healthy)   0.0.0.0:8080->8080/tcp, [::]:8080->8080/tcp
+demo-cache   cache:7       "cache-server"     cache     9 days ago     Up 9 days               6379/tcp
+",
+}
+`;
+
+exports[`golden outputs > docker --version 1`] = `
+{
+  "exit": 0,
+  "stderr": "",
+  "stdout": "Docker version 27.3.1, build ce12230
+",
+}
+`;
+
+exports[`golden outputs > docker compose ps 1`] = `
+{
+  "exit": 1,
+  "stderr": "no configuration file provided: not found
+",
+  "stdout": "",
+}
+`;
+
+exports[`golden outputs > docker compose up -d 1`] = `
+{
+  "exit": 1,
+  "stderr": "simulador: 'docker compose up' todavía no está disponible en este escenario
+",
+  "stdout": "",
+}
+`;
+
+exports[`golden outputs > docker container ls 1`] = `
+{
+  "exit": 0,
+  "stderr": "",
+  "stdout": "CONTAINER ID   IMAGE         COMMAND            CREATED        STATUS                  PORTS                                         NAMES
+773f91580dab   demo-app:v2   "node server.js"   18 hours ago   Up 18 hours (healthy)   0.0.0.0:8080->8080/tcp, [::]:8080->8080/tcp   demo-app
+3cee16383013   cache:7       "cache-server"     9 days ago     Up 9 days               6379/tcp                                      demo-cache
+",
+}
+`;
+
+exports[`golden outputs > docker exec -it demo-app sh 1`] = `
+{
+  "exit": 0,
+  "stderr": "",
+  "stdout": "",
+}
+`;
+
+exports[`golden outputs > docker exec demo-app bash 1`] = `
+{
+  "exit": 127,
+  "stderr": "OCI runtime exec failed: exec failed: unable to start container process: exec: "bash": executable file not found in $PATH: unknown
+",
+  "stdout": "",
+}
+`;
+
+exports[`golden outputs > docker exec demo-app curl -s cache:9999 1`] = `
+{
+  "exit": 7,
+  "stderr": "",
+  "stdout": "",
+}
+`;
+
+exports[`golden outputs > docker exec demo-app curl -s localhost:8080/health 1`] = `
+{
+  "exit": 0,
+  "stderr": "",
+  "stdout": "{"status":"ok"}",
+}
+`;
+
+exports[`golden outputs > docker exec demo-app curl -s localhost:8080/nope 1`] = `
+{
+  "exit": 0,
+  "stderr": "",
+  "stdout": "Not Found",
+}
+`;
+
+exports[`golden outputs > docker exec demo-app curl -s nowhere:80 1`] = `
+{
+  "exit": 6,
+  "stderr": "",
+  "stdout": "",
+}
+`;
+
+exports[`golden outputs > docker exec demo-app curl -sf localhost:8080/nope 1`] = `
+{
+  "exit": 22,
+  "stderr": "",
+  "stdout": "",
+}
+`;
+
+exports[`golden outputs > docker exec demo-app ls /app 1`] = `
+{
+  "exit": 0,
+  "stderr": "",
+  "stdout": "server.js
+",
+}
+`;
+
+exports[`golden outputs > docker exec demo-app printenv | grep CACHE 1`] = `
+{
+  "exit": 0,
+  "stderr": "",
+  "stdout": "CACHE_HOST=cache
+",
+}
+`;
+
+exports[`golden outputs > docker exec demo-app printenv CACHE_HOST 1`] = `
+{
+  "exit": 0,
+  "stderr": "",
+  "stdout": "cache
+",
+}
+`;
+
+exports[`golden outputs > docker exec demo-job ls 1`] = `
+{
+  "exit": 1,
+  "stderr": "Error response from daemon: container 7127b28280248ae9ea3e88773919d09d3dbc7568627adec3e6e16171248fe617 is not running
+",
+  "stdout": "",
+}
+`;
+
+exports[`golden outputs > docker frobnicate 1`] = `
+{
+  "exit": 1,
+  "stderr": "docker: 'frobnicate' is not a docker command.
+See 'docker --help'
+",
+  "stdout": "",
+}
+`;
+
+exports[`golden outputs > docker image inspect -f "{{.Id}}" demo-app 1`] = `
+{
+  "exit": 0,
+  "stderr": "",
+  "stdout": "sha256:75c296a4ecdcab1c11ade596b774f08573b8a07297dfa61a93aab59c05f43cef
+",
+}
+`;
+
+exports[`golden outputs > docker image ls --format "{{.Repository}}:{{.Tag}}" 1`] = `
+{
+  "exit": 0,
+  "stderr": "",
+  "stdout": "demo-app:v2
+demo-app:latest
+demo-app:v1
+cache:7
+",
+}
+`;
+
+exports[`golden outputs > docker images --filter reference=cache 1`] = `
+{
+  "exit": 0,
+  "stderr": "",
+  "stdout": "REPOSITORY   TAG       IMAGE ID       CREATED      SIZE
+cache        7         765d69bc321e   9 days ago   117MB
+",
+}
+`;
+
+exports[`golden outputs > docker images -q 1`] = `
+{
+  "exit": 0,
+  "stderr": "",
+  "stdout": "75c296a4ecdc
+75c296a4ecdc
+c649a4ce5c82
+765d69bc321e
+",
+}
+`;
+
+exports[`golden outputs > docker images 1`] = `
+{
+  "exit": 0,
+  "stderr": "",
+  "stdout": "REPOSITORY   TAG       IMAGE ID       CREATED        SIZE
+demo-app     v2        75c296a4ecdc   18 hours ago   158MB
+demo-app     latest    75c296a4ecdc   18 hours ago   158MB
+demo-app     v1        c649a4ce5c82   9 days ago     158MB
+cache        7         765d69bc321e   9 days ago     117MB
+",
+}
+`;
+
+exports[`golden outputs > docker images demo-app 1`] = `
+{
+  "exit": 0,
+  "stderr": "",
+  "stdout": "REPOSITORY   TAG       IMAGE ID       CREATED        SIZE
+demo-app     v2        75c296a4ecdc   18 hours ago   158MB
+demo-app     latest    75c296a4ecdc   18 hours ago   158MB
+demo-app     v1        c649a4ce5c82   9 days ago     158MB
+",
+}
+`;
+
+exports[`golden outputs > docker inspect -f '{{.Config.Image}}' demo-app demo-job 1`] = `
+{
+  "exit": 0,
+  "stderr": "",
+  "stdout": "demo-app:v2
+demo-app:v2
+",
+}
+`;
+
+exports[`golden outputs > docker inspect -f '{{.Config.Labels}}' demo-app 1`] = `
+{
+  "exit": 0,
+  "stderr": "",
+  "stdout": "map[com.docker.compose.project:demo com.docker.compose.project.working_dir:/srv/demo com.docker.compose.service:app]
+",
+}
+`;
+
+exports[`golden outputs > docker inspect -f '{{.HostConfig.RestartPolicy.Name}}' demo-app 1`] = `
+{
+  "exit": 0,
+  "stderr": "",
+  "stdout": "unless-stopped
+",
+}
+`;
+
+exports[`golden outputs > docker inspect -f '{{.NetworkSettings.Networks.demo_default.IPAddress}}' demo-app 1`] = `
+{
+  "exit": 0,
+  "stderr": "",
+  "stdout": "172.20.0.3
+",
+}
+`;
+
+exports[`golden outputs > docker inspect -f '{{.Nope}}' demo-app 1`] = `
+{
+  "exit": 1,
+  "stderr": "simulador: la plantilla de -f no se pudo usar: el campo Nope no existe en .Nope (o el simulador todavía no lo conoce)
+",
+  "stdout": "",
+}
+`;
+
+exports[`golden outputs > docker inspect -f '{{.State.Health.Status}}' demo-app 1`] = `
+{
+  "exit": 0,
+  "stderr": "",
+  "stdout": "healthy
+",
+}
+`;
+
+exports[`golden outputs > docker inspect -f '{{.State.Status}} {{.State.ExitCode}}' demo-job 1`] = `
+{
+  "exit": 0,
+  "stderr": "",
+  "stdout": "exited 0
+",
+}
+`;
+
+exports[`golden outputs > docker inspect -f '{{index .Config.Labels "com.docker.compose.service"}}' demo-app 1`] = `
+{
+  "exit": 0,
+  "stderr": "",
+  "stdout": "app
+",
+}
+`;
+
+exports[`golden outputs > docker inspect -f '{{json .Config.Labels}}' demo-app 1`] = `
+{
+  "exit": 0,
+  "stderr": "",
+  "stdout": "{"com.docker.compose.project":"demo","com.docker.compose.project.working_dir":"/srv/demo","com.docker.compose.service":"app"}
+",
+}
+`;
+
+exports[`golden outputs > docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' demo-app 1`] = `
+{
+  "exit": 0,
+  "stderr": "",
+  "stdout": "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+CACHE_HOST=cache
+
+",
+}
+`;
+
+exports[`golden outputs > docker inspect demo-app 1`] = `
+{
+  "exit": 0,
+  "stderr": "",
+  "stdout": "[
+    {
+        "Id": "773f91580dabeed983b9ac79cf4711f1b7b03aea3c9b7dff0afb0a97735f2927",
+        "Created": "2025-03-09T18:05:00.000898692Z",
+        "Path": "node",
+        "Args": [
+            "server.js"
+        ],
+        "State": {
+            "Status": "running",
+            "Running": true,
+            "Paused": false,
+            "Restarting": false,
+            "OOMKilled": false,
+            "Dead": false,
+            "Pid": 4242,
+            "ExitCode": 0,
+            "Error": "",
+            "StartedAt": "2025-03-09T18:06:00.000183878Z",
+            "FinishedAt": "0001-01-01T00:00:00Z",
+            "Health": {
+                "Status": "healthy",
+                "FailingStreak": 0,
+                "Log": []
+            }
+        },
+        "Image": "sha256:75c296a4ecdcab1c11ade596b774f08573b8a07297dfa61a93aab59c05f43cef",
+        "ResolvConfPath": "/var/lib/docker/containers/773f91580dabeed983b9ac79cf4711f1b7b03aea3c9b7dff0afb0a97735f2927/resolv.conf",
+        "HostnamePath": "/var/lib/docker/containers/773f91580dabeed983b9ac79cf4711f1b7b03aea3c9b7dff0afb0a97735f2927/hostname",
+        "HostsPath": "/var/lib/docker/containers/773f91580dabeed983b9ac79cf4711f1b7b03aea3c9b7dff0afb0a97735f2927/hosts",
+        "LogPath": "/var/lib/docker/containers/773f91580dabeed983b9ac79cf4711f1b7b03aea3c9b7dff0afb0a97735f2927/773f91580dabeed983b9ac79cf4711f1b7b03aea3c9b7dff0afb0a97735f2927-json.log",
+        "Name": "/demo-app",
+        "RestartCount": 0,
+        "Driver": "overlay2",
+        "Platform": "linux",
+        "MountLabel": "",
+        "ProcessLabel": "",
+        "AppArmorProfile": "docker-default",
+        "ExecIDs": null,
+        "HostConfig": {
+            "Binds": [],
+            "ContainerIDFile": "",
+            "LogConfig": {
+                "Type": "json-file",
+                "Config": {}
+            },
+            "NetworkMode": "demo_default",
+            "PortBindings": {
+                "8080/tcp": [
+                    {
+                        "HostIp": "",
+                        "HostPort": "8080"
+                    }
+                ]
+            },
+            "RestartPolicy": {
+                "Name": "unless-stopped",
+                "MaximumRetryCount": 0
+            },
+            "AutoRemove": false,
+            "VolumeDriver": "",
+            "VolumesFrom": null,
+            "Privileged": false,
+            "PublishAllPorts": false,
+            "ReadonlyRootfs": false,
+            "ShmSize": 67108864,
+            "Runtime": "runc",
+            "Memory": 0,
+            "MemorySwap": 0,
+            "NanoCpus": 0,
+            "CpuShares": 0
+        },
+        "Mounts": [],
+        "Config": {
+            "Hostname": "773f91580dab",
+            "Domainname": "",
+            "User": "node",
+            "AttachStdin": false,
+            "AttachStdout": true,
+            "AttachStderr": true,
+            "ExposedPorts": {
+                "8080/tcp": {}
+            },
+            "Tty": false,
+            "OpenStdin": false,
+            "StdinOnce": false,
+            "Env": [
+                "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+                "CACHE_HOST=cache"
+            ],
+            "Cmd": [
+                "node",
+                "server.js"
+            ],
+            "Healthcheck": {
+                "Test": [
+                    "CMD-SHELL",
+                    "curl -f localhost:8080/health"
+                ],
+                "Interval": 30000000000,
+                "Timeout": 5000000000,
+                "Retries": 3
+            },
+            "Image": "demo-app:v2",
+            "Volumes": null,
+            "WorkingDir": "/app",
+            "Entrypoint": null,
+            "OnBuild": null,
+            "Labels": {
+                "com.docker.compose.project": "demo",
+                "com.docker.compose.project.working_dir": "/srv/demo",
+                "com.docker.compose.service": "app"
+            }
+        },
+        "NetworkSettings": {
+            "Bridge": "",
+            "SandboxID": "5cd2cc3eda2cff03e31023156ae961ddd471dab446fe2c4d28135da7ce0bf60f",
+            "SandboxKey": "/var/run/docker/netns/58976d5a6378",
+            "Ports": {
+                "8080/tcp": [
+                    {
+                        "HostIp": "0.0.0.0",
+                        "HostPort": "8080"
+                    },
+                    {
+                        "HostIp": "::",
+                        "HostPort": "8080"
+                    }
+                ]
+            },
+            "HairpinMode": false,
+            "LinkLocalIPv6Address": "",
+            "LinkLocalIPv6PrefixLen": 0,
+            "SecondaryIPAddresses": null,
+            "SecondaryIPv6Addresses": null,
+            "EndpointID": "",
+            "Gateway": "",
+            "GlobalIPv6Address": "",
+            "GlobalIPv6PrefixLen": 0,
+            "IPAddress": "",
+            "IPPrefixLen": 0,
+            "IPv6Gateway": "",
+            "MacAddress": "",
+            "Networks": {
+                "demo_default": {
+                    "IPAMConfig": null,
+                    "Links": null,
+                    "Aliases": [
+                        "app"
+                    ],
+                    "MacAddress": "02:42:ac:14:00:03",
+                    "DriverOpts": null,
+                    "NetworkID": "fe6d5336dff4b726583f1e38f097150fdc4cd47699a04de68303e4d442478203",
+                    "EndpointID": "740df60cda3e4a402337b9ca1ed51c3d310dc0024f17ab86b352e7888034a507",
+                    "Gateway": "172.20.0.1",
+                    "IPAddress": "172.20.0.3",
+                    "IPPrefixLen": 16,
+                    "IPv6Gateway": "",
+                    "GlobalIPv6Address": "",
+                    "GlobalIPv6PrefixLen": 0,
+                    "DNSNames": [
+                        "demo-app",
+                        "app",
+                        "773f91580dab"
+                    ]
+                }
+            }
+        }
+    }
+]
+",
+}
+`;
+
+exports[`golden outputs > docker inspect demo-app:v2 1`] = `
+{
+  "exit": 0,
+  "stderr": "",
+  "stdout": "[
+    {
+        "Id": "sha256:75c296a4ecdcab1c11ade596b774f08573b8a07297dfa61a93aab59c05f43cef",
+        "RepoTags": [
+            "demo-app:v2",
+            "demo-app:latest"
+        ],
+        "RepoDigests": [],
+        "Parent": "",
+        "Comment": "buildkit.dockerfile.v0",
+        "Created": "2025-03-09T18:00:00.000109247Z",
+        "DockerVersion": "",
+        "Author": "",
+        "Config": {
+            "Hostname": "",
+            "Domainname": "",
+            "User": "",
+            "AttachStdin": false,
+            "AttachStdout": false,
+            "AttachStderr": false,
+            "ExposedPorts": {
+                "8080/tcp": {}
+            },
+            "Tty": false,
+            "OpenStdin": false,
+            "StdinOnce": false,
+            "Env": [
+                "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+            ],
+            "Cmd": [
+                "node",
+                "server.js"
+            ],
+            "Image": "",
+            "Volumes": null,
+            "WorkingDir": "/app",
+            "Entrypoint": null,
+            "OnBuild": null,
+            "Labels": null
+        },
+        "Architecture": "amd64",
+        "Os": "linux",
+        "Size": 158400000,
+        "GraphDriver": {
+            "Data": {
+                "MergedDir": "/var/lib/docker/overlay2/22b74dbe9644ec042b8f5f8ad26b977bb6536af2f35f5268b3bbf20ac86f734b/merged",
+                "UpperDir": "/var/lib/docker/overlay2/22b74dbe9644ec042b8f5f8ad26b977bb6536af2f35f5268b3bbf20ac86f734b/diff",
+                "WorkDir": "/var/lib/docker/overlay2/22b74dbe9644ec042b8f5f8ad26b977bb6536af2f35f5268b3bbf20ac86f734b/work"
+            },
+            "Name": "overlay2"
+        },
+        "RootFS": {
+            "Type": "layers",
+            "Layers": [
+                "sha256:891c0278917d537659b49f4cb6f169b9d9cb08ce7b8a29609077a1f2d50a9407",
+                "sha256:7398d0da52824db798c94ae5356681ad4a0bfcb0eca7876d041d2a2b10f0aeff",
+                "sha256:aedce18c8d08075caca9be1ed7f7ae81737e662e332cd286aad026a0fe50c417",
+                "sha256:e9df1742e9ba4855b0e8cb7b5fc06e996fb63f70de7cd77f56c8c619f85f997f"
+            ]
+        },
+        "Metadata": {
+            "LastTagTime": "0001-01-01T00:00:00Z"
+        }
+    }
+]
+",
+}
+`;
+
+exports[`golden outputs > docker inspect demo-cache 1`] = `
+{
+  "exit": 0,
+  "stderr": "",
+  "stdout": "[
+    {
+        "Id": "3cee1638301308f4251f4e006182c4179f24cb5460fa33ece6f7d6a826bf71d3",
+        "Created": "2025-03-01T09:30:00.000662142Z",
+        "Path": "cache-server",
+        "Args": [],
+        "State": {
+            "Status": "running",
+            "Running": true,
+            "Paused": false,
+            "Restarting": false,
+            "OOMKilled": false,
+            "Dead": false,
+            "Pid": 1200,
+            "ExitCode": 0,
+            "Error": "",
+            "StartedAt": "2025-03-01T09:31:00.000040511Z",
+            "FinishedAt": "0001-01-01T00:00:00Z"
+        },
+        "Image": "sha256:765d69bc321ef2a759a88a8375b3a8199357b43207cf81594bbe34714347d207",
+        "ResolvConfPath": "/var/lib/docker/containers/3cee1638301308f4251f4e006182c4179f24cb5460fa33ece6f7d6a826bf71d3/resolv.conf",
+        "HostnamePath": "/var/lib/docker/containers/3cee1638301308f4251f4e006182c4179f24cb5460fa33ece6f7d6a826bf71d3/hostname",
+        "HostsPath": "/var/lib/docker/containers/3cee1638301308f4251f4e006182c4179f24cb5460fa33ece6f7d6a826bf71d3/hosts",
+        "LogPath": "/var/lib/docker/containers/3cee1638301308f4251f4e006182c4179f24cb5460fa33ece6f7d6a826bf71d3/3cee1638301308f4251f4e006182c4179f24cb5460fa33ece6f7d6a826bf71d3-json.log",
+        "Name": "/demo-cache",
+        "RestartCount": 0,
+        "Driver": "overlay2",
+        "Platform": "linux",
+        "MountLabel": "",
+        "ProcessLabel": "",
+        "AppArmorProfile": "docker-default",
+        "ExecIDs": null,
+        "HostConfig": {
+            "Binds": [],
+            "ContainerIDFile": "",
+            "LogConfig": {
+                "Type": "json-file",
+                "Config": {}
+            },
+            "NetworkMode": "demo_default",
+            "PortBindings": {},
+            "RestartPolicy": {
+                "Name": "unless-stopped",
+                "MaximumRetryCount": 0
+            },
+            "AutoRemove": false,
+            "VolumeDriver": "",
+            "VolumesFrom": null,
+            "Privileged": false,
+            "PublishAllPorts": false,
+            "ReadonlyRootfs": false,
+            "ShmSize": 67108864,
+            "Runtime": "runc",
+            "Memory": 0,
+            "MemorySwap": 0,
+            "NanoCpus": 0,
+            "CpuShares": 0
+        },
+        "Mounts": [],
+        "Config": {
+            "Hostname": "3cee16383013",
+            "Domainname": "",
+            "User": "",
+            "AttachStdin": false,
+            "AttachStdout": true,
+            "AttachStderr": true,
+            "ExposedPorts": {
+                "6379/tcp": {}
+            },
+            "Tty": false,
+            "OpenStdin": false,
+            "StdinOnce": false,
+            "Env": [
+                "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+                "CACHE_HOST=cache"
+            ],
+            "Cmd": [
+                "cache-server"
+            ],
+            "Image": "cache:7",
+            "Volumes": null,
+            "WorkingDir": "/data",
+            "Entrypoint": null,
+            "OnBuild": null,
+            "Labels": {
+                "com.docker.compose.project": "demo",
+                "com.docker.compose.service": "cache"
+            }
+        },
+        "NetworkSettings": {
+            "Bridge": "",
+            "SandboxID": "c6b9a942ec98c61e55258624c5bd6a1faed3802ab1f8b466a1c36af0da6d837b",
+            "SandboxKey": "/var/run/docker/netns/66c58b7ab500",
+            "Ports": {
+                "6379/tcp": null
+            },
+            "HairpinMode": false,
+            "LinkLocalIPv6Address": "",
+            "LinkLocalIPv6PrefixLen": 0,
+            "SecondaryIPAddresses": null,
+            "SecondaryIPv6Addresses": null,
+            "EndpointID": "",
+            "Gateway": "",
+            "GlobalIPv6Address": "",
+            "GlobalIPv6PrefixLen": 0,
+            "IPAddress": "",
+            "IPPrefixLen": 0,
+            "IPv6Gateway": "",
+            "MacAddress": "",
+            "Networks": {
+                "demo_default": {
+                    "IPAMConfig": null,
+                    "Links": null,
+                    "Aliases": [
+                        "cache"
+                    ],
+                    "MacAddress": "02:42:ac:14:00:02",
+                    "DriverOpts": null,
+                    "NetworkID": "fe6d5336dff4b726583f1e38f097150fdc4cd47699a04de68303e4d442478203",
+                    "EndpointID": "8612a3fa55c950a5661d37e7fd4eca5d2b7d8bc4393ad5c3aab32ec91a684a7f",
+                    "Gateway": "172.20.0.1",
+                    "IPAddress": "172.20.0.2",
+                    "IPPrefixLen": 16,
+                    "IPv6Gateway": "",
+                    "GlobalIPv6Address": "",
+                    "GlobalIPv6PrefixLen": 0,
+                    "DNSNames": [
+                        "demo-cache",
+                        "cache",
+                        "3cee16383013"
+                    ]
+                }
+            }
+        }
+    }
+]
+",
+}
+`;
+
+exports[`golden outputs > docker inspect nope 1`] = `
+{
+  "exit": 1,
+  "stderr": "Error: No such object: nope
+",
+  "stdout": "[]
+",
+}
+`;
+
+exports[`golden outputs > docker logs --since 2025-03-10T11:59:00Z demo-app 1`] = `
+{
+  "exit": 0,
+  "stderr": "warn: slow query
+",
+  "stdout": "",
+}
+`;
+
+exports[`golden outputs > docker logs --tail 1 demo-app 1`] = `
+{
+  "exit": 0,
+  "stderr": "warn: slow query
+",
+  "stdout": "",
+}
+`;
+
+exports[`golden outputs > docker logs -n 2 -t demo-app 1`] = `
+{
+  "exit": 0,
+  "stderr": "2025-03-10T11:59:00.000872101Z warn: slow query
+",
+  "stdout": "2025-03-10T11:58:00.000382115Z GET /items 200
+",
+}
+`;
+
+exports[`golden outputs > docker logs demo-app 1`] = `
+{
+  "exit": 0,
+  "stderr": "warn: slow query
+",
+  "stdout": "listening on :8080
+GET /items 200
+",
+}
+`;
+
+exports[`golden outputs > docker logs demo-app 2>/dev/null 1`] = `
+{
+  "exit": 2,
+  "stderr": "simulador: las redirecciones (>, >>, <) todavía no están disponibles
+",
+  "stdout": "",
+}
+`;
+
+exports[`golden outputs > docker logs demo-job 1`] = `
+{
+  "exit": 0,
+  "stderr": "",
+  "stdout": "",
+}
+`;
+
+exports[`golden outputs > docker logs nope 1`] = `
+{
+  "exit": 1,
+  "stderr": "Error response from daemon: No such container: nope
+",
+  "stdout": "",
+}
+`;
+
+exports[`golden outputs > docker network inspect demo_default 1`] = `
+{
+  "exit": 1,
+  "stderr": "simulador: 'docker network' todavía no está disponible en este escenario
+",
+  "stdout": "",
+}
+`;
+
+exports[`golden outputs > docker ps --bogus 1`] = `
+{
+  "exit": 125,
+  "stderr": "unknown flag: --bogus
+See 'docker ps --help'.
+",
+  "stdout": "",
+}
+`;
+
+exports[`golden outputs > docker ps --filter health=healthy 1`] = `
+{
+  "exit": 0,
+  "stderr": "",
+  "stdout": "CONTAINER ID   IMAGE         COMMAND            CREATED        STATUS                  PORTS                                         NAMES
+773f91580dab   demo-app:v2   "node server.js"   18 hours ago   Up 18 hours (healthy)   0.0.0.0:8080->8080/tcp, [::]:8080->8080/tcp   demo-app
+",
+}
+`;
+
+exports[`golden outputs > docker ps --filter label=com.docker.compose.service=cache 1`] = `
+{
+  "exit": 0,
+  "stderr": "",
+  "stdout": "CONTAINER ID   IMAGE     COMMAND          CREATED      STATUS      PORTS      NAMES
+3cee16383013   cache:7   "cache-server"   9 days ago   Up 9 days   6379/tcp   demo-cache
+",
+}
+`;
+
+exports[`golden outputs > docker ps --format '{{.Names}}\\t{{.Status}}' 1`] = `
+{
+  "exit": 0,
+  "stderr": "",
+  "stdout": "demo-app	Up 18 hours (healthy)
+demo-cache	Up 9 days
+",
+}
+`;
+
+exports[`golden outputs > docker ps --format '{{json .}}' -f name=demo-app 1`] = `
+{
+  "exit": 0,
+  "stderr": "",
+  "stdout": "{"Command":"\\"node server.js\\"","CreatedAt":"2025-03-09 18:05:00 +0000 UTC","ID":"773f91580dab","Image":"demo-app:v2","Labels":"com.docker.compose.project=demo,com.docker.compose.project.working_dir=/srv/demo,com.docker.compose.service=app","LocalVolumes":"0","Mounts":"","Names":"demo-app","Networks":"demo_default","Ports":"0.0.0.0:8080-\\u003e8080/tcp, [::]:8080-\\u003e8080/tcp","RunningFor":"18 hours ago","Size":"0B","State":"running","Status":"Up 18 hours (healthy)"}
+",
+}
+`;
+
+exports[`golden outputs > docker ps --no-trunc 1`] = `
+{
+  "exit": 0,
+  "stderr": "",
+  "stdout": "CONTAINER ID                                                       IMAGE         COMMAND            CREATED        STATUS                  PORTS                                         NAMES
+773f91580dabeed983b9ac79cf4711f1b7b03aea3c9b7dff0afb0a97735f2927   demo-app:v2   "node server.js"   18 hours ago   Up 18 hours (healthy)   0.0.0.0:8080->8080/tcp, [::]:8080->8080/tcp   demo-app
+3cee1638301308f4251f4e006182c4179f24cb5460fa33ece6f7d6a826bf71d3   cache:7       "cache-server"     9 days ago     Up 9 days               6379/tcp                                      demo-cache
+",
+}
+`;
+
+exports[`golden outputs > docker ps -a --filter ancestor=demo-app:v2 1`] = `
+{
+  "exit": 0,
+  "stderr": "",
+  "stdout": "CONTAINER ID   IMAGE         COMMAND                  CREATED        STATUS                    PORTS                                         NAMES
+773f91580dab   demo-app:v2   "node server.js"         18 hours ago   Up 18 hours (healthy)     0.0.0.0:8080->8080/tcp, [::]:8080->8080/tcp   demo-app
+7127b2828024   demo-app:v2   "node migrate.js --a…"   18 hours ago   Exited (0) 18 hours ago                                                 demo-job
+",
+}
+`;
+
+exports[`golden outputs > docker ps -a --filter exited=0 1`] = `
+{
+  "exit": 0,
+  "stderr": "",
+  "stdout": "CONTAINER ID   IMAGE         COMMAND                  CREATED        STATUS                    PORTS     NAMES
+7127b2828024   demo-app:v2   "node migrate.js --a…"   18 hours ago   Exited (0) 18 hours ago             demo-job
+",
+}
+`;
+
+exports[`golden outputs > docker ps -a --filter status=exited 1`] = `
+{
+  "exit": 0,
+  "stderr": "",
+  "stdout": "CONTAINER ID   IMAGE         COMMAND                  CREATED        STATUS                    PORTS     NAMES
+7127b2828024   demo-app:v2   "node migrate.js --a…"   18 hours ago   Exited (0) 18 hours ago             demo-job
+",
+}
+`;
+
+exports[`golden outputs > docker ps -a 1`] = `
+{
+  "exit": 0,
+  "stderr": "",
+  "stdout": "CONTAINER ID   IMAGE         COMMAND                  CREATED        STATUS                    PORTS                                         NAMES
+773f91580dab   demo-app:v2   "node server.js"         18 hours ago   Up 18 hours (healthy)     0.0.0.0:8080->8080/tcp, [::]:8080->8080/tcp   demo-app
+7127b2828024   demo-app:v2   "node migrate.js --a…"   18 hours ago   Exited (0) 18 hours ago                                                 demo-job
+3cee16383013   cache:7       "cache-server"           9 days ago     Up 9 days                 6379/tcp                                      demo-cache
+",
+}
+`;
+
+exports[`golden outputs > docker ps -aq 1`] = `
+{
+  "exit": 0,
+  "stderr": "",
+  "stdout": "773f91580dab
+7127b2828024
+3cee16383013
+",
+}
+`;
+
+exports[`golden outputs > docker ps -q 1`] = `
+{
+  "exit": 0,
+  "stderr": "",
+  "stdout": "773f91580dab
+3cee16383013
+",
+}
+`;
+
+exports[`golden outputs > docker ps 1`] = `
+{
+  "exit": 0,
+  "stderr": "",
+  "stdout": "CONTAINER ID   IMAGE         COMMAND            CREATED        STATUS                  PORTS                                         NAMES
+773f91580dab   demo-app:v2   "node server.js"   18 hours ago   Up 18 hours (healthy)   0.0.0.0:8080->8080/tcp, [::]:8080->8080/tcp   demo-app
+3cee16383013   cache:7       "cache-server"     9 days ago     Up 9 days               6379/tcp                                      demo-cache
+",
+}
+`;
+
+exports[`golden outputs > docker run demo-app:v2 1`] = `
+{
+  "exit": 1,
+  "stderr": "simulador: 'docker run' todavía no está disponible en este escenario
+",
+  "stdout": "",
+}
+`;

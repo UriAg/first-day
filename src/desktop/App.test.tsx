@@ -170,10 +170,10 @@ describe('windows', () => {
     );
   });
 
-  it('the Terminal title shows the prod-01 session', () => {
+  it('the Terminal opens on the notebook, not on the server', () => {
     start();
     fireEvent.click(screen.getByRole('button', { name: 'Abrir Terminal' }));
-    expect(screen.getByRole('dialog', { name: 'dev@prod-01: ~' })).toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'dev@lumen-nb: ~' })).toBeInTheDocument();
   });
 
   it('opens apps from the menu, with search', () => {

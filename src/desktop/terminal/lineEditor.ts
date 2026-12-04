@@ -19,7 +19,20 @@ export type EditorAction =
   | { type: 'render'; text: string }
   | { type: 'submit'; line: string; text: string }
   | { type: 'interrupt'; line: string; text: string }
-  | { type: 'clear'; text: string };
+  | { type: 'clear'; text: string }
+  /** Ctrl+D on an empty line: end of input. The shell exits (and the terminal closes on the host). */
+  | { type: 'eof'; text: string };
+
+/** What Tab completion returns for the word at the cursor. */
+export interface CompletionResult {
+  /** Replacement for the word: the common prefix of the candidates. */
+  word: string;
+  /** Single candidate: a space is added after it. */
+  unique: boolean;
+  candidates: string[];
+}
+
+export type Completer = (before: string) => CompletionResult | null;
 
 const ESC = '\x1b';
 
@@ -50,6 +63,10 @@ export class LineEditor {
   private renderedRow = 0;
   /** Last row taken by the rendered line. */
   private renderedEnd = 0;
+  /** The previous key was a Tab that could not complete further: a second one lists. */
+  private lastWasTab = false;
+  /** Tab completion, provided by whoever knows the shell. Without one, Tab does nothing. */
+  completer: Completer | null = null;
 
   /** Processes the data of a key press or a paste and returns the resulting actions. */
   handle(data: string, view: EditorView = DEFAULT_VIEW): EditorAction[] {
@@ -69,6 +86,8 @@ export class LineEditor {
       }
       const ch = data[i] as string;
       i += 1;
+      const afterTab = this.lastWasTab;
+      this.lastWasTab = false;
       switch (ch) {
         case '\r':
         case '\n': {
@@ -110,8 +129,22 @@ export class LineEditor {
           this.cursor = 0;
           actions.push(this.renderAction(view));
           break;
-        case '\t':
-          break; // autocompletion: pending (nice to have, not required for the MVP)
+        case '\t': {
+          const action = this.completeWord(view, afterTab);
+          if (action) actions.push(action);
+          break;
+        }
+        case '\x04':
+          // Like bash: on an empty line it is end of input; otherwise it deletes the next character.
+          if (this.buffer === '') {
+            const text = this.leaveLine() + '\r\n';
+            this.reset();
+            actions.push({ type: 'eof', text });
+          } else {
+            this.buffer = this.buffer.slice(0, this.cursor) + this.buffer.slice(this.cursor + 1);
+            actions.push(this.renderAction(view));
+          }
+          break;
         default:
           if (ch >= ' ') {
             this.buffer = this.buffer.slice(0, this.cursor) + ch + this.buffer.slice(this.cursor);
@@ -147,6 +180,37 @@ export class LineEditor {
 
     this.renderedRow = targetRow;
     return out;
+  }
+
+  /**
+   * Tab: completes the word at the cursor up to the common prefix of the candidates. If it
+   * cannot advance, a second Tab lists them below and redraws the line, like bash.
+   */
+  private completeWord(view: EditorView, afterTab: boolean): EditorAction | null {
+    const before = this.buffer.slice(0, this.cursor);
+    const result = this.completer?.(before);
+    if (!result) return null;
+    const start = before.length - (/\S*$/.exec(before)?.[0].length ?? 0);
+    const current = before.slice(start);
+    const after = this.buffer.slice(this.cursor);
+    const insert = result.word + (result.unique && !after.startsWith(' ') ? ' ' : '');
+    if (insert !== current && insert.length >= current.length) {
+      this.buffer = before.slice(0, start) + insert + after;
+      this.cursor = start + insert.length;
+      return this.renderAction(view);
+    }
+    if (result.candidates.length < 2) return null;
+    if (!afterTab) {
+      this.lastWasTab = true;
+      return null;
+    }
+    this.lastWasTab = true;
+    const names = result.candidates.map((c) => c.slice(c.lastIndexOf('/', c.length - 2) + 1));
+    let text = this.leaveLine() + '\r\n' + columns(names, view.cols).replace(/\n/g, '\r\n');
+    this.renderedRow = 0;
+    this.renderedEnd = 0;
+    text += this.render(view);
+    return { type: 'render', text };
   }
 
   private renderAction(view: EditorView): EditorAction {
@@ -219,6 +283,23 @@ export class LineEditor {
     this.buffer = value;
     this.cursor = value.length;
   }
+}
+
+/** Lays names out in columns like bash's completion list (column-major, two spaces apart). */
+export function columns(names: string[], cols: number): string {
+  const width = Math.max(...names.map((n) => n.length)) + 2;
+  const perRow = Math.max(1, Math.floor(cols / width));
+  const rows = Math.ceil(names.length / perRow);
+  const lines: string[] = [];
+  for (let r = 0; r < rows; r++) {
+    const row: string[] = [];
+    for (let c = 0; c < perRow; c++) {
+      const name = names[c * rows + r];
+      if (name !== undefined) row.push(name.padEnd(width));
+    }
+    lines.push(row.join('').trimEnd());
+  }
+  return lines.join('\n') + '\n';
 }
 
 /** Row where the cursor ends after writing `length` characters from column 0. */

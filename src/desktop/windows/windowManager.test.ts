@@ -123,4 +123,16 @@ describe('window manager', () => {
       expect(windowsReducer(s, { type, id: 'nope' })).toBe(s);
     }
   });
+
+  it('an app can have several windows: each one has its id and remembers its app', () => {
+    const s = apply(open('terminal'), { type: 'open', id: 'terminal-2', appId: 'terminal' });
+    expect(s.windows.map((w) => [w.id, w.appId])).toEqual([
+      ['terminal', 'terminal'],
+      ['terminal-2', 'terminal'],
+    ]);
+    expect(s.focusedId).toBe('terminal-2');
+    const closed = windowsReducer(s, { type: 'close', id: 'terminal-2' });
+    expect(closed.windows.map((w) => w.id)).toEqual(['terminal']);
+    expect(closed.focusedId).toBe('terminal');
+  });
 });

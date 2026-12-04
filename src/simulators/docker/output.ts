@@ -1,0 +1,66 @@
+/** What a docker command produces. Commands are pure: they return a new world. */
+import type { ExternalContext, OutputChunk, ShellState } from '../shell';
+import type { Behaviors, DockerWorld, EntityKind, SimEvent } from './types';
+
+/** A `logs -f` that keeps printing as simulated time advances. */
+export interface LogStream {
+  containerId: string;
+  /** How many of the container's log lines were already printed. */
+  printed: number;
+  timestamps: boolean;
+}
+
+/** An interactive shell inside a container (`docker exec -it c sh`). */
+export interface ExecSession {
+  containerId: string;
+  shell: 'busybox' | 'dash' | 'bash';
+  user: string;
+  workdir: string;
+  env: string[];
+}
+
+export interface CommandEnv {
+  world: DockerWorld;
+  behaviors: Behaviors;
+  /** The shell the command was typed in (for the cwd and the host files). */
+  shell: ShellState;
+  stdin: string;
+  context: ExternalContext;
+}
+
+export class Out {
+  readonly chunks: OutputChunk[] = [];
+  readonly events: SimEvent[] = [];
+  world: DockerWorld;
+  stream?: LogStream;
+  session?: ExecSession;
+
+  constructor(world: DockerWorld) {
+    this.world = world;
+  }
+
+  out(text: string): void {
+    this.write('stdout', text);
+  }
+
+  err(text: string): void {
+    this.write('stderr', text);
+  }
+
+  write(stream: OutputChunk['stream'], text: string): void {
+    if (text === '') return;
+    const last = this.chunks[this.chunks.length - 1];
+    if (last?.stream === stream) last.text += text;
+    else this.chunks.push({ stream, text });
+  }
+
+  discovered(kind: EntityKind, id: string): void {
+    if (
+      !this.events.some((e) => e.type === 'entity.discovered' && e.kind === kind && e.id === id)
+    ) {
+      this.events.push({ type: 'entity.discovered', kind, id });
+    }
+  }
+}
+
+export type DockerCommand = (args: string[], env: CommandEnv, out: Out) => number;

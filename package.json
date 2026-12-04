@@ -2,7 +2,7 @@
   "name": "primer-dia",
   "private": true,
   "version": "0.0.0",
-  "description": "Primer Día: aprendé tecnologías resolviendo situaciones reales en producción simulada.",
+  "description": "Primer Día: learn technologies by solving real situations in simulated production.",
   "type": "module",
   "engines": {
     "node": ">=22.12"

@@ -1,6 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LUMEN } from '../companies';
 import { baseDirs, baseFiles, baseMeta } from '../chapters/docker/world/files';
+import { act1World } from '../chapters/docker/world/act1';
+import {
+  LAST_LOGIN,
+  NOTEBOOK_ADDRESS,
+  NOTEBOOK_HOST,
+  PROD_01,
+  notebookDirs,
+  notebookFiles,
+  notebookMeta,
+} from '../chapters/docker/world/notebook';
+import { lumenBehaviors } from '../chapters/docker/apps/lumen';
+import { DockerServer } from './dockerServer';
+import { useSimClock } from './simClock';
 import {
   LUCIA,
   STORE_URL,
@@ -23,8 +36,14 @@ import { useShellSession } from './useShellSession';
  * In B3 the mission engine replaces the scripted chat.
  */
 
-const BANNER =
-  'Conectado a prod-01 (Lumen). Entorno simulado de Primer Día.\nEscribí `help` para ver los comandos disponibles.';
+// A real terminal shows nothing on opening; this line only says it is a simulation.
+const BANNER = 'Entorno simulado de Primer Día. Escribí `help` para ver los comandos disponibles.';
+
+const SESSION = {
+  local: { host: NOTEBOOK_HOST, files: notebookFiles, dirs: notebookDirs, meta: notebookMeta },
+  remote: { host: 'prod-01', files: baseFiles, dirs: baseDirs, meta: baseMeta },
+  ssh: { server: PROD_01, lastLogin: LAST_LOGIN, address: NOTEBOOK_ADDRESS },
+};
 
 const CHAT_ID = 'charla';
 const BROWSER_ID = 'navegador';
@@ -48,12 +67,28 @@ const SITES: Site[] = [
 const titleFromPrompt = (prompt: string) => prompt.replace(/\$ $/, '').replace(':', ': ');
 
 /**
- * Each Terminal window is a new SSH session: closing and reopening it starts again in `~`.
- * The server files do not depend on the session (in B2 they move to the world state).
+ * Each Terminal window opens a new shell on the notebook; `ssh prod-01` reaches the server.
+ * The Docker world is the server's, shared by every window.
  */
-function TerminalApp({ focused, setTitle }: AppContext) {
-  const session = useShellSession({ files: baseFiles, dirs: baseDirs, meta: baseMeta });
-  const { prompt, run: runLine } = session;
+function TerminalApp({ focused, setTitle, close, server }: AppContext & { server: DockerServer }) {
+  const session = useShellSession({ server, ...SESSION });
+  const { prompt, run: runLine, busy, interrupt, pollOutput, complete, eof } = session;
+
+  const onEof = useCallback(() => {
+    const result = eof();
+    if (result.close) close();
+    else setTitle(titleFromPrompt(prompt()));
+    return { output: result.output, close: result.close ?? false };
+  }, [eof, close, setTitle, prompt]);
+
+  const subscribe = useCallback(
+    (write: (text: string, done: boolean) => void) =>
+      server.subscribe(() => {
+        const result = pollOutput();
+        if (result.text || result.done) write(result.text, result.done);
+      }),
+    [server, pollOutput],
+  );
 
   useEffect(() => {
     setTitle(titleFromPrompt(prompt()));
@@ -62,13 +97,27 @@ function TerminalApp({ focused, setTitle }: AppContext) {
   const run = useCallback(
     (line: string, columns: number) => {
       const result = runLine(line, columns);
-      setTitle(titleFromPrompt(prompt()));
+      // `exit` on the notebook ends the terminal's shell: the window closes, like a real one.
+      if (result.close) close();
+      else setTitle(titleFromPrompt(prompt()));
       return result;
     },
-    [runLine, prompt, setTitle],
+    [runLine, prompt, setTitle, close],
   );
 
-  return <Terminal prompt={prompt} run={run} banner={BANNER} focused={focused} />;
+  return (
+    <Terminal
+      prompt={prompt}
+      run={run}
+      banner={BANNER}
+      focused={focused}
+      busy={busy}
+      onInterrupt={interrupt}
+      subscribe={subscribe}
+      complete={complete}
+      onEof={onEof}
+    />
+  );
 }
 
 /**
@@ -82,6 +131,15 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
   const [readCount, setReadCount] = useState(0);
   const [notifications, setNotifications] = useState<DesktopNotification[]>([]);
   const [browserRequest, setBrowserRequest] = useState<{ url: string; seq: number }>();
+
+  // prod-01: one Docker world for the whole desktop, advanced by the simulated clock.
+  const clock = useSimClock();
+  const [server] = useState(() => new DockerServer(act1World(), lumenBehaviors));
+  useEffect(() => {
+    server.tick(clock.now());
+    const timer = setInterval(() => server.tick(clock.now()), 1_000);
+    return () => clearInterval(timer);
+  }, [server, clock]);
 
   // A message arriving with the chat in the background raises a notification, like on a real desktop.
   const onDeliver = useCallback((message: DeliveredMessage, index: number) => {
@@ -145,7 +203,9 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
         defaultSize: { width: 760, height: 480 },
         onDesktop: true,
         pinned: true,
-        render: (ctx) => <TerminalApp {...ctx} />,
+        multiWindow: true,
+        newWindowShortcut: { ctrl: true, alt: true, key: 't' },
+        render: (ctx) => <TerminalApp {...ctx} server={server} />,
       },
       {
         id: BROWSER_ID,
@@ -185,7 +245,7 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
         render: () => <Guide chapter="Docker" stage="Prólogo" />,
       },
     ],
-    [conversations, browserRequest],
+    [conversations, browserRequest, server],
   );
 
   return (

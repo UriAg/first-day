@@ -44,6 +44,7 @@ Una tienda online: catálogo, carrito, checkout y mails de confirmación. Los cl
 
 - Todo corre en **`prod-01`**, con **Docker Compose**. Cada servicio es un contenedor `lumen-<servicio>`: `lumen-api`, `lumen-db`, etc.
 - Ya tenés usuario en `prod-01` y permisos para usar Docker.
+- **Cómo entrar:** desde la Terminal de tu notebook, `ssh prod-01`. Sistemas ya te dejó la clave y la config en `~/.ssh`, no te va a pedir contraseña. Para salir: `exit`.
 - Ruta del proyecto en el servidor: _TODO: completar_ 🙃
 
 ## Convenciones

@@ -1,7 +1,8 @@
 /**
  * Window manager for the simulated desktop. It is a pure reducer (no React) so it can be
  * tested: open, focus, move, resize, minimize, maximize and snap to halves.
- * Each app has a single window, so the window id is the app id.
+ * A window has its own id and the id of its app: most apps have one window (same id), but a
+ * terminal can have several.
  */
 
 export interface Rect {
@@ -21,6 +22,8 @@ export type WindowLayout = 'normal' | 'maximized' | 'left' | 'right';
 
 export interface WindowState {
   id: string;
+  /** The app shown in the window. */
+  appId: string;
   /** Position and size when the window is free (and restored to when un-snapping). */
   rect: Rect;
   layout: WindowLayout;
@@ -37,7 +40,7 @@ export interface DesktopState {
 }
 
 export type WindowAction =
-  | { type: 'open'; id: string; rect?: Rect; layout?: WindowLayout }
+  | { type: 'open'; id: string; appId?: string; rect?: Rect; layout?: WindowLayout }
   | { type: 'close'; id: string }
   | { type: 'focus'; id: string }
   | { type: 'minimize'; id: string }
@@ -103,6 +106,7 @@ export function windowsReducer(state: DesktopState, action: WindowAction): Deskt
       );
       const win: WindowState = {
         id: action.id,
+        appId: action.appId ?? action.id,
         rect,
         layout: action.layout ?? 'normal',
         minimized: false,

@@ -1,5 +1,28 @@
 /**
  * Docker simulator: state, rules and commands. Plain TypeScript.
- * See docs/architecture/technical-design.md §2. Implemented from B2 on.
+ * See docs/architecture/technical-design.md §2.
+ *
+ * The UI uses a `Machine` (host shell + Docker world + open sessions): `run` for each line,
+ * `advance` with the elapsed time, `interrupt` for Ctrl+C and `prompt` for the prompt.
+ * Chapters provide the world snapshot and the apps' behaviors (`AppBehavior`).
  */
-export const DOCKER_SIMULATOR_LAYER = 'simulators/docker';
+export type * from './types';
+export type { ExecSession, LogStream } from './output';
+export { docker } from './docker';
+export { complete } from './complete';
+export type { Completion } from '../shell';
+export { hexId, humanDuration, humanSize, rfc3339Nano, shortId } from './format';
+export {
+  advance,
+  advanceWorld,
+  createMachine,
+  hostRequest,
+  interrupt,
+  isStreaming,
+  poll,
+  prompt,
+  run,
+  type Machine,
+  type RunResult,
+} from './machine';
+export { goMap } from './template';

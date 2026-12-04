@@ -2,11 +2,13 @@ import { useEffect, useRef } from 'react';
 import { Terminal as XTerm } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
-import { LineEditor } from './lineEditor';
+import { LineEditor, type Completer } from './lineEditor';
 
 export interface TerminalRunResult {
   output: string;
   clear?: boolean;
+  /** The shell ended: no new prompt (the window is closing). */
+  close?: boolean;
 }
 
 export interface TerminalProps {
@@ -18,18 +20,46 @@ export interface TerminalProps {
   banner?: string;
   /** When the window comes to the front, the terminal takes keyboard focus. */
   focused?: boolean;
+  /** True while a command keeps running (`logs -f`): only Ctrl+C is accepted. */
+  busy?: () => boolean;
+  /** Ctrl+C while busy. */
+  onInterrupt?: () => void;
+  /**
+   * Output that arrives later, while busy. The callback gets the text and whether the command
+   * ended on its own. Returns the unsubscribe function.
+   */
+  subscribe?: (write: (text: string, done: boolean) => void) => () => void;
+  /** Tab completion for the line up to the cursor. */
+  complete?: Completer;
+  /**
+   * Ctrl+D on an empty line: the shell gets end of input. Returns what to print and whether
+   * the terminal closes (the login shell ended).
+   */
+  onEof?: () => { output: string; close: boolean };
 }
 
 const toCrlf = (text: string) => text.replace(/\r?\n/g, '\r\n');
 
-export function Terminal({ prompt, run, banner, focused = true }: TerminalProps) {
+export function Terminal({
+  prompt,
+  run,
+  banner,
+  focused = true,
+  busy,
+  onInterrupt,
+  subscribe,
+  complete,
+  onEof,
+}: TerminalProps) {
   const containerRef = useRef<HTMLDivElement>(null);
+  // Read once when xterm is created; the subscription lives as long as the terminal.
+  const subscribeRef = useRef(subscribe);
   const termRef = useRef<XTerm | null>(null);
   // The functions change between renders; xterm is created once and always reads the latest.
-  const handlers = useRef({ prompt, run });
+  const handlers = useRef({ prompt, run, busy, onInterrupt, complete, onEof });
   useEffect(() => {
-    handlers.current = { prompt, run };
-  }, [prompt, run]);
+    handlers.current = { prompt, run, busy, onInterrupt, complete, onEof };
+  }, [prompt, run, busy, onInterrupt, complete, onEof]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -53,11 +83,22 @@ export function Terminal({ prompt, run, banner, focused = true }: TerminalProps)
     refit();
 
     const editor = new LineEditor();
+    editor.completer = (before) => handlers.current.complete?.(before) ?? null;
     const view = () => ({ prompt: handlers.current.prompt(), cols: term.cols });
     if (banner) term.write(toCrlf(banner) + '\r\n');
     term.write(editor.render(view()));
 
+    const isBusy = () => handlers.current.busy?.() ?? false;
+
     const handleChunk = (chunk: string) => {
+      if (isBusy()) {
+        // A running command (`logs -f`) owns the terminal: only Ctrl+C stops it.
+        if (chunk.includes('\x03')) {
+          handlers.current.onInterrupt?.();
+          term.write('^C\r\n' + editor.render(view()));
+        }
+        return;
+      }
       const current = view();
       for (const action of editor.handle(chunk, current)) {
         switch (action.type) {
@@ -71,6 +112,13 @@ export function Terminal({ prompt, run, banner, focused = true }: TerminalProps)
             term.clear();
             term.write(action.text);
             break;
+          case 'eof': {
+            term.write(action.text);
+            const result = handlers.current.onEof?.() ?? { output: '', close: false };
+            if (result.output) term.write(toCrlf(result.output));
+            if (!result.close) term.write(editor.render(view()));
+            break;
+          }
           case 'submit': {
             term.write(action.text);
             const result = handlers.current.run(action.line, term.cols);
@@ -82,12 +130,17 @@ export function Terminal({ prompt, run, banner, focused = true }: TerminalProps)
               const out = toCrlf(result.output);
               term.write(out.endsWith('\r\n') ? out : out + '\r\n');
             }
-            term.write(editor.render(view()));
+            if (!isBusy() && !result.close) term.write(editor.render(view()));
             break;
           }
         }
       }
     };
+
+    const unsubscribe = subscribeRef.current?.((text, done) => {
+      if (text) term.write(toCrlf(text));
+      if (done) term.write(editor.render(view()));
+    });
 
     // A paste can bring several lines and a `cd` changes the prompt: each line is processed
     // separately so the next one is drawn with the new prompt.
@@ -99,6 +152,7 @@ export function Terminal({ prompt, run, banner, focused = true }: TerminalProps)
     resize.observe(container);
 
     return () => {
+      unsubscribe?.();
       resize.disconnect();
       disposable.dispose();
       termRef.current = null;

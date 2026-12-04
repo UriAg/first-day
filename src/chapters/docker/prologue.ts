@@ -27,7 +27,7 @@ export const prologueMessages: ScriptedMessage[] = [
     typingMs: 0,
   },
   {
-    text: 'Ya tenés acceso a prod-01, nuestro servidor de producción. La Terminal del escritorio está conectada ahí.',
+    text: 'Ya tenés acceso a prod-01, nuestro servidor de producción. Entrás por SSH desde la Terminal: `ssh prod-01`.',
     trigger: 'chatOpened',
     delayMs: 900,
     typingMs: 1800,

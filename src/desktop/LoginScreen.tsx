@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { formatLongDate, formatTime } from './clock';
+import { useNow } from './simClock';
 
 interface LoginScreenProps {
   user: string;
@@ -67,13 +68,4 @@ export function LoginScreen({ user, machine, onBack, children }: LoginScreenProp
       </div>
     </>
   );
-}
-
-function useNow() {
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), 15_000);
-    return () => clearInterval(timer);
-  }, []);
-  return now;
 }
