@@ -1237,3 +1237,398 @@
 .menu__logout:hover {
   background: var(--panel-hover);
 }
+
+/* ---------- Charla: answers with options ---------- */
+
+.chat__messages p code,
+.chat__answers code {
+  padding: 0 4px;
+  border-radius: 3px;
+  background: #eceef5;
+  font-family: 'Cascadia Mono', Consolas, monospace;
+  font-size: 0.92em;
+}
+.chat__answers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 14px 14px;
+  border-top: 1px solid #e6e7ef;
+}
+.chat__answers button {
+  padding: 7px 12px;
+  border: 1px solid #5b5fc7;
+  border-radius: 16px;
+  background: #fff;
+  color: #3d3f9e;
+  font: inherit;
+  cursor: pointer;
+}
+.chat__answers button:hover {
+  background: #eef0ff;
+}
+.chat__answers button.tried {
+  border-color: #c8cad6;
+  color: #9a9cad;
+  text-decoration: line-through;
+  cursor: default;
+  background: #fafafa;
+}
+.chat__waiting {
+  margin: 0;
+  font-size: 13px;
+  color: #6b6e80;
+  font-style: italic;
+}
+
+/* ---------- Primer Día: mission, hints and manual ---------- */
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.guide__count {
+  font-weight: 400;
+}
+.guide__mission h2,
+.guide__entry h2 {
+  margin: 0 0 8px;
+  font-size: 19px;
+}
+.guide__mission-id {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  color: #c2410c;
+  letter-spacing: 0.04em;
+}
+.guide__steps {
+  list-style: none;
+  margin: 12px 0;
+  padding: 0;
+}
+.guide__steps li {
+  padding: 4px 0;
+}
+.guide__steps li.done {
+  color: #4d7c0f;
+}
+.guide__hints {
+  list-style: none;
+  margin: 14px 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.guide__hints li {
+  padding: 10px 12px;
+  border-left: 3px solid #f2b84b;
+  background: #fff8e6;
+}
+.guide__hints li p {
+  margin: 4px 0 0;
+}
+.guide__content code {
+  padding: 0 4px;
+  border-radius: 3px;
+  background: #f1e6c8;
+  font-family: 'Cascadia Mono', Consolas, monospace;
+  font-size: 0.92em;
+}
+.guide__content pre {
+  padding: 10px;
+  border-radius: 4px;
+  background: #2b2418;
+  color: #f6ecd6;
+  overflow: auto;
+}
+.guide__content pre code {
+  padding: 0;
+  background: none;
+}
+.guide__restart {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 24px;
+  padding-top: 12px;
+  border-top: 1px dashed #e0cfa4;
+  font-size: 13px;
+}
+.guide__restart button,
+.guide__next,
+.guide__entry > button,
+.guide__index button {
+  padding: 5px 10px;
+  border: 1px solid #d9c48f;
+  border-radius: 4px;
+  background: #fffaf0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.guide__next {
+  background: #c2410c;
+  border-color: #c2410c;
+  color: #fff;
+  font-weight: 700;
+}
+.guide__index {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.guide__index button {
+  width: 100%;
+  text-align: left;
+}
+.guide__entry table,
+.wiki__page table {
+  border-collapse: collapse;
+  margin: 10px 0;
+  font-size: 13px;
+}
+.guide__entry th,
+.guide__entry td {
+  padding: 4px 8px;
+  border: 1px solid #e0cfa4;
+  text-align: left;
+}
+
+/* ---------- Wiki (Lumen intranet) ---------- */
+
+.wiki {
+  min-height: 100%;
+  background: #fff;
+  color: #172b4d;
+  font-size: 14px;
+}
+.wiki__bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 16px;
+  background: #0b3b75;
+  color: #fff;
+}
+.wiki__logo {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  background: #3b6fd8;
+  font-weight: 800;
+  font-size: 13px;
+}
+.wiki__search {
+  margin-left: auto;
+  padding: 4px 10px;
+  border-radius: 4px;
+  background: rgb(255 255 255 / 15%);
+  font-size: 12px;
+  color: #c9d6ec;
+}
+.wiki__body {
+  display: flex;
+}
+.wiki__nav {
+  flex: 0 0 170px;
+  padding: 16px;
+  border-right: 1px solid #e3e6ec;
+  background: #f7f8fa;
+  font-size: 13px;
+}
+.wiki__space {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: #6b778c;
+}
+.wiki__nav ul {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+.wiki__nav li {
+  padding: 4px 6px;
+  border-radius: 3px;
+}
+.wiki__nav-active {
+  background: #e3ebfb;
+  color: #0b3b75;
+  font-weight: 600;
+}
+.wiki__page {
+  flex: 1;
+  min-width: 0;
+  max-width: 760px;
+  padding: 20px 32px 40px;
+  line-height: 1.55;
+}
+.wiki__trail {
+  margin: 0 0 6px;
+  font-size: 12px;
+  color: #6b778c;
+}
+.wiki__page h2 {
+  margin: 4px 0 4px;
+  font-size: 24px;
+}
+.wiki__page h3 {
+  margin: 22px 0 6px;
+  font-size: 17px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid #ebecf0;
+}
+.wiki__page code {
+  padding: 1px 4px;
+  border-radius: 3px;
+  background: #f4f5f7;
+  color: #bf2600;
+  font-family: 'Cascadia Mono', Consolas, monospace;
+  font-size: 0.9em;
+}
+.wiki__page pre {
+  padding: 12px;
+  border: 1px solid #dfe1e6;
+  border-radius: 3px;
+  background: #f4f5f7;
+  overflow: auto;
+}
+.wiki__page pre code {
+  padding: 0;
+  background: none;
+  color: #172b4d;
+}
+.wiki__page th,
+.wiki__page td {
+  padding: 6px 10px;
+  border: 1px solid #dfe1e6;
+  text-align: left;
+  vertical-align: top;
+}
+.wiki__page th {
+  background: #f4f5f7;
+}
+.wiki__end {
+  height: 1px;
+}
+
+/* ---------- Store (lumen.example) ---------- */
+
+.store {
+  min-height: 100%;
+  background: #fffaf5;
+  color: #2b2118;
+}
+.store__bar {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 14px 24px;
+  background: #fff;
+  border-bottom: 1px solid #f0e0cf;
+}
+.store__logo {
+  font-size: 22px;
+  letter-spacing: -0.03em;
+  color: #e0803a;
+}
+.store__bar nav {
+  display: flex;
+  gap: 16px;
+  font-size: 14px;
+}
+.store__cart {
+  margin-left: auto;
+  font-size: 14px;
+}
+.store__error {
+  margin: 16px 24px 0;
+  padding: 10px 14px;
+  border-radius: 6px;
+  background: #fde8e4;
+  color: #a12c1a;
+}
+.store__grid {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 24px;
+}
+.store__grid button {
+  display: grid;
+  gap: 6px;
+  width: 100%;
+  padding: 12px;
+  border: 1px solid #f0e0cf;
+  border-radius: 8px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.store__image {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 4 / 3;
+  border-radius: 6px;
+  background: linear-gradient(135deg, #ffe2c4, #f6b77d);
+  font-size: 32px;
+  font-weight: 800;
+  color: #fff;
+}
+.store__detail {
+  padding: 24px;
+}
+.store__detail button {
+  border: 0;
+  background: none;
+  color: #c2600f;
+  font: inherit;
+  cursor: pointer;
+}
+.store__price {
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.badge--text {
+  background: #c2410c;
+  font-size: 9px;
+}
+@keyframes launcher-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgb(242 184 75 / 0%);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgb(242 184 75 / 75%);
+  }
+}
+.panel__launcher--pulse {
+  animation: launcher-pulse 1s ease-in-out 3;
+  border-radius: 8px;
+}
+.guide__steps button {
+  display: flex;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}

@@ -729,3 +729,58 @@ export function composePs(options: ComposeOptions): DockerCommand {
     return 0;
   };
 }
+
+// --- docker compose ls ---
+
+const COMPOSE_LS_SPEC: CommandSpec = {
+  path: 'docker compose ls',
+  flags: [
+    { long: 'all', short: 'a' },
+    { long: 'quiet', short: 'q' },
+  ],
+  unsupported: ['filter', 'format'],
+};
+
+/**
+ * `docker compose ls`: the projects the daemon has containers for, read from their labels. Like
+ * Compose, without `-a` it only counts running containers (so projects with none are hidden),
+ * and the status joins `state(count)` in alphabetical order.
+ */
+export const composeLs: DockerCommand = (args, env, out) => {
+  const flags = parseOrFail(args, COMPOSE_LS_SPEC, out);
+  if (typeof flags === 'number') return flags;
+  if (flags.operands.length > 0) {
+    return argsError(out, 'docker compose ls', 'no arguments', 'docker compose ls [OPTIONS]');
+  }
+  const all = flagBool(flags, 'all');
+  const projects = new Map<string, { states: Map<string, number>; files: string }>();
+  for (const c of env.world.containers) {
+    const name = c.config.labels['com.docker.compose.project'];
+    if (!name || (!all && c.state.status !== 'running')) continue;
+    const project = projects.get(name) ?? {
+      states: new Map<string, number>(),
+      files: c.config.labels['com.docker.compose.project.config_files'] ?? '',
+    };
+    project.states.set(c.state.status, (project.states.get(c.state.status) ?? 0) + 1);
+    projects.set(name, project);
+  }
+  const names = [...projects.keys()].sort();
+  if (flagBool(flags, 'quiet')) {
+    for (const name of names) out.out(name + '\n');
+    return 0;
+  }
+  const rows = names.map((name) => {
+    const project = projects.get(name);
+    const states = [...(project?.states ?? new Map<string, number>())]
+      .sort(([a], [b]) => (a < b ? -1 : 1))
+      .map(([state, count]) => `${state}(${count})`)
+      .join(', ');
+    return [name, states, project?.files ?? ''];
+  });
+  // Compose's tabwriter: minimum width 20, padding 3.
+  const table = [['NAME', 'STATUS', 'CONFIG FILES'], ...rows];
+  const width = (col: number) => Math.max(20, ...table.map((r) => (r[col] ?? '').length + 3));
+  const [w0, w1] = [width(0), width(1)];
+  for (const [a = '', b = '', c = ''] of table) out.out(a.padEnd(w0) + b.padEnd(w1) + c + '\n');
+  return 0;
+};

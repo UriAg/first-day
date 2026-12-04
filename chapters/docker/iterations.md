@@ -158,3 +158,81 @@ Small change: validated with the rubric and the mental playtest in this same ite
 ### Pending
 
 - The full review (teaching reviewer and technical verifier) of D20–D21 runs in the next complete iteration, before B3 validates the Prologue.
+
+---
+
+## Iteration 5 — v0.5 → v0.6 (2026-12-03)
+
+### Inputs
+
+- B3 makes the Prologue and Act 1 playable, and the code is derived from the script: every user-visible text the engine needs (chat lines, options and replies, gates, hints, reactions, Manual texts, the act close) had to exist in the script first.
+- Pending from iteration 4: review D20–D21 (SSH from the notebook) and make the Prologue read coherently with it.
+- Constraint: the design of the missions (goals, paths, traps) does not change; only the gaps are filled.
+
+### Decisions
+
+| #   | Decision | Why |
+| --- | --- | --- |
+| D22 | The Prologue's tour is a visible **"Primeros pasos" checklist** (5 items) in Primer Día, outside the story; clicking an item pulses the matching panel icon. No modal tours | Makes the Prologue validation concrete and visible without breaking the "calm arrival", and keeps course scaffolding outside the story, where "Pedir ayuda" and progress already live (technical design). |
+| D23 | The Prologue closes with Lucía asking _"¿Pudiste entrar a prod-01?"_ and a single quick reply; M1.1 starts when the user answers | The user decides when Act 1 starts, as in a real chat, and Act 1 never starts while they are still reading the Wiki. |
+| D24 | Lucía's lines avoid "/o" forms (_"¡Qué bueno tenerte en Lumen!"_), and the M1.1 trigger no longer repeats the welcome and the access | Real people do not write "Bienvenida/o" in a chat. After the SSH Prologue (D20), repeating "ya tenés acceso" read as a second welcome. |
+| D25 | **Gated questions:** the question is sent with the trigger and its options appear once a relevant command ran successfully **on prod-01** (any route, including `ssh prod-01 <command>`); M1.2's question is sent only once `lumen-migrations` was seen | Validation by state also for answers: the user cannot answer before looking at the system, which is the lesson of the act (and of M1.3 in particular). |
+| D26 | Hints are written in the course's voice, because "Pedir ayuda" lives in Primer Día; wrong-answer replies and reactions are Lucía's | Keeps the story/course split (D11) consistent: the mentor talks in the chat, the course helps from outside. |
+| D27 | A wrong option stays visible as tried and the user can pick another one; every reply teaches | No dead ends, and the distractor replies are the content (principle 12). |
+| D28 | **Act 1 is read-only:** mutating commands are stopped by an engine guard with Lucía's line ("Hoy es de reconocimiento…"), `compose down` with an extra warning | Resolves the "destructive actions" pending item for Act 1 in the story's own terms (golden rule 1 of the Wiki), and avoids a broken state before any mission teaches mutation. The simulator itself stays honest. |
+| D29 | M1.5 validates "a new request line logged by `lumen-api` while a follow stream is open", whatever its source (Browser expected; `curl` from a container accepted, D18) | Validation by state; it also lets B3 test M1.5 before the store is connected in B4. |
+| D30 | M1.7's closing reply states that Compose does not stay running: after a reboot, the Docker daemon brings containers back by their restart policy | The trigger asks "¿qué lo vuelve a poner en pie?"; answering "Compose" would teach something false. It also ties M1.4 with M1.7. |
+| D31 | New Manual entry `ssh-notebook-vs-server`, unlocked on the first connection, carrying the `known_hosts` note from D21 | D21 promised a Manual note; it also gives the "your machine is not the server" lesson its why (keys, `~/.ssh/config`, the prompt). |
+| D32 | The "Docker on the notebook" nudge is act-wide, at most once per mission; every new Terminal window opens on the notebook | Real behavior; a user who opens a second Terminal in M1.5 or exits one time too many meets it again, and gets the nudge again. |
+| D33 | New Manual entry `docs-vs-system` (M1.3) | The script already named the lesson "documentation guides you; the system is the source of truth"; it needed its entry. |
+| D34 | No time-of-day references in Act 1 (_"Última de la recorrida"_, _"Para cerrar la recorrida"_); the close sends the user to HR talks | The clock runs in real time from 09:40, so "del día" or "antes de irte" at 10:05 would contradict the panel clock. |
+| D35 | Manual entries unlock when their mission closes (except the two Prologue ones) | Unlocking at the start would reveal the concept's name before the user meets the need. |
+| D36 | Section 7 lists `grep` inside containers and the notebook commands (`ssh`, `exit`, `logout`) | Both were already used by the script (M1.6's path, D20); the contract with the simulator was incomplete, not extended. |
+| D37 | Every service has an explicit restart policy and healthcheck in section 0: `unless-stopped` for web, api, worker, redis and db; `no` for migrations; healthcheck only on api (30s / 5s / 3 retries) | The challenge asks the worker's policy and M1.7's close generalizes the API's; without the data the simulator would invent it. |
+| D38 | "Where a command counts" accepts aliases (`docker container ls`, `docker image ls`…), IDs and unique ID prefixes, and, once the project is known, `docker compose ps/logs/exec <service>` | Validation by state: these are the same look at the system, and the Manual itself (`reading-docker-ps`) tells the user they can use the ID. |
+| D39 | The read-only guard covers every command that mutates containers, images, networks or volumes, in short and long form, skipping Compose global options; the command does not run and the Terminal prints one line outside the story (`simulador: en el Acto 1 este comando está deshabilitado: no se ejecutó.`) | A partial list let `docker container restart` or `compose -p lumen restart` through. The Terminal line keeps the simulator honest: it does not fake Docker output for a command that did not run. |
+| D40 | M1.3's gate opens with any command, at any point in the act, whose output showed the API's image | A user who read the IMAGE column in M1.1 already looked at the system; asking again was busywork. |
+| D41 | M1.6's question opens after the trigger, with an `exec` or an `inspect` that showed the environment; the inspect route gets a variant reply that shows `docker exec … printenv DB_HOST`; own disabled text | Without "after the trigger", M1.4's full inspect opened it before the mission's concept (`exec`) was tried. The inspect route is still a valid state, so it is accepted and redirected, not blocked. |
+| D42 | M1.7 validates `docker compose ps` against project `lumen` by any route (folder or subfolder, `-f`, `--project-directory`, `-p`); `docker compose ls` is supported and gets a reaction | Validation by state: all of them are real ways to reach the project, and `compose ls` is how many people find it. |
+| D43 | Challenge questions are gated on a relevant command run after the challenge trigger; Q2 becomes "¿Qué contenedores no se tocaron en el último deploy?" (redis and db, `Up 3 weeks`) | Recall of how to look, not of what was seen; the old ports question repeated M1.1's closing reply word for word. The new one reads STATUS with intent and seeds Act 4's "recreates only what changed". |
+| D44 | Prologue hints are about finishing "Primeros pasos" (checklist → `ssh prod-01` → explained solution), quick reply "Sí, ya entré" | The Prologue's goal is the checklist, not only SSH; the old hints left a user stuck on another item without help. |
+| D45 | The notebook prints `bash: docker: command not found` (no `command-not-found` package); `dev` is in the `docker` group on prod-01 | Closes iteration 5's ⚠️ with the real bash text; the group is what makes `docker` work without `sudo`, and the Manual notes it equals root. |
+| D46 | One-shot `ssh prod-01 docker logs -f …` is not supported: the Terminal says to connect first | Stated simplification: the simulator's one-shot commands must finish; it says so instead of pretending. |
+| D47 | B3 ships a minimal store connected to the simulated API, so M1.5's expected path is the Browser | Resolves the B3/B4 pending item; the `curl` route stays valid (D29). |
+
+### Rubric (only ⚠️ and ❌)
+
+| Criterion | Status | Detail |
+| --- | --- | --- |
+| A3 Dependencies | ✅ | Hints and replies only use concepts already introduced; M1.6's reply that mentions `curl localhost` uses `exec`, introduced in that same mission. `restart policy` is named in M1.4 before the challenge asks it. |
+| A8 Forced traps | ✅ | M1.2, M1.3 and M1.6 explain the trap in the correct-option reply too. |
+| C1 Realism | ✅ | After review: the notebook's `bash: docker: command not found` and Compose's `no configuration file provided: not found` are confirmed (D45). |
+| E4 Length | ⚠️ | Act 1 now has 9 answer points (M1.4 and M1.6 have two questions each). Still estimated at 20–25 minutes; measured at Milestone 1. |
+
+### Mental playtest
+
+- **Novice:** follows the checklist, connects with the hint, and in M1.1 answers "6" after reading the Wiki table → the reply sends them to STATUS and seeds M1.2. In M1.4 gets lost in the JSON → the reaction suggests `-f` before they press help.
+- **Practitioner:** answers M1.3 with `4f2a91c` straight away and still gets the "images vs ps" and outdated-Wiki explanation. In M1.7 goes `ls /srv` instead of the labels → accepted.
+- **Breaker:** runs `docker restart lumen-api` in M1.4 → guard. Runs `docker compose ps` from home in M1.7 → reaction. Tries to answer before looking → options are not there yet.
+
+### Review
+
+Teaching reviewer and technical verifier findings, all applied (D37–D47 plus copy):
+
+- **Section 0:** restart policy and healthcheck per service (table and world details); `docker ps` PORTS per container (`lumen-web`: `0.0.0.0:80->80/tcp, [::]:80->80/tcp`); `dev` in the `docker` group; the notebook's `bash: docker: command not found`; the store is live from B3.
+- **Conventions:** aliases, IDs and Compose service forms count; per-mission "Disabled text"; full read-only guard list and its Terminal line.
+- **M1.1:** trigger copy ("Para arrancar, contame…"), the "6" reply, PORTS with IPv6 in hint 3.
+- **M1.2:** trigger copy ("Perfecto. ¿Y hay algo que no esté corriendo?"); gate adds `docker compose ps -a`.
+- **M1.3:** gate on any output that showed the API's image; correct reply opens with "¡Ahí está!".
+- **M1.4:** restart-policy replies and hint 3 explain `unless-stopped` vs `always` with the reboot case; "Docker no la reinicia por su cuenta".
+- **M1.5:** "request" in hint 3; reaction for following `lumen-web`; one-shot follow simplification; `/health` does not log.
+- **M1.6:** gate after the trigger, own disabled text, "Correcto." and the inspect-route variant; Q2 shortened.
+- **M1.7:** validation by project, `docker compose ls` reaction, closing line 2 generalizes the policy; ⚠️ on the Compose error dropped (confirmed).
+- **Challenge and close:** gated questions, new Q2, close copy.
+- **Manual:** `what-is-docker` (architecture caveat, VM paragraph cut to a pointer), `ssh-notebook-vs-server` (`-i` only if needed, merged exit/new-window paragraph, `docker` group equals root), `what-is-a-container` ("sobre todo"), `reading-docker-ps` (off-focus sentence dropped), `image-vs-container` (volumes), `what-inspect-stores` (`RestartCount` at top level), `healthchecks` (copy), `container-localhost` (DNS only on user-defined networks), `what-is-compose` (upward search, `-p`/`-f`, `compose ls`, `-a`).
+- **Section 7:** aliases, `compose ls`/`exec`/`logs -f`/global options, the not-found texts, the one-shot follow notice, the guard line.
+
+### Pending
+
+- Exit code of `docker exec` when the binary is missing stays a TODO(reference) for the technical verifier.
+- `compose.yaml`'s exact content (literal tag or `${TAG:-latest}`) is fixed with Act 4; the challenge's Q1 gate does not depend on it (`cat compose.yaml` does not open it).

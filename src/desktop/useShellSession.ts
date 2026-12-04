@@ -1,4 +1,4 @@
-import { useCallback, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { createMachine } from '../simulators/docker';
 import { createFS, createShell, type NodeMeta } from '../simulators/shell';
 import {
@@ -12,6 +12,7 @@ import {
   run as runWorkstation,
   type SshServer,
   type Workstation,
+  type WorkstationEvent,
   type WorkstationResult,
 } from '../simulators/ssh';
 import type { DockerServer } from './dockerServer';
@@ -36,6 +37,13 @@ export interface ShellSessionOptions {
     lastLogin: { time: number; from: string };
     address: string;
   };
+  /** What happened on each line (for the mission engine). */
+  onEvents?: (events: WorkstationEvent[]) => void;
+  /**
+   * Checked before a line runs. Returns what to print instead if the line must not run (a
+   * mission guard stopped it; the explanation arrives through the chat), or null.
+   */
+  stop?: (line: string) => string | null;
 }
 
 const USER = 'dev';
@@ -51,7 +59,19 @@ const shellOf = ({ host, files, dirs, meta }: MachineFiles) =>
  * server's Docker world is shared through `DockerServer`; the rest (cwd, history, the SSH
  * connection, `exec -it` sessions, a `logs -f`) belongs to this terminal.
  */
-export function useShellSession({ server, local, remote, ssh }: ShellSessionOptions) {
+export function useShellSession({
+  server,
+  local,
+  remote,
+  ssh,
+  onEvents,
+  stop,
+}: ShellSessionOptions) {
+  const listeners = useRef({ onEvents, stop });
+  useEffect(() => {
+    listeners.current = { onEvents, stop };
+  }, [onEvents, stop]);
+
   const ref = useRef<Workstation | null>(null);
   ref.current ??= createWorkstation(
     shellOf(local),
@@ -77,6 +97,7 @@ export function useShellSession({ server, local, remote, ssh }: ShellSessionOpti
   const toTerminal = useCallback(
     (result: WorkstationResult): TerminalRunResult => {
       store(result.workstation);
+      if (result.events.length > 0) listeners.current.onEvents?.(result.events);
       return {
         output: chunksToText(result.output),
         ...(result.clear ? { clear: true } : {}),
@@ -91,6 +112,8 @@ export function useShellSession({ server, local, remote, ssh }: ShellSessionOpti
 
   const run = useCallback(
     (line: string, columns: number): TerminalRunResult => {
+      const stopped = line.trim() === '' ? null : (listeners.current.stop?.(line) ?? null);
+      if (stopped !== null) return { output: stopped };
       const ws = current();
       // `ls` lays out its columns by the real terminal width, like in bash.
       const withColumns = (env: Record<string, string>) => ({ ...env, COLUMNS: String(columns) });

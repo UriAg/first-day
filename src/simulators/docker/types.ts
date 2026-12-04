@@ -159,6 +159,11 @@ export interface HttpRequest {
   host: string;
   /** Name of the container the request comes from. */
   from: string;
+  /**
+   * A request from outside the server, through a published port: the client's address and
+   * User-Agent, as the app sees them (Docker's port publishing keeps the source address).
+   */
+  client?: { address: string; agent: string };
 }
 
 export interface HttpResponse {
@@ -191,6 +196,13 @@ export type Behaviors = Readonly<Record<string, AppBehavior>>;
 export type EntityKind = 'container' | 'image' | 'network' | 'volume' | 'port' | 'file';
 
 export type SimEvent =
-  | { type: 'command.executed'; raw: string; argv: string[]; exitCode: number }
+  | {
+      type: 'command.executed';
+      raw: string;
+      argv: string[];
+      exitCode: number;
+      /** Working directory of the shell that ran it (`docker compose` reads the project there). */
+      cwd?: string;
+    }
   | { type: 'entity.discovered'; kind: EntityKind; id: string }
   | { type: 'http.request'; from: string; to: string; path: string; status: number };

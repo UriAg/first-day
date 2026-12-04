@@ -1,8 +1,16 @@
 /**
- * The server the terminals connect to: one Docker world shared by every Terminal window,
- * advanced by the simulated clock. In B3 this moves to a store shared with the mission engine.
+ * The server the terminals connect to: one Docker world shared by every Terminal window and the
+ * Browser, advanced by the simulated clock.
  */
-import { advanceWorld, type Behaviors, type DockerWorld } from '../simulators/docker';
+import {
+  advanceWorld,
+  worldRequest,
+  type Behaviors,
+  type DockerWorld,
+  type HttpRequest,
+  type HttpResponse,
+  type SimEvent,
+} from '../simulators/docker';
 
 export class DockerServer {
   world: DockerWorld;
@@ -21,9 +29,30 @@ export class DockerServer {
     for (const listener of this.listeners) listener();
   }
 
-  /** A command changed the world (in B2, only reads: `exec` sessions and printed logs). */
+  /** A command changed the world. */
   replaceWorld(world: DockerWorld): void {
     this.world = world;
+  }
+
+  /**
+   * Back to a snapshot ("Reiniciar acto"), keeping the current time: the snapshot is brought up
+   * to now, as if the server had been in that state all along.
+   */
+  reset(snapshot: DockerWorld): void {
+    const now = this.world.now;
+    this.world =
+      now > snapshot.now ? advanceWorld(snapshot, this.behaviors, now - snapshot.now) : snapshot;
+    for (const listener of this.listeners) listener();
+  }
+
+  /** A request from outside (the notebook's Browser) to a published port. */
+  request(
+    port: number,
+    req: Omit<HttpRequest, 'from' | 'host'>,
+  ): { response: HttpResponse | null; events: SimEvent[] } {
+    const result = worldRequest(this.world, this.behaviors, port, req);
+    this.world = result.world;
+    return { response: result.response, events: result.events };
   }
 
   subscribe(listener: () => void): () => void {

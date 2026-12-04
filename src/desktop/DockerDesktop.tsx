@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LUMEN } from '../companies';
+import { WIKI_PAGES, dockerChapter, manualEntry, type LumenEvent } from '../chapters/docker';
+import { lumenBehaviors } from '../chapters/docker/apps/lumen';
 import { baseDirs, baseFiles, baseMeta } from '../chapters/docker/world/files';
-import { act1World } from '../chapters/docker/world/act1';
 import {
   LAST_LOGIN,
   NOTEBOOK_ADDRESS,
@@ -11,29 +12,29 @@ import {
   notebookFiles,
   notebookMeta,
 } from '../chapters/docker/world/notebook';
-import { lumenBehaviors } from '../chapters/docker/apps/lumen';
-import { DockerServer } from './dockerServer';
-import { useSimClock } from './simClock';
-import {
-  LUCIA,
-  STORE_URL,
-  WIKI_ONBOARDING_URL,
-  prologueMessages,
-} from '../chapters/docker/prologue';
-import { Chat, type ChatConversation } from './apps/Chat';
+import { context, currentAct, currentMission, pendingQuestion, shownHints } from '../engine';
+import type { DockerWorld } from '../simulators/docker';
+import { formatTime } from './clock';
 import { Browser, type Site } from './apps/Browser';
-import { Guide } from './apps/Guide';
+import { Chat, type ChatConversation } from './apps/Chat';
+import { Guide, type TabId } from './apps/Guide';
+import { Store, type Product, type StorePage } from './apps/Store';
+import { Wiki } from './apps/Wiki';
+import { normalizeUrl } from './apps/url';
 import { Desktop } from './Desktop';
+import { DockerServer } from './dockerServer';
 import { BrowserIcon, ChatIcon, GuideIcon, TerminalIcon } from './icons';
+import { useSimClock } from './simClock';
 import { Terminal } from './terminal/Terminal';
 import type { AppContext, AppDefinition, DesktopNotification } from './types';
-import { useScriptedChat, type DeliveredMessage } from './useScriptedChat';
+import { useChatPlayback, useMissions, type PlayedMessage } from './useMissions';
 import { useShellSession } from './useShellSession';
+import type { WorkstationEvent } from '../simulators/ssh';
 
 /*
- * The Docker chapter desktop: the notebook Lumen gives the user.
- * Messages and addresses come from the script (chapters/docker/script.md, Prólogo).
- * In B3 the mission engine replaces the scripted chat.
+ * The Docker chapter desktop: the notebook Lumen gives the user. What the characters say and
+ * when missions close comes from the mission engine (src/engine) and the chapter's content
+ * (src/chapters/docker), derived from chapters/docker/script.md.
  */
 
 // A real terminal shows nothing on opening; this line only says it is a simulation.
@@ -47,31 +48,54 @@ const SESSION = {
 
 const CHAT_ID = 'charla';
 const BROWSER_ID = 'navegador';
+const GUIDE_ID = 'primer-dia';
+const LUCIA = LUMEN.people.lucia;
+const STORE_URL = normalizeUrl(LUMEN.sites.store);
+/** The notebook's browser, as nginx logs it. */
+const BROWSER_AGENT =
+  'Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0';
 
-const SITES: Site[] = [
-  {
-    title: 'Lumen · Tienda',
-    url: STORE_URL,
-    color: '#e0803a',
-    render: () => <p className="browser__placeholder">La tienda se conecta al simulador en B4.</p>,
-  },
-  {
-    title: 'Wiki · Onboarding',
-    url: WIKI_ONBOARDING_URL,
-    color: '#3b6fd8',
-    render: () => <p className="browser__placeholder">La wiki de onboarding llega en B3.</p>,
-  },
-];
+/** Which app each "Primeros pasos" step points at. */
+const STEP_APP: Record<string, string> = {
+  chat: CHAT_ID,
+  wiki: BROWSER_ID,
+  help: 'terminal',
+  ssh: 'terminal',
+  manual: GUIDE_ID,
+};
 
 /** "dev@prod-01:~$ " → "dev@prod-01: ~", like the title of a real terminal emulator. */
 const titleFromPrompt = (prompt: string) => prompt.replace(/\$ $/, '').replace(':', ': ');
+
+function parseProducts(body: string): Product[] | null {
+  try {
+    const data: unknown = JSON.parse(body);
+    return Array.isArray(data) ? (data as Product[]) : null;
+  } catch {
+    return null;
+  }
+}
+
+const storage = (): Storage | null => {
+  try {
+    return typeof window === 'undefined' ? null : window.localStorage;
+  } catch {
+    return null;
+  }
+};
+
+interface TerminalAppProps extends AppContext {
+  server: DockerServer;
+  onEvents: (events: WorkstationEvent[]) => void;
+  stop: (line: string) => string | null;
+}
 
 /**
  * Each Terminal window opens a new shell on the notebook; `ssh prod-01` reaches the server.
  * The Docker world is the server's, shared by every window.
  */
-function TerminalApp({ focused, setTitle, close, server }: AppContext & { server: DockerServer }) {
-  const session = useShellSession({ server, ...SESSION });
+function TerminalApp({ focused, setTitle, close, server, onEvents, stop }: TerminalAppProps) {
+  const session = useShellSession({ server, ...SESSION, onEvents, stop });
   const { prompt, run: runLine, busy, interrupt, pollOutput, complete, eof } = session;
 
   const onEof = useCallback(() => {
@@ -125,49 +149,243 @@ function TerminalApp({ focused, setTitle, close, server }: AppContext & { server
  * Logging out goes back to the catalog.
  */
 export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
-  const [focusedApp, setFocusedApp] = useState<string | null>(null);
-  const focusedRef = useRef<string | null>(null);
-  const [chatOpened, setChatOpened] = useState(false);
-  const [readCount, setReadCount] = useState(0);
-  const [notifications, setNotifications] = useState<DesktopNotification[]>([]);
-  const [browserRequest, setBrowserRequest] = useState<{ url: string; seq: number }>();
-
-  // prod-01: one Docker world for the whole desktop, advanced by the simulated clock.
   const clock = useSimClock();
-  const [server] = useState(() => new DockerServer(act1World(), lumenBehaviors));
+
+  const missions = useMissions(dockerChapter, {
+    // Read only from callbacks, after `server` exists.
+    world: (): DockerWorld => server.world,
+    now: () => clock.now(),
+    storage: storage(),
+  });
+  const { state, report, answer, hint, stop, restart } = missions;
+
+  // prod-01: one Docker world for the whole desktop, advanced by the simulated clock. A saved
+  // act starts from its snapshot (Act 1 is read-only, so there are no lines to replay).
+  const [server] = useState<DockerServer>(
+    () => new DockerServer(currentAct(dockerChapter, state).initialState(), lumenBehaviors),
+  );
+
   useEffect(() => {
     server.tick(clock.now());
-    const timer = setInterval(() => server.tick(clock.now()), 1_000);
+    const timer = setInterval(() => {
+      server.tick(clock.now());
+      // Conditions are checked on every tick too, for changes that happen on their own.
+      report([]);
+    }, 1_000);
     return () => clearInterval(timer);
-  }, [server, clock]);
+  }, [server, clock, report]);
 
-  // A message arriving with the chat in the background raises a notification, like on a real desktop.
-  const onDeliver = useCallback((message: DeliveredMessage, index: number) => {
-    if (focusedRef.current === CHAT_ID) return;
+  const reportOne = useCallback((event: LumenEvent) => report([event]), [report]);
+
+  // --- Windows and focus --------------------------------------------------------------------
+
+  const [focusedApp, setFocusedApp] = useState<string | null>(null);
+  const focusedRef = useRef<string | null>(null);
+  const [chatOpened, setChatOpened] = useState(missions.resume !== undefined);
+  const [notifications, setNotifications] = useState<DesktopNotification[]>([]);
+  const [browserRequest, setBrowserRequest] = useState<{ url: string; seq: number }>();
+  const [highlight, setHighlight] = useState<string | null>(null);
+
+  // --- Chat ---------------------------------------------------------------------------------
+
+  const onDeliver = useCallback((message: PlayedMessage) => {
+    if (focusedRef.current === CHAT_ID || message.from === 'me') return;
     setNotifications((prev) => [
       ...prev,
-      { id: `lucia-${index}`, appId: CHAT_ID, title: LUCIA.name, body: message.text },
+      { id: `msg-${message.seq}`, appId: CHAT_ID, title: LUCIA.name, body: message.text },
     ]);
   }, []);
-  const chat = useScriptedChat(prologueMessages, chatOpened, onDeliver);
-  const deliveredRef = useRef(0);
+  const chat = useChatPlayback(state.transcript, {
+    chatOpened,
+    startAt: missions.resume ? state.transcript.length : 0,
+    time: () => formatTime(new Date(clock.now())),
+    onDeliver,
+  });
+  const [readCount, setReadCount] = useState(() => chat.played.length);
+  const playedRef = useRef(chat.played.length);
   useEffect(() => {
-    deliveredRef.current = chat.delivered.length;
-  }, [chat.delivered.length]);
+    playedRef.current = chat.played.length;
+  }, [chat.played.length]);
+
+  const chatInFront = focusedApp === CHAT_ID;
+  const unread = chatInFront ? 0 : chat.played.filter((m) => m.from !== 'me').length - readCount;
+
+  // Charla in front with every message delivered: the chat was read ("Primeros pasos", item 1).
+  useEffect(() => {
+    if (chatInFront && chat.caughtUp && chat.played.length > 0)
+      reportOne({ type: 'chat.caughtUp' });
+  }, [chatInFront, chat.caughtUp, chat.played.length, reportOne]);
 
   const onFocusChange = useCallback((appId: string | null) => {
     const previous = focusedRef.current;
     focusedRef.current = appId;
     setFocusedApp(appId);
     // Whatever arrived while the chat was in front is already read.
-    if (previous === CHAT_ID || appId === CHAT_ID) setReadCount(deliveredRef.current);
+    if (previous === CHAT_ID || appId === CHAT_ID) setReadCount(playedRef.current);
     if (appId === CHAT_ID) {
       setChatOpened(true);
       setNotifications((prev) => prev.filter((n) => n.appId !== CHAT_ID));
     }
   }, []);
 
-  const unread = focusedApp === CHAT_ID ? 0 : chat.delivered.length - readCount;
+  // The Primer Día notice, a second after logging in (only on a fresh start).
+  useEffect(() => {
+    if (missions.resume) return;
+    const timer = setTimeout(() => {
+      setNotifications((prev) => [
+        ...prev,
+        {
+          id: 'primeros-pasos',
+          appId: GUIDE_ID,
+          title: 'Primer Día',
+          body: 'Primeros pasos: cinco cositas para conocer tu escritorio. Las tenés en Primer Día.',
+        },
+      ]);
+    }, 1_000);
+    return () => clearTimeout(timer);
+  }, [missions.resume]);
+
+  // --- Mission state for the UI --------------------------------------------------------------
+
+  const world = server.world;
+  const act = currentAct(dockerChapter, state);
+  const mission = currentMission(dockerChapter, state);
+  const ctx = context(state, world);
+  const steps = mission?.steps?.map((s) => ({ id: s.id, label: s.label, done: s.done(ctx) }));
+  const pending = pendingQuestion(dockerChapter, state, world);
+  // The options show once Lucía has asked (the chat caught up) and the gate holds.
+  const caughtUp = chat.caughtUp;
+  const question = useMemo(
+    () =>
+      pending && caughtUp
+        ? {
+            options: pending.question.options.map((o) => ({ id: o.id, text: o.text })),
+            open: pending.open,
+            tried: pending.tried,
+            disabledText: pending.question.disabledText,
+            onAnswer: (optionId: string) => answer(pending.question.id, optionId),
+          }
+        : undefined,
+    [pending, caughtUp, answer],
+  );
+
+  // New Manual entries since the user last looked at the Manual.
+  const [seenManual, setSeenManual] = useState(() => state.manual.length);
+  const newEntries = Math.max(0, state.manual.length - seenManual);
+  const doneSteps = steps?.filter((s) => s.done).length ?? 0;
+  const guideBadge = steps ? `${doneSteps}/${steps.length}` : newEntries;
+
+  const manualCount = useRef(state.manual.length);
+  useEffect(() => {
+    manualCount.current = state.manual.length;
+  }, [state.manual.length]);
+  const onTab = useCallback(
+    (tab: TabId) => {
+      if (tab === 'manual') setSeenManual(manualCount.current);
+      reportOne({ type: 'guide.tab', tab });
+    },
+    [reportOne, setSeenManual],
+  );
+
+  // A new Manual entry: a notice outside the story.
+  const [knownManual, setKnownManual] = useState(state.manual.length);
+  if (state.manual.length !== knownManual) {
+    const added = state.manual.slice(knownManual);
+    setKnownManual(state.manual.length);
+    if (added.length > 0 && knownManual > 0) {
+      setNotifications((prev) => [
+        ...prev,
+        {
+          id: `manual-${state.manual.length}`,
+          appId: GUIDE_ID,
+          title: 'Primer Día',
+          body: `Nueva entrada en el Manual: ${added.map((id) => manualEntry(id)?.title ?? id).join(', ')}`,
+        },
+      ]);
+    }
+  }
+
+  const pointAt = useCallback((stepId: string) => {
+    const app = STEP_APP[stepId];
+    if (!app) return;
+    setHighlight(app);
+    setTimeout(() => setHighlight((h) => (h === app ? null : h)), 3_000);
+  }, []);
+
+  // --- Browser --------------------------------------------------------------------------------
+
+  const [storePage, setStorePage] = useState<StorePage>();
+  const httpFromBrowser = useCallback(
+    (method: string, path: string) => {
+      const result = server.request(80, {
+        method,
+        path,
+        client: { address: NOTEBOOK_ADDRESS, agent: BROWSER_AGENT },
+      });
+      report(result.events);
+      return result.response;
+    },
+    [server, report],
+  );
+
+  /** A page loads in the Browser: the store asks the server for the page and the catalog. */
+  const onLoad = useCallback(
+    (url: string) => {
+      const normalized = normalizeUrl(url);
+      if (normalized === STORE_URL) {
+        const html = httpFromBrowser('GET', '/');
+        if (!html) setStorePage({ status: 'down' });
+        else {
+          const catalog = httpFromBrowser('GET', '/api/products');
+          const products = catalog?.status === 200 ? parseProducts(catalog.body) : null;
+          setStorePage(products ? { status: 'ok', products } : { status: 'error' });
+        }
+      }
+      reportOne({ type: 'browser.visit', url: normalized });
+    },
+    [httpFromBrowser, reportOne],
+  );
+
+  const openProduct = useCallback(
+    (id: number) => httpFromBrowser('GET', `/api/products/${id}`)?.status === 200,
+    [httpFromBrowser],
+  );
+
+  const openLink = useCallback(
+    (url: string, ctx: AppContext) => {
+      setBrowserRequest((prev) => ({ url, seq: (prev?.seq ?? 0) + 1 }));
+      onLoad(url);
+      ctx.openApp(BROWSER_ID);
+    },
+    [onLoad],
+  );
+
+  const sites = useMemo<Site[]>(
+    () => [
+      {
+        title: 'Lumen · Tienda',
+        url: LUMEN.sites.store,
+        color: '#e0803a',
+        render: () => <Store page={storePage} openProduct={openProduct} />,
+      },
+      ...WIKI_PAGES.map((page) => ({
+        title: page.title,
+        url: page.url,
+        color: '#3b6fd8',
+        render: () => (
+          <Wiki
+            company={LUMEN.name}
+            trail={page.trail}
+            source={page.source}
+            onReadToEnd={() => reportOne({ type: 'wiki.read', url: page.url })}
+          />
+        ),
+      })),
+    ],
+    [storePage, openProduct, reportOne],
+  );
+
+  // --- Apps -------------------------------------------------------------------------------------
 
   const conversations = useMemo<ChatConversation[]>(
     () => [
@@ -177,10 +395,15 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
         subtitle: LUCIA.title,
         initials: LUCIA.initials,
         color: LUCIA.color,
-        messages: chat.delivered.map((m) => ({ author: LUCIA.name, ...m })),
-        typing: chat.typing,
+        messages: chat.played.map((m) => ({
+          author: m.from === 'me' ? LUMEN.user : LUCIA.name,
+          time: m.time,
+          text: m.text,
+        })),
+        typing: chat.typing === LUCIA.id,
         unread,
         presence: 'available',
+        question,
       },
       {
         id: 'plataforma',
@@ -191,8 +414,10 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
         messages: [],
       },
     ],
-    [chat.delivered, chat.typing, unread],
+    [chat.played, chat.typing, unread, question],
   );
+
+  const terminalEvents = useCallback((events: WorkstationEvent[]) => report(events), [report]);
 
   const apps = useMemo<AppDefinition[]>(
     () => [
@@ -205,7 +430,9 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
         pinned: true,
         multiWindow: true,
         newWindowShortcut: { ctrl: true, alt: true, key: 't' },
-        render: (ctx) => <TerminalApp {...ctx} server={server} />,
+        render: (ctx) => (
+          <TerminalApp {...ctx} server={server} onEvents={terminalEvents} stop={stop} />
+        ),
       },
       {
         id: BROWSER_ID,
@@ -215,7 +442,12 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
         onDesktop: true,
         pinned: true,
         render: () => (
-          <Browser sites={SITES} bookmarks={SITES.map((s) => s.url)} request={browserRequest} />
+          <Browser
+            sites={sites}
+            bookmarks={sites.map((s) => s.url)}
+            request={browserRequest}
+            onLoad={onLoad}
+          />
         ),
       },
       {
@@ -229,30 +461,74 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
           <Chat
             me={LUMEN.user}
             conversations={conversations}
-            onOpenLink={(url) => {
-              setBrowserRequest((prev) => ({ url, seq: (prev?.seq ?? 0) + 1 }));
-              ctx.openApp(BROWSER_ID);
-            }}
+            onOpenLink={(url) => openLink(url, ctx)}
           />
         ),
       },
       {
-        id: 'primer-dia',
+        id: GUIDE_ID,
         name: 'Primer Día',
         icon: GuideIcon,
-        defaultSize: { width: 640, height: 520 },
+        defaultSize: { width: 640, height: 540 },
         onDesktop: true,
-        render: () => <Guide chapter="Docker" stage="Prólogo" />,
+        pinned: true,
+        render: () => (
+          <Guide
+            chapter="Docker"
+            stage={act.title}
+            mission={
+              mission && {
+                id: mission.id,
+                title: mission.title,
+                goal: mission.goal,
+                ...(steps ? { steps } : {}),
+              }
+            }
+            hints={shownHints(dockerChapter, state)}
+            moreHints={
+              mission !== undefined && (state.hints[mission.id] ?? 0) < mission.hints.length
+            }
+            onHint={hint}
+            manual={state.manual.flatMap((id) => {
+              const entry = manualEntry(id);
+              return entry ? [entry] : [];
+            })}
+            onRestartAct={() => {
+              restart();
+              server.reset(act.initialState());
+            }}
+            onStepClick={pointAt}
+            onTab={onTab}
+          />
+        ),
       },
     ],
-    [conversations, browserRequest, server],
+    [
+      server,
+      terminalEvents,
+      stop,
+      sites,
+      browserRequest,
+      onLoad,
+      conversations,
+      openLink,
+      act,
+      mission,
+      steps,
+      state,
+      hint,
+      restart,
+      pointAt,
+      onTab,
+    ],
   );
 
   return (
-    // Calm arrival: no open windows; Lucía's first message arrives a few seconds later.
+    // Calm arrival: no open windows; the first notices arrive a few seconds later.
     <Desktop
       apps={apps}
-      badges={{ [CHAT_ID]: unread }}
+      badges={{ [CHAT_ID]: unread, [GUIDE_ID]: guideBadge }}
+      highlight={highlight}
       notifications={notifications}
       onDismissNotification={(id) => setNotifications((prev) => prev.filter((n) => n.id !== id))}
       onFocusChange={onFocusChange}

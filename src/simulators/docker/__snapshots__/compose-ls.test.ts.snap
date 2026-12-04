@@ -1,0 +1,18 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`docker compose ls > lists projects from the labels, with Compose tabwriter widths 1`] = `
+"NAME                STATUS              CONFIG FILES
+demo                running(2)          
+"
+`;
+
+exports[`docker compose ls > lists projects from the labels, with Compose tabwriter widths 2`] = `
+"NAME                STATUS                  CONFIG FILES
+demo                exited(1), running(2)   
+"
+`;
+
+exports[`docker compose ls > lists projects from the labels, with Compose tabwriter widths 3`] = `
+"demo
+"
+`;

@@ -19,6 +19,8 @@ beforeAll(() => {
 
 beforeEach(() => {
   vi.useFakeTimers();
+  // Each test starts the course from zero (progress is saved in localStorage).
+  localStorage.clear();
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -112,7 +114,7 @@ describe('desktop arrival (Prólogo)', () => {
   it('seconds later Lucía arrives: notification and a badge on the panel chat icon', () => {
     start();
     expect(screen.getByRole('button', { name: 'Abrir Charla' })).toBeInTheDocument();
-    wait(3000);
+    wait(4500);
     const notifications = screen.getByRole('list', { name: 'Notificaciones' });
     expect(within(notifications).getByText('Lucía')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Abrir Charla (1 novedad)' })).toBeInTheDocument();
@@ -120,7 +122,7 @@ describe('desktop arrival (Prólogo)', () => {
 
   it('opening the chat, Lucía types and sends the Wiki link, which opens the browser', () => {
     start();
-    wait(3000);
+    wait(4500);
     fireEvent.click(
       within(screen.getByRole('list', { name: 'Notificaciones' })).getByText('Lucía'),
     );
@@ -151,7 +153,7 @@ describe('desktop arrival (Prólogo)', () => {
     fireEvent.doubleClick(desktopIcon('Charla'));
     wait(1500);
     fireEvent.doubleClick(desktopIcon('Terminal'));
-    wait(10000);
+    wait(15000);
     expect(screen.getByRole('button', { name: 'Abrir Charla (3 novedades)' })).toBeInTheDocument();
     fireEvent.click(within(taskbar()).getByRole('button', { name: 'Charla' }));
     expect(screen.getByRole('button', { name: 'Abrir Charla' })).toBeInTheDocument();
@@ -225,10 +227,38 @@ describe('windows', () => {
     expect(screen.queryByRole('dialog', { name: 'Calendario' })).not.toBeInTheDocument();
   });
 
-  it('the Primer Día guide switches between Mapa and Manual', () => {
+  it('Primer Día: the Primeros pasos checklist, and the Manual with its first entry', () => {
     start();
+    wait(1500);
+    expect(
+      within(screen.getByRole('list', { name: 'Notificaciones' })).getByText('Primer Día'),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Abrir Primer Día (0/5)' })).toBeInTheDocument();
     fireEvent.doubleClick(desktopIcon('Primer Día'));
-    fireEvent.click(screen.getByRole('tab', { name: 'Manual' }));
-    expect(screen.getByRole('tabpanel')).toHaveTextContent('manual');
+    const steps = within(screen.getByRole('list', { name: 'Pasos' })).getAllByRole('listitem');
+    expect(steps).toHaveLength(5);
+    fireEvent.click(screen.getByRole('tab', { name: /^Manual/ }));
+    fireEvent.click(screen.getByRole('button', { name: '¿Qué es Docker y para qué sirve?' }));
+    expect(
+      screen.getByRole('article', { name: '¿Qué es Docker y para qué sirve?' }),
+    ).toHaveTextContent('daemon');
+    // Opening the Manual is one of the five steps.
+    fireEvent.click(screen.getByRole('tab', { name: 'Misión' }));
+    expect(screen.getByRole('button', { name: 'Abrir Primer Día (1/5)' })).toBeInTheDocument();
+  });
+
+  it('the store makes real requests to prod-01, and the Wiki page renders from the repo', () => {
+    start();
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir Navegador web' }));
+    const browser = screen.getByRole('dialog', { name: 'Navegador web' });
+    const bookmarks = within(browser).getByLabelText('Marcadores');
+    fireEvent.click(within(bookmarks).getByRole('button', { name: 'Lumen · Tienda' }));
+    expect(within(browser).getByRole('list', { name: 'Productos' })).toHaveTextContent(
+      'Lámpara de escritorio Halo',
+    );
+    fireEvent.click(within(bookmarks).getByRole('button', { name: 'Wiki · Onboarding' }));
+    expect(within(browser).getByRole('article', { name: 'Página de la wiki' })).toHaveTextContent(
+      'Lo que todavía no tenemos',
+    );
   });
 });

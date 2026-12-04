@@ -1,6 +1,14 @@
 /** The `docker` command: dispatches to subcommands. */
 import { simulatorMessage } from '../shell';
-import { composePs, images, inspectCommand, logs, ps, type ComposeOptions } from './commands';
+import {
+  composeLs,
+  composePs,
+  images,
+  inspectCommand,
+  logs,
+  ps,
+  type ComposeOptions,
+} from './commands';
 import { exec } from './exec';
 import type { CommandEnv, DockerCommand, Out } from './output';
 
@@ -140,7 +148,7 @@ function compose(args: string[], env: CommandEnv, out: Out): number {
       if (arg === '--help' || arg === '-h') {
         out.out(
           simulatorMessage(
-            "la ayuda completa de 'docker compose' todavía no está disponible. En este escenario podés usar: docker compose ps",
+            "la ayuda completa de 'docker compose' todavía no está disponible. En este escenario podés usar: docker compose ps y docker compose ls",
           ),
         );
         return 0;
@@ -157,12 +165,13 @@ function compose(args: string[], env: CommandEnv, out: Out): number {
   if (sub === undefined) {
     out.out(
       simulatorMessage(
-        "la ayuda completa de 'docker compose' todavía no está disponible. En este escenario podés usar: docker compose ps",
+        "la ayuda completa de 'docker compose' todavía no está disponible. En este escenario podés usar: docker compose ps y docker compose ls",
       ),
     );
     return 0;
   }
   if (sub === 'ps') return composePs(options)(rest, env, out);
+  if (sub === 'ls') return composeLs(rest, env, out);
   if (COMPOSE_KNOWN.has(sub)) return notYet(out, `docker compose ${sub}`);
   out.err(`unknown docker command: "compose ${sub}"\n`);
   return 1;

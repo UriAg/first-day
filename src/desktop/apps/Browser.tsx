@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { HOME, normalizeUrl } from './url';
 
 export interface Site {
@@ -7,6 +7,7 @@ export interface Site {
   url: string;
   /** Favicon color (an initial on that color). */
   color: string;
+  /** The page. It mounts again on every load (navigating or reloading). */
   render: () => ReactNode;
 }
 
@@ -16,13 +17,18 @@ interface BrowserProps {
   bookmarks: string[];
   /** Request to open an address from another app (a chat link). `seq` tells repeated requests apart. */
   request?: { url: string; seq: number } | undefined;
+  /**
+   * A page starts loading because of the user (address bar, bookmark, back, reload). Loads asked
+   * through `request` are not reported: whoever asked already knows.
+   */
+  onLoad?: (url: string) => void;
 }
 
 /**
  * The desktop web browser: tab, history buttons, address bar and bookmarks.
  * Only the company's sites exist; anything else shows an honest simulator notice.
  */
-export function Browser({ sites, bookmarks, request }: BrowserProps) {
+export function Browser({ sites, bookmarks, request, onLoad }: BrowserProps) {
   const [history, setHistory] = useState<string[]>([HOME]);
   const [index, setIndex] = useState(0);
   const current = history[index] ?? HOME;
@@ -43,8 +49,9 @@ export function Browser({ sites, bookmarks, request }: BrowserProps) {
     setLoads((n) => n + 1);
   };
 
-  const go = (url: string) => {
+  const go = (url: string, notify = true) => {
     const next = normalizeUrl(url);
+    if (notify && next !== HOME) onLoad?.(next);
     const kept = history.slice(0, index + 1);
     if (kept.at(-1) !== next) kept.push(next);
     setHistory(kept);
@@ -56,7 +63,7 @@ export function Browser({ sites, bookmarks, request }: BrowserProps) {
   const [handledSeq, setHandledSeq] = useState<number | undefined>(undefined);
   if (request && request.seq !== handledSeq) {
     setHandledSeq(request.seq);
-    go(request.url);
+    go(request.url, false);
   }
 
   const move = (delta: number) => {
@@ -65,7 +72,10 @@ export function Browser({ sites, bookmarks, request }: BrowserProps) {
     setIndex(next);
     const url = history[next] ?? HOME;
     setAddress(url === HOME ? '' : url);
-    if (url !== HOME) startLoad();
+    if (url !== HOME) {
+      onLoad?.(url);
+      startLoad();
+    }
   };
 
   const tabTitle = current === HOME ? 'Nueva pestaña' : (site?.title ?? hostOf(current));
@@ -161,7 +171,7 @@ export function Browser({ sites, bookmarks, request }: BrowserProps) {
             </div>
           </div>
         ) : site ? (
-          site.render()
+          <Fragment key={`${current}#${loads}`}>{site.render()}</Fragment>
         ) : (
           <div className="browser__offline">
             <h2>Este sitio no existe en la simulación</h2>

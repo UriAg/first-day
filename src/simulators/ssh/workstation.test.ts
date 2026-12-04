@@ -54,7 +54,9 @@ describe('the terminal opens on the notebook', () => {
     expect(prompt(ws)).toBe('dev@nb:~$ ');
     const r = run(ws, 'docker ps');
     expect(r.exitCode).toBe(127);
-    expect(text(r, 'stderr')).toBe('docker: command not found\n');
+    expect(text(r, 'stderr')).toBe('bash: docker: command not found\n');
+    // On the server, Ubuntu's command-not-found handler prints it without the prefix.
+    expect(text(lines(start(), 'ssh srv-01', 'nope'), 'stderr')).toBe('nope: command not found\n');
   });
 
   it('logout is refused like in a non-login bash; exit closes the terminal', () => {
@@ -74,7 +76,22 @@ describe('ssh', () => {
         'Last login: Fri Mar  7 18:05:09 2025 from 10.8.0.14\n',
     );
     expect(prompt(r.workstation)).toBe('dev@srv-01:~$ ');
-    expect(r.events[0]).toMatchObject({ type: 'command.executed', raw: 'ssh srv-01', exitCode: 0 });
+    expect(r.events).toEqual([
+      { type: 'shell.line', place: 'notebook', line: 'ssh srv-01', cwd: '/home/dev', exitCode: 0 },
+      { type: 'command.executed', raw: 'ssh srv-01', argv: ['ssh', 'srv-01'], exitCode: 0 },
+      { type: 'ssh.connected', host: 'srv-01.demo.example', user: 'dev' },
+    ]);
+  });
+
+  it('each line says where it ran: notebook, server or container', () => {
+    let r = lines(start(), 'ssh srv-01', 'cd /tmp');
+    expect(r.events[0]).toMatchObject({ type: 'shell.line', place: 'server', cwd: '/home/dev' });
+    r = run(r.workstation, 'docker exec -it demo-app sh');
+    expect(r.events[0]).toMatchObject({ place: 'server', cwd: '/tmp' });
+    expect(r.events[1]).toMatchObject({ type: 'command.executed', cwd: '/tmp' });
+    r = run(r.workstation, 'printenv');
+    expect(r.events[0]).toMatchObject({ type: 'shell.line', place: 'container', cwd: '/app' });
+    expect(run(start(), '   ').events).toEqual([]);
   });
 
   it('also with the full name and with user@', () => {
@@ -133,6 +150,13 @@ describe('ssh', () => {
     const r = run(start(), 'ssh srv-01 docker ps -q');
     expect(text(r).trim().split('\n')).toHaveLength(2);
     expect(r.workstation.connected).toBe(false);
+    // The server's command reports its events, like one typed after connecting.
+    expect(r.events.map((e) => e.type)).toEqual([
+      'shell.line',
+      'command.executed',
+      'command.executed',
+    ]);
+    expect(r.events[2]).toMatchObject({ raw: 'docker ps -q', exitCode: 0, cwd: '/home/dev' });
     expect(run(start(), 'ssh srv-01 docker logs -f demo-app').exitCode).toBe(2);
   });
 

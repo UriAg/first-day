@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { inline } from './markdownText';
 
 export interface ChatMessage {
   author: string;
@@ -19,7 +20,22 @@ export interface ChatConversation {
   unread?: number;
   /** The person's status (channels have none). */
   presence?: 'available' | 'busy' | 'away';
+  /** A question waiting for the user's answer, answered with options. */
+  question?: ChatQuestion | undefined;
 }
+
+export interface ChatQuestion {
+  options: { id: string; text: string }[];
+  /** false: the options are not offered yet (first the user has to look into it). */
+  open: boolean;
+  /** Options already tried, which stay visible but marked. */
+  tried: string[];
+  /** Shown while the options are not offered yet (default: {@link WAITING_TEXT}). */
+  disabledText?: string | undefined;
+  onAnswer: (optionId: string) => void;
+}
+
+export const WAITING_TEXT = 'Vas a poder responder cuando lo hayas mirado en el servidor.';
 
 const PRESENCE_LABEL = { available: 'Disponible', busy: 'Ocupada', away: 'Ausente' };
 
@@ -30,11 +46,9 @@ interface ChatProps {
   onOpenLink?: (url: string) => void;
 }
 
-const URL_PATTERN = /(https?:\/\/[^\s]+)/g;
-
 /**
  * Charla: the company chat, in the style of corporate messaging tools.
- * In B1 the messages come from a provisional script; in B3, from the mission engine.
+ * The messages come from the mission engine; answers are picked from options, never typed.
  */
 export function Chat({ me, conversations, onOpenLink }: ChatProps) {
   const [activeId, setActiveId] = useState(conversations[0]?.id);
@@ -44,7 +58,7 @@ export function Chat({ me, conversations, onOpenLink }: ChatProps) {
   const lastCount = active?.messages.length ?? 0;
   useEffect(() => {
     bottomRef.current?.scrollIntoView?.({ block: 'end' });
-  }, [lastCount, active?.typing, active?.id]);
+  }, [lastCount, active?.typing, active?.id, active?.question?.open]);
 
   return (
     <div className="chat">
@@ -106,7 +120,7 @@ export function Chat({ me, conversations, onOpenLink }: ChatProps) {
                   <strong>{m.author}</strong>
                   <time>{m.time}</time>
                 </div>
-                <p>{withLinks(m.text, onOpenLink)}</p>
+                <p>{inline(m.text, onOpenLink)}</p>
               </li>
             ))}
             {active.typing && (
@@ -118,36 +132,39 @@ export function Chat({ me, conversations, onOpenLink }: ChatProps) {
             )}
             <li ref={bottomRef} className="chat__end" aria-hidden="true" />
           </ol>
-          <form className="chat__composer" onSubmit={(e) => e.preventDefault()}>
-            <input
-              disabled
-              aria-label="Escribir un mensaje"
-              placeholder="Responder se habilita cuando arranquen las misiones"
-            />
-          </form>
+          {active.question && !active.typing ? (
+            <div className="chat__answers" role="group" aria-label="Respuestas">
+              {active.question.open ? (
+                active.question.options.map((o) => {
+                  const tried = active.question?.tried.includes(o.id) ?? false;
+                  return (
+                    <button
+                      key={o.id}
+                      type="button"
+                      className={tried ? 'tried' : undefined}
+                      disabled={tried}
+                      onClick={() => active.question?.onAnswer(o.id)}
+                    >
+                      {inline(o.text)}
+                    </button>
+                  );
+                })
+              ) : (
+                <p className="chat__waiting">{active.question.disabledText ?? WAITING_TEXT}</p>
+              )}
+            </div>
+          ) : (
+            <form className="chat__composer" onSubmit={(e) => e.preventDefault()}>
+              <input
+                disabled
+                aria-label="Escribir un mensaje"
+                placeholder="Respondés eligiendo una opción cuando te pregunten"
+              />
+            </form>
+          )}
         </section>
       )}
     </div>
-  );
-}
-
-/** Turns the addresses in a message into links, like any chat does. */
-function withLinks(text: string, onOpenLink?: (url: string) => void): ReactNode[] {
-  return text.split(URL_PATTERN).map((part, i) =>
-    i % 2 === 1 ? (
-      <a
-        key={i}
-        href={part}
-        onClick={(e) => {
-          e.preventDefault();
-          onOpenLink?.(part);
-        }}
-      >
-        {part}
-      </a>
-    ) : (
-      part
-    ),
   );
 }
 

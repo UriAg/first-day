@@ -23,6 +23,15 @@ export {
   prompt,
   run,
   type Machine,
+  worldRequest,
   type RunResult,
 } from './machine';
 export { goMap } from './template';
+export { container, dockerArgs, image, type CommandEvent } from './predicates';
+export {
+  parseFlags,
+  type CommandSpec,
+  type FlagSpec,
+  type ParsedFlags,
+  type ParseResult,
+} from './args';

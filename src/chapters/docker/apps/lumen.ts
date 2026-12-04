@@ -181,12 +181,13 @@ const web: AppBehavior = {
   listens: [80],
   onHttp(ctx, req: HttpRequest) {
     const from = ctx.world.containers.find((c) => c.name === req.from);
-    const client = from && from.id !== ctx.container.id ? from.ipAddress : '127.0.0.1';
+    const client =
+      req.client?.address ?? (from && from.id !== ctx.container.id ? from.ipAddress : '127.0.0.1');
     return webHandle(ctx, {
       method: req.method,
       path: req.path,
       client,
-      agent: 'curl/8.11.1',
+      agent: req.client?.agent ?? 'curl/8.11.1',
       time: ctx.world.now,
     });
   },

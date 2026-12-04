@@ -10,7 +10,9 @@ interface PanelProps {
   windows: WindowState[];
   titles: Record<string, string>;
   focusedId: string | null;
-  badges: Record<string, number>;
+  badges: Record<string, number | string>;
+  /** A launcher that pulses for a moment (the Primer Día checklist points at it). */
+  highlight?: string | null | undefined;
   onLogout?: (() => void) | undefined;
   open: (id: string) => void;
   dispatch: (action: WindowAction) => void;
@@ -23,6 +25,7 @@ export function Panel({
   titles,
   focusedId,
   badges,
+  highlight,
   onLogout,
   open,
   dispatch,
@@ -60,7 +63,7 @@ export function Panel({
             <button
               key={a.id}
               type="button"
-              className="panel__launcher"
+              className={`panel__launcher${highlight === a.id ? ' panel__launcher--pulse' : ''}`}
               title={a.name}
               aria-label={`Abrir ${a.name}${unreadLabel(badges[a.id])}`}
               onClick={() => open(a.id)}
@@ -110,11 +113,23 @@ export function Panel({
   );
 }
 
-const unreadLabel = (count = 0) =>
-  count > 0 ? ` (${count} ${count === 1 ? 'novedad' : 'novedades'})` : '';
+const unreadLabel = (count: number | string = 0) =>
+  typeof count === 'string'
+    ? ` (${count})`
+    : count > 0
+      ? ` (${count} ${count === 1 ? 'novedad' : 'novedades'})`
+      : '';
 
 /** Bubble with the number of updates, like the unread-messages one. */
-function Badge({ count = 0 }: { count?: number | undefined }) {
+/** A number (unread) or a short text (progress, like `2/5`). */
+function Badge({ count = 0 }: { count?: number | string | undefined }) {
+  if (typeof count === 'string') {
+    return (
+      <span className="badge badge--text" aria-hidden="true">
+        {count}
+      </span>
+    );
+  }
   if (count <= 0) return null;
   return (
     <span className="badge" aria-hidden="true">
