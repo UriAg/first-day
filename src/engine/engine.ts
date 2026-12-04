@@ -14,6 +14,7 @@ import type {
   ChatMessage,
   Ctx,
   EngineEvent,
+  Guard,
   Mission,
   Option,
   Question,
@@ -330,20 +331,20 @@ export function requestHint<W, E extends EngineEvent>(
   return { ...state, hints: { ...state.hints, [mission.id]: level + 1 } };
 }
 
-/** A guard of the current mission that stops this line, if any. Does not change the state. */
+/** A guard of the act or the mission that stops this line, if any. Does not change the state. */
 export function guard<W, E extends EngineEvent>(
   chapter: Chapter<W, E>,
   state: EngineState<W, E>,
   world: W,
   line: string,
-): ChatMessage[] | null {
+): Guard<W, E> | null {
   if (state.actDone) return null;
   const guards = [
     ...(currentAct(chapter, state).guards ?? []),
     ...(currentMission(chapter, state)?.guards ?? []),
   ];
   const ctx = context(state, world);
-  return guards.find((g) => g.matches(line, ctx))?.say ?? null;
+  return guards.find((g) => g.matches(line, ctx)) ?? null;
 }
 
 /** Records the guard's message in the chat (the caller did not run the line). */

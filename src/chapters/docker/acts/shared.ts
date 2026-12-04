@@ -4,6 +4,7 @@
  */
 import type { Guard, Reaction } from '../../../engine';
 import type { DockerWorld } from '../../../simulators/docker';
+import { simulatorMessage } from '../../../simulators/shell';
 import { lucia, type LumenEvent } from '../events';
 
 const firstWord = (line: string) => line.trim().split(/\s+/)[0] ?? '';
@@ -30,8 +31,64 @@ export const firstConnection: Reaction<DockerWorld, LumenEvent> = {
   unlocks: ['ssh-notebook-vs-server'],
 };
 
-const WRITE_COMMANDS = new Set(['restart', 'stop', 'start', 'kill', 'rm', 'run', 'update']);
-const WRITE_COMPOSE = new Set(['up', 'restart', 'stop', 'down']);
+/** Commands that change containers, images, networks or volumes (script: Act 1 conventions). */
+const WRITE_COMMANDS = new Set([
+  'restart',
+  'stop',
+  'start',
+  'kill',
+  'pause',
+  'unpause',
+  'rm',
+  'rename',
+  'run',
+  'create',
+  'update',
+  'rmi',
+  'pull',
+  'tag',
+]);
+const WRITE_COMPOSE = new Set([
+  'up',
+  'restart',
+  'stop',
+  'start',
+  'down',
+  'rm',
+  'kill',
+  'pause',
+  'create',
+  'pull',
+  'run',
+]);
+/** Groups whose subcommands change things: `docker image rm`, `docker volume prune`… */
+const WRITE_IN_GROUP: Record<string, Set<string>> = {
+  container: new Set([...WRITE_COMMANDS, 'prune']),
+  image: new Set(['rm', 'remove', 'prune', 'pull', 'tag']),
+  volume: new Set(['rm', 'remove', 'prune', 'create']),
+  network: new Set(['rm', 'remove', 'prune', 'create', 'connect', 'disconnect']),
+  system: new Set(['prune']),
+  builder: new Set(['prune']),
+};
+/** Global `docker compose` options with a value, skipped when finding the subcommand. */
+const COMPOSE_VALUE_OPTIONS = new Set([
+  '-p',
+  '--project-name',
+  '-f',
+  '--file',
+  '--project-directory',
+  '--env-file',
+  '--profile',
+]);
+
+const firstOperand = (words: string[], withValue = new Set<string>()): string | undefined => {
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i] ?? '';
+    if (withValue.has(w)) i++;
+    else if (!w.startsWith('-')) return w;
+  }
+  return undefined;
+};
 
 /**
  * The docker words of a line, wherever it runs: `docker …`, `ssh prod-01 docker …`, and each
@@ -51,28 +108,43 @@ export function dockerInvocations(line: string): string[][] {
     .filter((words) => words[0] === 'docker');
 }
 
-/** `docker restart …`, `docker container rm …`, `docker compose down`… */
+/** `docker restart …`, `docker image prune`, `docker compose -p lumen down`… */
 export function changesTheSystem(words: string[]): 'compose-down' | boolean {
-  let [, sub, next] = words;
-  if (sub === 'container') [sub, next] = [next, undefined];
+  const args = words.slice(1);
+  const sub = firstOperand(args);
+  if (sub === undefined) return false;
+  const rest = args.slice(args.indexOf(sub) + 1);
   if (sub === 'compose') {
-    const action = words.slice(2).find((w) => !w.startsWith('-'));
+    const action = firstOperand(rest, COMPOSE_VALUE_OPTIONS);
     if (action === 'down') return 'compose-down';
     return action !== undefined && WRITE_COMPOSE.has(action);
   }
-  return sub !== undefined && WRITE_COMMANDS.has(sub);
+  const group = WRITE_IN_GROUP[sub];
+  if (group) {
+    const action = firstOperand(rest);
+    return action !== undefined && group.has(action);
+  }
+  // `docker exec -d` leaves a process running in the background.
+  if (sub === 'exec') return rest.some((w) => w === '--detach' || /^-[a-z]*d[a-z]*$/.test(w));
+  return WRITE_COMMANDS.has(sub);
 }
+
+/** What the Terminal prints instead (outside the story). */
+const DISABLED = simulatorMessage('en el Acto 1 este comando está deshabilitado: no se ejecutó.');
 
 const READ_ONLY = lucia(
   '¡Epa! Hoy es de reconocimiento: mirá todo lo que quieras, pero no toques nada todavía. Regla de oro número 1 de la wiki 😉',
 );
-const NEVER_DOWN = lucia('Y ese en particular, nunca en prod sin avisar: baja todo, incluida la base.');
+const NEVER_DOWN = lucia(
+  'Y ese en particular, nunca en prod sin avisar: baja todo, incluida la base.',
+);
 
 /** Act 1 is read-only: commands that change the system do not run. */
 export const readOnly: Guard<DockerWorld, LumenEvent> = {
   id: 'read-only',
   matches: (line) => dockerInvocations(line).some((w) => changesTheSystem(w) !== false),
   say: [READ_ONLY],
+  notice: DISABLED,
 };
 
 /** `docker compose down` gets the extra warning. Listed before `readOnly`, which it replaces. */
@@ -80,4 +152,5 @@ export const neverComposeDown: Guard<DockerWorld, LumenEvent> = {
   id: 'never-compose-down',
   matches: (line) => dockerInvocations(line).some((w) => changesTheSystem(w) === 'compose-down'),
   say: [READ_ONLY, NEVER_DOWN],
+  notice: DISABLED,
 };

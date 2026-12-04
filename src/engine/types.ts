@@ -70,6 +70,8 @@ export interface Guard<W, E extends EngineEvent> {
   id: string;
   matches: (line: string, ctx: Ctx<W, E>) => boolean;
   say: ChatMessage[];
+  /** What the terminal prints instead of running the line (outside the story). */
+  notice?: string;
 }
 
 /** A visible step of a checklist mission (the Prologue). */

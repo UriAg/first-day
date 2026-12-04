@@ -1,6 +1,6 @@
 # Chapter 1 — Docker: "Primer día en Lumen"
 
-> Chapter script. **Version 0.6 — iteration 5 (Act 1 executable detail)** (see the [iteration log](iterations.md)).
+> Chapter script. **Version 0.6 — iteration 5 (Act 1 executable detail, reviewed)** (see the [iteration log](iterations.md)).
 > Follows the [chapter template](../../docs/content/chapter-template.md) and the [teaching principles](../../docs/content/teaching-principles.md).
 > MVP = Acts 1 to 3. Acts 4 to 7 are sketched for the following deliveries.
 > Basis: [research](research.md) + real production experience as reinforcement.
@@ -43,12 +43,12 @@ Started with Docker Compose from `/srv/lumen` (project `lumen`). Services have a
 
 | Service      | Container          | Image               | What it does                                           | Ports           | Notes                                            |
 | ------------ | ------------------ | ------------------- | ------------------------------------------------------ | --------------- | ------------------------------------------------ |
-| `web`        | `lumen-web`        | `lumen-web:4f2a91c` | nginx serving the front end (Vue) and proxying the API | `80:80`         |                                                  |
-| `api`        | `lumen-api`        | `lumen-api:4f2a91c` | Backend (NestJS)                                       | internal `3000` | healthcheck `/health`, `restart: unless-stopped` |
-| `worker`     | `lumen-worker`     | `lumen-api:4f2a91c` | Processes queues: emails and invoices                  | —               | `mem_limit: 256m`                                |
-| `redis`      | `lumen-redis`      | `redis:7.2`         | Queues                                                 | —               |                                                  |
-| `db`         | `lumen-db`         | `mysql:8.0`         | Database                                               | —               | volume `lumen_dbdata`                            |
-| `migrations` | `lumen-migrations` | `lumen-api:4f2a91c` | Runs migrations and exits                              | —               | `Exited (0)`: normal                             |
+| `web`        | `lumen-web`        | `lumen-web:4f2a91c` | nginx serving the front end (Vue) and proxying the API | `80:80`         | `restart: unless-stopped`; no healthcheck                          |
+| `api`        | `lumen-api`        | `lumen-api:4f2a91c` | Backend (NestJS)                                       | internal `3000` | `restart: unless-stopped`; healthcheck `/health` (the only one)    |
+| `worker`     | `lumen-worker`     | `lumen-api:4f2a91c` | Processes queues: emails and invoices                  | —               | `restart: unless-stopped`; no healthcheck; `mem_limit: 256m`       |
+| `redis`      | `lumen-redis`      | `redis:7.2`         | Queues                                                 | —               | `restart: unless-stopped`; no healthcheck                          |
+| `db`         | `lumen-db`         | `mysql:8.0`         | Database                                               | —               | `restart: unless-stopped`; no healthcheck; volume `lumen_dbdata`   |
+| `migrations` | `lumen-migrations` | `lumen-api:4f2a91c` | Runs migrations and exits                              | —               | `restart: "no"`; no healthcheck; `Exited (0)`: normal              |
 
 - Network: `lumen_default`, created implicitly by Compose. Seeded for the Act 6 incident.
 - Files: `/srv/lumen/compose.yaml` and `/srv/lumen/.env`.
@@ -62,6 +62,9 @@ Decided in iteration 3 so the simulator does not invent them. IDs, digests and e
 
 - **Time.** The server and the notebook use the same time zone, UTC, so `ls -l`, `docker logs -t`, `inspect` and the panel clock agree. Act 1 starts on **Monday at 09:40**, in early December. The clock then advances with real time (1 simulated second = 1 real second).
 - **Last deploy:** the previous Friday at 18:20, when `4f2a91c` was deployed with `docker compose up -d`. So `web`, `api` and `worker` show `Up 2 days`; `migrations` shows `Exited (0) 2 days ago`, a few seconds after starting. `redis` and `db` were not recreated by that deploy and show `Up 3 weeks`. `compose.yaml` has the deploy's date; `.env` is older.
+- **Restart policies and healthchecks** (what `inspect` shows, consistent with the table): `unless-stopped` for `web`, `api`, `worker`, `redis` and `db`; `no` for `migrations`. Only `api` has a healthcheck: `curl -f http://localhost:3000/health`, interval 30s, timeout 5s, retries 3, so only `lumen-api` shows `(healthy)` in STATUS and has `State.Health`. `RestartCount` is 0 for every container.
+- **Ports in `docker ps`:** `lumen-web` shows `0.0.0.0:80->80/tcp, [::]:80->80/tcp` (published on IPv4 and IPv6); `lumen-api` and `lumen-worker` show `3000/tcp` (declared by the image, not published); `lumen-redis` shows `6379/tcp` and `lumen-db` `3306/tcp, 33060/tcp`, as their official images declare.
+- **Users and permissions.** On `prod-01`, `dev` is in the `docker` group, so `docker` works without `sudo` (and no `permission denied ... docker.sock`). On the notebook there is no Docker and no `command-not-found` package: any `docker …` prints `bash: docker: command not found` (the real interactive bash text). On `prod-01`, unknown shell commands keep the simulator's unprefixed format (`<command>: command not found`).
 - **Images:** `lumen-api` and `lumen-web` were built on the CI the day of each deploy; `9c1d2e0` is about two weeks older. Sizes are plausible for each base: an API on Node about 200–250 MB, nginx with the front end about 50 MB, `redis:7.2` and `mysql:8.0` as on Docker Hub.
 - **Logs** (`docker logs` shows only what the process wrote since its container started):
   - `api`: a short NestJS start-up (modules loaded, connected to `db` and `redis`, `Nest application successfully started`, listening on 3000), then one line per HTTP request: method, path, status and time. Healthchecks do not log. NestJS 10 colors its lines with ANSI codes unless `NO_COLOR` is set (TTY or not), so `docker logs` shows them in color: green for LOG, yellow for WARN, red for ERROR, the context in yellow. nginx, redis and mysql log without color.
@@ -76,7 +79,7 @@ Decided in iteration 3 so the simulator does not invent them. IDs, digests and e
   - The environment each container sees is the one in `compose.yaml` interpolated from `.env`, plus what the image defines (`PATH`, `NODE_ENV=production`, `HOSTNAME` = the short container ID).
   - The container filesystem only has what the missions need (`/app/package.json`, `/app/dist/`, `/etc/os-release`…). Anything else is answered honestly by the simulator.
 - **`docker exec` without `-it`** runs the command and returns its output; `docker exec lumen-api sh` without `-it` returns immediately with no output, as in real Docker.
-- **The store's requests** reach the logs from B4 on, when the Browser is connected. Until then, a `curl` from inside a container also produces the matching log lines.
+- **The store's requests:** B3 ships a minimal store in the Browser connected to the simulated API, so browsing `https://lumen.example` logs lines in `lumen-web` (nginx access log) and `lumen-api` (one line per API request). A `curl` from inside a container also produces the matching log lines (any path except `/health`, which does not log).
 
 ### Prologue — "Tu escritorio" _(3 to 4 minutes)_
 
@@ -89,7 +92,7 @@ Decided in iteration 3 so the simulator does not invent them. IDs, digests and e
   - _"Antes de tocar nada, leé la página de onboarding de nuestra Wiki. Es cortita: https://wiki.lumen.example/plataforma/onboarding"_
 - **The link opens the Wiki in the Browser**, as in a real chat. The Wiki is also in the Browser's bookmarks, so the user knows where to find it later.
 - **Onboarding Wiki** ([content](lumen-wiki.md)): the internal documentation you would find on your first day. It explains what Lumen is, how it is built, where it runs, the conventions, the golden rules and a basic runbook.
-- **Connecting to the server** (decided in iteration 4): the Terminal opens on **the notebook** (`dev@lumen-nb:~$`), not on the server. The notebook has no Docker: there, `docker ps` answers `docker: command not found`. IT left `~/.ssh/config` ready (alias `prod-01` → `prod-01.lumen.example`, user `dev`, key `~/.ssh/id_ed25519`) and the server's key in `known_hosts`, so `ssh prod-01` connects with no password and no fingerprint question. On connecting, Ubuntu's short welcome and the last login are shown, and the prompt changes to `dev@prod-01:~$`. `exit`, `logout` or `Ctrl+D` close the connection (`Connection to prod-01.lumen.example closed.`) and go back to the notebook. `ssh prod-01 <command>` runs one command on the server and comes back. **Every new Terminal window** (`Ctrl+Alt+T` or the panel icon) opens on the notebook again, as on a real desktop: each one needs its own `ssh prod-01`. Lesson: **your machine is not the server**; what you see depends on where the command runs, and the prompt tells you where you are.
+- **Connecting to the server** (decided in iteration 4): the Terminal opens on **the notebook** (`dev@lumen-nb:~$`), not on the server. The notebook has no Docker: there, `docker ps` answers `bash: docker: command not found`. IT left `~/.ssh/config` ready (alias `prod-01` → `prod-01.lumen.example`, user `dev`, key `~/.ssh/id_ed25519`) and the server's key in `known_hosts`, so `ssh prod-01` connects with no password and no fingerprint question. On connecting, Ubuntu's short welcome and the last login are shown, and the prompt changes to `dev@prod-01:~$`. `exit`, `logout` or `Ctrl+D` close the connection (`Connection to prod-01.lumen.example closed.`) and go back to the notebook. `ssh prod-01 <command>` runs one command on the server and comes back. **Every new Terminal window** (`Ctrl+Alt+T` or the panel icon) opens on the notebook again, as on a real desktop: each one needs its own `ssh prod-01`. Lesson: **your machine is not the server**; what you see depends on where the command runs, and the prompt tells you where you are.
 - The desktop tour is the **"Primeros pasos" checklist** (see the executable detail below): a short list in the Primer Día app, outside the story, that covers Charla, the Wiki in the Browser, the Terminal (`help`), `ssh prod-01` and the Manual. There are no modal tours or coach marks.
 - The Manual offers the entry **"¿Qué es Docker y para qué sirve?"** from the start, optional for those who already know.
 - **Validation:** read the Wiki (reached the end of the page), opened each app, ran `help` and connected to `prod-01` with `ssh`. Made concrete in the checklist below.
@@ -118,18 +121,18 @@ Opening the Browser is covered by item 2 and opening Primer Día by item 5, so "
 
 **Completion and lead into M1.1**
 
-- **+2 s after the fifth tick**, Lucía: _"¿Cómo vas? ¿Pudiste entrar a prod-01?"_ with a single quick reply: **"Sí, ya estoy adentro"**. It is not a question to validate: it lets the user decide when Act 1 starts, as in a real chat.
+- **+2 s after the fifth tick**, Lucía: _"¿Cómo vas? ¿Pudiste entrar a prod-01?"_ with a single quick reply: **"Sí, ya entré"**. It is not a question to validate: it lets the user decide when Act 1 starts, as in a real chat.
 - When the user answers, M1.1 starts with its trigger (below).
 
-**Hints ("Pedir ayuda", Primer Día).** The only step where people get stuck is the connection, so the three hints are about it:
+**Hints ("Pedir ayuda", Primer Día).** The Prologue's goal is finishing "Primeros pasos", so the hints are about the checklist; the connection gets the command level because it is where people get stuck:
 
-1. _"Tu Terminal arranca en tu notebook. Docker y los contenedores de Lumen están en el servidor, prod-01: primero hay que conectarse a él."_
-2. _"En la Terminal escribí `ssh prod-01`. Lucía te lo pasó en Charla, y también está en la wiki, en «Dónde corre»."_
-3. _"`ssh prod-01` te conecta sin contraseña porque tu clave ya está en la notebook. Vas a ver la bienvenida de Ubuntu y el prompt cambia de `dev@lumen-nb:~$` a `dev@prod-01:~$`: ahora estás en el servidor. Los demás pasos están en «Primeros pasos», en Primer Día."_
+1. _"Lo que falta está en «Primeros pasos», en Primer Día. Si no sabés dónde está algo, hacé clic en el ítem: se ilumina la app que tenés que abrir."_
+2. _"El paso que más cuesta es el del servidor: en la Terminal escribí `ssh prod-01`. Lucía te lo pasó en Charla, y también está en la wiki, en «Dónde corre»."_
+3. _"Tu Terminal arranca en tu notebook, y Docker está en prod-01. `ssh prod-01` te conecta sin contraseña porque tu clave ya está en la notebook: vas a ver la bienvenida de Ubuntu y el prompt cambia de `dev@lumen-nb:~$` a `dev@prod-01:~$`. Ahora estás en el servidor. El resto de los ítems está en la lista de «Primeros pasos»: hacé clic en cada uno para ver dónde está su app."_
 
 **Reactions**
 
-- **Docker on the notebook** (act-wide, see "Act 1 conventions"): the user runs any `docker …` command on `lumen-nb` and gets `docker: command not found` (⚠️ verify: an interactive bash prints `bash: docker: command not found`, and Ubuntu with `command-not-found` installed prints a longer suggestion; the simulator currently prints it without the `bash:` prefix). Lucía: _"Ojo, esa terminal está en tu notebook 🙂 Docker está en prod-01: entrá primero con `ssh prod-01`."_
+- **Docker on the notebook** (act-wide, see "Act 1 conventions"): the user runs any `docker …` command on `lumen-nb` and gets `bash: docker: command not found` (the notebook has no `command-not-found` package, see "World details"). Lucía: _"Ojo, esa terminal está en tu notebook 🙂 Docker está en prod-01: entrá primero con `ssh prod-01`."_
 
 **Manual**
 
@@ -194,18 +197,24 @@ All the [teaching principles](../../docs/content/teaching-principles.md) apply. 
 
 These rules apply to the Prologue and to every Act 1 mission, so each mission block below only lists what is specific to it.
 
-- **Where a command counts.** A "relevant command" is a `docker` command that **ran successfully on `prod-01`**: in an interactive SSH session, or as a one-shot `ssh prod-01 <command>` from the notebook. Flags in any order and equivalent forms (`-f`/`--format`, `-a`/`--all`) count the same. The same command on the notebook does not count.
-- **Gated questions.** Lucía's question is sent with the trigger, but its **options appear only once the gate is met** (stated per mission). Until then, the reply area of Charla shows the disabled text _"Vas a poder responder cuando lo hayas mirado en el servidor."_ If the gate was already met earlier in the act (for example, the user ran `docker ps -a` during M1.1), the options appear at once.
+- **Where a command counts.** A "relevant command" is a `docker` command that **ran successfully on `prod-01`**: in an interactive SSH session, or as a one-shot `ssh prod-01 <command>` from the notebook. Flags in any order and equivalent forms (`-f`/`--format`, `-a`/`--all`) count the same. The same command on the notebook does not count. Also equivalent, in every mission gate (M1.1 to M1.7 and the challenge):
+  - **Aliases count as the short form:** `docker container ls`, `docker container ps` and `docker container list` = `docker ps`; `docker image ls` and `docker image list` = `docker images`; `docker container inspect`, `docker container logs` and `docker container exec` = `docker inspect`, `docker logs` and `docker exec`.
+  - **A container can be named** by its name, its full ID or a unique prefix of its ID.
+  - **Compose, once the project is found:** `docker compose ps`, `docker compose logs <service>` and `docker compose exec <service>` (run against project `lumen`, see M1.7 for how) count like the matching `docker ps`, `docker logs` and `docker exec` on that service's container (`api` → `lumen-api`).
+- **Gated questions.** Lucía's question is sent with the trigger, but its **options appear only once the gate is met** (stated per mission). Until then, the reply area of Charla shows the disabled text _"Vas a poder responder cuando lo hayas mirado en el servidor."_ A mission may set its own text (field "Disabled text"); otherwise this default applies. If the gate was already met earlier in the act (for example, the user ran `docker ps -a` during M1.1), the options appear at once, unless the gate says "after the trigger".
 - **Answering.** Options are buttons. A wrong option gets Lucía's reply (it teaches, it never mocks) and stays visible marked as tried; the user can pick another one at any time. The correct option gets the closing reply and completes the question.
 - **Hints.** "Pedir ayuda" lives in Primer Día (outside the story, per the [technical design](../../docs/architecture/technical-design.md)), so hints are written in the course's voice, not Lucía's. Each press reveals the next level: conceptual → command → explained solution. They never trigger on their own.
 - **Manual unlocks.** A mission's entries unlock **when the mission closes**, with a badge on Primer Día (_"Nueva entrada en el Manual"_). Exceptions: `what-is-docker` (from the start) and `ssh-notebook-vs-server` (on the first connection).
 - **Act-wide reaction: Docker on the notebook.** Any `docker …` on `lumen-nb` gets the Prologue nudge (_"Ojo, esa terminal está en tu notebook 🙂 Docker está en prod-01: entrá primero con `ssh prod-01`."_). At most once per mission, so a user who opens a second Terminal in M1.5 or leaves the server with one `exit` too many gets it again.
-- **Act-wide guard: Act 1 is read-only.** Commands that change the system (`docker restart`, `stop`, `start`, `kill`, `rm`, `run`, `update`, and `docker compose up`, `restart`, `stop`, `down`) **do not run** in Act 1. Lucía: _"¡Epa! Hoy es de reconocimiento: mirá todo lo que quieras, pero no toques nada todavía. Regla de oro número 1 de la wiki 😉"_. For `docker compose down` she adds: _"Y ese en particular, nunca en prod sin avisar: baja todo, incluida la base."_ Commands inside containers (`docker exec`) are read-only in the simulator, so they are allowed.
+- **Act-wide guard: Act 1 is read-only.** Any command that changes containers, images, networks or volumes, in its short or its long form (`docker restart` and `docker container restart`, `docker rmi` and `docker image rm`…), **does not run** in Act 1:
+  - **docker:** `restart`, `stop`, `start`, `kill`, `pause`, `unpause`, `rm`, `rename`, `run`, `create`, `update`, `exec -d`, `rmi`/`image rm`, `pull`, `tag`, any `prune` (`image`, `container`, `system`, `volume`, `network`), `volume rm`, `network rm`, `network connect`, `network disconnect`.
+  - **docker compose:** `up`, `restart`, `stop`, `start`, `down`, `rm`, `kill`, `pause`, `create`, `pull`, `run`. Global options (`-p`, `-f`, `--project-directory`) are skipped when finding the subcommand, so `docker compose -p lumen restart` is caught too.
+  - **What the user sees:** the Terminal prints a single line, outside the story, and nothing else: `simulador: en el Acto 1 este comando está deshabilitado: no se ejecutó.` Lucía's message goes to Charla: _"¡Epa! Hoy es de reconocimiento: mirá todo lo que quieras, pero no toques nada todavía. Regla de oro número 1 de la wiki 😉"_. For `docker compose down` she adds: _"Y ese en particular, nunca en prod sin avisar: baja todo, incluida la base."_ Commands inside containers (`docker exec`, except `-d`) are read-only in the simulator, so they are allowed.
 - **No time-of-day references.** The clock runs in real time from 09:40, so Act 1 ends around 10:05. Lucía's lines never say "del día" or "antes de irte".
 
 ### M1.1 — "¿Qué hay corriendo?"
 
-- **Chat (Lucía):** _"¡Bien! Primera tarea, tranqui. Antes de tocar nada, contame: ¿qué servicios están corriendo?"_ (The welcome and the access were already given in the Prologue, so the trigger does not repeat them.)
+- **Chat (Lucía):** _"¡Bien! Primera tarea, tranqui. Para arrancar, contame: ¿qué servicios están corriendo?"_ (The welcome and the access were already given in the Prologue, so the trigger does not repeat them.)
 - **Goal:** list the running containers.
 - **New concepts:** container, state, published ports.
 - **Expected path:** `docker ps` (`docker compose ps` is also valid, but the user does not yet know where the project is). `ssh prod-01 docker ps` from the notebook is also valid.
@@ -217,25 +226,25 @@ These rules apply to the Prologue and to every Act 1 mission, so each mission bl
 
 - **Chat:**
   1. _"¡Bien! Primera tarea, tranqui."_
-  2. _"Antes de tocar nada, contame: ¿qué servicios están corriendo?"_
+  2. _"Para arrancar, contame: ¿qué servicios están corriendo?"_
 - **Question** _"¿Cuántos hay corriendo?"_ — offered after any successful `docker ps` (any flags) or `docker compose ps`.
 
   | Option | Lucía's reply |
   | --- | --- |
-  | **5** ✅ | _"Eso: web, api, worker, redis y db. Fijate que solo `lumen-web` tiene un puerto publicado, `0.0.0.0:80->80`: es la puerta de entrada desde internet. Los demás se hablan entre ellos por adentro."_ |
-  | 6 | _"Seis son los servicios que lista la wiki, pero ¿están todos corriendo? Mirá bien la columna STATUS."_ |
+  | **5** ✅ | _"Eso: web, api, worker, redis y db. Fijate que solo `lumen-web` tiene un puerto publicado, `0.0.0.0:80->80/tcp`: es la puerta de entrada desde internet. Los demás se hablan entre ellos por adentro."_ |
+  | 6 | _"Seis contenedores hay, sí (y seis servicios en la wiki), pero ¿están todos corriendo? Mirá bien la columna STATUS."_ |
   | 1 | _"`lumen-web` es el único con un puerto publicado al servidor, pero no el único que corre. Contá las filas de `docker ps`."_ |
 
 - **Hints:**
   1. _"Cada servicio de Lumen corre en un contenedor. Docker te puede listar los contenedores que están corriendo en el servidor."_
   2. _"Conectado a prod-01, escribí `docker ps`. Cada fila es un contenedor que está corriendo."_
-  3. _"`docker ps` muestra cinco filas: `lumen-web`, `lumen-api`, `lumen-worker`, `lumen-redis` y `lumen-db`, todas con STATUS `Up`. La respuesta es 5. Mirá también la columna PORTS: solo `lumen-web` tiene una flecha (`0.0.0.0:80->80/tcp`), o sea, un puerto del servidor conectado al contenedor."_
+  3. _"`docker ps` muestra cinco filas: `lumen-web`, `lumen-api`, `lumen-worker`, `lumen-redis` y `lumen-db`, todas con STATUS `Up`. La respuesta es 5. Mirá también la columna PORTS: solo `lumen-web` tiene flechas (`0.0.0.0:80->80/tcp, [::]:80->80/tcp`: el mismo puerto, en IPv4 e IPv6), o sea, un puerto del servidor conectado al contenedor."_
 - **Reactions:** only the act-wide ones (Docker on the notebook is the typical first stumble here).
 - **Manual:** `what-is-a-container` — _"¿Qué es un contenedor?"_ · `reading-docker-ps` — _"Cómo leer `docker ps`"_.
 
 ### M1.2 — "¿Hay algo que no esté corriendo?"
 
-- **Chat:** _"Bien. ¿Y hay algo detenido? A veces lo que no está corriendo dice más."_
+- **Chat:** _"Perfecto. ¿Y hay algo que no esté corriendo? A veces lo que no está corriendo dice más."_
 - **Goal:** also see stopped containers.
 - **New concepts:** lifecycle, exit codes.
 - **Expected path:** `docker ps -a`, which shows `lumen-migrations — Exited (0)`.
@@ -247,9 +256,9 @@ These rules apply to the Prologue and to every Act 1 mission, so each mission bl
 **Executable detail**
 
 - **Chat:**
-  1. _"Bien. ¿Y hay algo detenido?"_
+  1. _"Perfecto. ¿Y hay algo que no esté corriendo?"_
   2. _"A veces lo que no está corriendo dice más."_
-- **Question** _"¿Está roto `lumen-migrations`?"_ — sent once `lumen-migrations` has been seen, and its options offered at the same time: any listing that shows stopped containers (`docker ps -a`, `docker ps --filter status=exited`) or any `docker inspect lumen-migrations`. The question names the container, so it is only sent once the user can know it exists.
+- **Question** _"¿Está roto `lumen-migrations`?"_ — sent once `lumen-migrations` has been seen, and its options offered at the same time: any listing that shows stopped containers (`docker ps -a`, `docker ps --filter status=exited`, `docker compose ps -a`) or any `docker inspect lumen-migrations`. The question names the container, so it is only sent once the user can know it exists.
 
   | Option | Lucía's reply |
   | --- | --- |
@@ -280,11 +289,11 @@ These rules apply to the Prologue and to every Act 1 mission, so each mission bl
 
 - **Chat:**
   1. _"Otra: ¿qué versión de la API tenemos en prod?"_
-- **Question** _"¿Qué versión de la API está corriendo?"_ — offered after any of these, run after the trigger: `docker ps` (any flags), `docker images`, `docker compose ps`, or `docker inspect` of `lumen-api`, `lumen-worker` or `lumen-migrations`. The gate asks for a fresh look at the system on purpose: that is the lesson.
+- **Question** _"¿Qué versión de la API está corriendo?"_ — offered after any command run at any point in the act whose output showed the API's image: a `docker ps` with the IMAGE column (any flags, unless `--format` leaves it out), `docker compose ps`, `docker images`, or a `docker inspect` of a container that uses it (`lumen-api`, `lumen-worker` or `lumen-migrations`). The user who already saw the IMAGE column in M1.1 has really looked at the system; asking for the command again would be busywork.
 
   | Option | Lucía's reply |
   | --- | --- |
-  | **`4f2a91c`** ✅ | _"Esa. Y fijate dos cosas: `docker images` muestra tres tags de `lumen-api`, pero `images` es lo que hay descargado y `ps` es lo que corre. Y la wiki dice `9c1d2e0`… está vieja 😅 Manda el servidor."_ then _"Otra cosa: `worker` y `migrations` usan la misma imagen que la API. Una imagen, varios contenedores."_ |
+  | **`4f2a91c`** ✅ | _"¡Ahí está! Y fijate dos cosas: `docker images` muestra tres tags de `lumen-api`, pero `images` es lo que hay descargado y `ps` es lo que corre. Y la wiki dice `9c1d2e0`… está vieja 😅 Manda el servidor."_ then _"Otra cosa: `worker` y `migrations` usan la misma imagen que la API. Una imagen, varios contenedores."_ |
   | `9c1d2e0` | _"Eso dice la wiki… ¿y el servidor qué dice?"_ then _"Ojo que `docker images` te muestra lo que está descargado, no lo que está corriendo."_ |
   | `latest` | _"`latest` es una etiqueta más: hoy apunta a la misma imagen que otra, pero mañana puede apuntar a cualquier cosa. Fijate con qué tag se creó el contenedor de la API."_ |
 
@@ -315,8 +324,8 @@ These rules apply to the Prologue and to every Act 1 mission, so each mission bl
 
   | Option | Lucía's reply |
   | --- | --- |
-  | **`unless-stopped`** ✅ | _"Esa. Si el proceso se muere, Docker lo vuelve a arrancar solo. Salvo que lo hayas frenado vos a mano: eso lo respeta."_ |
-  | `always` | _"Parecida, pero no. `always` también la levanta si se cae; la diferencia está en qué pasa si alguien la frenó a mano. Fijate el valor exacto en la ficha."_ |
+  | **`unless-stopped`** ✅ | _"Así es. Si el proceso se muere, Docker la vuelve a arrancar sola. Y si la frenaste a mano, queda frenada, aunque se reinicie el server."_ |
+  | `always` | _"Casi. Las dos la levantan si se cae; la diferencia aparece cuando Docker vuelve a arrancar, por ejemplo después de reiniciar el server, con un contenedor que alguien frenó a mano. Fijate el valor exacto en la ficha."_ |
   | `no` | _"Con `no`, si el proceso se muere queda `Exited` y nadie lo levanta. Tiene sentido para algo que corre una vez y termina, pero no para la API. Mirá de nuevo la ficha."_ |
   | `on-failure` | _"`on-failure` la levantaría solo si sale con un código distinto de 0. Existe, pero no es la que tiene la API. Mirá el valor exacto."_ |
 
@@ -324,7 +333,7 @@ These rules apply to the Prologue and to every Act 1 mission, so each mission bl
 
   | Option | Lucía's reply |
   | --- | --- |
-  | **`healthy`** ✅ | _"Bien. Docker le pregunta a la API cada 30 segundos si está bien, y viene contestando que sí. Ojo: si un día dijera `unhealthy`, Docker solo no la reinicia; eso lo tenemos que ver nosotros."_ |
+  | **`healthy`** ✅ | _"Bien. Docker le pregunta a la API cada 30 segundos si está bien, y viene contestando que sí. Ojo: si un día dijera `unhealthy`, Docker no la reinicia por su cuenta; eso lo tenemos que ver nosotros."_ |
   | `starting` | _"`starting` es lo que muestra en los primeros segundos, antes de confirmar el primer chequeo. Esta API lleva días arriba."_ |
   | `unhealthy` | _"Si estuviera `unhealthy`, los chequeos estarían fallando y yo estaría nerviosa 😅 Fijate bien el estado."_ |
   | No tiene chequeo de salud | _"La API sí tiene. Mirá `docker ps`: al lado del `Up` hay algo entre paréntesis, y eso solo aparece cuando hay un chequeo de salud."_ |
@@ -332,7 +341,7 @@ These rules apply to the Prologue and to every Act 1 mission, so each mission bl
 - **Hints:**
   1. _"Docker guarda todo lo que sabe de cada contenedor: con qué configuración se creó y cómo está ahora. Hay un comando para ver esa ficha."_
   2. _"`docker inspect lumen-api` muestra la ficha completa, en JSON. Es larga: buscá `RestartPolicy` y `Health`, o pedí un solo campo con `-f`, por ejemplo `docker inspect -f '{{.HostConfig.RestartPolicy.Name}}' lumen-api`."_
-  3. _"`docker inspect -f '{{.HostConfig.RestartPolicy.Name}}' lumen-api` devuelve `unless-stopped`: si el proceso muere, Docker lo vuelve a arrancar, salvo que lo hayas frenado a mano. `docker inspect -f '{{.State.Health.Status}}' lumen-api` devuelve `healthy`: su chequeo de salud viene pasando. El `(healthy)` también se ve en la columna STATUS de `docker ps`."_
+  3. _"`docker inspect -f '{{.HostConfig.RestartPolicy.Name}}' lumen-api` devuelve `unless-stopped`: si el proceso muere, Docker lo vuelve a arrancar, y si lo frenaste a mano, queda frenado incluso después de reiniciar el server. `docker inspect -f '{{.State.Health.Status}}' lumen-api` devuelve `healthy`: su chequeo de salud viene pasando. El `(healthy)` también se ve en la columna STATUS de `docker ps`."_
 - **Reactions:**
   - **Lost in the JSON:** the second full `docker inspect lumen-api` (without `-f`) before answering question 1. Lucía: _"Es mucho JSON, ¿no? 😄 Con `-f` le pedís a `inspect` un solo campo. Lo vas a usar todo el tiempo."_ Once.
 - **Manual:** `what-inspect-stores` — _"Qué guarda `docker inspect`"_ · `healthchecks` — _"Healthchecks: ¿está sano?"_ · `restart-policies` — _"Políticas de reinicio"_.
@@ -353,15 +362,17 @@ These rules apply to the Prologue and to every Act 1 mission, so each mission bl
 - **Chat:**
   1. _"Ahora escuchá a la app."_
   2. _"Abrí la tienda en el navegador (https://lumen.example) y mirá qué registra la API mientras navegás."_
-- **Validation (state, no question):** while a follow stream on the API's logs is open (`docker logs -f lumen-api`, `--follow`, with or without `--tail`/`--since`), at least one **new** request line is logged by `lumen-api`. The expected source is the Browser: opening the store makes the front end ask the API for the catalog. A `curl` from inside a container in another Terminal also produces the line (D18) and is accepted: the state is the same. Running `docker logs lumen-api` without `-f` first is encouraged but not required.
+- **Validation (state, no question):** while a follow stream on the API's logs is open (`docker logs -f lumen-api`, `--follow`, with or without `--tail`/`--since`; `docker compose logs -f api` counts too, per the conventions), at least one **new** request line is logged by `lumen-api`. The expected source is the Browser: B3 ships a minimal store connected to the simulated API, and opening it makes the front end ask the API for the catalog. A `curl` from inside a container in another Terminal (any path except `/health`, which does not log) also produces the line (D18) and is accepted: the state is the same. Running `docker logs lumen-api` without `-f` first is encouraged but not required.
+- **Simplification (one-shot follow):** `ssh prod-01 docker logs -f lumen-api` from the notebook does not run; the Terminal prints, outside the story, `simulador: para seguir logs en vivo, conectate primero con ssh prod-01: no se ejecutó.` Real `ssh` would stream the logs until `Ctrl+C`; the simulator only supports one-shot commands that finish, and says so instead of pretending.
 - **Terminal notice** (outside the story, the first time a follow stream starts in this chapter): a Primer Día strip over the Terminal window, not printed by Docker: _"Este comando sigue corriendo y muestra lo nuevo a medida que llega. Para cortarlo: Ctrl+C."_
 - **Closing reply:** _"¿Viste? Cada vez que navegás aparece una línea: método, ruta, status y cuánto tardó. Es lo primero que vas a mirar cuando algo falle."_ then _"Cortalo con Ctrl+C cuando quieras: corta el seguimiento, no la API."_
 - **Hints:**
   1. _"Lo que un programa escribe en pantalla, adentro de un contenedor, Docker lo guarda. Necesitás leer eso, y verlo mientras pasa."_
   2. _"`docker logs lumen-api --tail 20` muestra las últimas 20 líneas. `docker logs -f lumen-api` se queda mostrando las nuevas en vivo: dejalo corriendo y navegá la tienda en el Navegador."_
-  3. _"Con `docker logs -f lumen-api` la terminal queda siguiendo los logs. Poné la Terminal y el Navegador lado a lado, abrí https://lumen.example y entrá a algún producto: por cada pedido aparece una línea con el método (GET), la ruta, el status (200) y el tiempo. Ctrl+C corta el seguimiento; la API sigue corriendo."_
+  3. _"Con `docker logs -f lumen-api` la terminal queda siguiendo los logs. Poné la Terminal y el Navegador lado a lado, abrí https://lumen.example y entrá a algún producto: por cada request aparece una línea con el método (GET), la ruta, el status (200) y el tiempo. Ctrl+C corta el seguimiento; la API sigue corriendo."_
 - **Reactions:**
   - **A snapshot, not a stream:** the user ran `docker logs lumen-api` without `-f` and then generates a request from the Browser with no follow open. Lucía: _"Lo que te mostró `docker logs` es una foto de ese momento: lo nuevo no aparece solo. ¿Y si lo querés ver mientras pasa?"_ Once.
+  - **Following the wrong container:** a follow stream on `lumen-web` is open and receives a new request line (and no follow on `lumen-api` is open). Lucía: _"Eso es nginx, la puerta de entrada: anota cada request que llega. Ahora mirá qué hace la API con esos requests: `lumen-api`."_ Once.
 - **Manual:** `where-logs-come-from` — _"¿De dónde salen los logs?"_.
 
 ### M1.6 — "Adentro del contenedor"
@@ -380,16 +391,17 @@ These rules apply to the Prologue and to every Act 1 mission, so each mission bl
 - **Chat:**
   1. _"¿Con qué base de datos habla la API?"_
   2. _"Fijate desde adentro."_
-- **Question 1** _"¿Qué host de base de datos usa la API?"_ — offered after any `docker exec` into `lumen-api`, `lumen-worker` or `lumen-migrations` (the three share the same `DB_HOST`; `migrations` is not running, so `exec` there fails and does not count), or any `docker inspect` of `lumen-api` that shows its environment (full JSON or `-f '{{.Config.Env}}'`).
+- **Question 1** _"¿Qué host de base de datos usa la API?"_ — offered **after the trigger** once either of these ran: any `docker exec` into `lumen-api` or `lumen-worker` (both have the same `DB_HOST`; `lumen-migrations` shares it too, but it is not running, so `exec` there fails and does not count), or a `docker inspect` of `lumen-api` or `lumen-worker` that showed its environment (full JSON or `-f '{{.Config.Env}}'`). "After the trigger" matters: a full `inspect` from M1.4 would otherwise open the question before the user tries `exec`, which is this mission's concept. The inspect route stays valid (the state is the same) and gets a variant reply that still shows the `exec` way.
+- **Disabled text:** _"Vas a poder responder cuando lo hayas mirado desde adentro del contenedor."_
 
   | Option | Lucía's reply |
   | --- | --- |
-  | **`db`** ✅ | _"Esa. Ahora, la pregunta del millón:"_ → question 2 |
+  | **`db`** ✅ | If a `docker exec` ran in this mission: _"Correcto. Ahora, la pregunta del millón:"_ → question 2. If only the inspect route ran: _"Correcto. La sacaste de la ficha, que también vale. Desde adentro se ve igual: probá `docker exec lumen-api printenv DB_HOST`; lo vas a usar mucho. Ahora, la pregunta del millón:"_ → question 2 |
   | `localhost` | _"Mirá bien lo que dice la variable `DB_HOST` adentro del contenedor. No es lo que uno pondría en su notebook 😉"_ |
   | `lumen-db` | _"Casi: ese es el nombre del contenedor de la base. Pero la API no usa ese nombre: fijate qué dice exactamente `DB_HOST`."_ |
   | `prod-01` | _"La base corre en este mismo servidor, sí, pero la API no la busca por el nombre del servidor. Fijate qué dice `DB_HOST`."_ |
 
-- **Question 2** _"¿Y por qué `db` y no `localhost`, si la base corre en el mismo servidor?"_ — offered right after question 1. Options fixed by the design:
+- **Question 2** _"¿Y por qué `db` y no `localhost`?"_ — offered right after question 1. Options fixed by the design:
 
   | Option | Lucía's reply |
   | --- | --- |
@@ -412,7 +424,7 @@ These rules apply to the Prologue and to every Act 1 mission, so each mission bl
 - **New concepts:** Docker Compose, project, labels.
 - **Context:** the Wiki has the project path as a _TODO_, so it has to be found in the system.
 - **Expected path:** `docker inspect -f '{{json .Config.Labels}}' lumen-api` → `com.docker.compose.project.working_dir=/srv/lumen` → `cd /srv/lumen && cat compose.yaml` → `docker compose ps`.
-- **Validation:** the user ran `docker compose ps` from `/srv/lumen`.
+- **Validation:** the user ran `docker compose ps` successfully against project `lumen` (see the executable detail).
 - **Map:** a frame is revealed around everything: "proyecto `lumen` — compose.yaml". Clicking a service in the YAML highlights its box.
 - **Manual:** _What is Compose?_ A whole system in one file. How each YAML block turns into a container. _Service vs container:_ `api` is the service and `lumen-api` the container (because of `container_name`); on the network, both names resolve. That is why `DB_HOST=db` works.
 
@@ -421,35 +433,39 @@ These rules apply to the Prologue and to every Act 1 mission, so each mission bl
 - **Chat:**
   1. _"Última de la recorrida: ¿cómo se levanta este sistema? Si mañana se reinicia el server, ¿qué lo vuelve a poner en pie?"_
   2. _"La ruta del proyecto en la wiki es un TODO, ya sé 😅 Encontrá dónde vive el proyecto en el server y mirá su estado desde ahí."_
-- **Validation (state, no question):** `docker compose ps` ran successfully with the working directory `/srv/lumen` (for example `cd /srv/lumen` and then `docker compose ps`, or `cd /srv/lumen && docker compose ps`). Finding the path by exploring (`ls /srv`) instead of the labels is valid: the state is what counts.
+- **Validation (state, no question):** `docker compose ps` (any flags) ran successfully against project `lumen`, by any of these routes:
+  - from `/srv/lumen` or a subfolder (Compose looks for `compose.yaml` upwards): `cd /srv/lumen` and then `docker compose ps`, or `cd /srv/lumen && docker compose ps`;
+  - from anywhere, naming the file or the project: `docker compose -f /srv/lumen/compose.yaml ps`, `docker compose --project-directory /srv/lumen ps` or `docker compose -p lumen ps`.
+  Finding the path by exploring (`ls /srv`) or with `docker compose ls` instead of the labels is valid: the state is what counts.
 - **Closing reply:**
   1. _"Eso. Todo esto lo levantó Docker Compose con ese `compose.yaml`: cada bloque es un servicio, y cada servicio, un contenedor."_
-  2. _"Y lo del reinicio: Compose no queda corriendo, hace su trabajo y termina. Si el server se reinicia, el que vuelve a levantar todo es Docker, que arranca con el sistema y cumple la política `unless-stopped` que viste en la API. Compose la escribió; Docker la cumple."_
+  2. _"Y lo del reinicio: Compose no queda corriendo, hace su trabajo y termina. Si el server se reinicia, el que vuelve a levantar todo es Docker, que arranca con el sistema y cumple la política `unless-stopped` que viste en la API (la tienen todos menos `migrations`). Compose la escribió; Docker la cumple."_
   3. _"Ah, y ahora sabés algo que la wiki no: dónde está el proyecto 😉"_
 - **Hints:**
   1. _"Si los contenedores los creó una herramienta, seguro les dejó su firma. La wiki no sabe dónde está el proyecto, pero los contenedores sí."_
   2. _"`docker inspect -f '{{json .Config.Labels}}' lumen-api` muestra las etiquetas (labels) del contenedor. Buscá la que termina en `working_dir`, andá a esa carpeta con `cd` y probá `docker compose ps`."_
   3. _"Las labels de `lumen-api` incluyen `com.docker.compose.project.working_dir`: `/srv/lumen`. Ahí está el `compose.yaml` que describe todo el sistema (`cat compose.yaml` para verlo). `docker compose` busca ese archivo en la carpeta donde estás, así que: `cd /srv/lumen` y `docker compose ps`."_
 - **Reactions:**
-  - **Compose from the wrong folder:** `docker compose ps` fails because there is no `compose.yaml` in the current directory (real error: `no configuration file provided: not found`, ⚠️ verify). Lucía: _"Compose busca el `compose.yaml` en la carpeta donde estás parado. ¿Dónde está el del proyecto?"_ Once.
+  - **Compose from the wrong folder:** `docker compose ps` fails because there is no `compose.yaml` in the current directory or above it (real error: `no configuration file provided: not found`). Lucía: _"Compose busca el `compose.yaml` en la carpeta donde estás parado. ¿Dónde está el del proyecto?"_ Once.
+  - **`docker compose ls`** (before the validating `compose ps`): output `NAME                STATUS              CONFIG FILES` / `lumen               running(5)          /srv/lumen/compose.yaml`. Lucía: _"Eso, `compose ls` te dice dónde está el archivo. Ahora mirá el estado del proyecto desde ahí."_ Once.
 - **Manual:** `what-is-compose` — _"¿Qué es Docker Compose?"_ (includes projects and labels) · `service-vs-container` — _"Servicio vs contenedor"_.
 
 ### Act 1 challenge — "El reporte para Lucía" _(unguided)_
 
 - **Chat:** _"Para cerrar la recorrida, armame un mini reporte."_ Three questions with options and no command hints (only the conceptual hint):
   1. _"¿Qué versión corre el **worker** y cuál es su restart policy?"_ (`ps`/`inspect`)
-  2. _"¿Qué contenedor está publicado al host, y en qué puerto?"_ (`ps`)
+  2. _"¿Qué contenedores no se tocaron en el último deploy?"_ → `lumen-redis` and `lumen-db` (STATUS of `ps`)
   3. _"¿Hay alguna versión de la API descargada que **no** esté en uso?"_ → `9c1d2e0` (`images` versus `ps`)
-- **Validation:** all three answers are correct. On a mistake, Lucía asks again and the conceptual hint appears.
+- **Validation:** all three answers are correct, each one after looking at the system again. On a mistake, Lucía asks again and the conceptual hint appears.
 - **Seeding:** question 3 raises the topic of rollback (Act 4) and cleanup (Act 7).
 
 **Executable detail**
 
 - **Chat:**
   1. _"Para cerrar la recorrida, armame un mini reporte. Tres preguntas, sin ayudita 😉"_
-- **Questions:** sent one after another; each is offered **immediately** (it is recall, the user already knows how to look). On a wrong option Lucía replies briefly, without the answer or the command, and Primer Día shows that question's conceptual hint (the only help level in the challenge; "Pedir ayuda" also shows it). A correct option gets _"Anotado."_ and the next question.
+- **Questions:** sent one after another. Each is **gated on a relevant command run after the challenge trigger** (stated per question; default disabled text): it is recall of how to look, not of what was seen twenty minutes ago, so answering from memory is not enough. On a wrong option Lucía replies briefly, without the answer or the command, and Primer Día shows that question's conceptual hint (the only help level in the challenge; "Pedir ayuda" also shows it). A correct option gets _"Anotado."_ and the next question.
 
-  **1.** _"¿Qué versión corre el worker y cuál es su restart policy?"_ — hint: _"La versión sale de la imagen con la que se creó el contenedor; la política de reinicio, de su configuración."_
+  **1.** _"¿Qué versión corre el worker y cuál es su restart policy?"_ — gate: a `docker inspect lumen-worker` (full or with `-f`), or `docker compose config` against project `lumen` (it prints the file already interpolated); both show the image and the policy together. `cat compose.yaml` alone does not open it, because its image tag may be a variable (the file's exact content is fixed with Act 4, see `${TAG:-latest}` in section 5) — hint: _"La versión sale de la imagen con la que se creó el contenedor; la política de reinicio, de su configuración."_
 
   | Option | Lucía's reply |
   | --- | --- |
@@ -458,16 +474,16 @@ These rules apply to the Prologue and to every Act 1 mission, so each mission bl
   | `4f2a91c`, `no` | _"La versión está bien. La política, revisala en el contenedor del worker."_ |
   | `latest`, `always` | _"Revisá las dos: lo que dice el contenedor, no lo que uno supone."_ |
 
-  **2.** _"¿Qué contenedor está publicado al host, y en qué puerto?"_ — hint: _"Publicar un puerto es conectar un puerto del servidor con uno del contenedor. Buscá dónde se ve esa conexión."_
+  **2.** _"¿Qué contenedores no se tocaron en el último deploy?"_ — gate: any listing with the STATUS column (`docker ps`, any flags; `docker compose ps`), or a `docker inspect` of `lumen-redis` or `lumen-db` — hint: _"Lo que recrea un deploy arranca de cero: fijate hace cuánto está arriba cada contenedor."_
 
   | Option | Lucía's reply |
   | --- | --- |
-  | **`lumen-web`, en el 80** ✅ | _"Anotado."_ |
-  | `lumen-api`, en el 3000 | _"Que un contenedor escuche en un puerto no quiere decir que esté publicado en el servidor."_ |
-  | `lumen-db`, en el 3306 | _"Si la base estuviera publicada al mundo, yo no dormiría 😅 Revisalo."_ |
-  | Ninguno: todo es interno | _"Entonces, ¿por dónde entran los clientes a la tienda?"_ |
+  | **`lumen-redis` y `lumen-db`** ✅ | _"Anotado. Están `Up 3 weeks`: el deploy recreó solo lo que cambió de imagen."_ |
+  | Ninguno: el deploy recrea todo | _"Fijate cuánto hace que está arriba cada uno."_ |
+  | `lumen-migrations` | _"Ese corrió en el deploy y terminó. Mirá los que siguen `Up`."_ |
+  | `lumen-web` y `lumen-api` | _"Mirá la columna STATUS de esos dos."_ |
 
-  **3.** _"¿Hay alguna versión de la API descargada que **no** esté en uso?"_ — hint: _"Que una imagen esté descargada no quiere decir que algún contenedor la use."_
+  **3.** _"¿Hay alguna versión de la API descargada que **no** esté en uso?"_ — gate: `docker images` (any form, including `docker images lumen-api`) — hint: _"Que una imagen esté descargada no quiere decir que algún contenedor la use."_
 
   | Option | Lucía's reply |
   | --- | --- |
@@ -480,8 +496,8 @@ These rules apply to the Prologue and to every Act 1 mission, so each mission bl
 **Act close**
 
 - Lucía, after the third correct answer:
-  1. _"Buen reporte 👌 En un rato ya sabés qué corre en prod-01, de qué está hecho, cómo está configurado y quién lo levanta."_
-  2. _"Y encontraste dos cosas viejas en la wiki: la versión y la ruta del proyecto. Anotalas, que después la actualizamos."_
+  1. _"Buen reporte 👌 En un rato aprendiste qué corre en prod-01, de qué está hecho, cómo está configurado y quién lo levanta."_
+  2. _"Y encontraste dos cosas para arreglar en la wiki: una versión vieja y la ruta que faltaba. Anotalas, que después la actualizamos."_
   3. _"El resto del día tenés las charlas de onboarding con RR. HH. 🙃 Mañana arrancás en serio."_
 - **Primer Día** (outside the story) shows the act card: _"Acto 1 completo · Reconocimiento"_, the list _"Lo que aprendiste"_ with the titles of the Manual entries unlocked in the act (each one opens its entry), and two buttons: _"Repasar el Manual"_ and _"Seguir: Acto 2 — Error en el checkout"_ (shown as _"Próximamente"_ while Act 2 is not implemented). The map is complete.
 - **Transition:** Act 2 starts from its own snapshot with its own "al día siguiente" transition (section 3). Nothing from Act 1's state carries over.
@@ -501,9 +517,9 @@ Full text as the Manual shows it (Spanish, the course's voice, outside the story
 >
 > Docker empaqueta la aplicación junto con todo lo que necesita para correr en una **imagen**. A partir de una imagen arrancás uno o más **contenedores**: la aplicación corriendo, aislada del resto.
 >
-> La misma imagen corre igual en la notebook de un dev, en el servidor de pruebas y en producción. Por eso los deploys se vuelven repetibles: en vez de instalar cosas a mano en el servidor, cambiás la imagen.
+> La misma imagen corre igual en la notebook de un dev, en el servidor de pruebas y en producción (mientras sean de la misma arquitectura de procesador). Por eso los deploys se vuelven repetibles: en vez de instalar cosas a mano en el servidor, cambiás la imagen.
 >
-> Un contenedor no es una máquina virtual. No arranca otro sistema operativo: es un proceso del servidor que ve su propio sistema de archivos, su propia red y sus propios procesos, con límites de recursos. Por eso arranca en segundos y en un mismo servidor entran muchos.
+> Un contenedor no es una máquina virtual: lo vas a ver en «¿Qué es un contenedor?».
 >
 > Docker tiene dos partes: el **daemon** (`dockerd`), que corre en el servidor y hace el trabajo, y el cliente **`docker`**, el comando que escribís. Cuando tipeás `docker ps`, el cliente le pregunta al daemon. Si en una máquina no está Docker instalado, el comando ni existe.
 >
@@ -519,19 +535,19 @@ Full text as the Manual shows it (Spanish, the course's voice, outside the story
 >
 > **¿Por qué no te pidió contraseña?** Porque entrás con una **clave**. Tenés un par: la privada (`~/.ssh/id_ed25519`), que nunca sale de tu notebook, y la pública, que Sistemas cargó en el servidor. Al conectarte, el servidor te pide una prueba que solo puede dar quien tiene la privada. Es más seguro que una contraseña y es lo habitual en servidores.
 >
-> **¿Por qué alcanza con `ssh prod-01`?** Porque `~/.ssh/config` define ese alias: a qué dirección conectarse (`prod-01.lumen.example`), con qué usuario y con qué clave. Sin ese archivo tendrías que escribir `ssh -i ~/.ssh/id_ed25519 dev@prod-01.lumen.example`.
+> **¿Por qué alcanza con `ssh prod-01`?** Porque `~/.ssh/config` define ese alias: a qué dirección conectarse (`prod-01.lumen.example`), con qué usuario y con qué clave. Sin ese archivo tendrías que escribir `ssh dev@prod-01.lumen.example` (y, si la clave no estuviera en el lugar por defecto, `-i` con su ruta).
 >
 > **La huella del servidor.** La primera vez que te conectás a un servidor, `ssh` te muestra la huella (_fingerprint_) de su clave y te pregunta si confiás. Si aceptás, la guarda en `~/.ssh/known_hosts`, y en cada conexión siguiente la compara: si cambió, te frena con un aviso grande, porque podría ser otra máquina haciéndose pasar por el servidor. En esta notebook Sistemas ya dejó cargada la de `prod-01`, por eso no te preguntó nada.
 >
-> **Salir:** `exit`, `logout` o `Ctrl+D` cierran la sesión y volvés a tu notebook. **Un solo comando:** `ssh prod-01 docker ps` lo corre en el servidor y vuelve.
+> **Salir:** `exit`, `logout` o `Ctrl+D` cierran la sesión y volvés a tu notebook; cada ventana nueva de la Terminal también arranca en tu notebook, así que si abrís otra, conectate de nuevo. **Un solo comando:** `ssh prod-01 docker ps` lo corre en el servidor y vuelve.
 >
-> Cada ventana nueva de la Terminal arranca en tu notebook: si abrís otra, conectate de nuevo.
+> En `prod-01`, tu usuario está en el grupo `docker`: por eso usás `docker` sin `sudo`. Ojo, que estar en ese grupo equivale a ser root en el servidor.
 
 #### `what-is-a-container` — "¿Qué es un contenedor?" _(M1.1)_
 
 > Un contenedor es un **proceso** (o un grupo de procesos) que corre en el servidor con una vista aislada: ve su propio sistema de archivos, su propia red y solo sus propios procesos.
 >
-> Ese aislamiento lo da el kernel de Linux, con dos mecanismos: los **namespaces** (qué puede ver el proceso) y los **cgroups** (cuánto puede usar: memoria, CPU).
+> Ese aislamiento lo da el kernel de Linux, sobre todo con dos mecanismos: los **namespaces** (qué puede ver el proceso) y los **cgroups** (cuánto puede usar: memoria, CPU).
 >
 > **No es una máquina virtual.** Una VM arranca un sistema operativo entero arriba de hardware simulado. Un contenedor no: todos los contenedores comparten el kernel del servidor. Por eso arrancan en segundos y ocupan poco.
 >
@@ -548,7 +564,7 @@ Full text as the Manual shows it (Spanish, the course's voice, outside the story
 > - **COMMAND:** el proceso que corre adentro (recortado si es largo).
 > - **CREATED:** hace cuánto se creó el contenedor.
 > - **STATUS:** el estado. `Up 2 days` quiere decir que está corriendo desde hace dos días. Si tiene chequeo de salud, se agrega entre paréntesis: `Up 2 days (healthy)`.
-> - **PORTS:** `0.0.0.0:80->80/tcp` quiere decir que el puerto 80 **del servidor** está conectado al puerto 80 **del contenedor**: está **publicado** y se puede llegar desde afuera. `[::]:80->80/tcp` es lo mismo para IPv6. Un puerto sin flecha, como `3000/tcp`, es un puerto que la imagen declara, pero que no está publicado: solo se llega desde la red interna de Docker. Incluso puede aparecer en un contenedor que no escucha en él, porque es un dato de la imagen.
+> - **PORTS:** `0.0.0.0:80->80/tcp` quiere decir que el puerto 80 **del servidor** está conectado al puerto 80 **del contenedor**: está **publicado** y se puede llegar desde afuera. `[::]:80->80/tcp` es lo mismo para IPv6. Un puerto sin flecha, como `3000/tcp`, es un puerto que la imagen declara, pero que no está publicado: solo se llega desde la red interna de Docker.
 > - **NAMES:** el nombre del contenedor.
 >
 > `docker ps` muestra **solo los que están corriendo**.
@@ -589,7 +605,7 @@ Full text as the Manual shows it (Spanish, the course's voice, outside the story
 >
 > **De una imagen salen muchos contenedores.** En Lumen, `lumen-api`, `lumen-worker` y `lumen-migrations` usan la misma imagen, `lumen-api:4f2a91c`: cambia el comando con el que arrancan y su configuración.
 >
-> Lo que un contenedor escribe adentro queda en **su** capa, no en la imagen. Si se borra el contenedor y se crea otro, arranca limpio desde la imagen.
+> Lo que un contenedor escribe adentro queda en **su** capa, no en la imagen. Si se borra el contenedor y se crea otro, arranca limpio desde la imagen, salvo lo que esté guardado en un **volumen**, como los datos de la base (`lumen_dbdata`). Eso lo vas a ver más adelante.
 >
 > - `docker images` muestra **lo que hay** descargado en el servidor.
 > - `docker ps` muestra **lo que corre**.
@@ -623,7 +639,7 @@ Full text as the Manual shows it (Spanish, the course's voice, outside the story
 > `docker inspect` muestra, en JSON, **todo lo que Docker sabe** de un contenedor. Tiene dos grandes partes:
 >
 > - **Configuración:** cómo se creó. En `Config`: la imagen, el comando, las variables de entorno, las labels. En `HostConfig`: la política de reinicio, los límites de memoria, los puertos publicados.
-> - **Estado:** cómo está ahora. En `State`: si corre, desde cuándo, con qué código terminó, su salud. Y `RestartCount`, cuántas veces lo reinició Docker.
+> - **Estado:** cómo está ahora. En `State`: si corre, desde cuándo, con qué código terminó, su salud. Y, fuera de `State`, en el primer nivel: `RestartCount`, cuántas veces lo reinició Docker (`{{.RestartCount}}`).
 >
 > `docker ps` resume; `inspect` es la fuente de verdad.
 >
@@ -645,7 +661,7 @@ Full text as the Manual shows it (Spanish, the course's voice, outside the story
 >
 > Lo corre el daemon de Docker, no la aplicación. Se ve en `docker ps`, entre paréntesis, y en `inspect`, en `State.Health`, con los últimos resultados.
 >
-> **Importante:** Docker solo **no reinicia** un contenedor `unhealthy`. La política de reinicio actúa cuando el proceso termina, no cuando el chequeo falla. Reemplazar contenedores enfermos es trabajo de un orquestador o de tu monitoreo.
+> **Importante:** Docker **no reinicia** por su cuenta un contenedor `unhealthy`. La política de reinicio actúa cuando el proceso termina, no cuando el chequeo falla. Reemplazar contenedores enfermos es trabajo de un orquestador o de tu monitoreo.
 >
 > Si un contenedor no tiene healthcheck, `docker ps` no muestra nada entre paréntesis. En Lumen, solo la API tiene.
 
@@ -708,7 +724,7 @@ Full text as the Manual shows it (Spanish, the course's voice, outside the story
 >
 > Tampoco es el `localhost` del servidor: `prod-01` tiene el suyo.
 >
-> Para hablar con otro contenedor se usa su **nombre**: Docker tiene un DNS interno que traduce ese nombre a la IP del contenedor. Ese es el `db` de `DB_HOST=db`.
+> Para hablar con otro contenedor se usa su **nombre**: en las redes que crea Compose (o que creás vos), Docker tiene un DNS interno que traduce ese nombre a la IP del contenedor. Ese es el `db` de `DB_HOST=db`. En la red `bridge` por defecto no hay DNS, pero eso es para más adelante.
 >
 > Las IP de los contenedores pueden cambiar cuando se reemplazan; los nombres no. Por eso la configuración usa nombres.
 >
@@ -726,7 +742,7 @@ Full text as the Manual shows it (Spanish, the course's voice, outside the story
 >
 > **Labels:** Compose les pone etiquetas a los contenedores que crea, como `com.docker.compose.project` (el proyecto), `com.docker.compose.service` (el servicio) y `com.docker.compose.project.working_dir` (la carpeta). Así sabe cuáles son suyos, y así encontraste el proyecto aunque la wiki no lo dijera.
 >
-> `docker compose` busca el `compose.yaml` en la carpeta donde estás. Por eso `docker compose ps` funciona en `/srv/lumen` y falla en otro lado. A diferencia de `docker ps`, muestra solo los contenedores del proyecto y agrega la columna SERVICE.
+> `docker compose` busca el `compose.yaml` en la carpeta donde estás (y, si no está, en las de arriba). Por eso `docker compose ps` funciona en `/srv/lumen` y falla en tu `~`. También podés nombrar el proyecto o el archivo desde cualquier lado: `docker compose -p lumen ps` o `docker compose -f /srv/lumen/compose.yaml ps`. Y `docker compose ls` lista los proyectos que están corriendo, con la ruta de su archivo. A diferencia de `docker ps`, `docker compose ps` muestra solo los contenedores del proyecto y agrega la columna SERVICE. Igual que `docker ps`, sin `-a` muestra solo los que corren.
 >
 > **Compose no queda corriendo:** hace su trabajo y termina. Lo que mantiene los contenedores arriba, y los vuelve a levantar si el servidor se reinicia, es el daemon de Docker, cumpliendo la política de reinicio que Compose dejó configurada.
 
@@ -916,10 +932,11 @@ This chapter uses the mission card and the act structure from the [chapter templ
 
 ## 7. Commands the MVP must support (Acts 1 to 3)
 
-- **docker:** `ps` (`-a`, `--format`, `--filter`), `images`, `inspect` (`-f`/`--format`, `json`), `logs` (`--tail`, `--since`, `-f`), `exec` (`-it`, `-u`; inside: `sh`, `printenv`, `env`, `curl`, `ls`, `cat`, `grep`, `redis-cli llen`), `restart`, `stop`, `start`, `rm` (`-f`), `run` (`-d`, `--name`, `-p`), `stats --no-stream`, `update --restart`
-- **docker compose:** `ps`, `up -d [service]` (`--force-recreate`), `logs`, `config`, `down` (with the script's warning)
-- **Shell:** `cd`, `ls`, `cat`, `grep` (with pipe), `clear`, `help`, `history`
-- **Notebook (decided in iteration 4):** `ssh prod-01` (interactive) and `ssh prod-01 <command>` (one-shot); `exit`, `logout` and `Ctrl+D` to close the session. `docker` does not exist on the notebook.
+- **docker:** `ps` (`-a`, `--format`, `--filter`), `images`, `inspect` (`-f`/`--format`, `json`), `logs` (`--tail`, `--since`, `-f`), `exec` (`-it`, `-u`; inside: `sh`, `printenv [VAR]`, `env`, `curl`, `ls`, `cat`, `grep`, `redis-cli llen`), `restart`, `stop`, `start`, `rm` (`-f`), `run` (`-d`, `--name`, `-p`), `stats --no-stream`, `update --restart`
+- **docker aliases (decided in iteration 5):** `container ls|ps|list` = `ps`; `image ls|list` = `images`; `container inspect|logs|exec|restart|stop|start|rm` = the short form. A container is accepted by name, full ID or unique ID prefix.
+- **docker compose:** `ps` (`-a`), `ls` (output `NAME                STATUS              CONFIG FILES` / `lumen               running(5)          /srv/lumen/compose.yaml`), `up -d [service]` (`--force-recreate`), `logs [service]` (`-f`), `exec <service>`, `config`, `down` (with the script's warning). Global options `-p <project>`, `-f <file>` and `--project-directory <dir>`. Without them, Compose looks for `compose.yaml` in the current directory and its parents; if none is found: `no configuration file provided: not found`.
+- **Shell:** `cd`, `ls`, `cat`, `grep` (with pipe), `clear`, `help`, `history`. On `prod-01`, an unknown command prints `<command>: command not found`.
+- **Notebook (decided in iteration 4):** `ssh prod-01` (interactive) and `ssh prod-01 <command>` (one-shot); `exit`, `logout` and `Ctrl+D` to close the session. `docker` does not exist on the notebook: `bash: docker: command not found`. One-shot commands that never finish (`ssh prod-01 docker logs -f …`) are not supported: the Terminal prints `simulador: para seguir logs en vivo, conectate primero con ssh prod-01: no se ejecutó.` (simplification, see M1.5).
 - **Terminal:** `Ctrl+C` to stop `logs -f`; history with arrows; basic autocompletion (nice to have, not required)
 - **Implicit behaviors:** `run` does a `pull` if the image does not exist; a `run` that fails to publish the port leaves the container in the `Created` state
-- **Engine, Act 1:** the read-only guard (mutating commands do not run, see "Act 1 conventions") and the per-mission question gates are engine behavior, not simulator behavior: the simulator stays honest and would run the command
+- **Engine, Act 1:** the read-only guard (the list of mutating commands is in "Act 1 conventions"; the command does not run and the Terminal prints only `simulador: en el Acto 1 este comando está deshabilitado: no se ejecutó.`) and the per-mission question gates are engine behavior, not simulator behavior: the simulator stays honest and would run the command

@@ -40,10 +40,10 @@ export interface ShellSessionOptions {
   /** What happened on each line (for the mission engine). */
   onEvents?: (events: WorkstationEvent[]) => void;
   /**
-   * Checked before a line runs. Returns true if the line must not run (a mission guard
-   * stopped it; the explanation arrives through the chat).
+   * Checked before a line runs. Returns what to print instead if the line must not run (a
+   * mission guard stopped it; the explanation arrives through the chat), or null.
    */
-  stop?: (line: string) => boolean;
+  stop?: (line: string) => string | null;
 }
 
 const USER = 'dev';
@@ -112,7 +112,8 @@ export function useShellSession({
 
   const run = useCallback(
     (line: string, columns: number): TerminalRunResult => {
-      if (line.trim() !== '' && listeners.current.stop?.(line)) return { output: '' };
+      const stopped = line.trim() === '' ? null : (listeners.current.stop?.(line) ?? null);
+      if (stopped !== null) return { output: stopped };
       const ws = current();
       // `ls` lays out its columns by the real terminal width, like in bash.
       const withColumns = (env: Record<string, string>) => ({ ...env, COLUMNS: String(columns) });

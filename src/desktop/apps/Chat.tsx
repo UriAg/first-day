@@ -147,7 +147,7 @@ export function Chat({ me, conversations, onOpenLink }: ChatProps) {
                 })
               ) : (
                 <p className="chat__waiting">
-                  Las respuestas aparecen cuando lo hayas averiguado en la terminal.
+                  Vas a poder responder cuando lo hayas mirado en el servidor.
                 </p>
               )}
             </div>

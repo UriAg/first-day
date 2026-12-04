@@ -108,6 +108,7 @@ export interface CreateShellOptions {
   cwd?: string;
   fs: VirtualFS;
   env?: Record<string, string>;
+  notFound?: ShellState['notFound'];
 }
 
 /** Builds the initial state of a session, like a login: starts in home unless another cwd is given. */
@@ -129,6 +130,7 @@ export function createShell(opts: CreateShellOptions): ShellState {
       PWD: cwd,
       ...opts.env,
     },
+    ...(opts.notFound ? { notFound: opts.notFound } : {}),
   };
 }
 
@@ -275,7 +277,8 @@ function runCommand(fields: string[], ctx: CommandContext, io: Io): PipelineOutc
     return done(127);
   }
 
-  io.err(`${name}: command not found\n`);
+  const prefix = state.notFound === 'bash' ? 'bash: ' : '';
+  io.err(`${prefix}${name}: command not found\n`);
   return done(127);
 }
 

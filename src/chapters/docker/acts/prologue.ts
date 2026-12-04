@@ -53,7 +53,10 @@ export const prologue: Act<DockerWorld, LumenEvent> = {
         {
           id: 'help',
           label: 'Abrí la Terminal y escribí `help`',
-          done: any(ranLine('notebook', (l) => l === 'help', 'act'), ranLine('server', (l) => l === 'help', 'act')),
+          done: any(
+            ranLine('notebook', (l) => l === 'help', 'act'),
+            ranLine('server', (l) => l === 'help', 'act'),
+          ),
         },
         { id: 'ssh', label: 'Conectate al servidor con `ssh prod-01`', done: connected },
         {

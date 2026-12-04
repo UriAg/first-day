@@ -188,6 +188,17 @@ Small change: validated with the rubric and the mental playtest in this same ite
 | D34 | No time-of-day references in Act 1 (_"Última de la recorrida"_, _"Para cerrar la recorrida"_); the close sends the user to HR talks | The clock runs in real time from 09:40, so "del día" or "antes de irte" at 10:05 would contradict the panel clock. |
 | D35 | Manual entries unlock when their mission closes (except the two Prologue ones) | Unlocking at the start would reveal the concept's name before the user meets the need. |
 | D36 | Section 7 lists `grep` inside containers and the notebook commands (`ssh`, `exit`, `logout`) | Both were already used by the script (M1.6's path, D20); the contract with the simulator was incomplete, not extended. |
+| D37 | Every service has an explicit restart policy and healthcheck in section 0: `unless-stopped` for web, api, worker, redis and db; `no` for migrations; healthcheck only on api (30s / 5s / 3 retries) | The challenge asks the worker's policy and M1.7's close generalizes the API's; without the data the simulator would invent it. |
+| D38 | "Where a command counts" accepts aliases (`docker container ls`, `docker image ls`…), IDs and unique ID prefixes, and, once the project is known, `docker compose ps/logs/exec <service>` | Validation by state: these are the same look at the system, and the Manual itself (`reading-docker-ps`) tells the user they can use the ID. |
+| D39 | The read-only guard covers every command that mutates containers, images, networks or volumes, in short and long form, skipping Compose global options; the command does not run and the Terminal prints one line outside the story (`simulador: en el Acto 1 este comando está deshabilitado: no se ejecutó.`) | A partial list let `docker container restart` or `compose -p lumen restart` through. The Terminal line keeps the simulator honest: it does not fake Docker output for a command that did not run. |
+| D40 | M1.3's gate opens with any command, at any point in the act, whose output showed the API's image | A user who read the IMAGE column in M1.1 already looked at the system; asking again was busywork. |
+| D41 | M1.6's question opens after the trigger, with an `exec` or an `inspect` that showed the environment; the inspect route gets a variant reply that shows `docker exec … printenv DB_HOST`; own disabled text | Without "after the trigger", M1.4's full inspect opened it before the mission's concept (`exec`) was tried. The inspect route is still a valid state, so it is accepted and redirected, not blocked. |
+| D42 | M1.7 validates `docker compose ps` against project `lumen` by any route (folder or subfolder, `-f`, `--project-directory`, `-p`); `docker compose ls` is supported and gets a reaction | Validation by state: all of them are real ways to reach the project, and `compose ls` is how many people find it. |
+| D43 | Challenge questions are gated on a relevant command run after the challenge trigger; Q2 becomes "¿Qué contenedores no se tocaron en el último deploy?" (redis and db, `Up 3 weeks`) | Recall of how to look, not of what was seen; the old ports question repeated M1.1's closing reply word for word. The new one reads STATUS with intent and seeds Act 4's "recreates only what changed". |
+| D44 | Prologue hints are about finishing "Primeros pasos" (checklist → `ssh prod-01` → explained solution), quick reply "Sí, ya entré" | The Prologue's goal is the checklist, not only SSH; the old hints left a user stuck on another item without help. |
+| D45 | The notebook prints `bash: docker: command not found` (no `command-not-found` package); `dev` is in the `docker` group on prod-01 | Closes iteration 5's ⚠️ with the real bash text; the group is what makes `docker` work without `sudo`, and the Manual notes it equals root. |
+| D46 | One-shot `ssh prod-01 docker logs -f …` is not supported: the Terminal says to connect first | Stated simplification: the simulator's one-shot commands must finish; it says so instead of pretending. |
+| D47 | B3 ships a minimal store connected to the simulated API, so M1.5's expected path is the Browser | Resolves the B3/B4 pending item; the `curl` route stays valid (D29). |
 
 ### Rubric (only ⚠️ and ❌)
 
@@ -195,7 +206,7 @@ Small change: validated with the rubric and the mental playtest in this same ite
 | --- | --- | --- |
 | A3 Dependencies | ✅ | Hints and replies only use concepts already introduced; M1.6's reply that mentions `curl localhost` uses `exec`, introduced in that same mission. `restart policy` is named in M1.4 before the challenge asks it. |
 | A8 Forced traps | ✅ | M1.2, M1.3 and M1.6 explain the trap in the correct-option reply too. |
-| C1 Realism | ⚠️ | The notebook's "command not found" text and Compose's error outside a project are marked ⚠️ verify. |
+| C1 Realism | ✅ | After review: the notebook's `bash: docker: command not found` and Compose's `no configuration file provided: not found` are confirmed (D45). |
 | E4 Length | ⚠️ | Act 1 now has 9 answer points (M1.4 and M1.6 have two questions each). Still estimated at 20–25 minutes; measured at Milestone 1. |
 
 ### Mental playtest
@@ -204,8 +215,24 @@ Small change: validated with the rubric and the mental playtest in this same ite
 - **Practitioner:** answers M1.3 with `4f2a91c` straight away and still gets the "images vs ps" and outdated-Wiki explanation. In M1.7 goes `ls /srv` instead of the labels → accepted.
 - **Breaker:** runs `docker restart lumen-api` in M1.4 → guard. Runs `docker compose ps` from home in M1.7 → reaction. Tries to answer before looking → options are not there yet.
 
+### Review
+
+Teaching reviewer and technical verifier findings, all applied (D37–D47 plus copy):
+
+- **Section 0:** restart policy and healthcheck per service (table and world details); `docker ps` PORTS per container (`lumen-web`: `0.0.0.0:80->80/tcp, [::]:80->80/tcp`); `dev` in the `docker` group; the notebook's `bash: docker: command not found`; the store is live from B3.
+- **Conventions:** aliases, IDs and Compose service forms count; per-mission "Disabled text"; full read-only guard list and its Terminal line.
+- **M1.1:** trigger copy ("Para arrancar, contame…"), the "6" reply, PORTS with IPv6 in hint 3.
+- **M1.2:** trigger copy ("Perfecto. ¿Y hay algo que no esté corriendo?"); gate adds `docker compose ps -a`.
+- **M1.3:** gate on any output that showed the API's image; correct reply opens with "¡Ahí está!".
+- **M1.4:** restart-policy replies and hint 3 explain `unless-stopped` vs `always` with the reboot case; "Docker no la reinicia por su cuenta".
+- **M1.5:** "request" in hint 3; reaction for following `lumen-web`; one-shot follow simplification; `/health` does not log.
+- **M1.6:** gate after the trigger, own disabled text, "Correcto." and the inspect-route variant; Q2 shortened.
+- **M1.7:** validation by project, `docker compose ls` reaction, closing line 2 generalizes the policy; ⚠️ on the Compose error dropped (confirmed).
+- **Challenge and close:** gated questions, new Q2, close copy.
+- **Manual:** `what-is-docker` (architecture caveat, VM paragraph cut to a pointer), `ssh-notebook-vs-server` (`-i` only if needed, merged exit/new-window paragraph, `docker` group equals root), `what-is-a-container` ("sobre todo"), `reading-docker-ps` (off-focus sentence dropped), `image-vs-container` (volumes), `what-inspect-stores` (`RestartCount` at top level), `healthchecks` (copy), `container-localhost` (DNS only on user-defined networks), `what-is-compose` (upward search, `-p`/`-f`, `compose ls`, `-a`).
+- **Section 7:** aliases, `compose ls`/`exec`/`logs -f`/global options, the not-found texts, the one-shot follow notice, the guard line.
+
 ### Pending
 
-- ⚠️ verify (technical verifier): `bash: docker: command not found` vs the simulator's `docker: command not found`; the exact Compose error outside a project (`no configuration file provided: not found`).
-- Final copy review of all Act 1 texts by the teaching reviewer (they are now concrete, not intent).
-- B3 vs B4: M1.5's expected path needs the store connected to the API, which the plan puts in B4. Until then only the `curl` path completes it.
+- Exit code of `docker exec` when the binary is missing stays a TODO(reference) for the technical verifier.
+- `compose.yaml`'s exact content (literal tag or `${TAG:-latest}`) is fixed with Act 4; the challenge's Q1 gate does not depend on it (`cat compose.yaml` does not open it).

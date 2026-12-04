@@ -23,6 +23,7 @@ export {
   prompt,
   run,
   type Machine,
+  worldRequest,
   type RunResult,
 } from './machine';
 export { goMap } from './template';

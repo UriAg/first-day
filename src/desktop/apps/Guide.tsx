@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { Markdown } from './Markdown';
+import { inline } from './markdownText';
 
 export interface GuideMission {
   id: string;
   title: string;
   goal: string;
-  steps?: { label: string; done: boolean }[];
+  steps?: { id: string; label: string; done: boolean }[];
 }
 
 export interface ManualEntry {
@@ -31,6 +32,10 @@ interface GuideProps {
   onRestartAct?: () => void;
   /** Ask the user to open one tab (a new Manual entry, a hint). */
   focus?: { tab: TabId; seq: number } | undefined;
+  /** A checklist step was clicked: the desktop points at its app. */
+  onStepClick?: (stepId: string) => void;
+  /** The user opened a tab. */
+  onTab?: (tab: TabId) => void;
 }
 
 const TABS = [
@@ -57,6 +62,8 @@ export function Guide({
   actDone,
   onRestartAct,
   focus,
+  onStepClick,
+  onTab,
 }: GuideProps) {
   const [tab, setTab] = useState<TabId>('mission');
   const [entryId, setEntryId] = useState<string | undefined>(undefined);
@@ -99,7 +106,10 @@ export function Guide({
             id={`guide-tab-${t.id}`}
             aria-selected={t.id === tab}
             aria-controls={`guide-panel-${t.id}`}
-            onClick={() => setTab(t.id)}
+            onClick={() => {
+              setTab(t.id);
+              onTab?.(t.id);
+            }}
           >
             {t.label}
             {t.id === 'manual' && manual.length > 0 && (
@@ -121,13 +131,16 @@ export function Guide({
                 <p className="guide__mission-id">{mission.id}</p>
                 <h2>{mission.title}</h2>
                 <p>{mission.goal}</p>
+                {mission.steps?.every((st) => st.done) && <p>¡Listo! Ya conocés tu escritorio.</p>}
                 {mission.steps && (
                   <ul className="guide__steps" aria-label="Pasos">
                     {mission.steps.map((s) => (
-                      <li key={s.label} className={s.done ? 'done' : undefined}>
-                        <span aria-hidden="true">{s.done ? '✓' : '○'}</span>
-                        <span>{s.label}</span>
-                        {s.done && <span className="visually-hidden"> (hecho)</span>}
+                      <li key={s.id} className={s.done ? 'done' : undefined}>
+                        <button type="button" onClick={() => onStepClick?.(s.id)}>
+                          <span aria-hidden="true">{s.done ? '✓' : '○'}</span>
+                          <span>{inline(s.label)}</span>
+                          {s.done && <span className="visually-hidden"> (hecho)</span>}
+                        </button>
                       </li>
                     ))}
                   </ul>

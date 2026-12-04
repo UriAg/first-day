@@ -104,13 +104,16 @@ export function useMissions<W, E extends EngineEvent>(
     latest.current = state;
   }, [state]);
 
-  /** Checks the mission guards. If one stops the line, its message goes to the chat. */
+  /**
+   * Checks the guards. If one stops the line, its message goes to the chat and the result is
+   * what the terminal prints instead (null: the line runs).
+   */
   const stop = useCallback(
-    (line: string): boolean => {
-      const messages = guard(chapter, latest.current, opts.current.world(), line);
-      if (!messages) return false;
-      setState((s) => blocked(s, messages));
-      return true;
+    (line: string): string | null => {
+      const stopped = guard(chapter, latest.current, opts.current.world(), line);
+      if (!stopped) return null;
+      setState((s) => blocked(s, stopped.say));
+      return stopped.notice ?? '';
     },
     [chapter],
   );

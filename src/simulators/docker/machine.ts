@@ -185,31 +185,42 @@ export function advance(machine: Machine, ms: number): { machine: Machine; outpu
 }
 
 /**
- * A request from outside the server (the notebook's Browser, from B4 on) to a published port of
- * the host. Returns null if nothing listens there.
+ * A request from outside the server (the notebook's Browser) to a published port of the host.
+ * Returns a null response if nothing listens there.
  */
 export function hostRequest(
   machine: Machine,
   port: number,
   req: Omit<HttpRequest, 'from' | 'host'>,
 ): { machine: Machine; response: HttpResponse | null; events: SimEvent[] } {
-  const target = machine.world.containers.find(
-    (c) => c.state.status === 'running' && c.config.ports.some((p) => p.hostPort === port),
-  );
-  if (!target) return { machine, response: null, events: [] };
-  const binding = target.config.ports.find((p) => p.hostPort === port);
-  // The request reaches the container as if it came from the network gateway.
-  const result = httpRequest(
-    machine.world,
-    machine.behaviors,
-    target,
-    'localhost',
-    binding?.containerPort ?? port,
-    req,
-  );
+  const result = worldRequest(machine.world, machine.behaviors, port, req);
   return {
     machine: { ...machine, world: result.world },
     response: result.response,
     events: result.events,
   };
+}
+
+/** `hostRequest` over a world, for callers without a shell (the desktop's Browser). */
+export function worldRequest(
+  world: DockerWorld,
+  behaviors: Behaviors,
+  port: number,
+  req: Omit<HttpRequest, 'from' | 'host'>,
+): { world: DockerWorld; response: HttpResponse | null; events: SimEvent[] } {
+  const target = world.containers.find(
+    (c) => c.state.status === 'running' && c.config.ports.some((p) => p.hostPort === port),
+  );
+  if (!target) return { world, response: null, events: [] };
+  const binding = target.config.ports.find((p) => p.hostPort === port);
+  // The request reaches the container through the published port.
+  const result = httpRequest(
+    world,
+    behaviors,
+    target,
+    'localhost',
+    binding?.containerPort ?? port,
+    req,
+  );
+  return { world: result.world, response: result.response, events: result.events };
 }

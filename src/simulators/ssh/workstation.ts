@@ -87,7 +87,9 @@ export function createWorkstation(
   lastLogin: Workstation['lastLogin'],
   localAddress: string,
 ): Workstation {
-  return { local, remote, server, connected: false, lastLogin, localAddress };
+  // The notebook's bash has no command-not-found handler: it prints `bash: x: command not found`.
+  const notebook: ShellState = { notFound: 'bash', ...local };
+  return { local: notebook, remote, server, connected: false, lastLogin, localAddress };
 }
 
 export const prompt = (ws: Workstation): string =>
@@ -314,7 +316,18 @@ function runLocal(ws: Workstation, line: string): WorkstationResult {
     if (target.command.length > 0) {
       // `ssh prod-01 docker ps`: runs one command in a fresh login and comes back.
       const result = runMachine(login(next.remote), target.command.join(' '));
-      if (machineStreaming(result.machine) || result.machine.sessions.length > 0) {
+      if (machineStreaming(result.machine)) {
+        // Real ssh would stream until Ctrl+C; the simulator only runs one-shot commands that end.
+        return {
+          state,
+          stdout: '',
+          stderr: simulatorMessage(
+            `para seguir logs en vivo, conectate primero con ssh ${args[0] ?? ''}: no se ejecutó.`,
+          ),
+          exitCode: 2,
+        };
+      }
+      if (result.machine.sessions.length > 0) {
         return {
           state,
           stdout: '',

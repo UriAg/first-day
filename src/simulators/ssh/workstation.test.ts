@@ -54,7 +54,9 @@ describe('the terminal opens on the notebook', () => {
     expect(prompt(ws)).toBe('dev@nb:~$ ');
     const r = run(ws, 'docker ps');
     expect(r.exitCode).toBe(127);
-    expect(text(r, 'stderr')).toBe('docker: command not found\n');
+    expect(text(r, 'stderr')).toBe('bash: docker: command not found\n');
+    // On the server, Ubuntu's command-not-found handler prints it without the prefix.
+    expect(text(lines(start(), 'ssh srv-01', 'nope'), 'stderr')).toBe('nope: command not found\n');
   });
 
   it('logout is refused like in a non-login bash; exit closes the terminal', () => {

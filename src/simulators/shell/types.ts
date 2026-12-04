@@ -43,6 +43,11 @@ export interface ShellState {
   history: string[];
   /** Environment variables. `cd` keeps `PWD` and `OLDPWD`; `COLUMNS` sets the `ls` width. */
   env: Record<string, string>;
+  /**
+   * How "not found" reads. Plain bash prefixes the shell's name (`bash: x: command not found`);
+   * Ubuntu's command-not-found handler, installed on servers, prints `x: command not found`.
+   */
+  notFound?: 'bash' | 'command-not-found';
 }
 
 /** An output chunk, in the order it was produced. */

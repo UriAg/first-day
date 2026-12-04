@@ -1312,8 +1312,6 @@
   padding: 0;
 }
 .guide__steps li {
-  display: flex;
-  gap: 8px;
   padding: 4px 0;
 }
 .guide__steps li.done {
@@ -1622,4 +1620,15 @@
 .panel__launcher--pulse {
   animation: launcher-pulse 1s ease-in-out 3;
   border-radius: 8px;
+}
+.guide__steps button {
+  display: flex;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
 }

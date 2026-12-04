@@ -272,15 +272,15 @@ describe('reactions, guards and hints', () => {
   });
 
   it('act-wide guards apply in every mission', () => {
-    expect(guard(chapter, inAct1(), { count: 5 }, 'rm')).toEqual([lu('hoy no se toca')]);
+    expect(guard(chapter, inAct1(), { count: 5 }, 'rm')?.say).toEqual([lu('hoy no se toca')]);
   });
 
   it('a guard stops the line and its message goes to the chat', () => {
     const s = inAct1();
     expect(guard(chapter, s, { count: 5 }, 'ls')).toBeNull();
     const stop = guard(chapter, s, { count: 5 }, 'nuke');
-    expect(stop).toEqual([lu('¡Pará!')]);
-    expect(said(blocked(s, stop ?? [])).at(-1)).toBe('¡Pará!');
+    expect(stop?.say).toEqual([lu('¡Pará!')]);
+    expect(said(blocked(s, stop?.say ?? [])).at(-1)).toBe('¡Pará!');
   });
 
   it('help escalates one level at a time and never past the last one', () => {
