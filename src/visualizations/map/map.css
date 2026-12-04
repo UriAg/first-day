@@ -1,0 +1,243 @@
+/* The Map lives in Primer Día (outside the story): paper and ink, like the rest of the guide. */
+
+.system-map {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 260px;
+  border: 1px solid #e3d6b8;
+  border-radius: 8px;
+  background: #fffdf7;
+  overflow: hidden;
+}
+
+.system-map,
+.system-map .react-flow {
+  color-scheme: light;
+}
+.system-map .react-flow {
+  --xy-background-color: transparent;
+  background: transparent;
+}
+
+/* Fog: heavy before the first discovery, a light mist at the edges after. */
+.system-map__fog {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background:
+    radial-gradient(60% 50% at 30% 40%, rgba(214, 206, 190, 0.85), transparent 70%),
+    radial-gradient(50% 60% at 75% 65%, rgba(200, 192, 176, 0.8), transparent 70%),
+    rgba(236, 230, 218, 0.75);
+  transition: opacity 600ms ease;
+}
+.system-map__fog--thin {
+  background: radial-gradient(ellipse at center, transparent 55%, rgba(222, 214, 198, 0.55) 100%);
+}
+
+.system-map__empty {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  padding: 24px;
+  text-align: center;
+  font-size: 14px;
+  color: #5c4a2c;
+  pointer-events: none;
+}
+
+.system-map .react-flow__controls {
+  z-index: 4;
+}
+
+/* --- Boxes --- */
+
+.map-box {
+  box-sizing: border-box;
+  width: 176px;
+  height: 112px;
+  overflow: hidden;
+  padding: 7px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  border: 2px solid #3a2e1c;
+  border-radius: 8px;
+  background: #fff;
+  color: #2a2116;
+  font-size: 12px;
+  box-shadow: 0 2px 0 rgba(58, 46, 28, 0.25);
+  animation: map-appear 450ms ease both;
+}
+.map-box .react-flow__handle {
+  opacity: 0;
+  pointer-events: none;
+}
+.map-box__kind {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #8a7350;
+}
+.map-box__label {
+  font-family: ui-monospace, 'Cascadia Mono', Menlo, monospace;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.map-box__detail {
+  font-family: ui-monospace, 'Cascadia Mono', Menlo, monospace;
+  font-size: 11px;
+  color: #4b3d26;
+  overflow-wrap: anywhere;
+}
+.map-box__note {
+  font-size: 11px;
+  font-style: italic;
+  color: #6b5a3c;
+}
+.map-box__badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 2px;
+}
+.map-badge {
+  padding: 0 5px;
+  white-space: nowrap;
+  border-radius: 9px;
+  background: #e8f3e6;
+  font-size: 11px;
+  line-height: 18px;
+}
+.map-badge--muted {
+  background: #eee8dc;
+}
+.map-badge--warn {
+  background: #fbe7bf;
+}
+.map-badge--error {
+  background: #f8d4cf;
+}
+
+.map-box--container.map-box--ok {
+  border-color: #2f7a4a;
+}
+.map-box--muted {
+  border-style: dashed;
+  border-color: #9a8e78;
+  color: #6b604c;
+  background: #f4f1ea;
+}
+.map-box--warn {
+  border-color: #c98a12;
+}
+.map-box--error {
+  border-color: #b3261e;
+}
+.map-box--image {
+  border-color: #5b4fbf;
+  background: #f5f3ff;
+}
+.map-box--network,
+.map-box--volume {
+  border-color: #2f6c8f;
+  background: #eef6fb;
+}
+.map-box--client,
+.map-box--port {
+  border-color: #c2410c;
+  background: #fff4ea;
+}
+
+/* --- Frames --- */
+
+.map-frame {
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  border: 2px dashed #c2410c;
+  border-radius: 14px;
+  background: rgba(242, 184, 75, 0.08);
+  animation: map-appear 600ms ease both;
+}
+.map-frame--network {
+  border: 2px solid rgba(47, 108, 143, 0.55);
+  background: rgba(47, 108, 143, 0.06);
+}
+.map-frame--network .map-frame__label {
+  background: #d6e8f3;
+  color: #1f4b64;
+}
+.map-frame__label {
+  display: inline-block;
+  margin: 6px 10px;
+  padding: 1px 8px;
+  border-radius: 6px;
+  background: #f2b84b;
+  color: #3a2e1c;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+/* --- Edges --- */
+
+.map-edge {
+  stroke: #8a7350;
+  stroke-width: 1.5;
+}
+.map-edge--image {
+  stroke: #5b4fbf;
+  stroke-dasharray: 5 4;
+}
+.map-edge--volume {
+  stroke: #2f6c8f;
+  stroke-dasharray: 2 4;
+}
+.map-edge--link {
+  stroke: #2f7a4a;
+  stroke-width: 2;
+}
+.map-edge--traffic {
+  stroke: #c2410c;
+  stroke-width: 2;
+}
+.map-edge__label {
+  font-size: 11px;
+  font-family: ui-monospace, 'Cascadia Mono', Menlo, monospace;
+  fill: #2a2116;
+  paint-order: stroke;
+  stroke: #fffdf7;
+  stroke-width: 4px;
+}
+.map-edge--active {
+  stroke-width: 3;
+}
+.map-packet {
+  fill: #c2410c;
+}
+
+@keyframes map-appear {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .map-box,
+  .map-frame {
+    animation: none;
+  }
+  .map-packet {
+    display: none;
+  }
+}

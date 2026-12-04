@@ -412,13 +412,15 @@ export function inspectCommand(fixedType?: string): DockerCommand {
     const { world } = env;
     const found: Record<string, unknown>[] = [];
     const missing: string[] = [];
+    const format = flagValue(flags, 'format');
+    // The full JSON of a container also shows its networks and volumes: they are discovered too.
+    const fullJson = format === undefined || format === 'json';
     for (const ref of flags.operands) {
-      const object = inspectOne(world, ref, type, out);
+      const object = inspectOne(world, ref, type, out, fullJson);
       if (object) found.push(object);
       else missing.push(ref);
     }
 
-    const format = flagValue(flags, 'format');
     if (format === undefined || format === 'json') {
       out.out(found.length ? goJson(found, '    ') + '\n' : '[]\n');
     } else {
@@ -444,11 +446,23 @@ export function inspectCommand(fixedType?: string): DockerCommand {
   };
 }
 
-function inspectOne(world: DockerWorld, ref: string, type: string | undefined, out: Out) {
+function inspectOne(
+  world: DockerWorld,
+  ref: string,
+  type: string | undefined,
+  out: Out,
+  fullJson: boolean,
+) {
   if (type === undefined || type === 'container') {
     const c = findContainer(world, ref);
     if (c.ok) {
       discoverContainer(out, c.value);
+      if (fullJson) {
+        for (const n of c.value.config.networks) out.discovered('network', n.name);
+        for (const m of c.value.config.mounts) {
+          if (m.type === 'volume') out.discovered('volume', m.name);
+        }
+      }
       return inspectContainer(world, c.value);
     }
   }

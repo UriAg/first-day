@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Markdown } from './Markdown';
 import { inline } from './markdownText';
 
@@ -36,6 +36,19 @@ interface GuideProps {
   onStepClick?: (stepId: string) => void;
   /** The user opened a tab. */
   onTab?: (tab: TabId) => void;
+  /** The live map of the system, for the Mapa tab. */
+  map?: ReactNode;
+  /** The act closed: its card, with what was learned and the way on. */
+  actCard?: ActCard | undefined;
+}
+
+export interface ActCard {
+  /** "Acto 1 completo · Reconocimiento". */
+  title: string;
+  /** Manual entries unlocked in the act. */
+  learned: ManualEntry[];
+  /** The next act: its label and, if it is playable, how to start it. */
+  next: { label: string; onNext?: () => void };
 }
 
 const TABS = [
@@ -64,6 +77,8 @@ export function Guide({
   focus,
   onStepClick,
   onTab,
+  map,
+  actCard,
 }: GuideProps) {
   const [tab, setTab] = useState<TabId>('mission');
   const [entryId, setEntryId] = useState<string | undefined>(undefined);
@@ -156,6 +171,50 @@ export function Guide({
                   </ol>
                 )}
               </>
+            ) : actCard ? (
+              <div className="guide__act-card">
+                <h2>{actCard.title}</h2>
+                <div className="guide__act-actions">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEntryId(undefined);
+                      setTab('manual');
+                    }}
+                  >
+                    Repasar el Manual
+                  </button>
+                  <button
+                    type="button"
+                    className="guide__next"
+                    disabled={!actCard.next.onNext}
+                    onClick={actCard.next.onNext}
+                  >
+                    Seguir: {actCard.next.label}
+                    {!actCard.next.onNext && <span className="guide__soon"> · Próximamente</span>}
+                  </button>
+                </div>
+                {actCard.learned.length > 0 && (
+                  <>
+                    <h3>Lo que aprendiste</h3>
+                    <ul className="guide__index" aria-label="Lo que aprendiste">
+                      {actCard.learned.map((e) => (
+                        <li key={e.id}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEntryId(e.id);
+                              setTab('manual');
+                            }}
+                          >
+                            {inline(e.title)}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </>
+                )}
+              </div>
             ) : actDone ? (
               <>
                 <h2>¡Acto terminado!</h2>
@@ -193,14 +252,15 @@ export function Guide({
             )}
           </section>
         )}
-        {tab === 'map' && <p>El mapa del sistema llega en B4.</p>}
+        {tab === 'map' &&
+          (map ? <div className="guide__map">{map}</div> : <p>Este curso no tiene mapa.</p>)}
         {tab === 'manual' &&
           (entry ? (
             <article className="guide__entry" aria-label={entry.title}>
               <button type="button" onClick={() => setEntryId(undefined)}>
                 ← Volver al índice
               </button>
-              <h2>{entry.title}</h2>
+              <h2>{inline(entry.title)}</h2>
               <Markdown source={entry.body} />
             </article>
           ) : manual.length === 0 ? (
@@ -210,7 +270,7 @@ export function Guide({
               {manual.map((e) => (
                 <li key={e.id}>
                   <button type="button" onClick={() => setEntryId(e.id)}>
-                    {e.title}
+                    {inline(e.title)}
                   </button>
                 </li>
               ))}

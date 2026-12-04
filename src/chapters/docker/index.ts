@@ -19,3 +19,7 @@ export const dockerChapter: Chapter<DockerWorld, LumenEvent> = {
 export { MANUAL, manualEntry, type ManualEntry } from './manual';
 export { WIKI_ONBOARDING_URL, WIKI_PAGES } from './wiki';
 export { lucia, type DesktopEvent, type LumenEvent } from './events';
+export { lumenMap, type LumenMapInput } from './map';
+
+/** The act that comes next in the script but is not implemented yet. */
+export const NEXT_ACT_SOON = 'Acto 2 — Error en el checkout';

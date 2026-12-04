@@ -366,6 +366,7 @@ const m14: LumenMission = {
   ],
   closing: [],
   manual: ['what-inspect-stores', 'healthchecks', 'restart-policies'],
+  mapReveal: ['details'],
 };
 
 // --- M1.5 -------------------------------------------------------------------------------------
@@ -586,6 +587,7 @@ const m16: LumenMission = {
   ],
   closing: [],
   manual: ['docker-exec', 'container-localhost'],
+  mapReveal: ['db-link'],
 };
 
 // --- M1.7 -------------------------------------------------------------------------------------
@@ -649,6 +651,7 @@ const m17: LumenMission = {
     lucia('Ah, y ahora sabés algo que la wiki no: dónde está el proyecto 😉'),
   ],
   manual: ['what-is-compose', 'service-vs-container'],
+  mapReveal: ['compose'],
 };
 
 // --- Challenge --------------------------------------------------------------------------------
@@ -782,6 +785,8 @@ export const act1: Act<DockerWorld, LumenEvent> = {
   guards: [neverComposeDown, readOnly],
   missions: [m11, m12, m13, m14, m15, m16, m17],
   challenge,
+  // "The map is complete" (script, act close).
+  mapReveal: ['all'],
   closing: [
     lucia(
       'Buen reporte 👌 En un rato aprendiste qué corre en prod-01, de qué está hecho, cómo está configurado y quién lo levanta.',
