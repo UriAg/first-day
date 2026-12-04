@@ -156,3 +156,25 @@
   - A save made with older content does not get the opening messages of a mission that did not exist when it was saved; `Reiniciar acto` fixes it. A content version in the progress would make this explicit.
   - The catalog still says "Empezar" when there is progress.
   - Browser automation: the `type` action reaches xterm only after a real click into the terminal.
+
+## B4 — Map and Browser (2026-12-04) · closes Milestone 1
+
+- **Done:**
+  - **Engine:** `mapReveal` on missions and acts, `revealed()` (layers of the closed missions, plus the act's on close) and `actManual()`. The Map's contract (`MapModel`: nodes, edges, frames, traffic) lives in `src/engine/mapModel.ts`, so chapters can build it without importing visualizations.
+  - **Content:** `src/chapters/docker/map.ts` draws Lumen's Map from the world and the events. Containers, images, the port, the network and the volume appear when they show up in a command's output. `details` (health and restart-policy badges) comes in at M1.4, `db-link` (`DB_HOST=db`) at M1.6, `compose` (the project frame) at M1.7, and `all` at the act close.
+  - **Simulator:** a full `docker inspect` of a container (no `-f`) also discovers its networks and volume mounts, because they are in its JSON.
+  - **Visualization:** `SystemMap` with React Flow 13. It has box, frame and edge types, fog until the first discovery, and the packet animation notebook → `:80` → web → api for each page load made after the map was opened.
+  - **Primer Día:** the Mapa tab, and the act close card: what was learned (opens the Manual), "Repasar el Manual", and "Seguir: Acto 2 — Error en el checkout · Próximamente" (disabled until Act 2 exists).
+  - **Tests:** 529 in total (+15): `map.test.ts` follows the script's "Map:" line for each mission, and `Guide.test.tsx` covers the tab and the card.
+  - **Milestone 1 playtest:** the three profiles, in the browser, recorded in `chapters/docker/iterations.md`.
+- **Technical decisions (and why):**
+  - **Boxes have a fixed size and declared handles.** React Flow measures nodes in the DOM; inside a window that opens, minimizes and animates, the measurement got lost and edges disappeared. Unchanged nodes also keep the same object (`reuse`).
+  - **Packets use `requestAnimationFrame`**, not SMIL, because SMIL's `begin` counts from the document's start. Each hop starts 0.45 s after the previous one, and `prefers-reduced-motion` turns it off.
+  - **Only entry requests animate the path from the notebook** (the outer request of a page load). A `curl` made inside the server with `exec` does not.
+  - **Only `DB_HOST` is drawn as a link.** Drawing every `*_HOST` cluttered the map, and M1.6 is about the database.
+- **Pending:**
+  - M1.7: clicking a service in `compose.yaml` does not highlight its box yet.
+  - The first-follow strip over the Terminal (M1.5) and the "+2 s" delays.
+  - Carried from B3: M1.2's late question, the catalog's "Empezar", the clock after a reload, `docker compose logs`/`exec`/`config`, the Spanish goals into the script.
+  - The act card lists the SSH entry the act-level reaction unlocked; check with the script if it belongs there.
+  - Browser automation: the pane runs as a background page, so `requestAnimationFrame` and CSS animations are paused there (screenshots look translucent); the packets were checked with a timer instead. Clicking the taskbar item of the active window minimizes it.

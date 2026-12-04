@@ -236,3 +236,34 @@ Teaching reviewer and technical verifier findings, all applied (D37–D47 plus c
 
 - Exit code of `docker exec` when the binary is missing stays a TODO(reference) for the technical verifier.
 - `compose.yaml`'s exact content (literal tag or `${TAG:-latest}`) is fixed with Act 4; the challenge's Q1 gate does not depend on it (`cat compose.yaml` does not open it).
+
+## Milestone 1 playtest — Act 1 in the app (2026-12-04)
+
+Played in the browser by Claude, driving the real app (Terminal, Charla, Primer Día, Map). **Not a human playtest:** Claude knows the script, so it cannot measure confusion or the act's real length (E4 is still unmeasured). Uri's own playthrough is the real check.
+
+### Novice
+
+- Ran `docker ps` on the notebook → `bash: docker: command not found`, and Lucía pointed to `ssh prod-01`. `ssh prod01` gives the real `Could not resolve hostname` error. `docker sp` gives Docker's "not a docker command".
+- "Pedir ayuda" three times shows hint, command and explained solution, then disables itself.
+- Answered "6" in M1.1 → the reply sends them to STATUS; then "5" closes the mission with the PORTS explanation.
+- Answered the M1.2 question correctly after `ps -a`; the next mission opens with its messages.
+
+### Practitioner
+
+- `docker container ls`, `docker container ls -a --filter status=exited` and `docker ps -aq` work as in Docker. The filter alone was enough to discover `lumen-migrations` (gray box, "tarea de una sola vez" on the Map).
+- `docker logs` with a real ID prefix (`c8b`) works; a non-existent prefix gives the real `No such container` error.
+- Earlier in B4 (same build): `inspect -f` templates, `compose ps` and the store-or-`curl` routes closed their missions, and the Map showed what each one revealed.
+
+### Breaker
+
+- `docker restart`, `docker rm`, `docker compose down` → "en el Acto 1 este comando está deshabilitado: no se ejecutó."; the world did not change.
+- An unclosed quote → the simulator explains it; `rm -rf /` and `sudo …` → "existe en un servidor real, pero no está disponible en esta terminal simulada".
+- Reload in the middle of M1.3: the mission, the Manual (6) and every box already on the Map came back.
+
+### Findings
+
+- No bugs found in this pass. Known items still open, all in `docs/plan/log.md`:
+  - The catalog says "Empezar" with progress saved.
+  - The clock restarts at 09:40 after a reload.
+  - M1.2's question can arrive one action late.
+- The "6" reply says "Seis contenedores hay, sí": true in the world (6 exist), but the player only saw 5 with `docker ps`. It reads well because it is followed by "¿están todos corriendo?"; kept.
