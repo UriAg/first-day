@@ -1,30 +1,30 @@
 # CLAUDE.md
 
-**Primer Día**: web didáctica que enseña tecnologías y diseño de software mediante **escenarios de producción simulados**. Todos los capítulos ocurren en **Lumen**, una tienda online ficticia. Ver `docs/vision.md`.
+**Primer Día**: a teaching website about technologies and software design through **simulated production scenarios**. Each course is a first day at a reusable **fictional company**; the first one is **Lumen**, an online store. See `docs/vision.md` ("Courses and companies").
 
-## Dónde está cada cosa
+## Where things are
 
-- `docs/vision.md`: propósito, tipos de capítulo y alcance
-- `docs/contenido/principios-didacticos.md`: reglas que cumple todo capítulo
-- `docs/contenido/plantilla-capitulo.md`: estructura obligatoria de investigación y guion
-- `docs/proceso/flujo-de-iteracion.md`: ciclo de diseño, rúbrica, playtest y log
-- `docs/arquitectura/estructura-del-proyecto.md`: estructura del repo y capas de la app
-- `docs/arquitectura/diseno-tecnico.md`: contratos entre simulador, motor, contenido e interfaz; testing
-- `docs/plan/plan-de-desarrollo.md`: bloques y hitos del MVP. `docs/plan/bitacora.md`: lo hecho en cada bloque
-- `docs/proceso/flujo-de-desarrollo.md`: cómo se ejecuta un bloque
-- `capitulos/<slug>/`: diseño de cada capítulo (investigación, guion, iteraciones)
-- `src/`: la aplicación (se crea en B0)
+- `docs/vision.md`: purpose, chapter types and scope
+- `docs/content/teaching-principles.md`: rules every chapter follows
+- `docs/content/chapter-template.md`: required structure for research and script
+- `docs/process/iteration-workflow.md`: design cycle, rubric, playtest and log
+- `docs/architecture/project-structure.md`: repo structure and app layers
+- `docs/architecture/technical-design.md`: contracts between simulator, engine, content and UI; testing
+- `docs/plan/development-plan.md`: MVP blocks and milestones. `docs/plan/log.md`: what was done in each block
+- `docs/process/development-workflow.md`: how a block is carried out
+- `chapters/<slug>/`: design of each chapter (research, script, iterations)
+- `src/`: the app. `src/companies/` holds the fictional companies and `src/chapters/catalog.ts`, the course catalog
 
-## Cómo se trabaja
+## How we work
 
-- **Capítulos:** para crear o iterar un capítulo, usá la skill `iterar-capitulo`, que coordina los agentes `investigador-tematico`, `guionista`, `revisor-didactico` y `verificador-tecnico`.
-- **Código:** para cada bloque del plan, usá la skill `implementar-bloque`, que coordina `ingeniero-simulador` e `implementador-escenario`. El guion manda: las ambigüedades se resuelven en el guion, no en el código.
-- **Roles:** Claude diseña e itera de forma autónoma; Uri aporta observaciones y aprueba el cierre de cada iteración. Las decisiones que requieren consultar a Uri están en el flujo de iteración (sección 1).
-- **Commits:** no hagas commit ni push sin la aprobación de Uri al cierre de una iteración.
+- **Chapters:** to create or iterate a chapter, use the `iterate-chapter` skill, which coordinates the `topic-researcher`, `scriptwriter`, `teaching-reviewer` and `technical-verifier` agents.
+- **Code:** for each block of the plan, use the `implement-block` skill, which coordinates `simulator-engineer` and `scenario-implementer`. The script rules: ambiguities are resolved in the script, not in the code.
+- **Roles:** Claude designs and iterates autonomously; Uri gives feedback and approves the close of each iteration. Decisions that need Uri are listed in the iteration workflow (section 1).
+- **Commits:** commit each of Uri's requests as soon as it is verified, on the block branch. Do not push or merge a milestone into `main` without his approval.
 
-## Reglas que no se rompen
+## Rules that never break
 
-- **Todo es ficticio.** El repo es público. Nada de nombres, empresas, servidores, fechas ni datos reales. `capitulos/*/privado/` está fuera de git, y su contenido nunca se copia fuera de esa carpeta.
-- **Honestidad técnica.** El simulador puede simplificar, pero no enseñar algo falso.
-- **El guion es la fuente de verdad** del contenido. El código en `src/capitulos/` se deriva de él.
-- **Idioma:** español con voseo rioplatense en docs y contenido. Código e identificadores en inglés, salvo los campos del modelo de contenido definidos en la plantilla.
+- **Everything is fictional.** The repo is public. No real names, companies, servers, dates or data. `chapters/*/private/` is outside git, and its content is never copied outside that folder.
+- **Technical honesty.** The simulator may simplify, but it must never teach something false.
+- **The script is the source of truth** for content. The code in `src/chapters/` is derived from it.
+- **Language:** everything in the repo is in English: code, identifiers, CSS classes, comments, tests, file and folder names, docs, branches (`block/<id>-<name>`) and commit messages. What the website's user sees (UI text, terminal messages, chat messages, the in-world wiki) is in Spanish with Rioplatense voseo. Decided by Uri on 2026-12-03.

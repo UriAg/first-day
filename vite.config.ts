@@ -5,8 +5,8 @@ import react from '@vitejs/plugin-react';
 export default defineConfig({
   plugins: [react()],
   test: {
-    // Por defecto los tests corren en Node: simulador y motor no tocan el DOM.
-    // Los tests de UI declaran `// @vitest-environment jsdom` al principio del archivo.
+    // Tests run in Node by default: the simulator and the engine do not touch the DOM.
+    // UI tests declare `// @vitest-environment jsdom` at the top of the file.
     environment: 'node',
     include: ['src/**/*.test.{ts,tsx}'],
     setupFiles: ['src/test/setup.ts'],

@@ -1,0 +1,81 @@
+/**
+ * Public types of the simulated shell. See docs/architecture/technical-design.md §2.5.
+ */
+
+/**
+ * Node metadata. All optional; missing values use the defaults:
+ * - `mode`: octal permissions (`'644'` for files, `'755'` for directories). Accepts 4 digits
+ *   (`'1777'`) for setuid, setgid and sticky.
+ * - `owner` and `group`: `'root'`.
+ * - `mtime`: milliseconds since epoch (UTC). Defaults to `DEFAULT_MTIME`.
+ */
+export interface NodeMeta {
+  mode?: string;
+  owner?: string;
+  group?: string;
+  mtime?: number;
+}
+
+export interface FileNode extends NodeMeta {
+  kind: 'file';
+  content: string;
+}
+
+export interface DirNode extends NodeMeta {
+  kind: 'dir';
+  children: Record<string, FsNode>;
+}
+
+export type FsNode = FileNode | DirNode;
+
+export interface VirtualFS {
+  root: DirNode;
+}
+
+export interface ShellState {
+  user: string;
+  host: string;
+  home: string;
+  /** Absolute, normalized path. */
+  cwd: string;
+  fs: VirtualFS;
+  /** Executed lines, as typed (excluding whitespace-only ones). */
+  history: string[];
+  /** Environment variables. `cd` keeps `PWD` and `OLDPWD`; `COLUMNS` sets the `ls` width. */
+  env: Record<string, string>;
+}
+
+/** An output chunk, in the order it was produced. */
+export interface OutputChunk {
+  stream: 'stdout' | 'stderr';
+  text: string;
+}
+
+export interface ShellResult {
+  state: ShellState;
+  /** Text with '\n'; the UI converts to '\r\n'. */
+  stdout: string;
+  stderr: string;
+  exitCode: number;
+  /** true if the screen must be cleared (clear). Output after it is already in stdout. */
+  clear?: boolean;
+  /**
+   * stdout and stderr interleaved in the real order (for example, `ls; cat nope; ls`).
+   * `execute` always fills it; the UI should prefer it over `stdout` + `stderr`.
+   * An external command may fill it; if it does not, stdout then stderr is assumed.
+   */
+  output?: OutputChunk[];
+}
+
+/**
+ * External command (e.g. `docker` in B2). Receives argv without the name, stdin (from a pipe;
+ * `''` without a pipe) and the state.
+ *
+ * Open design: in B2 the result may gain an optional stream field (`logs -f`) without breaking
+ * this type. Not implemented today.
+ */
+export type ExternalCommand = (
+  args: string[],
+  stdin: string,
+  state: ShellState,
+) => Omit<ShellResult, 'clear'>;
