@@ -521,12 +521,30 @@
     border-color: #e0a314;
   }
 }
+/* The countdown hangs under the box, so the box keeps its own lines. */
+.map-box--counting {
+  overflow: visible;
+}
 .map-box__countdown {
   position: absolute;
-  top: 6px;
-  right: 8px;
-  font-size: 10px;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: 11px;
   color: #7a5200;
+  white-space: nowrap;
+}
+.map-box--metered .map-box__badges {
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+.map-box--metered .map-box__pulse {
+  bottom: auto;
+  top: 4px;
+  left: auto;
+  right: 6px;
+  transform: none;
 }
 
 /* The OOM kill: a red flash over the box with its label. */

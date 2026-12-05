@@ -234,3 +234,23 @@ Uri asked Claude to keep iterating and close things on its own, PRs included, as
   - Script gaps the scenario agent reported, to settle in the next script iteration: "15 hours ago" vs the script's "14 horas"; empty replies for the challenge's after-the-fact correct and "Ninguno" options; the ghost title format; whether `compose logs` with no service counts for M2.1; the order of Compose's parallel lines.
   - Message timestamps are recomputed on reload (all show the resume time).
   - The 2 s red flash of the envelope before a recreation (script, "Recreation animation") is not drawn.
+
+## B6 — Resources and failures (2026-12-05) · closes Milestone 3 (MVP)
+
+Uri asked Claude to finish the whole Docker chapter on its own, asking only for what clearly needs him.
+
+- **Done:**
+  - **Script v0.8** (iteration 7): Act 3 made executable (D61–D98), checked by the teaching reviewer, the technical verifier and 34 real captures on Engine 29.10 (`reference/capture-act3.sh`, `reference/outputs/act3-*`). Also settles B5's five script gaps.
+  - **Simulator:** per-container memory and the OOM kill (137, `OOMKilled`, logs cut with no error); Docker's restart manager (100 ms doubling to 60 s, reset after a 10 s run, `RestartCount` at each death); `stats --no-stream`, `update`, `kill`, `run` (implicit pull, `Created` after a taken port, name conflict, `--rm`, generated names, foreground), `pull`, `rmi`; `exec` on restarting containers; Redis lists and `redis-cli`; the standalone nginx with the new and old welcome pages; host `curl` and `dmesg`. A whole night of the loop is fast-forwarded in about 80 ms.
+  - **Engine:** computed correct options, option effects, questions that depend on state, an act epilogue (the Wiki close), the Playground type.
+  - **Content:** Act 3 complete (M3.1–M3.5, both M3.5 branches, M3.2's fallback, five guards, the challenge), the MVP close (Lucía edits the Wiki, the user writes two runbook rows) and the Playground snapshot. Tests: 851 in total.
+  - **Desktop:** the Browser reaches prod-01's ports (`http://prod-01.lumen.example:8080`, refused pages, `localhost` is the notebook; addresses with a port get `http://`); the Wiki shows its edits with "Última edición"; the Map draws memory bars, the OOM flash, the blinking loop with its countdown, the restart counter, the host frame, queue flows and envelope stamps; the Playground (from the act card or the catalog), with its own saved server and clock, strips, "Reiniciar el servidor" and "Salir del Playground".
+- **Decisions (and why):**
+  - **The envelope's 2 s red flash is not drawn:** the ghost envelope already shows the old value in red next to the new one, which is the same lesson.
+  - **Server pages are drawn in a sandboxed frame** with links that cannot leave the simulation.
+  - **The Playground is a mode of the same desktop**, remounted with its own server and clock; nothing reaches the engine (no missions, reactions or guards).
+- **Pending:**
+  - Not captured: `dmesg` as non-root on Ubuntu 24.04, the exit code of a foreground `docker run nginx` after Ctrl+C, Compose's lines when a foreground `up` is stopped, host curl's wording on Ubuntu 24.04.
+  - Charla in the Playground shows the course's history instead of a pinned Primer Día note.
+  - The Wiki's 5 s highlight of an edited line is not drawn.
+  - Content agent's script gaps (marked `// script gap:` in the code), e.g. the threshold that tells M3.4's peak from the rest, W4's place in the runbook table.

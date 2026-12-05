@@ -393,3 +393,14 @@ D61–D98 are written in the script next to what they decide (section 4 and sect
 
 - Not captured: `dmesg` as non-root on Ubuntu 24.04, the exit code of a foreground `docker run nginx` after Ctrl+C, Compose's lines when a foreground `up` is stopped, and the host curl's wording on Ubuntu 24.04. Implemented as written.
 - Act 7 must seed its own leftover images (the Playground starts without nginx).
+
+## Milestone 3 playtest — Act 3 and the MVP close in the app (2026-12-05)
+
+Played in the browser by Claude, driving the real app from harness saves (start of Act 3, M3.5, the Wiki close). **Not a human playtest:** length and confusion are still unmeasured; Uri's playthrough is the real check.
+
+- **M3.1:** `docker ps` shows `lumen-worker … Restarting (137) 42 seconds ago` with empty PORTS; `inspect` gives `504 true`; `stats --no-stream` shows the worker in zeros and the rest against 7.765GiB, as the captures.
+- **Map:** the host frame, the worker blinking with "próximo intento en N s" under the box, `↻ 504`, the memory bars and the "OOM · SIGKILL (137)" flash at each death. The countdown and the pulse first overlapped the box's text; moved under the box and to its corner.
+- **M3.5:** `docker run -d --name status -p 80:80 nginx` pulls, fails with the real error and Lucía asks "¿Quién?"; on 8080 the Browser shows nginx's welcome page; `localhost:8080` shows "rechazó la conexión" and Lucía's reaction.
+- **MVP close:** the two runbook questions, the Wiki updated ("Última edición: hace unos segundos"), the act card with "Ir al Playground".
+- **Playground:** opens at Wednesday 09:30; `docker compose down` runs (no guard); "Reiniciar el servidor" brings back the pinned snapshot (worker `Up 18 minutes`); "Salir del Playground" returns to the catalog, which then offers "Playground".
+- Fixed during the playtest: the Map's overlaps, the guide's header in the Playground ("Playground", not the act), a notification on entering it, links in server pages.

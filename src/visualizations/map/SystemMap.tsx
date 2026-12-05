@@ -88,7 +88,7 @@ function BoxNode({ data }: NodeProps<Node<BoxData>>) {
   const { node, highlight } = data;
   return (
     <div
-      className={`map-box map-box--${node.kind} map-box--${node.tone ?? 'ok'}${highlight ? ' map-box--highlight' : ''}${node.blink ? ' map-box--blink' : ''}${node.meter ? ' map-box--metered' : ''}`}
+      className={`map-box map-box--${node.kind} map-box--${node.tone ?? 'ok'}${highlight ? ' map-box--highlight' : ''}${node.blink ? ' map-box--blink' : ''}${node.meter ? ' map-box--metered' : ''}${node.countdown ? ' map-box--counting' : ''}`}
       aria-label={`${KIND_LABEL[node.kind]} ${node.label}`}
     >
       <Handle id="t" type="target" position={Position.Top} isConnectable={false} />

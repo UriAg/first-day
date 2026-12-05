@@ -22,7 +22,8 @@ export function ServerPage({ page }: { page: ServerPageView }) {
       className="browser__frame"
       title="Página del servidor"
       sandbox=""
-      srcDoc={page.body ?? ''}
+      // Links would leave the simulation: they open as popups, which the sandbox blocks.
+      srcDoc={`<base target="_blank">${page.body ?? ''}`}
     />
   );
 }

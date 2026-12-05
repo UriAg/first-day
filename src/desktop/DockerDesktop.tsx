@@ -467,6 +467,23 @@ export function DockerDesktop({
     }
   }, []);
 
+  // Entering the Playground, Primer Día says where its strips and buttons are.
+  useEffect(() => {
+    if (!playground) return;
+    const timer = setTimeout(() => {
+      setNotifications((prev) => [
+        ...prev,
+        {
+          id: 'playground',
+          appId: GUIDE_ID,
+          title: 'Primer Día',
+          body: 'Playground: el mismo prod-01, sin misiones. Ideas y «Reiniciar el servidor», en Primer Día.',
+        },
+      ]);
+    }, 1_000);
+    return () => clearTimeout(timer);
+  }, [playground]);
+
   // The Primer Día notice, a second after logging in (only on a fresh start).
   useEffect(() => {
     if (missions.resume || playground) return;
@@ -826,7 +843,7 @@ export function DockerDesktop({
         render: () => (
           <Guide
             chapter="Docker"
-            stage={act.title}
+            stage={playground ? 'Playground' : act.title}
             mission={
               mission && {
                 id: mission.id,
