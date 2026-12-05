@@ -57,7 +57,14 @@ type EnvelopeData = { envelope: MapEnvelope; open: boolean; toggle: (node: strin
 /** Where an envelope sits: to the right of its box, a little higher. */
 const ENVELOPE = { dx: BOX.width + 14, dy: -18, width: 270 };
 type FrameData = { label: string; kind: 'network' | 'project' };
-type TrafficData = { kind: MapEdge['kind']; label?: string; hop?: number; seq?: number };
+type TrafficData = {
+  kind: MapEdge['kind'];
+  label?: string;
+  hop?: number;
+  seq?: number;
+  /** The outcome of the request on this hop ("500" in red), shown as the packet arrives. */
+  flash?: { label: string; tone: string };
+};
 
 const KIND_LABEL: Record<MapNode['kind'], string> = {
   client: 'Cliente',
@@ -214,6 +221,18 @@ function MapEdgeView(props: EdgeProps<Edge<TrafficData>>) {
         </text>
       )}
       {active && <Packet key={data.seq} path={path} hop={data.hop ?? 0} />}
+      {active && data.flash && (
+        <text
+          key={`flash-${data.seq}`}
+          x={labelX}
+          y={labelY + 16}
+          textAnchor="middle"
+          className={`map-edge__flash map-edge__flash--${data.flash.tone}`}
+          style={{ animationDelay: `${((data.hop ?? 0) + 1) * HOP_SECONDS}s` }}
+        >
+          {data.flash.label}
+        </text>
+      )}
     </>
   );
 }
@@ -416,6 +435,8 @@ export function SystemMap({ model, emptyText }: SystemMapProps) {
         if (hop >= 0 && model.traffic && model.traffic.seq > openedAt) {
           data.hop = hop;
           data.seq = model.traffic.seq;
+          const flash = model.traffic.flash;
+          if (flash?.edge === e.id) data.flash = { label: flash.label, tone: flash.tone };
         }
         return {
           id: e.id,

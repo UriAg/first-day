@@ -9,7 +9,10 @@ import {
   type LumenEvent,
 } from '../chapters/docker';
 import { lumenBehaviors } from '../chapters/docker/apps/lumen';
-import { baseDirs, baseFiles, baseMeta } from '../chapters/docker/world/files';
+import { baseDirs, baseFiles, baseMeta, serverFiles } from '../chapters/docker/world/files';
+import { applyEffect, ENV_PATH, readFile } from '../chapters/docker/world/effects';
+import { createFS, type VirtualFS } from '../simulators/shell';
+import { loadServer, saveServer } from './serverState';
 import {
   LAST_LOGIN,
   NOTEBOOK_ADDRESS,
@@ -27,6 +30,7 @@ import {
   pendingQuestion,
   revealed,
   shownHints,
+  type Entry,
   type MapModel,
 } from '../engine';
 import { SystemMap } from '../visualizations';
@@ -90,6 +94,25 @@ const STEP_APP: Record<string, string> = {
 /** "dev@prod-01:~$ " → "dev@prod-01: ~", like the title of a real terminal emulator. */
 const titleFromPrompt = (prompt: string) => prompt.replace(/\$ $/, '').replace(':', ': ');
 
+/** `/srv/lumen/.env` as it is on the server's disk, for the Map's envelopes. */
+function envFileOf(files: VirtualFS): { envFile?: string } {
+  const content = readFile(files, ENV_PATH);
+  return content === undefined ? {} : { envFile: content };
+}
+
+/** The server's disk at the start of an act. */
+function filesOf(actId: string): VirtualFS {
+  const { files, dirs, meta } = serverFiles(actId);
+  return createFS(files, dirs, meta);
+}
+
+/** Seq of the last act close in the transcript: effects after it belong to the current act. */
+function lastActStart(transcript: readonly Entry[]): number {
+  let seq = 0;
+  for (const entry of transcript) if (entry.kind === 'act.completed') seq = entry.seq;
+  return seq;
+}
+
 /** The pulse of every envelope, as one comparable string (`node:pulse,…`). */
 function pulsesOf(model: MapModel): string {
   return (model.envelopes ?? []).map((e) => `${e.node}:${e.pulse ?? 0}`).join(',');
@@ -117,6 +140,7 @@ function parseProducts(body: string): Product[] | null {
 interface TerminalAppProps extends AppContext {
   server: DockerServer;
   onEvents: (events: WorkstationEvent[]) => void;
+  onOutput: (line: string | null, chunks: { stream: 'stdout' | 'stderr'; text: string }[]) => void;
   stop: (line: string) => string | null;
 }
 
@@ -126,8 +150,16 @@ const FOLLOW_NOTICE = 'docker.follow';
  * Each Terminal window opens a new shell on the notebook; `ssh prod-01` reaches the server.
  * The Docker world is the server's, shared by every window.
  */
-function TerminalApp({ focused, setTitle, close, server, onEvents, stop }: TerminalAppProps) {
-  const session = useShellSession({ server, ...SESSION, onEvents, stop });
+function TerminalApp({
+  focused,
+  setTitle,
+  close,
+  server,
+  onEvents,
+  onOutput,
+  stop,
+}: TerminalAppProps) {
+  const session = useShellSession({ server, ...SESSION, onEvents, onOutput, stop });
   const { prompt, run: runLine, busy, interrupt: stopStream, pollOutput, complete, eof } = session;
   // The first follow stream of the chapter gets a Primer Día strip over the window (script, M1.5).
   const [followNotice, setFollowNotice] = useState(false);
@@ -216,21 +248,46 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
   });
   const { state, report, answer, hint, stop, restart, next } = missions;
 
-  // prod-01: one Docker world for the whole desktop, advanced by the simulated clock. A saved
-  // act starts from its snapshot (Act 1 is read-only, so there are no lines to replay).
-  const [server] = useState<DockerServer>(
-    () => new DockerServer(currentAct(dockerChapter, state).initialState(), lumenBehaviors),
-  );
+  // prod-01: one Docker world and one disk for the whole desktop, advanced by the simulated
+  // clock. A reload comes back to the saved server of the act, or starts it from its snapshot.
+  const [server] = useState(() => {
+    const saved = missions.resume ? loadServer(dockerChapter.slug, state.act) : null;
+    if (saved) return new DockerServer(saved.world, saved.files, lumenBehaviors, saved.effectSeq);
+    // Without a saved server, Lucía's edits of this act are applied again (they set values, so
+    // applying one twice changes nothing).
+    const act = currentAct(dockerChapter, state);
+    const start = lastActStart(state.transcript);
+    return new DockerServer(act.initialState(), filesOf(act.id), lumenBehaviors, start);
+  });
+
+  // World effects (Lucía edits `.env`): applied to the server's disk as the transcript gets them.
+  useEffect(() => {
+    server.applyEffects(state.transcript, applyEffect);
+  }, [server, state.transcript]);
 
   useEffect(() => {
+    const save = () =>
+      saveServer(dockerChapter.slug, {
+        act: state.act,
+        world: server.world,
+        files: server.files,
+        effectSeq: server.effectSeq,
+      });
     server.tick(clock.now());
+    let ticks = 0;
     const timer = setInterval(() => {
       server.tick(clock.now());
       // Conditions are checked on every tick too, for changes that happen on their own.
       report([]);
+      if (++ticks % 5 === 0) save();
     }, 1_000);
-    return () => clearInterval(timer);
-  }, [server, clock, report]);
+    window.addEventListener('pagehide', save);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('pagehide', save);
+      save();
+    };
+  }, [server, clock, report, state.act]);
 
   const reportOne = useCallback((event: LumenEvent) => report([event]), [report]);
 
@@ -240,6 +297,25 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
   const focusedRef = useRef<string | null>(null);
   const [chatOpened, setChatOpened] = useState(missions.resume !== undefined);
   const [notifications, setNotifications] = useState<DesktopNotification[]>([]);
+
+  // Another act: its own server (unless the previous act flows into it, keeping the world), and
+  // Primer Día tells the jump ("Al día siguiente").
+  const [serverAct, setServerAct] = useState(state.act);
+  if (serverAct !== state.act) {
+    setServerAct(state.act);
+    const previous = dockerChapter.acts[serverAct];
+    if (state.act > serverAct && !previous?.flowsIntoNext) {
+      const act = currentAct(dockerChapter, state);
+      server.reset(act.initialState(), filesOf(act.id), lastActStart(state.transcript));
+      if (act.intro) {
+        const body = `${act.intro} · ${act.title}`;
+        setNotifications((prev) => [
+          ...prev,
+          { id: `act-${act.id}`, appId: GUIDE_ID, title: 'Primer Día', body },
+        ]);
+      }
+    }
+  }
   const [browserRequest, setBrowserRequest] = useState<{ url: string; seq: number }>();
   const [highlight, setHighlight] = useState<string | null>(null);
 
@@ -319,7 +395,7 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
   const caughtUp = chat.caughtUp;
   const question = useMemo(
     () =>
-      pending && caughtUp
+      pending && pending.asked && caughtUp
         ? {
             options: pending.question.options.map((o) => ({ id: o.id, text: o.text })),
             open: pending.open,
@@ -496,6 +572,11 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
   );
 
   const terminalEvents = useCallback((events: WorkstationEvent[]) => report(events), [report]);
+  const terminalOutput = useCallback(
+    (line: string | null, chunks: { stream: 'stdout' | 'stderr'; text: string }[]) =>
+      reportOne({ type: 'terminal.output', line, chunks }),
+    [reportOne],
+  );
 
   // --- Primer Día: the Map and the act card ------------------------------------------------
 
@@ -505,6 +586,8 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
         world: server.world,
         events: state.events,
         layers: revealed(dockerChapter, state),
+        progress: state,
+        ...envFileOf(server.files),
       }),
     [server, state],
   );
@@ -558,7 +641,13 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
         multiWindow: true,
         newWindowShortcut: { ctrl: true, alt: true, key: 't' },
         render: (ctx) => (
-          <TerminalApp {...ctx} server={server} onEvents={terminalEvents} stop={stop} />
+          <TerminalApp
+            {...ctx}
+            server={server}
+            onEvents={terminalEvents}
+            onOutput={terminalOutput}
+            stop={stop}
+          />
         ),
       },
       {
@@ -622,7 +711,7 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
             })}
             onRestartAct={() => {
               restart();
-              server.reset(act.initialState());
+              server.reset(act.initialState(), filesOf(act.id), state.seq);
             }}
             onStepClick={pointAt}
             onTab={onTab}
@@ -641,6 +730,7 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
     [
       server,
       terminalEvents,
+      terminalOutput,
       stop,
       sites,
       browserRequest,

@@ -409,3 +409,52 @@
     animation: none;
   }
 }
+
+/* --- Configuration from a file (Act 2: `.env`) --- */
+.map-box--file {
+  border-color: #8a6d1f;
+  border-style: dashed;
+  background: #fffbeb;
+}
+.map-edge--config {
+  stroke: #8a6d1f;
+  stroke-dasharray: 6 4;
+}
+
+/* The outcome of a request on its hop ("500" in red, "201" in green), shown once. */
+.map-edge__flash {
+  font-size: 13px;
+  font-weight: 700;
+  font-family: ui-monospace, 'Cascadia Mono', Menlo, monospace;
+  paint-order: stroke;
+  stroke: #fffdf7;
+  stroke-width: 4px;
+  opacity: 0;
+  animation: map-flash 2.6s ease-out forwards;
+}
+.map-edge__flash--error {
+  fill: #b42318;
+}
+.map-edge__flash--ok {
+  fill: #2f7a4a;
+}
+.map-edge__flash--warn {
+  fill: #a15c00;
+}
+@keyframes map-flash {
+  10% {
+    opacity: 1;
+  }
+  75% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .map-edge__flash {
+    animation: none;
+    opacity: 1;
+  }
+}

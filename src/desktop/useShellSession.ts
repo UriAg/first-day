@@ -40,6 +40,11 @@ export interface ShellSessionOptions {
   /** What happened on each line (for the mission engine). */
   onEvents?: (events: WorkstationEvent[]) => void;
   /**
+   * What the Terminal showed: the output of a line, or new output of a command that keeps
+   * printing (`line` null). Missions read the screen here, not what the user typed.
+   */
+  onOutput?: (line: string | null, chunks: { stream: 'stdout' | 'stderr'; text: string }[]) => void;
+  /**
    * Checked before a line runs. Returns what to print instead if the line must not run (a
    * mission guard stopped it; the explanation arrives through the chat), or null.
    */
@@ -81,12 +86,13 @@ export function useShellSession({
   remote,
   ssh,
   onEvents,
+  onOutput,
   stop,
 }: ShellSessionOptions) {
-  const listeners = useRef({ onEvents, stop });
+  const listeners = useRef({ onEvents, onOutput, stop });
   useEffect(() => {
-    listeners.current = { onEvents, stop };
-  }, [onEvents, stop]);
+    listeners.current = { onEvents, onOutput, stop };
+  }, [onEvents, onOutput, stop]);
 
   const ref = useRef<Workstation | null>(null);
   ref.current ??= createWorkstation(
@@ -97,23 +103,33 @@ export function useShellSession({
     ssh.address,
   );
 
-  /** The workstation with the server's current world. */
+  /** The workstation with the server's current world and disk (shared by every Terminal). */
   const current = useCallback((): Workstation => {
     const ws = ref.current as Workstation;
-    return { ...ws, remote: { ...ws.remote, world: server.world } };
+    return {
+      ...ws,
+      remote: { ...ws.remote, world: server.world, host: { ...ws.remote.host, fs: server.files } },
+    };
   }, [server]);
   const store = useCallback(
     (next: Workstation) => {
       server.replaceWorld(next.remote.world);
+      server.replaceFiles(next.remote.host.fs);
       ref.current = next;
     },
     [server],
   );
 
   const toTerminal = useCallback(
-    (result: WorkstationResult): TerminalRunResult => {
+    (result: WorkstationResult, line: string | null): TerminalRunResult => {
       store(result.workstation);
       if (result.events.length > 0) listeners.current.onEvents?.(result.events);
+      if (result.output.length > 0) {
+        listeners.current.onOutput?.(
+          line,
+          result.output.map(({ stream, text }) => ({ stream, text })),
+        );
+      }
       const timed = toTimed(result.output);
       return {
         output: chunksToText(result.output),
@@ -140,7 +156,7 @@ export function useShellSession({
         local: { ...ws.local, env: withColumns(ws.local.env) },
         remote: { ...ws.remote, host: { ...ws.remote.host, env: withColumns(ws.remote.host.env) } },
       };
-      return toTerminal(runWorkstation(sized, line));
+      return toTerminal(runWorkstation(sized, line), line);
     },
     [current, toTerminal],
   );
@@ -153,6 +169,12 @@ export function useShellSession({
     if (!isStreaming(ws)) return { text: '', done: false };
     const result = poll(ws);
     store(result.workstation);
+    if (result.output.length > 0) {
+      listeners.current.onOutput?.(
+        null,
+        result.output.map(({ stream, text }) => ({ stream, text })),
+      );
+    }
     return { text: chunksToText(result.output), done: !isStreaming(result.workstation) };
   }, [current, store]);
 
@@ -160,7 +182,7 @@ export function useShellSession({
   const complete = useCallback((before: string) => completeLine(current(), before), [current]);
 
   /** Ctrl+D on an empty line. */
-  const eof = useCallback(() => toTerminal(endOfInput(current())), [current, toTerminal]);
+  const eof = useCallback(() => toTerminal(endOfInput(current()), null), [current, toTerminal]);
 
   return { prompt, run, busy, interrupt, pollOutput, complete, eof };
 }
