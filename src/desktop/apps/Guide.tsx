@@ -40,6 +40,16 @@ interface GuideProps {
   map?: ReactNode;
   /** The act closed: its card, with what was learned and the way on. */
   actCard?: ActCard | undefined;
+  /** The Playground: no mission; its strips, and the buttons to reset the server or leave. */
+  playground?: GuidePlayground | undefined;
+}
+
+export interface GuidePlayground {
+  /** Strips shown on entering, each dismissible. */
+  notices: string[];
+  resetConfirm: string;
+  onReset: () => void;
+  onExit: () => void;
 }
 
 export interface ActCard {
@@ -49,6 +59,10 @@ export interface ActCard {
   learned: ManualEntry[];
   /** The next act: its label and, if it is playable, how to start it. */
   next: { label: string; onNext?: () => void };
+  /** A closing line under the title ("Terminaste los tres primeros actos…"). */
+  line?: string;
+  /** Another way on (the Playground). */
+  extra?: { label: string; onClick: () => void };
 }
 
 const TABS = [
@@ -79,10 +93,12 @@ export function Guide({
   onTab,
   map,
   actCard,
+  playground,
 }: GuideProps) {
   const [tab, setTab] = useState<TabId>('mission');
   const [entryId, setEntryId] = useState<string | undefined>(undefined);
   const [confirmRestart, setConfirmRestart] = useState(false);
+  const [dismissed, setDismissed] = useState<string[]>([]);
   const [handledFocus, setHandledFocus] = useState<number | undefined>(undefined);
   if (focus && focus.seq !== handledFocus) {
     setHandledFocus(focus.seq);
@@ -141,7 +157,51 @@ export function Guide({
       >
         {tab === 'mission' && (
           <section className="guide__mission">
-            {mission ? (
+            {playground ? (
+              <div className="guide__playground">
+                <h2>Playground</h2>
+                {playground.notices
+                  .filter((n) => !dismissed.includes(n))
+                  .map((n) => (
+                    <p key={n} className="guide__strip" role="status">
+                      <span>{inline(n)}</span>
+                      <button
+                        type="button"
+                        aria-label="Cerrar aviso"
+                        onClick={() => setDismissed((d) => [...d, n])}
+                      >
+                        ×
+                      </button>
+                    </p>
+                  ))}
+                <div className="guide__act-actions">
+                  {confirmRestart ? (
+                    <>
+                      <span>{playground.resetConfirm}</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setConfirmRestart(false);
+                          playground.onReset();
+                        }}
+                      >
+                        Sí, reiniciar
+                      </button>
+                      <button type="button" onClick={() => setConfirmRestart(false)}>
+                        Cancelar
+                      </button>
+                    </>
+                  ) : (
+                    <button type="button" onClick={() => setConfirmRestart(true)}>
+                      Reiniciar el servidor
+                    </button>
+                  )}
+                  <button type="button" className="guide__next" onClick={playground.onExit}>
+                    Salir del Playground
+                  </button>
+                </div>
+              </div>
+            ) : mission ? (
               <>
                 <p className="guide__mission-id">{mission.id}</p>
                 <h2>{mission.title}</h2>
@@ -174,6 +234,7 @@ export function Guide({
             ) : actCard ? (
               <div className="guide__act-card">
                 <h2>{actCard.title}</h2>
+                {actCard.line && <p>{inline(actCard.line)}</p>}
                 <div className="guide__act-actions">
                   <button
                     type="button"
@@ -184,6 +245,11 @@ export function Guide({
                   >
                     Repasar el Manual
                   </button>
+                  {actCard.extra && (
+                    <button type="button" onClick={actCard.extra.onClick}>
+                      {actCard.extra.label}
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="guide__next"
@@ -225,7 +291,7 @@ export function Guide({
             ) : (
               <p>Terminaste el contenido disponible de este capítulo.</p>
             )}
-            {onRestartAct && (
+            {onRestartAct && !playground && (
               <div className="guide__restart">
                 {confirmRestart ? (
                   <>

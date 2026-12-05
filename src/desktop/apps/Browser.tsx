@@ -22,18 +22,24 @@ interface BrowserProps {
    * through `request` are not reported: whoever asked already knows.
    */
   onLoad?: (url: string) => void;
+  /**
+   * Pages that are not `sites` (a server's address): what to show for that url, with the tab's
+   * title, or null for the simulator's "does not exist" notice.
+   */
+  renderOther?: (url: string) => { title: string; content: ReactNode } | null;
 }
 
 /**
  * The desktop web browser: tab, history buttons, address bar and bookmarks.
  * Only the company's sites exist; anything else shows an honest simulator notice.
  */
-export function Browser({ sites, bookmarks, request, onLoad }: BrowserProps) {
+export function Browser({ sites, bookmarks, request, onLoad, renderOther }: BrowserProps) {
   const [history, setHistory] = useState<string[]>([HOME]);
   const [index, setIndex] = useState(0);
   const current = history[index] ?? HOME;
   const [address, setAddress] = useState(current === HOME ? '' : current);
   const site = sites.find((s) => normalizeUrl(s.url) === current);
+  const other = site || current === HOME ? null : (renderOther?.(current) ?? null);
   // Like a real browser, the first click on the bar selects the whole address.
   const selectOnMouseUp = useRef(false);
   // Each navigation shows a short load, so it does not feel instant and unreal.
@@ -78,7 +84,8 @@ export function Browser({ sites, bookmarks, request, onLoad }: BrowserProps) {
     }
   };
 
-  const tabTitle = current === HOME ? 'Nueva pestaña' : (site?.title ?? hostOf(current));
+  const tabTitle =
+    current === HOME ? 'Nueva pestaña' : (site?.title ?? other?.title ?? hostOf(current));
 
   return (
     <div className="browser">
@@ -88,7 +95,7 @@ export function Browser({ sites, bookmarks, request, onLoad }: BrowserProps) {
             <span className="browser__spinning" aria-label="Cargando" />
           ) : (
             current !== HOME && (
-              <Favicon title={site?.title ?? hostOf(current)} color={site?.color} />
+              <Favicon title={site?.title ?? other?.title ?? hostOf(current)} color={site?.color} />
             )
           )}
           <span>{tabTitle}</span>
@@ -172,6 +179,8 @@ export function Browser({ sites, bookmarks, request, onLoad }: BrowserProps) {
           </div>
         ) : site ? (
           <Fragment key={`${current}#${loads}`}>{site.render()}</Fragment>
+        ) : other ? (
+          <Fragment key={`${current}#${loads}`}>{other.content}</Fragment>
         ) : (
           <div className="browser__offline">
             <h2>Este sitio no existe en la simulación</h2>

@@ -675,6 +675,24 @@
   color: #1d2733;
   font-size: 18px;
 }
+.browser__error {
+  padding-top: 64px;
+  max-width: 560px;
+  margin: 0 auto;
+}
+.browser__frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #fff;
+}
+.browser__plain {
+  margin: 0;
+  padding: 16px;
+  font-size: 13px;
+  white-space: pre-wrap;
+}
 
 /* ---------- Primer Día guide (outside the story) ---------- */
 
@@ -1759,4 +1777,27 @@
   font-size: 18px;
   line-height: 1;
   cursor: pointer;
+}
+
+/* The Playground's strips (outside the story, dismissible). */
+.guide__strip {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 8px 0;
+  padding: 8px 10px;
+  border-left: 3px solid #e0a314;
+  border-radius: 4px;
+  background: #fff4d6;
+}
+.guide__strip span {
+  flex: 1;
+}
+.guide__strip button {
+  border: 0;
+  background: none;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  color: #7a5200;
 }
