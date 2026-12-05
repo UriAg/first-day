@@ -35,6 +35,7 @@ import {
 } from '../engine';
 import { SystemMap } from '../visualizations';
 import type { DockerWorld } from '../simulators/docker';
+import { loadChatTimes, saveChatTimes, type ChatTimes } from './chatTimes';
 import { formatTime } from './clock';
 import { Browser, type Site } from './apps/Browser';
 import { Chat, type ChatConversation } from './apps/Chat';
@@ -334,7 +335,12 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
 
   // --- Chat ---------------------------------------------------------------------------------
 
+  const chatTimes = useRef<ChatTimes | null>(null);
+  chatTimes.current ??= loadChatTimes(dockerChapter.slug);
   const onDeliver = useCallback((message: PlayedMessage) => {
+    const times = chatTimes.current ?? {};
+    times[message.seq] = message.time;
+    saveChatTimes(dockerChapter.slug, times);
     if (focusedRef.current === CHAT_ID || message.from === 'me') return;
     setNotifications((prev) => [
       ...prev,
@@ -350,8 +356,17 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
     chatOpened,
     startAt: missions.resume ? state.transcript.length : 0,
     time: () => formatTime(new Date(clock.now())),
+    timeOf: (seq) => chatTimes.current?.[seq],
     onDeliver,
   });
+  // Messages of a save from before the times were kept get the resume time once, and keep it.
+  useEffect(() => {
+    const times = chatTimes.current ?? {};
+    const missing = chat.played.filter((m) => times[m.seq] === undefined);
+    if (missing.length === 0) return;
+    for (const m of missing) times[m.seq] = m.time;
+    saveChatTimes(dockerChapter.slug, times);
+  }, [chat.played]);
   const [readCount, setReadCount] = useState(() => chat.played.length);
   const playedRef = useRef(chat.played.length);
   useEffect(() => {
