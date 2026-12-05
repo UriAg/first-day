@@ -1,0 +1,79 @@
+# A real, lightweight Lumen to check Docker's behavior and capture real outputs.
+# Mirrors chapters/docker/script.md, section 0. Everything is fictional.
+name: lumen
+
+services:
+  web:
+    image: lumen-web:${TAG:-4f2a91c}
+    build: ./web
+    container_name: lumen-web
+    ports:
+      - '80:80'
+    depends_on:
+      - api
+    restart: unless-stopped
+
+  api:
+    image: lumen-api:${TAG:-4f2a91c}
+    build: ./api
+    container_name: lumen-api
+    environment:
+      DB_HOST: db
+      DB_USER: lumen
+      DB_PASSWORD: ${DB_PASSWORD}
+      REDIS_HOST: redis
+      PAYMENT_API_KEY: ${PAYMENT_API_KEY}
+    depends_on:
+      - db
+      - redis
+    restart: unless-stopped
+    healthcheck:
+      test: ['CMD', 'curl', '-f', 'http://localhost:3000/health']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  worker:
+    image: lumen-api:${TAG:-4f2a91c}
+    container_name: lumen-worker
+    command: ['node', 'worker.js']
+    environment:
+      DB_HOST: db
+      REDIS_HOST: redis
+      SMTP_HOST: smtp.lumen.example
+      SMTP_PASSWORD: ${SMTP_PASSWORD}
+      BATCH_MB: ${BATCH_MB:-0}
+    mem_limit: 256m
+    depends_on:
+      - redis
+    restart: unless-stopped
+
+  migrations:
+    image: lumen-api:${TAG:-4f2a91c}
+    container_name: lumen-migrations
+    command: ['node', 'migrate.js']
+    environment:
+      DB_HOST: db
+    depends_on:
+      - db
+    restart: 'no'
+
+  redis:
+    image: redis:7.2
+    container_name: lumen-redis
+    restart: unless-stopped
+
+  db:
+    image: mysql:8.0
+    container_name: lumen-db
+    environment:
+      MYSQL_DATABASE: lumen
+      MYSQL_USER: lumen
+      MYSQL_PASSWORD: ${DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+    volumes:
+      - dbdata:/var/lib/mysql
+    restart: unless-stopped
+
+volumes:
+  dbdata:

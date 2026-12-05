@@ -1,0 +1,4 @@
+$ docker compose ls
+NAME                STATUS              CONFIG FILES
+lumen               running(5)          /srv/lumen/compose.yaml
+[exit 0]

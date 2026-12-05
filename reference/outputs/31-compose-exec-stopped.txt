@@ -1,0 +1,3 @@
+$ docker compose exec migrations ls
+service "migrations" is not running
+[exit 1]

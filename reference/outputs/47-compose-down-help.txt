@@ -1,0 +1,7 @@
+$ docker compose down --help | head -5
+Usage:  docker compose down [OPTIONS] [SERVICES]
+
+Stop and remove containers, networks
+
+Options:
+[exit 0]

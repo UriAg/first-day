@@ -1,0 +1,6 @@
+$ docker run -d nginx:9.99-nope
+Unable to find image 'nginx:9.99-nope' locally
+docker: Error response from daemon: failed to resolve reference "docker.io/library/nginx:9.99-nope": docker.io/library/nginx:9.99-nope: not found
+
+Run 'docker run --help' for more information
+[exit 125]

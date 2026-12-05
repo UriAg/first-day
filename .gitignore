@@ -20,3 +20,6 @@ coverage/
 Thumbs.db
 .vscode/
 .idea/
+
+# Reference stack: capture.sh creates it from .env.example
+reference/.env

@@ -1,0 +1,4 @@
+$ docker logs --tail 3 lumen-api
+[Nest] 1  - 2026-12-05T05:09:31.212Z     LOG [NestApplication] Nest application successfully started
+[Nest] 1  - 2026-12-05T05:10:02.911Z     LOG [HTTP] GET /api/products 200 0ms
+[exit 0]

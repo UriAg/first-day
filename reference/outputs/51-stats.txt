@@ -1,0 +1,8 @@
+$ docker stats --no-stream
+CONTAINER ID   NAME           CPU %     MEM USAGE / LIMIT     MEM %     NET I/O          BLOCK I/O   PIDS
+e338eb64acac   lumen-worker   1.42%     55.58MiB / 256MiB     21.71%    390B / 84B       0B / 0B     7
+6d5aa93911e8   lumen-api      0.00%     9.43MiB / 11.65GiB    0.08%     1.33kB / 126B    0B / 0B     7
+0ae89fd92ce8   lumen-web      0.00%     5.766MiB / 11.65GiB   0.05%     6.55kB / 4.4kB   0B / 0B     7
+c6732e93739a   lumen-redis    0.18%     7.934MiB / 11.65GiB   0.07%     3.12kB / 126B    0B / 0B     5
+1a79b8b2f9c5   lumen-db       0.83%     384.8MiB / 11.65GiB   3.23%     3.46kB / 126B    0B / 0B     37
+[exit 0]

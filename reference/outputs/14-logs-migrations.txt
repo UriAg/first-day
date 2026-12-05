@@ -1,0 +1,5 @@
+$ docker logs lumen-migrations
+[migrate] Connecting to db:3306...
+[migrate] 14 migrations already applied
+[migrate] No pending migrations
+[exit 0]

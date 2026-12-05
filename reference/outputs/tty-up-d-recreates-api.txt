@@ -1,0 +1,282 @@
+$ docker compose up -d   (in a terminal, 80 columns)
+Unable to find image 'docker:cli' locally
+cli: Pulling from library/docker
+881fc932939e: Pulling fs layer
+4f4fb700ef54: Pulling fs layer
+cfc1f0cdd7f4: Pulling fs layer
+f69251533490: Pulling fs layer
+71a8352ed419: Pulling fs layer
+afe7cd39c64a: Pulling fs layer
+c270e2480dbc: Pulling fs layer
+0930855bc3e1: Pulling fs layer
+f2b983fa9c9f: Pulling fs layer
+1f74bdd6b596: Pulling fs layer
+4f4fb700ef54: Already exists
+71a8352ed419: Download complete
+881fc932939e: Download complete
+f69251533490: Download complete
+cfc1f0cdd7f4: Download complete
+f2b983fa9c9f: Download complete
+c270e2480dbc: Download complete
+1f74bdd6b596: Download complete
+afe7cd39c64a: Download complete
+881fc932939e: Pull complete
+09984cb5d5e4: Download complete
+cfc1f0cdd7f4: Pull complete
+4f4fb700ef54: Pull complete
+71a8352ed419: Pull complete
+c270e2480dbc: Pull complete
+0930855bc3e1: Download complete
+0930855bc3e1: Pull complete
+afe7cd39c64a: Pull complete
+f69251533490: Pull complete
+f2b983fa9c9f: Pull complete
+1f74bdd6b596: Pull complete
+Digest: sha256:4e60c31615e83523afbb59773b25d055c0da9edcd5f80a4c6a6eebad49de1a25
+Status: Downloaded newer image for docker:cli
+[?25l[0G[2K[+] up 4/5
+[2K [32m✔[0m Container lumen-redis  [32mRunning[0m                                           [34m0.0s[0m
+[2K [32m✔[0m Container lumen-db     [32mRunning[0m                                           [34m0.0s[0m
+[2K [32m✔[0m Container lumen-web    [32mRunning[0m                                           [34m0.0s[0m
+[2K [32m✔[0m Container lumen-worker [32mRunning[0m                                           [34m0.0s[0m
+[2K [33m⠋[0m Container lumen-api    Recreate                                          [34m0.1s[0m
+[?25h[?25l[6A[0G
+
+
+
+
+[2K [33m⠹[0m Container lumen-api    Recreate                                          [34m0.2s[0m
+[?25h[?25l[6A[0G
+
+
+
+
+[2K [33m⠸[0m Container lumen-api    Recreate                                          [34m0.3s[0m
+[?25h[?25l[6A[0G
+
+
+
+
+[2K [33m⠼[0m Container lumen-api    Recreate                                          [34m0.4s[0m
+[?25h[?25l[6A[0G
+
+
+
+
+[2K [33m⠼[0m Container lumen-api    Recreate                                          [34m0.5s[0m
+[?25h[?25l[6A[0G
+
+
+
+
+[2K [33m⠦[0m Container lumen-api    Recreate                                          [34m0.6s[0m
+[?25h[?25l[6A[0G
+
+
+
+
+[2K [33m⠦[0m Container lumen-api    Recreate                                          [34m0.7s[0m
+[?25h[?25l[6A[0G
+
+
+
+
+[2K [33m⠇[0m Container lumen-api    Recreate                                          [34m0.8s[0m
+[?25h[?25l[6A[0G
+
+
+
+
+[2K [33m⠇[0m Container lumen-api    Recreate                                          [34m0.9s[0m
+[?25h[?25l[6A[0G
+
+
+
+
+[2K [33m⠏[0m Container lumen-api    Recreate                                          [34m1.0s[0m
+[?25h[?25l[6A[0G
+
+
+
+
+[2K [33m⠙[0m Container lumen-api    Recreate                                          [34m1.1s[0m
+[?25h[?25l[6A[0G
+
+
+
+
+[2K [33m⠹[0m Container lumen-api    Recreate                                          [34m1.2s[0m
+[?25h[?25l[6A[0G
+
+
+
+
+[2K [33m⠹[0m Container lumen-api    Recreate                                          [34m1.3s[0m
+[?25h[?25l[6A[0G
+
+
+
+
+[2K [33m⠼[0m Container lumen-api    Recreate                                          [34m1.4s[0m
+[?25h[?25l[6A[0G
+
+
+
+
+[2K [33m⠼[0m Container lumen-api    Recreate                                          [34m1.5s[0m
+[?25h[?25l[6A[0G
+
+
+
+
+[2K [33m⠴[0m Container lumen-api    Recreate                                          [34m1.6s[0m
+[?25h[?25l[6A[0G
+
+
+
+
+[2K [33m⠧[0m Container lumen-api    Recreate                                          [34m1.7s[0m
+[?25h[?25l[6A[0G
+
+
+
+
+[2K [33m⠇[0m Container lumen-api    Recreate                                          [34m1.8s[0m
+[?25h[?25l[6A[0G
+
+
+
+
+[2K [33m⠇[0m Container lumen-api    Recreate                                          [34m1.9s[0m
+[?25h[?25l[6A[0G
+
+
+
+
+[2K [33m⠏[0m Container lumen-api    Recreate                                          [34m2.0s[0m
+[?25h[?25l[6A[0G
+
+
+
+
+[2K [33m⠙[0m Container lumen-api    Recreate                                          [34m2.1s[0m
+[?25h[?25l[6A[0G
+
+
+
+
+[2K [33m⠹[0m Container lumen-api    Recreate                                          [34m2.2s[0m
+[?25h[?25l[6A[0G
+
+
+
+
+[2K [33m⠹[0m Container lumen-api    Recreate                                          [34m2.3s[0m
+[?25h[?25l[6A[0G
+
+
+
+
+[2K [33m⠼[0m Container lumen-api    Recreate                                          [34m2.4s[0m
+[?25h[?25l[6A[0G
+
+
+
+
+[2K [33m⠴[0m Container lumen-api    Recreate                                          [34m2.5s[0m
+[?25h[?25l[6A[0G
+
+
+
+
+[2K [33m⠴[0m Container lumen-api    Recreate                                          [34m2.6s[0m
+[?25h[?25l[6A[0G
+
+
+
+
+[2K [33m⠦[0m Container lumen-api    Recreate                                          [34m2.7s[0m
+[?25h[?25l[6A[0G
+
+
+
+
+[2K [33m⠇[0m Container lumen-api    Recreate                                          [34m2.8s[0m
+[?25h[?25l[6A[0G
+
+
+
+
+[2K [33m⠏[0m Container lumen-api    Recreate                                          [34m2.9s[0m
+[?25h[?25l[6A[0G
+
+
+
+
+[2K [33m⠏[0m Container lumen-api    Recreate                                          [34m3.0s[0m
+[?25h[?25l[6A[0G
+
+
+
+
+[2K [33m⠋[0m Container lumen-api    Recreate                                          [34m3.1s[0m
+[?25h[?25l[6A[0G
+
+
+
+
+[2K [33m⠹[0m Container lumen-api    Recreate                                          [34m3.2s[0m
+[?25h[?25l[6A[0G
+
+
+
+
+[2K [33m⠸[0m Container lumen-api    Recreate                                          [34m3.3s[0m
+[?25h[?25l[6A[0G
+
+
+
+
+[2K [33m⠼[0m Container lumen-api    Recreate                                          [34m3.4s[0m
+[?25h[?25l[6A[0G
+
+
+
+
+[2K [33m⠼[0m Container lumen-api    Recreate                                          [34m3.5s[0m
+[?25h[?25l[6A[0G[2K[+] up 4/6
+[2K [32m✔[0m Container lumen-redis      [32mRunning[0m                                       [34m0.0s[0m
+[2K [32m✔[0m Container lumen-db         [32mRunning[0m                                       [34m0.0s[0m
+[2K [32m✔[0m Container lumen-web        [32mRunning[0m                                       [34m0.0s[0m
+[2K [32m✔[0m Container lumen-worker     [32mRunning[0m                                       [34m0.0s[0m
+[2K [33m⠦[0m Container lumen-api        Starting                                      [34m3.6s[0m
+[2K [33m⠋[0m Container lumen-migrations Starting                                      [34m0.0s[0m
+[?25h[?25l[7A[0G
+
+
+
+
+[2K [33m⠦[0m Container lumen-api        Starting                                      [34m3.7s[0m
+[2K [33m⠙[0m Container lumen-migrations Starting                                      [34m0.1s[0m
+[?25h[?25l[7A[0G[2K[+] up 5/6
+
+
+
+
+[2K [32m✔[0m Container lumen-api        [32mStarted[0m                                       [34m3.8s[0m
+[2K [33m⠹[0m Container lumen-migrations Starting                                      [34m0.2s[0m
+[?25h[?25l[7A[0G
+
+
+
+
+
+[2K [33m⠸[0m Container lumen-migrations Starting                                      [34m0.3s[0m
+[?25h[?25l[7A[0G[2K[+] up 6/6
+
+
+
+
+
+[2K [32m✔[0m Container lumen-migrations [32mStarted[0m                                       [34m0.4s[0m
+[?25h[exit 0]

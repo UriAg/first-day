@@ -1,0 +1,3 @@
+$ hostname other
+hostname: you must be root to change the host name
+[exit 1]

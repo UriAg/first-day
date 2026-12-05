@@ -1,0 +1,3 @@
+$ curl -s -o /dev/null -w '%{http_code}\n' -X POST localhost/api/checkout
+201
+[exit 23]

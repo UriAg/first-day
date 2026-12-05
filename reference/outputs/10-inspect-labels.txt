@@ -1,0 +1,3 @@
+$ docker inspect -f '{{json .Config.Labels}}' lumen-api
+{"com.docker.compose.config-hash":"c206c9ddf9bd8e9637454dd8142d885068307399cf8ea9bbf2ccdf0c7071121b","com.docker.compose.container-number":"1","com.docker.compose.depends_on":"db:service_started:false,redis:service_started:false","com.docker.compose.image":"sha256:b7621c72152b5c009c05623edfc4ceecc051a09ed4c60e48276c721b8ee15df1","com.docker.compose.oneoff":"False","com.docker.compose.project":"lumen","com.docker.compose.project.config_files":"/srv/lumen/compose.yaml","com.docker.compose.project.working_dir":"/srv/lumen","com.docker.compose.service":"api","com.docker.compose.version":"5.8.1"}
+[exit 0]

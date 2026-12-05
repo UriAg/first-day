@@ -41,13 +41,14 @@ describe('docker compose config', () => {
 });
 
 describe('docker compose logs', () => {
-  it('puts the container name before each line, padded to the longest', () => {
+  it('puts the container name before each line, padded like Compose', () => {
     const play = sh(reach('M1.1'), 'docker compose -p lumen logs --tail 1 api redis');
     const lines = play.output.trimEnd().split('\n');
     expect(lines).toHaveLength(2);
-    // lumen-redis is the longest name: lumen-api gets two extra spaces.
-    expect(lines.some((l) => l.startsWith('lumen-redis | '))).toBe(true);
-    expect(lines.some((l) => l.startsWith('lumen-api   | '))).toBe(true);
+    // Padded to one more than the longest name (lumen-redis), container by container, as in
+    // reference/outputs/27-compose-logs.txt.
+    expect(lines[0]).toMatch(/^lumen-api {4}\| /);
+    expect(lines[1]).toMatch(/^lumen-redis {2}\| /);
   });
 
   it('an unknown service is an error', () => {

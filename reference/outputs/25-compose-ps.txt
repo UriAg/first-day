@@ -1,0 +1,8 @@
+$ docker compose ps
+NAME           IMAGE               COMMAND                  SERVICE   CREATED          STATUS                    PORTS
+lumen-api      lumen-api:4f2a91c   "docker-entrypoint.s…"   api       40 seconds ago   Up 37 seconds (healthy)   3000/tcp
+lumen-db       mysql:8.0           "docker-entrypoint.s…"   db        40 seconds ago   Up 38 seconds             3306/tcp, 33060/tcp
+lumen-redis    redis:7.2           "docker-entrypoint.s…"   redis     40 seconds ago   Up 38 seconds             6379/tcp
+lumen-web      lumen-web:4f2a91c   "/docker-entrypoint.…"   web       40 seconds ago   Up 37 seconds             0.0.0.0:80->80/tcp, [::]:80->80/tcp
+lumen-worker   lumen-api:4f2a91c   "docker-entrypoint.s…"   worker    40 seconds ago   Up 37 seconds             3000/tcp
+[exit 0]

@@ -852,6 +852,7 @@ Full text as the Manual shows it (Spanish, the course's voice, outside the story
 - **Trap:** _"there is no error in the logs"_ is the clue. A process the kernel kills has no time to log.
 - **Map:** a memory bar inside the worker box fills up to the limit and the box "explodes".
 - **Manual:** _Code 137 = 128 + 9 (SIGKILL)._ _Memory limits and the OOM killer._ Why, when the kernel kills a process, nothing is left in the logs.
+- **Technical note (reference stack, block R):** with only `mem_limit`, Docker also allows as much swap again (`MemorySwap` = 2 × `Memory`), and the kernel kills the process only when memory plus swap runs out. prod-01 has **no swap**, as is usual on cloud servers, so in the world the 256 MB limit is the real ceiling and `stats` shows usage against it. On a host with swap the kill comes later and the container first slows down. The Manual entry says so in one sentence, so the user is not surprised on their own machine.
 
 ### M3.3 — "Pará el loop"
 

@@ -65,8 +65,7 @@ export const grep: Builtin = (args, ctx, io) => {
   let matchedAny = false;
   let errored = false;
 
-  // TODO(reference): `grep: X: Is a directory` is the grep >= 3.4 message; confirm the version on
-  // the reference server.
+  // `grep: X: Is a directory`, as grep 3.11 on Ubuntu 24.04 (reference/outputs).
   for (const file of files) {
     let content: string;
     let name = file;

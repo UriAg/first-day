@@ -1,0 +1,2 @@
+$ docker exec lumen-api sh
+[exit 0]

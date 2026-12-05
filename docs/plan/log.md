@@ -198,3 +198,21 @@ Uri asked Claude to keep iterating and close things on its own, PRs included, as
 - **Pending:**
   - `TODO(reference)`: `compose config`'s exact quoting and key order, and Compose's wording for a wrong number of arguments, to check with block R.
   - The "+2 s" delays of the script are not checked one by one.
+
+## R — Reference stack (2026-12-05)
+
+- **Done:**
+  - `reference/`: a real, lightweight Lumen (nginx, a Node API without dependencies used by `api`, `worker` and `migrations`, `redis:7.2`, `mysql:8.0`) and `capture.sh`, which runs the script's situations and saves 57 outputs in `reference/outputs/`. `capture-shell.sh` adds Ubuntu 24.04's shell outputs. Run on Uri's machine with Docker Desktop (Engine 29.10, Compose v5.8).
+  - **Simulator fixed against it:**
+    - Argument errors as Engine 29 words them: "accepts no arguments", "requires 1 argument", "requires at most/at least N", ending in "Run" except "at least", which ends in "See".
+    - Compose's own Cobra messages: `unknown command "x" for "docker compose ls"` and `requires at least 2 arg(s), only received 1`.
+    - `exec` of a missing binary: no `: unknown` at the end, exit 127.
+    - `compose config`: Compose's key order (`restart`, `container_name`, … not alphabetical).
+    - `compose logs`: lines container by container, names padded to the longest + 1.
+  - **Confirmed as they were:** `ps`/`ps -a`/`compose ps` columns, `MemorySwap` = 2 × `Memory`, `compose config` canonical forms (`depends_on`, `ports`, `volumes`, `mem_limit` in bytes, `restart: "no"`), `no such service`, `service "x" is not running`, `no configuration file provided: not found`, the shell's `ls -la`/`ls -lh`, `head`/`tail`/`grep`/`hostname` messages and their quotes. Every `TODO(reference)` in the code is closed.
+- **Findings for the next acts (in the script or for B5/B6):**
+  - **Act 2 holds:** `restart` keeps the old variables; `up -d` recreates only `lumen-api` and leaves the rest `Running`; `--force-recreate api` recreates just that one. Also: every `up -d` starts `lumen-migrations` again (`restart: "no"` services that exited are started), which B5 must copy.
+  - **Act 3, memory:** with only `mem_limit`, Docker allows as much swap again, so the OOM kill comes past 512 MiB, not 256. The script now says prod-01 has no swap (usual on cloud servers), so 256 MB is the real ceiling there, and the Manual will mention swap in one sentence. The loop itself is as the script says: `Restarting (137)`, `OOMKilled true`, the logs cut off with no error, and `update --restart no` leaves `Exited (137)`.
+  - **Act 3, port:** `Bind for 0.0.0.0:80 failed: port is already allocated`, exit 125, the container left `Created`. Engine 29 prefixes `failed to set up container networking: driver failed programming external connectivity on endpoint …`.
+  - `inspect -f '{{.Nope}}'` really fails with `map has no entry for key "Nope"`; the simulator keeps its honest "field not available" message, because it cannot tell an unknown field from one it does not model.
+- **Pending:** nothing for B5 from the reference: `compose up -d` in a terminal (animated ✔ lines, 80 columns) is in `reference/outputs/tty-up-d-recreates-api.txt`.

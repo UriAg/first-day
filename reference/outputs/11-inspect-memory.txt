@@ -1,0 +1,3 @@
+$ docker inspect -f '{{.HostConfig.Memory}} {{.HostConfig.MemorySwap}}' lumen-worker
+268435456 536870912
+[exit 0]

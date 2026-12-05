@@ -1,0 +1,3 @@
+$ cd /tmp && docker compose ps
+no configuration file provided: not found
+[exit 1]

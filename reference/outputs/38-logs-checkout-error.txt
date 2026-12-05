@@ -1,0 +1,4 @@
+$ docker logs --tail 2 lumen-api
+[Nest] 1  - 2026-12-05T05:10:15.978Z   ERROR [CheckoutService] PAYMENT_API_KEY is not set
+[Nest] 1  - 2026-12-05T05:10:15.980Z     LOG [HTTP] POST /api/checkout 500 2ms
+[exit 0]

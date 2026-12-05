@@ -1,0 +1,4 @@
+$ docker inspect -f '{{.Nope}}' lumen-api
+
+template parsing error: template: :1:2: executing "" at <.Nope>: map has no entry for key "Nope"
+[exit 1]

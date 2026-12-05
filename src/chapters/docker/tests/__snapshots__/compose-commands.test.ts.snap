@@ -4,7 +4,17 @@ exports[`docker compose config > prints the project with .env interpolated and e
 "name: lumen
 services:
   api:
+    restart: unless-stopped
     container_name: lumen-api
+    environment:
+      DB_HOST: db
+      DB_PASSWORD: demo-db-lumen-2024
+      DB_USER: lumen
+      PAYMENT_API_KEY: demo-pay-0a1b2c3d
+      REDIS_HOST: redis
+    image: lumen-api:4f2a91c
+    networks:
+      default: null
     depends_on:
       db:
         condition: service_started
@@ -12,12 +22,6 @@ services:
       redis:
         condition: service_started
         required: true
-    environment:
-      DB_HOST: db
-      DB_PASSWORD: demo-db-lumen-2024
-      DB_USER: lumen
-      PAYMENT_API_KEY: demo-pay-0a1b2c3d
-      REDIS_HOST: redis
     healthcheck:
       test:
         - CMD
@@ -27,11 +31,8 @@ services:
       timeout: 5s
       interval: 30s
       retries: 3
-    image: lumen-api:4f2a91c
-    networks:
-      default: null
-    restart: unless-stopped
   db:
+    restart: unless-stopped
     container_name: lumen-db
     environment:
       MYSQL_DATABASE: lumen
@@ -41,21 +42,17 @@ services:
     image: mysql:8.0
     networks:
       default: null
-    restart: unless-stopped
     volumes:
       - type: volume
         source: dbdata
         target: /var/lib/mysql
         volume: {}
   migrations:
+    restart: "no"
+    container_name: lumen-migrations
     command:
       - node
       - dist/migrate.js
-    container_name: lumen-migrations
-    depends_on:
-      db:
-        condition: service_started
-        required: true
     environment:
       DB_HOST: db
       DB_PASSWORD: demo-db-lumen-2024
@@ -63,37 +60,37 @@ services:
     image: lumen-api:4f2a91c
     networks:
       default: null
-    restart: "no"
+    depends_on:
+      db:
+        condition: service_started
+        required: true
   redis:
+    restart: unless-stopped
     container_name: lumen-redis
     image: redis:7.2
     networks:
       default: null
-    restart: unless-stopped
   web:
+    restart: unless-stopped
     container_name: lumen-web
+    image: lumen-web:4f2a91c
+    networks:
+      default: null
     depends_on:
       api:
         condition: service_started
         required: true
-    image: lumen-web:4f2a91c
-    networks:
-      default: null
     ports:
       - mode: ingress
         target: 80
         published: "80"
         protocol: tcp
-    restart: unless-stopped
   worker:
+    restart: unless-stopped
+    container_name: lumen-worker
     command:
       - node
       - dist/worker.js
-    container_name: lumen-worker
-    depends_on:
-      redis:
-        condition: service_started
-        required: true
     environment:
       DB_HOST: db
       DB_PASSWORD: demo-db-lumen-2024
@@ -105,7 +102,10 @@ services:
     mem_limit: "268435456"
     networks:
       default: null
-    restart: unless-stopped
+    depends_on:
+      redis:
+        condition: service_started
+        required: true
 networks:
   default:
     name: lumen_default

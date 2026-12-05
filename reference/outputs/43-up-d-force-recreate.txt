@@ -1,0 +1,8 @@
+$ docker compose up -d --force-recreate api
+ Container lumen-redis Running 
+ Container lumen-db Running 
+ Container lumen-api Recreate 
+ Container lumen-api Recreated 
+ Container lumen-api Starting 
+ Container lumen-api Started 
+[exit 0]

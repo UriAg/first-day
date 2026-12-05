@@ -1,0 +1,7 @@
+$ docker compose up -d worker
+ Container lumen-redis Running 
+ Container lumen-worker Recreate 
+ Container lumen-worker Recreated 
+ Container lumen-worker Starting 
+ Container lumen-worker Started 
+[exit 0]

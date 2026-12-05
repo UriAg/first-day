@@ -193,7 +193,7 @@ export const whoami: Builtin = (args, ctx, io) => {
   return { exitCode: 0 };
 };
 
-// TODO(reference): message of Debian's `hostname` package when changing the name as non-root.
+// Message checked on Ubuntu 24.04 (reference/outputs/shell-hostname-set.txt).
 export const hostname: Builtin = (args, ctx, io) => {
   const option = args.find((a) => a.startsWith('-'));
   if (option !== undefined) {

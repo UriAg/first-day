@@ -1,0 +1,7 @@
+$ docker ps x
+docker: 'docker ps' accepts no arguments
+
+Usage:  docker ps [OPTIONS]
+
+Run 'docker ps --help' for more information
+[exit 1]

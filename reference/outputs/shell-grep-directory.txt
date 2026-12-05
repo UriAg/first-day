@@ -1,0 +1,3 @@
+$ grep x /srv
+grep: /srv: Is a directory
+[exit 2]

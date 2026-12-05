@@ -1,0 +1,252 @@
+$ docker inspect lumen-api
+[
+    {
+        "Id": "ce3874acd2fc8ae0a3f77b0d119dea1f08d8513e1c9ba2929247855ba36bff0d",
+        "Created": "2026-12-05T05:09:28.553103025Z",
+        "Path": "docker-entrypoint.sh",
+        "Args": [
+            "node",
+            "server.js"
+        ],
+        "State": {
+            "Status": "running",
+            "Running": true,
+            "Paused": false,
+            "Restarting": false,
+            "OOMKilled": false,
+            "Dead": false,
+            "Pid": 6452,
+            "ExitCode": 0,
+            "Error": "",
+            "StartedAt": "2026-12-05T05:09:30.995931898Z",
+            "FinishedAt": "0001-01-01T00:00:00Z",
+            "Health": {
+                "Status": "healthy",
+                "FailingStreak": 0,
+                "Log": [
+                    {
+                        "Start": "2026-12-05T05:10:01.186245342Z",
+                        "End": "2026-12-05T05:10:01.251572525Z",
+                        "ExitCode": 0,
+                        "Output": "  % Total    % Received % Xferd  Average Speed  Time    Time    Time   Current\n                                 Dload  Upload  Total   Spent   Left   Speed\n\r  0      0   0      0   0      0      0      0                              0{\"status\":\"ok\"}\r100     15   0     15   0      0   3590      0                              0\r100     15   0     15   0      0   3551      0                              0\r100     15   0     15   0      0   3533      0                              0\n"
+                    }
+                ]
+            }
+        },
+        "Image": "sha256:869559095db504f7557fc62e0ae17b052dfaa5d8494ba51e81d16bff498838ea",
+        "ResolvConfPath": "/var/lib/docker/containers/ce3874acd2fc8ae0a3f77b0d119dea1f08d8513e1c9ba2929247855ba36bff0d/resolv.conf",
+        "HostnamePath": "/var/lib/docker/containers/ce3874acd2fc8ae0a3f77b0d119dea1f08d8513e1c9ba2929247855ba36bff0d/hostname",
+        "HostsPath": "/var/lib/docker/containers/ce3874acd2fc8ae0a3f77b0d119dea1f08d8513e1c9ba2929247855ba36bff0d/hosts",
+        "LogPath": "",
+        "Name": "/lumen-api",
+        "RestartCount": 0,
+        "Driver": "overlayfs",
+        "Platform": "linux",
+        "MountLabel": "",
+        "ProcessLabel": "",
+        "AppArmorProfile": "",
+        "ExecIDs": null,
+        "HostConfig": {
+            "Binds": null,
+            "ContainerIDFile": "",
+            "LogConfig": {
+                "Type": "local",
+                "Config": {}
+            },
+            "NetworkMode": "lumen_default",
+            "PortBindings": {},
+            "RestartPolicy": {
+                "Name": "unless-stopped",
+                "MaximumRetryCount": 0
+            },
+            "AutoRemove": false,
+            "VolumeDriver": "",
+            "VolumesFrom": null,
+            "ConsoleSize": [
+                0,
+                0
+            ],
+            "CapAdd": null,
+            "CapDrop": null,
+            "CgroupnsMode": "host",
+            "Dns": null,
+            "DnsOptions": null,
+            "DnsSearch": null,
+            "ExtraHosts": [],
+            "GroupAdd": null,
+            "IpcMode": "private",
+            "Cgroup": "",
+            "Links": null,
+            "OomScoreAdj": 0,
+            "PidMode": "",
+            "Privileged": false,
+            "PublishAllPorts": false,
+            "ReadonlyRootfs": false,
+            "SecurityOpt": null,
+            "UTSMode": "",
+            "UsernsMode": "",
+            "ShmSize": 67108864,
+            "Runtime": "runc",
+            "Isolation": "",
+            "CpuShares": 0,
+            "Memory": 0,
+            "NanoCpus": 0,
+            "CgroupParent": "",
+            "BlkioWeight": 0,
+            "BlkioWeightDevice": null,
+            "BlkioDeviceReadBps": null,
+            "BlkioDeviceWriteBps": null,
+            "BlkioDeviceReadIOps": null,
+            "BlkioDeviceWriteIOps": null,
+            "CpuPeriod": 0,
+            "CpuQuota": 0,
+            "CpuRealtimePeriod": 0,
+            "CpuRealtimeRuntime": 0,
+            "CpusetCpus": "",
+            "CpusetMems": "",
+            "Devices": null,
+            "DeviceCgroupRules": null,
+            "DeviceRequests": null,
+            "MemoryReservation": 0,
+            "MemorySwap": 0,
+            "MemorySwappiness": null,
+            "OomKillDisable": false,
+            "PidsLimit": null,
+            "Ulimits": null,
+            "CpuCount": 0,
+            "CpuPercent": 0,
+            "IOMaximumIOps": 0,
+            "IOMaximumBandwidth": 0,
+            "MaskedPaths": [
+                "/proc/acpi",
+                "/proc/asound",
+                "/proc/interrupts",
+                "/proc/kcore",
+                "/proc/keys",
+                "/proc/latency_stats",
+                "/proc/sched_debug",
+                "/proc/scsi",
+                "/proc/timer_list",
+                "/proc/timer_stats",
+                "/sys/devices/virtual/powercap",
+                "/sys/firmware"
+            ],
+            "ReadonlyPaths": [
+                "/proc/bus",
+                "/proc/fs",
+                "/proc/irq",
+                "/proc/sys",
+                "/proc/sysrq-trigger"
+            ]
+        },
+        "Storage": {
+            "RootFS": {
+                "Snapshot": {
+                    "Name": "overlayfs"
+                }
+            }
+        },
+        "Mounts": [],
+        "Config": {
+            "Hostname": "ce3874acd2fc",
+            "Domainname": "",
+            "User": "",
+            "AttachStdin": false,
+            "AttachStdout": true,
+            "AttachStderr": true,
+            "ExposedPorts": {
+                "3000/tcp": {}
+            },
+            "Tty": false,
+            "OpenStdin": false,
+            "StdinOnce": false,
+            "Env": [
+                "DB_HOST=db",
+                "DB_PASSWORD=demo-db-lumen-2024",
+                "DB_USER=lumen",
+                "PAYMENT_API_KEY=demo-pay-0a1b2c3d",
+                "REDIS_HOST=redis",
+                "PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin",
+                "NODE_VERSION=20.20.2",
+                "YARN_VERSION=1.22.22",
+                "NODE_ENV=production"
+            ],
+            "Cmd": [
+                "node",
+                "server.js"
+            ],
+            "Healthcheck": {
+                "Test": [
+                    "CMD",
+                    "curl",
+                    "-f",
+                    "http://localhost:3000/health"
+                ],
+                "Interval": 30000000000,
+                "Timeout": 5000000000,
+                "Retries": 3
+            },
+            "Image": "lumen-api:4f2a91c",
+            "Volumes": null,
+            "WorkingDir": "/app",
+            "Entrypoint": [
+                "docker-entrypoint.sh"
+            ],
+            "Labels": {
+                "com.docker.compose.config-hash": "c206c9ddf9bd8e9637454dd8142d885068307399cf8ea9bbf2ccdf0c7071121b",
+                "com.docker.compose.container-number": "1",
+                "com.docker.compose.depends_on": "db:service_started:false,redis:service_started:false",
+                "com.docker.compose.image": "sha256:b7621c72152b5c009c05623edfc4ceecc051a09ed4c60e48276c721b8ee15df1",
+                "com.docker.compose.oneoff": "False",
+                "com.docker.compose.project": "lumen",
+                "com.docker.compose.project.config_files": "/srv/lumen/compose.yaml",
+                "com.docker.compose.project.working_dir": "/srv/lumen",
+                "com.docker.compose.service": "api",
+                "com.docker.compose.version": "5.8.1"
+            }
+        },
+        "NetworkSettings": {
+            "SandboxID": "49d9029ae8e8328cebac6cd765095725b14b16749ee0186566058e17e15957c4",
+            "SandboxKey": "/var/run/docker/netns/49d9029ae8e8",
+            "Ports": {
+                "3000/tcp": null
+            },
+            "Networks": {
+                "lumen_default": {
+                    "IPAMConfig": null,
+                    "Links": null,
+                    "Aliases": [
+                        "lumen-api",
+                        "api"
+                    ],
+                    "DriverOpts": null,
+                    "GwPriority": 0,
+                    "NetworkID": "fa9ed0d4af8eca12bc36f79ada9fd17531d12eb0b4acf2660e4de436168bd220",
+                    "EndpointID": "37c2dc8ddca2a9555f0493ef5231e0ffc42823b1501cea2a4ffcb1b241de5a57",
+                    "Gateway": "172.18.0.1",
+                    "IPAddress": "172.18.0.3",
+                    "MacAddress": "32:e8:c0:ce:eb:b8",
+                    "IPPrefixLen": 16,
+                    "IPv6Gateway": "",
+                    "GlobalIPv6Address": "",
+                    "GlobalIPv6PrefixLen": 0,
+                    "DNSNames": [
+                        "lumen-api",
+                        "api",
+                        "ce3874acd2fc"
+                    ]
+                }
+            }
+        },
+        "ImageManifestDescriptor": {
+            "mediaType": "application/vnd.oci.image.manifest.v1+json",
+            "digest": "sha256:b7621c72152b5c009c05623edfc4ceecc051a09ed4c60e48276c721b8ee15df1",
+            "size": 1622,
+            "platform": {
+                "architecture": "amd64",
+                "os": "linux"
+            }
+        }
+    }
+]
+[exit 0]

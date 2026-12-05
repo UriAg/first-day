@@ -1,1 +1,3 @@
 * text=auto eol=lf
+# Captured outputs keep their exact bytes ( from terminals and curl included).
+reference/outputs/** -text

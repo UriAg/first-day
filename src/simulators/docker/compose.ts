@@ -24,11 +24,10 @@ import type { Container } from './types';
 const projectOf = (c: Container) => c.config.labels['com.docker.compose.project'];
 const serviceOf = (c: Container) => c.config.labels['com.docker.compose.service'] ?? '';
 
-function composeArgsError(out: Out, path: string, rule: string, usage: string): number {
-  // TODO(reference): Compose's own wording for a wrong number of arguments.
-  out.err(
-    `docker: '${path}' requires ${rule}\n\nUsage:  ${usage}\n\nSee '${path} --help' for more information\n`,
-  );
+/** Compose's Cobra message for too few arguments (reference/outputs). */
+function tooFewArgs(out: Out, min: number, received: number): number {
+  out.err(`requires at least ${min} arg(s), only received ${received}
+`);
   return 1;
 }
 
@@ -43,8 +42,9 @@ const COMPOSE_LOGS_SPEC: CommandSpec = {
 
 /**
  * Every container of the project (running or not), or only the given services. Each line goes
- * after the container's name, padded to the longest one, and a `|`. Real Compose prints each
- * container's lines as they are read, so they may interleave; here they come out in time order.
+ * after the container's name, padded to one more than the longest, and a `|`. The existing lines
+ * come out container by container, as in reference/outputs/27-compose-logs.txt; with `-f`, new
+ * lines come in time order.
  */
 export function composeLogs(options: ComposeOptions): DockerCommand {
   return (args, env, out) => {
@@ -85,14 +85,13 @@ export function composeLogs(options: ComposeOptions): DockerCommand {
 
     const width = Math.max(0, ...containers.map((c) => c.name.length));
     const prefixOf = (c: Container) =>
-      flagBool(flags, 'no-log-prefix') ? '' : `${c.name.padEnd(width)} | `;
+      flagBool(flags, 'no-log-prefix') ? '' : `${c.name.padEnd(width + 1)} | `;
     const timestamps = flagBool(flags, 'timestamps');
     const lines = containers.flatMap((c) => {
       let own = c.logs.filter((l) => l.time >= since && l.time <= until);
       if (tail !== Infinity) own = tail <= 0 ? [] : own.slice(-tail);
       return own.map((line) => ({ line, prefix: prefixOf(c) }));
     });
-    lines.sort((a, b) => a.line.time - b.line.time);
     for (const { line, prefix } of lines)
       out.write(line.stream, prefix + formatLogLine(line, timestamps));
     for (const c of containers) discoverContainer(out, c);
@@ -152,12 +151,7 @@ export function composeExec(options: ComposeOptions): DockerCommand {
     const flags = parsed.flags;
     const [service, ...command] = flags.operands;
     if (service === undefined || command.length === 0) {
-      return composeArgsError(
-        out,
-        'docker compose exec',
-        'at least 2 arguments',
-        'docker compose exec [OPTIONS] SERVICE COMMAND [ARGS...]',
-      );
+      return tooFewArgs(out, 2, flags.operands.length);
     }
     const project = resolveCompose(env, options, out)?.project;
     if (project === undefined) return 1;
@@ -453,7 +447,37 @@ function normalizeService(service: YamlMap, projectDir: string): YamlMap {
     }
   }
   out.networks ??= { default: null };
-  return sorted(out);
+  return inComposeOrder(out);
+}
+
+/**
+ * Compose v5 writes a service's keys in its own order, not alphabetically (reference/outputs/
+ * 26-compose-config.txt). Keys the reference did not show go after, sorted.
+ */
+const SERVICE_KEY_ORDER = [
+  'restart',
+  'container_name',
+  'command',
+  'entrypoint',
+  'environment',
+  'image',
+  'mem_limit',
+  'networks',
+  'build',
+  'depends_on',
+  'healthcheck',
+  'ports',
+  'volumes',
+];
+
+function inComposeOrder(service: YamlMap): YamlMap {
+  const rank = (key: string) => {
+    const i = SERVICE_KEY_ORDER.indexOf(key);
+    return i < 0 ? SERVICE_KEY_ORDER.length : i;
+  };
+  return Object.fromEntries(
+    Object.entries(service).sort(([a], [b]) => rank(a) - rank(b) || (a < b ? -1 : a > b ? 1 : 0)),
+  );
 }
 
 /** Booleans are kept as the strings `'true'`/`'false'` above and written bare. */
@@ -588,7 +612,6 @@ export function composeConfig(options: ComposeOptions): DockerCommand {
         Object.keys(volumes).map((v) => [v, { name: `${project}_${v}` }]),
       );
     }
-    // TODO(reference): compare with `docker compose config` on the reference stack (block R).
     out.out(toYaml(model));
     out.discovered('file', 'compose.yaml');
     return 0;

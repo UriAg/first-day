@@ -212,9 +212,9 @@ export const exec: DockerCommand = (args, env, out) => {
   const program = argv[0] ?? '';
   const name = program.slice(program.lastIndexOf('/') + 1);
   if (!binaries.has(name)) {
-    // TODO(reference): exit code of the CLI for this error (126 or 127 depending on the version).
+    // Engine 29 (reference/outputs/19-exec-missing-binary.txt): this text and exit code 127.
     out.err(
-      `OCI runtime exec failed: exec failed: unable to start container process: exec: "${program}": executable file not found in $PATH: unknown\n`,
+      `OCI runtime exec failed: exec failed: unable to start container process: exec: "${program}": executable file not found in $PATH\n`,
     );
     return 127;
   }
