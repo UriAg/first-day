@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LUMEN } from '../companies';
-import { WIKI_PAGES, dockerChapter, manualEntry, type LumenEvent } from '../chapters/docker';
+import {
+  NEXT_ACT_SOON,
+  WIKI_PAGES,
+  dockerChapter,
+  lumenMap,
+  manualEntry,
+  type LumenEvent,
+} from '../chapters/docker';
 import { lumenBehaviors } from '../chapters/docker/apps/lumen';
 import { baseDirs, baseFiles, baseMeta } from '../chapters/docker/world/files';
 import {
@@ -12,12 +19,21 @@ import {
   notebookFiles,
   notebookMeta,
 } from '../chapters/docker/world/notebook';
-import { context, currentAct, currentMission, pendingQuestion, shownHints } from '../engine';
+import {
+  actManual,
+  context,
+  currentAct,
+  currentMission,
+  pendingQuestion,
+  revealed,
+  shownHints,
+} from '../engine';
+import { SystemMap } from '../visualizations';
 import type { DockerWorld } from '../simulators/docker';
 import { formatTime } from './clock';
 import { Browser, type Site } from './apps/Browser';
 import { Chat, type ChatConversation } from './apps/Chat';
-import { Guide, type TabId } from './apps/Guide';
+import { Guide, type ActCard, type TabId } from './apps/Guide';
 import { Store, type Product, type StorePage } from './apps/Store';
 import { Wiki } from './apps/Wiki';
 import { normalizeUrl } from './apps/url';
@@ -157,7 +173,7 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
     now: () => clock.now(),
     storage: storage(),
   });
-  const { state, report, answer, hint, stop, restart } = missions;
+  const { state, report, answer, hint, stop, restart, next } = missions;
 
   // prod-01: one Docker world for the whole desktop, advanced by the simulated clock. A saved
   // act starts from its snapshot (Act 1 is read-only, so there are no lines to replay).
@@ -419,6 +435,32 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
 
   const terminalEvents = useCallback((events: WorkstationEvent[]) => report(events), [report]);
 
+  // --- Primer Día: the Map and the act card ------------------------------------------------
+
+  const mapModel = useMemo(
+    () =>
+      lumenMap({
+        world: server.world,
+        events: state.events,
+        layers: revealed(dockerChapter, state),
+      }),
+    [server, state],
+  );
+
+  const actCard = useMemo((): ActCard | undefined => {
+    if (!state.actDone && !state.finished) return undefined;
+    const [number = act.title, name = ''] = act.title.split(' — ');
+    const following = dockerChapter.acts[state.act + 1];
+    return {
+      title: name ? `${number} completo · ${name}` : `${number} completo`,
+      learned: actManual(act).flatMap((id) => {
+        const entry = state.manual.includes(id) ? manualEntry(id) : undefined;
+        return entry ? [entry] : [];
+      }),
+      next: following ? { label: following.title, onNext: next } : { label: NEXT_ACT_SOON },
+    };
+  }, [act, state, next]);
+
   const apps = useMemo<AppDefinition[]>(
     () => [
       {
@@ -469,7 +511,7 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
         id: GUIDE_ID,
         name: 'Primer Día',
         icon: GuideIcon,
-        defaultSize: { width: 640, height: 540 },
+        defaultSize: { width: 760, height: 560 },
         onDesktop: true,
         pinned: true,
         render: () => (
@@ -499,6 +541,13 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
             }}
             onStepClick={pointAt}
             onTab={onTab}
+            map={
+              <SystemMap
+                model={mapModel}
+                emptyText="Todavía no descubriste nada. Lo que veas en la Terminal va a aparecer acá."
+              />
+            }
+            actCard={actCard}
           />
         ),
       },
@@ -520,6 +569,8 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
       restart,
       pointAt,
       onTab,
+      mapModel,
+      actCard,
     ],
   );
 

@@ -103,6 +103,31 @@ export function pendingQuestion<W, E extends EngineEvent>(
 }
 
 /** Hints shown so far for the current mission. */
+/** Map layers revealed so far in the current act: closed missions, and the act once it closes. */
+export function revealed<W, E extends EngineEvent>(
+  chapter: Chapter<W, E>,
+  state: EngineState<W, E>,
+): Set<string> {
+  const act = currentAct(chapter, state);
+  const layers = new Set<string>();
+  for (const m of missionsOf(act)) {
+    if (state.completed.includes(m.id)) for (const l of m.mapReveal ?? []) layers.add(l);
+  }
+  if (state.actDone || state.finished) for (const l of act.mapReveal ?? []) layers.add(l);
+  return layers;
+}
+
+/** Manual entries an act can unlock: its own, its missions' and its reactions'. */
+export function actManual<W, E extends EngineEvent>(act: Act<W, E>): string[] {
+  const ids = [...(act.manual ?? [])];
+  for (const r of act.reactions ?? []) ids.push(...(r.unlocks ?? []));
+  for (const m of missionsOf(act)) {
+    ids.push(...(m.manual ?? []));
+    for (const r of m.reactions ?? []) ids.push(...(r.unlocks ?? []));
+  }
+  return [...new Set(ids)];
+}
+
 export function shownHints<W, E extends EngineEvent>(
   chapter: Chapter<W, E>,
   state: EngineState<W, E>,

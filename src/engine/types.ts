@@ -107,6 +107,8 @@ export interface Mission<W, E extends EngineEvent> {
   closing: ChatMessage[];
   /** Manual entries unlocked when the mission closes. */
   manual?: string[];
+  /** Map layers revealed when the mission closes. The chapter's map decides what each one draws. */
+  mapReveal?: string[];
 }
 
 export interface Act<W, E extends EngineEvent> {
@@ -126,6 +128,8 @@ export interface Act<W, E extends EngineEvent> {
   guards?: Guard<W, E>[];
   /** Manual entries available as soon as the act starts. */
   manual?: string[];
+  /** Map layers revealed when the act closes ("the map is complete"). */
+  mapReveal?: string[];
   /**
    * When it closes, the next act starts at once and keeps the world (the Prologue flows into
    * Act 1 on the same morning). Otherwise the user decides when to go on.

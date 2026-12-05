@@ -3,6 +3,7 @@
  * It knows no concrete simulator. See docs/architecture/technical-design.md §3.
  */
 export type * from './types';
+export type * from './mapModel';
 export { all, answered, any, happened, not, world } from './conditions';
 export {
   answer,
@@ -12,12 +13,14 @@ export {
   currentAct,
   currentMission,
   guard,
+  actManual,
   missionsOf,
   nextAct,
   observe,
   pendingQuestion,
   requestHint,
   restartAct,
+  revealed,
   shownHints,
   startAct,
   type EngineState,

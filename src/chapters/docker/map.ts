@@ -1,0 +1,314 @@
+/**
+ * Lumen's Map: what the user has discovered on prod-01, drawn from the world. Source of truth:
+ * chapters/docker/script.md, the "Map:" line of each Act 1 mission.
+ *
+ * - Containers, images, the published port, the network and the volume appear when they show up
+ *   in a command's output (`entity.discovered`).
+ * - Layers are revealed when a mission closes (`mapReveal`): `details` (health and restart
+ *   policy, M1.4), `db-link` (api → db, M1.6), `compose` (the project frame, M1.7) and `all` (the
+ *   act closed: the map is complete).
+ * - The store's requests animate notebook → :80 → web → api (M1.5).
+ */
+import type { Container, DockerWorld } from '../../simulators/docker';
+import type { MapBadge, MapEdge, MapFrame, MapModel, MapNode, MapTone } from '../../engine';
+import type { LumenEvent } from './events';
+
+const COLUMN = 206;
+const ROW = { images: 0, containers: 210, volumes: 420 };
+/** The notebook goes over the published port, in the images row. */
+const PORT_X = -COLUMN - 20;
+
+/** Column of each container; images go over the container they feed, volumes under. */
+const CONTAINER_COLUMN: Record<string, number> = {
+  'lumen-web': 0,
+  'lumen-api': 1,
+  'lumen-worker': 2,
+  'lumen-migrations': 3,
+  'lumen-redis': 4,
+  'lumen-db': 5,
+};
+const IMAGE_COLUMN: Record<string, number> = {
+  'lumen-web:4f2a91c': 0,
+  'lumen-api:9c1d2e0': 1,
+  'lumen-api:4f2a91c': 2,
+  'lumen-web:9c1d2e0': 3,
+  'redis:7.2': 4,
+  'mysql:8.0': 5,
+};
+
+const CLIENT = 'client';
+const portId = (port: number) => `port:${port}`;
+const imageNodeId = (id: string) => `image:${id}`;
+
+export interface LumenMapInput {
+  world: DockerWorld;
+  /** Events of the current act, in order. */
+  events: readonly LumenEvent[];
+  /** Layers revealed by closed missions (`mapReveal`). */
+  layers: ReadonlySet<string>;
+}
+
+function statusText(c: Container): string {
+  switch (c.state.status) {
+    case 'running':
+      return 'Up';
+    case 'exited':
+      return `Exited (${c.state.exitCode})`;
+    default:
+      return c.state.status[0]?.toUpperCase() + c.state.status.slice(1);
+  }
+}
+
+function tone(c: Container): MapTone {
+  if (c.state.health === 'unhealthy') return 'error';
+  if (c.state.status === 'restarting') return 'warn';
+  if (c.state.status !== 'running') return c.state.exitCode === 0 ? 'muted' : 'error';
+  return 'ok';
+}
+
+function badges(c: Container): MapBadge[] {
+  const out: MapBadge[] = [];
+  if (c.state.health === 'healthy') out.push({ icon: '♥ healthy', label: 'Salud: healthy' });
+  else if (c.state.health === 'unhealthy')
+    out.push({ icon: '✚ unhealthy', label: 'Salud: unhealthy', tone: 'error' });
+  else if (c.state.health === 'starting')
+    out.push({ icon: '… starting', label: 'Salud: starting', tone: 'warn' });
+  const policy = c.config.restartPolicy.name;
+  out.push({
+    icon: `↻ ${policy}`,
+    label: `Política de reinicio: ${policy}`,
+    tone: policy === 'no' ? 'muted' : 'ok',
+  });
+  return out;
+}
+
+function hostPorts(c: Container): string {
+  return c.config.ports.map((p) => `:${p.hostPort}→${p.containerPort}`).join(' ');
+}
+
+export function lumenMap({ world, events, layers }: LumenMapInput): MapModel {
+  const all = layers.has('all');
+  const found = new Set<string>();
+  for (const e of events) if (e.type === 'entity.discovered') found.add(`${e.kind}:${e.id}`);
+  const seen = (kind: string, id: string) => all || found.has(`${kind}:${id}`);
+
+  const nodes: MapNode[] = [];
+  const edges: MapEdge[] = [];
+  const frames: MapFrame[] = [];
+
+  // --- Containers ---
+  const containers = world.containers.filter((c) => seen('container', c.name));
+  let extra = Object.keys(CONTAINER_COLUMN).length;
+  for (const c of containers) {
+    const column = CONTAINER_COLUMN[c.name] ?? extra++;
+    const ports = c.state.status === 'running' ? hostPorts(c) : '';
+    const oneOff =
+      c.config.restartPolicy.name === 'no' && c.state.status === 'exited' && c.state.exitCode === 0;
+    nodes.push({
+      id: c.name,
+      kind: 'container',
+      label: c.name,
+      detail: [statusText(c), ports].filter(Boolean).join(' · '),
+      tone: tone(c),
+      ...(oneOff ? { note: 'tarea de una sola vez' } : {}),
+      ...(layers.has('details') || all ? { badges: badges(c) } : {}),
+      x: column * COLUMN,
+      y: ROW.containers,
+    });
+  }
+  const shown = new Set(containers.map((c) => c.name));
+
+  // --- Images: one box per image ID, with every tag that points to it ---
+  let extraImage = Object.keys(IMAGE_COLUMN).length;
+  for (const image of world.images) {
+    const refs = image.tags.length ? image.tags : [image.id];
+    if (!refs.some((r) => seen('image', r)) && !seen('image', image.id)) continue;
+    const [first] = refs;
+    const repo = image.tags[0]?.split(':')[0] ?? '<none>';
+    const tags = image.tags.map((t) => t.split(':')[1]).join(', ');
+    const users = world.containers.filter((c) => c.imageId === image.id);
+    const column =
+      image.tags.map((t) => IMAGE_COLUMN[t]).find((c) => c !== undefined) ?? extraImage++;
+    nodes.push({
+      id: imageNodeId(image.id),
+      kind: 'image',
+      label: repo,
+      detail: `${tags || '<none>'} · ${image.id.replace('sha256:', '').slice(0, 12)}`,
+      tone: users.length ? 'ok' : 'muted',
+      ...(users.length ? {} : { note: 'sin contenedores' }),
+      x: column * COLUMN,
+      y: ROW.images,
+    });
+    for (const c of users) {
+      if (shown.has(c.name)) {
+        edges.push({
+          id: `${first}->${c.name}`,
+          from: imageNodeId(image.id),
+          to: c.name,
+          kind: 'image',
+        });
+      }
+    }
+  }
+
+  // --- The published port and the requests from the notebook's Browser ---
+  const requests = events.filter(
+    (e): e is Extract<LumenEvent, { type: 'http.request' }> => e.type === 'http.request',
+  );
+  let entryRequests: typeof requests = [];
+  for (const c of containers) {
+    if (c.state.status !== 'running') continue;
+    for (const p of c.config.ports) {
+      if (!seen('port', String(p.hostPort))) continue;
+      nodes.push({
+        id: portId(p.hostPort),
+        kind: 'port',
+        label: `prod-01 :${p.hostPort}`,
+        detail: `${p.hostIp}:${p.hostPort} → ${c.name}:${p.containerPort}`,
+        x: PORT_X,
+        y: ROW.containers,
+      });
+      edges.push({
+        id: `port-${p.hostPort}`,
+        from: portId(p.hostPort),
+        to: c.name,
+        kind: 'traffic',
+      });
+      // Requests that came in through the published port (the outer request of a page load).
+      const incoming = requests.filter((r) => r.to === c.name && r.from === r.to);
+      if (incoming.length && !nodes.some((n) => n.id === CLIENT)) {
+        entryRequests = incoming;
+        nodes.push({
+          id: CLIENT,
+          kind: 'client',
+          label: 'Tu notebook',
+          detail: 'Navegador → lumen.example',
+          x: PORT_X,
+          y: ROW.images,
+        });
+        edges.push({
+          id: 'client',
+          from: CLIENT,
+          to: portId(p.hostPort),
+          kind: 'traffic',
+          route: 'down',
+        });
+      }
+    }
+  }
+  // Container-to-container requests (web → api) once both are on the map.
+  const hops = new Set<string>();
+  for (const r of requests) {
+    if (r.from !== r.to && shown.has(r.from) && shown.has(r.to)) hops.add(`${r.from}->${r.to}`);
+  }
+  for (const hop of hops) {
+    const [from = '', to = ''] = hop.split('->');
+    edges.push({ id: `http:${hop}`, from, to, kind: 'traffic' });
+  }
+
+  let traffic: MapModel['traffic'];
+  if (entryRequests.length) {
+    // The last page load: up to the last three requests (page, catalog, and the api behind it).
+    const last = requests.slice(-3);
+    const path = ['client'];
+    const entry = edges.find((e) => e.id.startsWith('port-'));
+    if (entry) path.push(entry.id);
+    for (const r of last) {
+      const id = `http:${r.from}->${r.to}`;
+      if (edges.some((e) => e.id === id) && !path.includes(id)) path.push(id);
+    }
+    traffic = { seq: entryRequests.length, edges: path };
+  }
+
+  // --- Who talks to the database (M1.6): DB_HOST names another container on the network ---
+  if (layers.has('db-link') || all) {
+    for (const c of containers) {
+      for (const pair of c.config.env) {
+        const at = pair.indexOf('=');
+        const key = pair.slice(0, at);
+        const value = pair.slice(at + 1);
+        if (key !== 'DB_HOST' || c.state.status !== 'running') continue;
+        const target = containers.find(
+          (t) => t !== c && t.config.networks.some((n) => n.aliases.includes(value)),
+        );
+        if (target) {
+          edges.push({
+            id: `link:${c.name}->${target.name}`,
+            from: c.name,
+            to: target.name,
+            label: `${key}=${value}`,
+            kind: 'link',
+          });
+        }
+      }
+    }
+  }
+
+  // --- Volumes, under the container that mounts them ---
+  for (const volume of world.volumes) {
+    if (!seen('volume', volume.name)) continue;
+    const owner = containers.find((c) => c.config.mounts.some((m) => m.name === volume.name));
+    const ownerNode = owner && nodes.find((n) => n.id === owner.name);
+    const destination = owner?.config.mounts.find((m) => m.name === volume.name)?.destination;
+    nodes.push({
+      id: `volume:${volume.name}`,
+      kind: 'volume',
+      label: volume.name,
+      ...(destination ? { detail: destination } : {}),
+      x: ownerNode ? ownerNode.x : (CONTAINER_COLUMN['lumen-db'] ?? 0) * COLUMN,
+      y: ROW.volumes,
+    });
+    if (owner) {
+      edges.push({
+        id: `volume:${owner.name}`,
+        from: owner.name,
+        to: `volume:${volume.name}`,
+        kind: 'volume',
+      });
+    }
+  }
+
+  // --- The network, as a frame around the containers on it ---
+  for (const network of world.networks) {
+    if (!seen('network', network.name) && !layers.has('compose')) continue;
+    const members = containers.filter((c) =>
+      c.config.networks.some((n) => n.name === network.name),
+    );
+    if (members.length) {
+      frames.push({
+        id: `network:${network.name}`,
+        kind: 'network',
+        label: `red ${network.name}`,
+        nodes: members.map((c) => c.name),
+      });
+    }
+  }
+
+  // --- The Compose project (M1.7) ---
+  if (layers.has('compose') || all) {
+    const projects = new Map<string, string[]>();
+    for (const c of containers) {
+      const project = c.config.labels['com.docker.compose.project'];
+      if (project) projects.set(project, [...(projects.get(project) ?? []), c.name]);
+    }
+    for (const [project, members] of projects) {
+      const volumes = nodes
+        .filter((n) => n.kind === 'volume')
+        .filter(
+          (n) =>
+            world.volumes.find((v) => `volume:${v.name}` === n.id)?.labels[
+              'com.docker.compose.project'
+            ] === project,
+        )
+        .map((n) => n.id);
+      frames.push({
+        id: `project:${project}`,
+        kind: 'project',
+        label: `proyecto ${project} — compose.yaml`,
+        nodes: [...members, ...volumes],
+      });
+    }
+  }
+
+  return { nodes, edges, frames, ...(traffic ? { traffic } : {}) };
+}

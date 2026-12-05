@@ -1632,3 +1632,41 @@
   text-align: left;
   cursor: pointer;
 }
+
+/* ---------- Primer Día: Map and act card ---------- */
+
+.guide__content:has(> .guide__map) {
+  display: flex;
+  padding: 10px;
+}
+.guide__map {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+.guide__act-card h3 {
+  margin: 14px 0 6px;
+  font-size: 14px;
+}
+.guide__act-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 10px 0 4px;
+}
+.guide__act-actions button:not(.guide__next) {
+  padding: 5px 10px;
+  border: 1px solid #d9c48f;
+  border-radius: 4px;
+  background: #fffaf0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.guide__next:disabled {
+  opacity: 0.7;
+  cursor: default;
+}
+.guide__soon {
+  font-weight: 400;
+}
