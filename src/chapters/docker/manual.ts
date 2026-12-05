@@ -9,18 +9,27 @@ import script from '../../../chapters/docker/script.md?raw';
 export interface ManualEntry {
   id: string;
   title: string;
+  /** The act whose mission unlocks it: 0 for the Prologue, 1 for M1.x, and so on. */
+  act: number;
   /** Markdown. */
   body: string;
 }
 
-const HEADING = /^#### `([a-z0-9-]+)` — "(.+?)"/;
+const HEADING = /^#### `([a-z0-9-]+)` — "(.+?)"(?:\s+_\((.+?)\)_)?/;
+
+/** `_(Prologue, …)_` → 0, `_(M2.3)_` → 2. */
+function actOf(where: string | undefined): number {
+  const mission = /\bM(\d+)\./.exec(where ?? '');
+  return mission ? Number(mission[1]) : 0;
+}
 
 export function parseManual(source: string): ManualEntry[] {
   const entries: ManualEntry[] = [];
-  let current: { id: string; title: string; lines: string[] } | null = null;
+  let current: { id: string; title: string; act: number; lines: string[] } | null = null;
   const flush = () => {
     if (current) {
-      entries.push({ id: current.id, title: current.title, body: current.lines.join('\n').trim() });
+      const { id, title, act, lines } = current;
+      entries.push({ id, title, act, body: lines.join('\n').trim() });
     }
     current = null;
   };
@@ -28,7 +37,12 @@ export function parseManual(source: string): ManualEntry[] {
     const heading = HEADING.exec(line);
     if (heading) {
       flush();
-      current = { id: heading[1] ?? '', title: heading[2] ?? '', lines: [] };
+      current = {
+        id: heading[1] ?? '',
+        title: heading[2] ?? '',
+        act: actOf(heading[3]),
+        lines: [],
+      };
     } else if (line.startsWith('#')) {
       flush();
     } else if (current && line.startsWith('>')) {
