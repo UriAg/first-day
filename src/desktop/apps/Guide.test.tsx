@@ -49,6 +49,23 @@ describe('Primer Día', () => {
     expect(screen.queryByText('niebla')).not.toBeInTheDocument();
   });
 
+  it('picking a service of the compose.yaml highlights its box', () => {
+    const model: MapModel = {
+      nodes: [{ id: 'lumen-api', kind: 'container', label: 'lumen-api', x: 0, y: 0 }],
+      edges: [],
+      frames: [],
+      legend: {
+        title: 'lumen · compose.yaml',
+        items: [{ id: 'api', label: 'api:', nodes: ['lumen-api'] }],
+      },
+    };
+    render(<SystemMap model={model} emptyText="" />);
+    const box = screen.getByLabelText('Contenedor lumen-api');
+    expect(box).not.toHaveClass('map-box--highlight');
+    fireEvent.click(screen.getByRole('button', { name: /api:/ }));
+    expect(screen.getByLabelText('Contenedor lumen-api')).toHaveClass('map-box--highlight');
+  });
+
   it('the act card: what was learned, the Manual, and the next act as coming soon', () => {
     render(
       <Guide

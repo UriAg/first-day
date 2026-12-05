@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PROGRESS_KEY } from '../engine';
 import { App } from './App';
 
 // xterm needs a canvas and real measurements: in jsdom it is replaced by a stub.
@@ -84,8 +85,25 @@ describe('Primer Día catalog', () => {
     start();
     fireEvent.click(screen.getByRole('button', { name: 'Menú de aplicaciones' }));
     fireEvent.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
-    expect(screen.getByRole('button', { name: 'Empezar Docker' })).toBeInTheDocument();
+    // The Prologue already started: the catalog offers to go on with it.
+    expect(screen.getByRole('button', { name: 'Seguir Docker' })).toBeInTheDocument();
     expect(screen.queryByRole('list', { name: 'Escritorio' })).not.toBeInTheDocument();
+  });
+  it('coming back to a started course, the clock goes on from where it was left', () => {
+    start();
+    fireEvent.click(screen.getByRole('button', { name: 'Menú de aplicaciones' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
+    // Three simulated hours later, as saved.
+    const file = JSON.parse(localStorage.getItem(PROGRESS_KEY) ?? '{}') as {
+      chapters: Record<string, { now: number }>;
+    };
+    const docker = file.chapters['docker'];
+    if (!docker) throw new Error('no saved progress');
+    docker.now += 3 * 60 * 60 * 1000;
+    localStorage.setItem(PROGRESS_KEY, JSON.stringify(file));
+    fireEvent.click(screen.getByRole('button', { name: 'Seguir Docker' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Iniciar sesión' }));
+    expect(screen.getByRole('button', { name: /^Calendario: .* 12:4\d$/ })).toBeInTheDocument();
   });
 });
 

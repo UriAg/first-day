@@ -49,6 +49,8 @@ export interface EngineState<W, E extends EngineEvent> {
   attempts: Record<string, string[]>;
   /** Reactions that already fired in the act. */
   fired: string[];
+  /** `askWhenOpen` questions already asked in the act. */
+  asked: string[];
   /** Hint level shown per mission (0 = none). */
   hints: Record<string, number>;
   /** Missions closed, in every act. */
@@ -171,6 +173,28 @@ function unlock<W, E extends EngineEvent>(
   return fresh.length === 0 ? state : { ...state, manual: [...state.manual, ...fresh] };
 }
 
+/** Sends a question's `ask` when it comes up, unless it waits for its gate. */
+function sayAsk<W, E extends EngineEvent>(
+  state: EngineState<W, E>,
+  question: Question<W, E> | undefined,
+): EngineState<W, E> {
+  return question && !question.askWhenOpen ? say(state, question.ask) : state;
+}
+
+/** An `askWhenOpen` question whose gate just opened is asked now. */
+function askOpened<W, E extends EngineEvent>(
+  chapter: Chapter<W, E>,
+  state: EngineState<W, E>,
+  world: W,
+): EngineState<W, E> {
+  const pending = pendingQuestion(chapter, state, world);
+  if (!pending?.open || !pending.question.askWhenOpen) return state;
+  const { id, ask } = pending.question;
+  const asked = state.asked ?? [];
+  if (asked.includes(id)) return state;
+  return say({ ...state, asked: [...asked, id] }, ask);
+}
+
 /** Opens the current mission: sends the trigger and the first question. */
 function openMission<W, E extends EngineEvent>(
   chapter: Chapter<W, E>,
@@ -179,7 +203,7 @@ function openMission<W, E extends EngineEvent>(
   const mission = currentMission(chapter, state);
   if (!mission) return state;
   const opened = say({ ...state, question: 0, missionStart: state.events.length }, mission.trigger);
-  return say(opened, mission.questions?.[0]?.ask ?? []);
+  return sayAsk(opened, mission.questions?.[0]);
 }
 
 /**
@@ -206,6 +230,7 @@ export function startAct<W, E extends EngineEvent>(
     answers: {},
     attempts: {},
     fired: [],
+    asked: [],
   };
   return openMission(chapter, say(unlock(started, act.manual), act.transition));
 }
@@ -223,6 +248,7 @@ export function createEngine<W, E extends EngineEvent>(chapter: Chapter<W, E>): 
     answers: {},
     attempts: {},
     fired: [],
+    asked: [],
     hints: {},
     completed: [],
     manual: [],
@@ -252,6 +278,7 @@ function settle<W, E extends EngineEvent>(
 ): EngineState<W, E> {
   let next = state;
   for (;;) {
+    next = askOpened(chapter, next, world);
     const mission = currentMission(chapter, next);
     if (!mission || !isComplete(mission, next, world)) return next;
     next = unlock(say(next, mission.closing), mission.manual);
@@ -339,8 +366,7 @@ export function answer<W, E extends EngineEvent>(
     answers: { ...next.answers, [questionId]: optionId },
     question: next.question + 1,
   };
-  const following = currentMission(chapter, next)?.questions?.[next.question];
-  if (following) next = say(next, following.ask);
+  next = sayAsk(next, currentMission(chapter, next)?.questions?.[next.question]);
   return settle(chapter, next, world);
 }
 

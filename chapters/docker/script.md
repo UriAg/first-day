@@ -153,6 +153,8 @@ Full texts in [Manual entries — Prologue and Act 1](#manual-entries--prologue-
   - **Act 3:** the section "Lo que todavía no tenemos" (no alerts) explains why customers are the ones reporting the problem.
 - **MVP close:** Lucía asks to update the Wiki. The user picks with options what to fix (the version and the path) and the page is updated. It is a small narrative reward: you now know more than the documentation.
 
+- **Guide texts** (Primer Día, Misión tab): the checklist mission reads _"Conocé tu escritorio: cinco cositas, en el orden que quieras."_; the wait for the quick reply reads _"Contale a Lucía cuando estés listo para arrancar."_
+
 ### Characters and "apps" of the simulated OS
 
 The user works on **the notebook Lumen gave them**: a Linux desktop with windows, panel and menu. See the [technical design](../../docs/architecture/technical-design.md#4-interface-srcdesktop-srcvisualizations).
@@ -216,6 +218,7 @@ These rules apply to the Prologue and to every Act 1 mission, so each mission bl
 
 - **Chat (Lucía):** _"¡Bien! Primera tarea, tranqui. Para arrancar, contame: ¿qué servicios están corriendo?"_ (The welcome and the access were already given in the Prologue, so the trigger does not repeat them.)
 - **Goal:** list the running containers.
+- **Guide text** (Primer Día, Misión tab): _"Listá los contenedores que están corriendo en prod-01 y contale a Lucía cuántos son."_
 - **New concepts:** container, state, published ports.
 - **Expected path:** `docker ps` (`docker compose ps` is also valid, but the user does not yet know where the project is). `ssh prod-01 docker ps` from the notebook is also valid.
 - **Validation:** the user ran a listing **and** answers in the Chat how many services are running (5).
@@ -246,6 +249,7 @@ These rules apply to the Prologue and to every Act 1 mission, so each mission bl
 
 - **Chat:** _"Perfecto. ¿Y hay algo que no esté corriendo? A veces lo que no está corriendo dice más."_
 - **Goal:** also see stopped containers.
+- **Guide text** (Primer Día, Misión tab): _"Mirá también los contenedores que no están corriendo y contale a Lucía qué encontraste."_
 - **New concepts:** lifecycle, exit codes.
 - **Expected path:** `docker ps -a`, which shows `lumen-migrations — Exited (0)`.
 - **Validation:** the user answers whether `lumen-migrations` is broken. Answer: no, it exited with `0` because it is a job that runs once and finishes.
@@ -277,6 +281,7 @@ These rules apply to the Prologue and to every Act 1 mission, so each mission bl
 
 - **Chat:** _"¿Qué versión de la API tenemos en prod?"_
 - **Goal:** relate containers to images and tags.
+- **Guide text** (Primer Día, Misión tab): _"Averiguá de qué imagen, y con qué tag, salió el contenedor de la API."_
 - **New concepts:** image vs container, tag.
 - **Expected path:** `docker images` and/or the IMAGE column of `docker ps`, or `docker inspect -f '{{.Config.Image}}' lumen-api`.
 - **Validation:** the user answers `4f2a91c`. The options include `9c1d2e0` and `latest` as distractors.
@@ -308,6 +313,7 @@ These rules apply to the Prologue and to every Act 1 mission, so each mission bl
 
 - **Chat:** _"Si la API se cae, ¿se levanta sola? ¿Está sana ahora?"_
 - **Goal:** use `inspect` as the source of truth.
+- **Guide text** (Primer Día, Misión tab): _"Usá la ficha de `lumen-api` para ver su política de reinicio y cómo está de salud."_
 - **New concepts:** container metadata, restart policy, healthcheck, `--format`.
 - **Expected path:** `docker inspect lumen-api` (full JSON) → filter with `-f '{{.HostConfig.RestartPolicy.Name}}'` and `-f '{{.State.Health.Status}}'`.
 - **Validation:** the user answers the policy (`unless-stopped`) and the health status (`healthy`).
@@ -350,6 +356,7 @@ These rules apply to the Prologue and to every Act 1 mission, so each mission bl
 
 - **Chat:** _"Abrí la tienda en el navegador y mirá qué registra la API mientras navegás."_
 - **Goal:** read logs, first historical and then live.
+- **Guide text** (Primer Día, Misión tab): _"Seguí en vivo los logs de `lumen-api` mientras navegás la tienda en el Navegador."_
 - **New concepts:** logs are the process's stdout/stderr.
 - **Expected path:** `docker logs lumen-api --tail 20` → `docker logs -f lumen-api` while browsing the store.
 - **Validation:** the user follows the logs live (`-f`) and generates at least one request from the Browser.
@@ -379,6 +386,7 @@ These rules apply to the Prologue and to every Act 1 mission, so each mission bl
 
 - **Chat:** _"¿Con qué base de datos habla la API? Fijate desde adentro."_
 - **Goal:** run commands inside a container.
+- **Guide text** (Primer Día, Misión tab): _"Mirá desde adentro del contenedor de la API con qué base de datos habla."_
 - **New concepts:** `exec`, isolated filesystem, `localhost` _inside_ the container.
 - **Expected path:** `docker exec lumen-api printenv` (or `exec -it lumen-api sh` → `printenv | grep DB`) → `DB_HOST=db`. Bonus: `docker exec lumen-api curl -s localhost:3000/health`.
 - **Validation:** the user answers the database host: `db`.
@@ -421,11 +429,12 @@ These rules apply to the Prologue and to every Act 1 mission, so each mission bl
 
 - **Chat:** _"Última de la recorrida: ¿cómo se levanta este sistema? Si mañana se reinicia el server, ¿qué lo vuelve a poner en pie?"_ ("del día" was dropped: see "No time-of-day references".)
 - **Goal:** discover that the system is declared with Compose.
+- **Guide text** (Primer Día, Misión tab): _"Encontrá dónde vive el proyecto en el server y mirá su estado desde ahí."_
 - **New concepts:** Docker Compose, project, labels.
 - **Context:** the Wiki has the project path as a _TODO_, so it has to be found in the system.
 - **Expected path:** `docker inspect -f '{{json .Config.Labels}}' lumen-api` → `com.docker.compose.project.working_dir=/srv/lumen` → `cd /srv/lumen && cat compose.yaml` → `docker compose ps`.
 - **Validation:** the user ran `docker compose ps` successfully against project `lumen` (see the executable detail).
-- **Map:** a frame is revealed around everything: "proyecto `lumen` — compose.yaml". Clicking a service in the YAML highlights its box.
+- **Map:** a frame is revealed around everything: "proyecto `lumen` — compose.yaml". Next to it, the Map shows the file's `services:` (`api:` → `lumen-api`…); clicking one highlights its box. The YAML itself is read in the Terminal, where nothing can be clicked, so the clickable list lives on the Map.
 - **Manual:** _What is Compose?_ A whole system in one file. How each YAML block turns into a container. _Service vs container:_ `api` is the service and `lumen-api` the container (because of `container_name`); on the network, both names resolve. That is why `DB_HOST=db` works.
 
 **Executable detail**
@@ -457,6 +466,7 @@ These rules apply to the Prologue and to every Act 1 mission, so each mission bl
   2. _"¿Qué contenedores no se tocaron en el último deploy?"_ → `lumen-redis` and `lumen-db` (STATUS of `ps`)
   3. _"¿Hay alguna versión de la API descargada que **no** esté en uso?"_ → `9c1d2e0` (`images` versus `ps`)
 - **Validation:** all three answers are correct, each one after looking at the system again. On a mistake, Lucía asks again and the conceptual hint appears.
+- **Guide text** (Primer Día, Misión tab): _"Armale a Lucía el mini reporte: tres preguntas, mirando el servidor otra vez."_
 - **Seeding:** question 3 raises the topic of rollback (Act 4) and cleanup (Act 7).
 
 **Executable detail**

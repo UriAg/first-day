@@ -4,6 +4,8 @@ import './catalog.css';
 
 interface CatalogProps {
   courses: Course[];
+  /** Courses with saved progress: their button says "Seguir". */
+  started?: ReadonlySet<string>;
   onStart: (course: Course) => void;
 }
 
@@ -12,7 +14,7 @@ interface CatalogProps {
  * desktop that come next: it shows what can be learned, which company each course happens in
  * and with which role. Picking one turns on that company's notebook.
  */
-export function Catalog({ courses, onStart }: CatalogProps) {
+export function Catalog({ courses, started, onStart }: CatalogProps) {
   return (
     <main className="catalog">
       <header className="catalog__header">
@@ -35,7 +37,11 @@ export function Catalog({ courses, onStart }: CatalogProps) {
           <ul className="catalog__courses">
             {items.map((course) => (
               <li key={course.slug}>
-                <CourseCard course={course} onStart={onStart} />
+                <CourseCard
+                  course={course}
+                  started={started?.has(course.slug) ?? false}
+                  onStart={onStart}
+                />
               </li>
             ))}
           </ul>
@@ -47,7 +53,16 @@ export function Catalog({ courses, onStart }: CatalogProps) {
   );
 }
 
-function CourseCard({ course, onStart }: { course: Course; onStart: (course: Course) => void }) {
+function CourseCard({
+  course,
+  started,
+  onStart,
+}: {
+  course: Course;
+  started: boolean;
+  onStart: (course: Course) => void;
+}) {
+  const action = started ? 'Seguir' : 'Empezar';
   const available = course.status === 'available';
   const company = course.company ? companies[course.company] : undefined;
   const titleId = `course-${course.slug}`;
@@ -82,9 +97,9 @@ function CourseCard({ course, onStart }: { course: Course; onStart: (course: Cou
         <button
           type="button"
           onClick={() => onStart(course)}
-          aria-label={`Empezar ${course.title}`}
+          aria-label={`${action} ${course.title}`}
         >
-          Empezar
+          {action}
         </button>
       )}
     </article>

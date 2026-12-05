@@ -98,18 +98,8 @@ const showsMigrations = (l: Look) =>
   (l.kind === 'compose ps' && l.project === 'lumen' && flag(l, 'all')) ||
   (l.kind === 'inspect' && names(l, 'lumen-migrations'));
 
+/** The question names the container, so it is sent (with its options) once it has been seen. */
 const seenMigrations = looked(showsMigrations);
-
-/**
- * The question names the container, so it is sent once the user can know it exists (and its
- * options at the same time). The engine sends a question's `ask` when the mission opens, so the
- * ask goes in a reaction instead, and the gate waits for the same moment: the first event of the
- * mission once `lumen-migrations` has been seen.
- */
-const migrationsAsked: LumenCondition = (ctx) =>
-  ctx.missionEvents.length > 0 && seenMigrations(ctx);
-
-const M12_ASK = lucia('¿Está roto `lumen-migrations`?');
 
 const m12: LumenMission = {
   id: 'M1.2',
@@ -123,8 +113,9 @@ const m12: LumenMission = {
   questions: [
     {
       id: 'm12-broken',
-      ask: [],
-      gate: migrationsAsked,
+      ask: [lucia('¿Está roto `lumen-migrations`?')],
+      gate: seenMigrations,
+      askWhenOpen: true,
       options: [
         {
           id: 'no-exit-0',
@@ -161,13 +152,6 @@ const m12: LumenMission = {
     '`docker ps` muestra solo lo que está corriendo. Los contenedores que terminaron siguen existiendo: hay que pedirle a Docker que los muestre también.',
     '`docker ps -a` (de _all_) lista todos los contenedores, también los que terminaron. Mirá la columna STATUS.',
     '`docker ps -a` muestra `lumen-migrations` con `Exited (0) 2 days ago`. `Exited` quiere decir que su proceso terminó, y el `0` es el código de salida: terminó bien. Es un trabajo que corre una vez en cada deploy y termina, así que no está roto.',
-  ],
-  reactions: [
-    {
-      id: 'm12-ask',
-      when: (_e, ctx) => migrationsAsked(ctx),
-      say: [M12_ASK],
-    },
   ],
   closing: [],
   manual: ['container-lifecycle', 'exit-codes'],

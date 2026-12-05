@@ -50,7 +50,7 @@ const DEFAULT_ROUTE: Record<MapEdge['kind'], keyof typeof ROUTES> = {
 /** Delay between the hops of one request, so the packet travels in order. */
 const HOP_SECONDS = 0.45;
 
-type BoxData = { node: MapNode };
+type BoxData = { node: MapNode; highlight?: boolean };
 type FrameData = { label: string; kind: 'network' | 'project' };
 type TrafficData = { kind: MapEdge['kind']; label?: string; hop?: number; seq?: number };
 
@@ -64,10 +64,10 @@ const KIND_LABEL: Record<MapNode['kind'], string> = {
 };
 
 function BoxNode({ data }: NodeProps<Node<BoxData>>) {
-  const { node } = data;
+  const { node, highlight } = data;
   return (
     <div
-      className={`map-box map-box--${node.kind} map-box--${node.tone ?? 'ok'}`}
+      className={`map-box map-box--${node.kind} map-box--${node.tone ?? 'ok'}${highlight ? ' map-box--highlight' : ''}`}
       aria-label={`${KIND_LABEL[node.kind]} ${node.label}`}
     >
       <Handle id="t" type="target" position={Position.Top} isConnectable={false} />
@@ -227,7 +227,7 @@ function FitView({ count }: { count: number }) {
   const { fitView } = useReactFlow();
   const [size, setSize] = useState('');
   useEffect(() => {
-    const pane = document.querySelector('.system-map');
+    const pane = document.querySelector('.system-map__canvas');
     if (!pane) return;
     const observer = new ResizeObserver(([entry]) => {
       if (entry)
@@ -250,6 +250,9 @@ interface SystemMapProps {
 
 /** The live diagram of the system: what has not been discovered yet stays in the fog. */
 export function SystemMap({ model, emptyText }: SystemMapProps) {
+  const [picked, setPicked] = useState<string | null>(null);
+  const highlighted = new Set(model.legend?.items.find((i) => i.id === picked)?.nodes ?? []);
+  const highlightKey = [...highlighted].join(',');
   // Requests made before the map was open are not replayed.
   const [openedAt] = useState(() => model.traffic?.seq ?? 0);
   const [nodeCache] = useState(() => new Map<string, [string, Node]>());
@@ -262,7 +265,7 @@ export function SystemMap({ model, emptyText }: SystemMapProps) {
           id: n.id,
           type: 'box',
           position: { x: n.x, y: n.y },
-          data: { node: n },
+          data: highlightKey.split(',').includes(n.id) ? { node: n, highlight: true } : { node: n },
           width: BOX.width,
           height: BOX.height,
           measured: { ...BOX },
@@ -271,7 +274,7 @@ export function SystemMap({ model, emptyText }: SystemMapProps) {
           selectable: false,
         })),
       ]),
-    [model, nodeCache],
+    [model, nodeCache, highlightKey],
   );
   const edges = useMemo<Edge<TrafficData>[]>(() => {
     const hops = model.traffic?.edges ?? [];
@@ -303,25 +306,46 @@ export function SystemMap({ model, emptyText }: SystemMapProps) {
 
   return (
     <div className="system-map" role="img" aria-label="Mapa del sistema">
-      <ReactFlow
-        nodes={nodes}
-        edges={edges}
-        nodeTypes={nodeTypes}
-        edgeTypes={edgeTypes}
-        nodesConnectable={false}
-        nodesDraggable={false}
-        elementsSelectable={false}
-        fitView
-        minZoom={0.3}
-        maxZoom={1.5}
-        proOptions={{ hideAttribution: true }}
-      >
-        <Background variant={BackgroundVariant.Dots} gap={18} size={1} />
-        <Controls showInteractive={false} />
-        <FitView count={model.nodes.length} />
-      </ReactFlow>
-      <div className={`system-map__fog${model.nodes.length > 0 ? ' system-map__fog--thin' : ''}`} />
-      {model.nodes.length === 0 && <p className="system-map__empty">{emptyText}</p>}
+      {model.legend && (
+        <div className="system-map__legend" role="group" aria-label={model.legend.title}>
+          <strong>{model.legend.title}</strong>
+          <span className="system-map__legend-key">services:</span>
+          {model.legend.items.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              aria-pressed={picked === item.id}
+              title={item.detail}
+              onClick={() => setPicked(picked === item.id ? null : item.id)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="system-map__canvas">
+        <ReactFlow
+          nodes={nodes}
+          edges={edges}
+          nodeTypes={nodeTypes}
+          edgeTypes={edgeTypes}
+          nodesConnectable={false}
+          nodesDraggable={false}
+          elementsSelectable={false}
+          fitView
+          minZoom={0.3}
+          maxZoom={1.5}
+          proOptions={{ hideAttribution: true }}
+        >
+          <Background variant={BackgroundVariant.Dots} gap={18} size={1} />
+          <Controls showInteractive={false} />
+          <FitView count={model.nodes.length} />
+        </ReactFlow>
+        <div
+          className={`system-map__fog${model.nodes.length > 0 ? ' system-map__fog--thin' : ''}`}
+        />
+        {model.nodes.length === 0 && <p className="system-map__empty">{emptyText}</p>}
+      </div>
     </div>
   );
 }

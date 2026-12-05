@@ -302,11 +302,16 @@ describe('M1.2 — ¿Hay algo que no esté corriendo?', () => {
     expect(isOpen(play)).toBe(true);
   });
 
-  it('seen already in M1.1: asked on the next thing the user does', () => {
+  it('seen already in M1.1: asked right after the trigger, without waiting for another action', () => {
     const play = reach('M1.2', { 'M1.1': ['docker ps -a', { answer: ['m11-running', '5'] }] });
-    const { play: next, said } = after(play, [{ desk: { type: 'chat.caughtUp' } }]);
-    expect(said).toEqual([ASK]);
-    expect(isOpen(next)).toBe(true);
+    expect(saidSince(play, play.state.transcript.length - 3)).toEqual([
+      'Perfecto. ¿Y hay algo que no esté corriendo?',
+      'A veces lo que no está corriendo dice más.',
+      ASK,
+    ]);
+    expect(isOpen(play)).toBe(true);
+    // Asked once.
+    expect(after(play, ['docker ps -a']).said).toEqual([]);
   });
 
   it('the trap: "Exited" is not an error', () => {

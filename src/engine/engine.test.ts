@@ -217,6 +217,32 @@ describe('questions with options', () => {
     expect(answer(chapter, after, { count: 5 }, 'other', 'five')).toBe(after);
   });
 
+  it('askWhenOpen: the question is sent when its gate opens, once', () => {
+    // The same chapter, with M1.1's question waiting for its gate before asking.
+    const [prologue, act1] = chapter.acts;
+    const [m11, ...rest] = act1?.missions ?? [];
+    const question = m11?.questions?.[0];
+    if (!prologue || !act1 || !m11 || !question) throw new Error('fixture');
+    const waiting: Chapter<Toy, ToyEvent> = {
+      ...chapter,
+      acts: [
+        prologue,
+        {
+          ...act1,
+          missions: [{ ...m11, questions: [{ ...question, askWhenOpen: true }] }, ...rest],
+        },
+      ],
+    };
+    let s = createEngine(waiting);
+    s = observe(waiting, s, { count: 0 }, [{ type: 'opened', app: 'terminal' }, typed('help')]);
+    s = nextAct(waiting, s);
+    expect(said(s).at(-1)).toBe('mirá cuántos hay');
+    s = observe(waiting, s, { count: 5 }, [typed('count')]);
+    expect(said(s).at(-1)).toBe('¿cuántos?');
+    s = observe(waiting, s, { count: 5 }, [typed('count')]);
+    expect(said(s).filter((t) => t === '¿cuántos?')).toHaveLength(1);
+  });
+
   it('a wrong option gets its reply and stays pending; the right one closes the mission', () => {
     let s = observe(chapter, inAct1(), { count: 5 }, [typed('count')]);
     s = answer(chapter, s, { count: 5 }, 'q-count', 'four');

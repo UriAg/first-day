@@ -10,6 +10,7 @@ import {
   type ComposeOptions,
 } from './commands';
 import { exec } from './exec';
+import { composeConfig, composeExec, composeLogs } from './compose';
 import type { CommandEnv, DockerCommand, Out } from './output';
 
 /** Real docker commands the simulator does not implement yet (they get an honest message). */
@@ -148,7 +149,7 @@ function compose(args: string[], env: CommandEnv, out: Out): number {
       if (arg === '--help' || arg === '-h') {
         out.out(
           simulatorMessage(
-            "la ayuda completa de 'docker compose' todavía no está disponible. En este escenario podés usar: docker compose ps y docker compose ls",
+            "la ayuda completa de 'docker compose' todavía no está disponible. En este escenario podés usar: docker compose ps, ls, logs, exec y config",
           ),
         );
         return 0;
@@ -165,13 +166,16 @@ function compose(args: string[], env: CommandEnv, out: Out): number {
   if (sub === undefined) {
     out.out(
       simulatorMessage(
-        "la ayuda completa de 'docker compose' todavía no está disponible. En este escenario podés usar: docker compose ps y docker compose ls",
+        "la ayuda completa de 'docker compose' todavía no está disponible. En este escenario podés usar: docker compose ps, ls, logs, exec y config",
       ),
     );
     return 0;
   }
   if (sub === 'ps') return composePs(options)(rest, env, out);
   if (sub === 'ls') return composeLs(rest, env, out);
+  if (sub === 'logs') return composeLogs(options)(rest, env, out);
+  if (sub === 'exec') return composeExec(options)(rest, env, out);
+  if (sub === 'config') return composeConfig(options)(rest, env, out);
   if (COMPOSE_KNOWN.has(sub)) return notYet(out, `docker compose ${sub}`);
   out.err(`unknown docker command: "compose ${sub}"\n`);
   return 1;
@@ -180,7 +184,7 @@ function compose(args: string[], env: CommandEnv, out: Out): number {
 /** What Tab completes after `docker`, `docker compose`, `docker container` and `docker image`. */
 export const COMPLETIONS = {
   docker: [...Object.keys(SUBCOMMANDS), 'compose', ...KNOWN].sort(),
-  compose: ['ps', ...COMPOSE_KNOWN].sort(),
+  compose: [...new Set(['ps', 'ls', 'logs', 'exec', 'config', ...COMPOSE_KNOWN])].sort(),
   container: [
     ...new Set([
       ...Object.keys(MANAGEMENT.container ?? {}),

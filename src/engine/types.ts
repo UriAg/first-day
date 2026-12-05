@@ -51,6 +51,12 @@ export interface Question<W, E extends EngineEvent> {
   gate?: Condition<W, E>;
   /** What the reply area says while the gate is closed. The interface has a default. */
   disabledText?: string;
+  /**
+   * Send `ask` when the gate opens instead of when the question comes up: for a question that
+   * names something the user may not have seen yet. If the gate is already open, it is asked at
+   * once.
+   */
+  askWhenOpen?: boolean;
 }
 
 /** Tiered help: conceptual → command → explained solution. */
