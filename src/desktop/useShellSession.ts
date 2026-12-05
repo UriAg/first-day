@@ -51,6 +51,22 @@ const HOME = '/home/dev';
 
 const chunksToText = (chunks: { text: string }[]) => chunks.map((c) => c.text).join('');
 
+/**
+ * Output chunks with their simulated times (`at`) as delays from the first one, so the terminal
+ * can draw a command that takes seconds as it happens. A chunk without `at` follows the previous.
+ */
+export function toTimed(
+  chunks: { text: string; at?: number }[],
+): { text: string; delay: number }[] | undefined {
+  const first = chunks.find((c) => c.at !== undefined)?.at;
+  if (first === undefined) return undefined;
+  let delay = 0;
+  return chunks.map((c) => {
+    if (c.at !== undefined) delay = Math.max(delay, c.at - first);
+    return { text: c.text, delay };
+  });
+}
+
 const shellOf = ({ host, files, dirs, meta }: MachineFiles) =>
   createShell({ user: USER, host, home: HOME, fs: createFS(files, dirs, meta) });
 
@@ -98,8 +114,10 @@ export function useShellSession({
     (result: WorkstationResult): TerminalRunResult => {
       store(result.workstation);
       if (result.events.length > 0) listeners.current.onEvents?.(result.events);
+      const timed = toTimed(result.output);
       return {
         output: chunksToText(result.output),
+        ...(timed ? { timed } : {}),
         ...(result.clear ? { clear: true } : {}),
         ...(result.close ? { close: true } : {}),
       };
