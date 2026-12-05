@@ -11,6 +11,10 @@
  * - With the project frame comes its compose.yaml: picking a service highlights its box (M1.7).
  *   The YAML the user reads is in the Terminal, where nothing can be clicked, so the Map shows
  *   the file's services next to the boxes.
+ * - Act 2 (script: the "Map:" lines of M2.1–M2.4 and the challenge, and "The frozen envelope"):
+ *   a checkout's outcome flashes on the web → api hop; a box restarted in place pulses
+ *   ("Reiniciado: mismo ID"); after M2.2 the `.env` file appears with a dashed edge to the API
+ *   and the API carries a red badge while its key is empty; the frozen envelopes (mapEnvelope.ts).
  */
 import type { Container, DockerWorld } from '../../simulators/docker';
 import type {
@@ -23,6 +27,7 @@ import type {
   MapTone,
 } from '../../engine';
 import type { LumenEvent } from './events';
+import { envelopes, type MapProgress } from './mapEnvelope';
 
 const COLUMN = 206;
 const ROW = { images: 0, containers: 210, volumes: 420 };
@@ -57,6 +62,26 @@ export interface LumenMapInput {
   events: readonly LumenEvent[];
   /** Layers revealed by closed missions (`mapReveal`). */
   layers: ReadonlySet<string>;
+  /** The engine's state (Act 2: envelopes, the `.env` node's pulse). */
+  progress?: MapProgress;
+  /** `/srv/lumen/.env` as it is on the server's disk now (Act 2: envelopes). */
+  envFile?: string;
+}
+
+const ENV_NODE = 'file:/srv/lumen/.env';
+
+/** How many times each container (by ID) was restarted in place (started again after a stop). */
+function restartsInPlace(events: readonly LumenEvent[]): Map<string, number> {
+  const last = new Map<string, string>();
+  const counts = new Map<string, number>();
+  for (const e of events) {
+    if (e.type === 'container.stopped' || e.type === 'container.created') last.set(e.id, e.type);
+    else if (e.type === 'container.started') {
+      if (last.get(e.id) === 'container.stopped') counts.set(e.id, (counts.get(e.id) ?? 0) + 1);
+      last.set(e.id, e.type);
+    }
+  }
+  return counts;
 }
 
 function statusText(c: Container): string {
@@ -97,7 +122,7 @@ function hostPorts(c: Container): string {
   return c.config.ports.map((p) => `:${p.hostPort}→${p.containerPort}`).join(' ');
 }
 
-export function lumenMap({ world, events, layers }: LumenMapInput): MapModel {
+export function lumenMap({ world, events, layers, progress, envFile }: LumenMapInput): MapModel {
   const all = layers.has('all');
   const found = new Set<string>();
   for (const e of events) if (e.type === 'entity.discovered') found.add(`${e.kind}:${e.id}`);
@@ -109,8 +134,23 @@ export function lumenMap({ world, events, layers }: LumenMapInput): MapModel {
 
   // --- Containers ---
   const containers = world.containers.filter((c) => seen('container', c.name));
+  const restarts = restartsInPlace(events);
+  const envFileShown = layers.has('env-file');
   let extra = Object.keys(CONTAINER_COLUMN).length;
   for (const c of containers) {
+    // By ID: a container recreated with the same name is a new one, not restarted.
+    const restarted = restarts.get(c.id);
+    const noKey =
+      envFileShown &&
+      c.config.labels['com.docker.compose.service'] === 'api' &&
+      !c.config.env.some((e) => e.startsWith('PAYMENT_API_KEY=') && e.length > 16);
+    const boxBadges = layers.has('details') || all ? badges(c) : [];
+    if (noKey)
+      boxBadges.push({
+        icon: 'PAYMENT_API_KEY (vacía)',
+        label: 'PAYMENT_API_KEY (vacía)',
+        tone: 'error',
+      });
     const column = CONTAINER_COLUMN[c.name] ?? extra++;
     const ports = c.state.status === 'running' ? hostPorts(c) : '';
     const oneOff =
@@ -122,7 +162,8 @@ export function lumenMap({ world, events, layers }: LumenMapInput): MapModel {
       detail: [statusText(c), ports].filter(Boolean).join(' · '),
       tone: tone(c),
       ...(oneOff ? { note: 'tarea de una sola vez' } : {}),
-      ...(layers.has('details') || all ? { badges: badges(c) } : {}),
+      ...(boxBadges.length ? { badges: boxBadges } : {}),
+      ...(restarted ? { pulse: { label: 'Reiniciado: mismo ID', seq: restarted } } : {}),
       x: column * COLUMN,
       y: ROW.containers,
     });
@@ -228,7 +269,18 @@ export function lumenMap({ world, events, layers }: LumenMapInput): MapModel {
       const id = `http:${r.from}->${r.to}`;
       if (edges.some((e) => e.id === id) && !path.includes(id)) path.push(id);
     }
-    traffic = { seq: entryRequests.length, edges: path };
+    // A purchase from the store: its outcome on the web → api hop (M2.1 red "500", M2.4 green "201").
+    const outer = requests.at(-1);
+    const hop = 'http:lumen-web->lumen-api';
+    const flash =
+      outer && outer.from === outer.to && outer.path === '/api/checkout' && path.includes(hop)
+        ? {
+            edge: hop,
+            label: String(outer.status),
+            tone: (outer.status >= 500 ? 'error' : 'ok') as MapTone,
+          }
+        : undefined;
+    traffic = { seq: entryRequests.length, edges: path, ...(flash ? { flash } : {}) };
   }
 
   // --- Who talks to the database (M1.6): DB_HOST names another container on the network ---
@@ -252,6 +304,43 @@ export function lumenMap({ world, events, layers }: LumenMapInput): MapModel {
           });
         }
       }
+    }
+  }
+
+  // --- The project's .env (Act 2, from M2.2): a file that gives boxes their secrets ---
+  if (envFileShown) {
+    const edits = progress?.transcript.filter((e) => e.kind === 'effect').length ?? 0;
+    nodes.push({
+      id: ENV_NODE,
+      kind: 'file',
+      label: '/srv/lumen/.env',
+      ...(edits ? { pulse: { label: 'editado recién', seq: edits } } : {}),
+      // Under the API, in the volumes row: between images and containers there is no room.
+      x: COLUMN,
+      y: ROW.volumes,
+    });
+    if (shown.has('lumen-api')) {
+      edges.push({
+        id: 'config:api',
+        from: ENV_NODE,
+        to: 'lumen-api',
+        label: 'PAYMENT_API_KEY',
+        kind: 'config',
+      });
+    }
+    // The worker's edge only once it is recreated in the challenge: the Map does not answer "who uses it".
+    const from = progress?.starts?.['M2.challenge'];
+    const workerRecreated =
+      from !== undefined &&
+      events.slice(from).some((e) => e.type === 'container.created' && e.name === 'lumen-worker');
+    if (workerRecreated && shown.has('lumen-worker')) {
+      edges.push({
+        id: 'config:worker',
+        from: ENV_NODE,
+        to: 'lumen-worker',
+        label: 'SMTP_PASSWORD',
+        kind: 'config',
+      });
     }
   }
 
@@ -313,11 +402,12 @@ export function lumenMap({ world, events, layers }: LumenMapInput): MapModel {
             ] === project,
         )
         .map((n) => n.id);
+      const files = nodes.some((n) => n.id === ENV_NODE) ? [ENV_NODE] : [];
       frames.push({
         id: `project:${project}`,
         kind: 'project',
         label: `proyecto ${project} — compose.yaml`,
-        nodes: [...members, ...volumes],
+        nodes: [...members, ...volumes, ...files],
       });
       const services = containers
         .filter((c) => c.config.labels['com.docker.compose.project'] === project)
@@ -336,11 +426,13 @@ export function lumenMap({ world, events, layers }: LumenMapInput): MapModel {
     }
   }
 
+  const cards = progress && envFile !== undefined ? envelopes(world, progress, envFile) : [];
   return {
     nodes,
     edges,
     frames,
     ...(traffic ? { traffic } : {}),
     ...(legend ? { legend } : {}),
+    ...(cards.length ? { envelopes: cards.filter((e) => shown.has(e.node)) } : {}),
   };
 }

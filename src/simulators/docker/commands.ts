@@ -53,7 +53,7 @@ export function parseOrFail(args: string[], spec: CommandSpec, out: Out): Parsed
  * no arguments", "requires 1 argument", "requires at most/at least N". Only the "at least"
  * errors end in "See"; the rest end in "Run".
  */
-function argsError(out: Out, path: string, rule: string, usage: string): number {
+export function argsError(out: Out, path: string, rule: string, usage: string): number {
   const problem = rule === 'no arguments' ? 'accepts no arguments' : `requires ${rule}`;
   const verb = rule.startsWith('at least') ? 'See' : 'Run';
   out.err(
@@ -649,6 +649,10 @@ const COMPOSE_FILES = ['compose.yaml', 'compose.yml', 'docker-compose.yml', 'doc
 export interface ComposeOptions {
   project?: string;
   files: string[];
+  /** `--project-directory`: where Compose looks for the compose file and `.env`. */
+  projectDirectory?: string;
+  /** `--progress`: `auto` (default), `tty`, `plain` or `quiet`. */
+  progress?: 'auto' | 'tty' | 'plain' | 'quiet';
 }
 
 /**
@@ -664,7 +668,7 @@ export function resolveCompose(
   env: CommandEnv,
   options: ComposeOptions,
   out: Out,
-): { project: string; file?: { path: string; content: string } } | undefined {
+): { project: string; dir: string; file?: { path: string; content: string } } | undefined {
   const { shell } = env;
   const readFile = (path: string) => {
     const found = lookup(shell.fs, shell.cwd, path, shell.user);
@@ -684,6 +688,16 @@ export function resolveCompose(
       return undefined;
     }
     file = read;
+  } else if (options.projectDirectory !== undefined) {
+    // With --project-directory, Compose looks for the file there (not in the parents).
+    const dir = normalizePath(options.projectDirectory, shell.cwd, shell.home);
+    for (const name of COMPOSE_FILES) {
+      const read = readFile(`${dir === '/' ? '' : dir}/${name}`);
+      if (read.ok) {
+        file = read;
+        break;
+      }
+    }
   } else {
     let dir = shell.cwd;
     for (;;) {
@@ -699,18 +713,22 @@ export function resolveCompose(
     }
   }
 
-  if (options.project) return { project: options.project, ...(file ? { file } : {}) };
+  const fileDir = file ? file.path.slice(0, file.path.lastIndexOf('/')) || '/' : shell.cwd;
+  const dir =
+    options.projectDirectory !== undefined
+      ? normalizePath(options.projectDirectory, shell.cwd, shell.home)
+      : fileDir;
+  if (options.project) return { project: options.project, dir, ...(file ? { file } : {}) };
   if (!file) {
     out.err('no configuration file provided: not found\n');
     return undefined;
   }
   const named = /^name:\s*["']?([a-z0-9][a-z0-9_-]*)["']?\s*$/m.exec(file.content);
-  if (named?.[1]) return { project: named[1], file };
-  const dir = file.path.slice(0, file.path.lastIndexOf('/'));
+  if (named?.[1]) return { project: named[1], dir, file };
   const project = (dir.slice(dir.lastIndexOf('/') + 1) || '/')
     .toLowerCase()
     .replace(/[^a-z0-9_-]/g, '');
-  return { project, file };
+  return { project, dir, file };
 }
 
 export function composePs(options: ComposeOptions): DockerCommand {

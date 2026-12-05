@@ -11,6 +11,7 @@ import {
   type Size,
 } from './windows/windowManager';
 import { AppWindow, type SnapTarget } from './windows/AppWindow';
+import { inline } from './apps/markdownText';
 import './desktop.css';
 
 const PANEL_HEIGHT = 40;
@@ -257,6 +258,7 @@ export function Desktop({
               appName={byId.get(n.appId)?.name ?? ''}
               onOpen={() => {
                 open(n.appId);
+                n.onOpen?.();
                 onDismissNotification?.(n.id);
               }}
               onDismiss={() => onDismissNotification?.(n.id)}
@@ -264,7 +266,9 @@ export function Desktop({
           ))}
         </ol>
 
-        {stacking(state).map((w) => {
+        {/* In opening order, stacked by z-index: moving a window's node to raise it would
+            reset its scroll (the chat would jump to the top). */}
+        {state.windows.map((w) => {
           const app = byId.get(w.appId);
           if (!app) return null;
           const focused = state.focusedId === w.id && !w.minimized;
@@ -342,7 +346,7 @@ function NotificationToast({
         <span>
           <span className="notification__app">{appName} · ahora</span>
           <strong>{notification.title}</strong>
-          <span>{notification.body}</span>
+          <span>{inline(notification.body)}</span>
         </span>
       </button>
       <button

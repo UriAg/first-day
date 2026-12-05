@@ -10,11 +10,26 @@ export interface Product {
 export type StorePage =
   { status: 'down' } | { status: 'error' } | { status: 'ok'; products: Product[] };
 
+/** What a purchase got: the HTTP status (and order number), or nothing if the site did not answer. */
+export type CheckoutResult = { status: number; order?: number } | undefined;
+
 interface StoreProps {
   page: StorePage | undefined;
   /** Opens a product: a request to the API through the store. false if it failed. */
   openProduct: (id: number) => boolean;
+  /** Buys a product: `POST /api/checkout` through the store. */
+  buy: () => CheckoutResult;
 }
+
+type Purchase =
+  | { state: 'idle' }
+  | { state: 'processing' }
+  | { state: 'paid'; order: number }
+  | { state: 'failed'; status: number }
+  | { state: 'unreachable' };
+
+/** How long «Procesando…» shows: the request itself is instant in the simulator. */
+const PROCESSING_MS = 700;
 
 const money = (cents: number) =>
   `$ ${(cents / 100).toLocaleString('es-AR', { minimumFractionDigits: 2 })}`;
@@ -23,8 +38,25 @@ const money = (cents: number) =>
  * Lumen's store as the Browser shows it. The desktop makes the requests to the simulated server
  * when the page loads (`/` and `/api/products`), so the user then sees them in the logs.
  */
-export function Store({ page, openProduct }: StoreProps) {
+export function Store({ page, openProduct, buy }: StoreProps) {
   const [selected, setSelected] = useState<Product | null>(null);
+  const [purchase, setPurchase] = useState<Purchase>({ state: 'idle' });
+
+  const show = (product: Product | null) => {
+    setSelected(product);
+    setPurchase({ state: 'idle' });
+  };
+
+  const onBuy = () => {
+    setPurchase({ state: 'processing' });
+    setTimeout(() => {
+      const result = buy();
+      if (!result) setPurchase({ state: 'unreachable' });
+      else if (result.status === 201 && result.order !== undefined) {
+        setPurchase({ state: 'paid', order: result.order });
+      } else setPurchase({ state: 'failed', status: result.status });
+    }, PROCESSING_MS);
+  };
 
   if (page?.status === 'down') {
     return (
@@ -55,20 +87,47 @@ export function Store({ page, openProduct }: StoreProps) {
           No pudimos cargar los productos. Probá de nuevo en unos minutos.
         </p>
       )}
-      {selected ? (
+      {selected && purchase.state === 'paid' ? (
+        <section className="store__confirmed" aria-label="Compra confirmada" role="status">
+          <h2>¡Listo! Tu compra está confirmada. Pedido #{purchase.order}.</h2>
+          <button type="button" className="store__buy" onClick={() => show(null)}>
+            Seguir comprando
+          </button>
+        </section>
+      ) : selected ? (
         <section className="store__detail" aria-label={selected.name}>
-          <button type="button" onClick={() => setSelected(null)}>
+          <button type="button" className="store__back" onClick={() => show(null)}>
             ← Volver
           </button>
           <h2>{selected.name}</h2>
           <p className="store__price">{money(selected.price)}</p>
           <p>Envío gratis a todo el país. Llega en 3 a 5 días hábiles.</p>
+          <button
+            type="button"
+            className="store__buy"
+            disabled={purchase.state === 'processing'}
+            onClick={onBuy}
+          >
+            {purchase.state === 'processing' ? 'Procesando…' : 'Comprar'}
+          </button>
+          {purchase.state === 'failed' && purchase.status === 500 && (
+            <div className="store__error" role="alert">
+              No pudimos procesar tu pago. Probá de nuevo en unos minutos.
+              <small>Error 500</small>
+            </div>
+          )}
+          {(purchase.state === 'unreachable' ||
+            (purchase.state === 'failed' && purchase.status !== 500)) && (
+            <p className="store__error" role="alert">
+              No pudimos cargar los productos. Probá de nuevo en unos minutos.
+            </p>
+          )}
         </section>
       ) : (
         <ul className="store__grid" aria-label="Productos">
           {products.map((p) => (
             <li key={p.id}>
-              <button type="button" onClick={() => setSelected(openProduct(p.id) ? p : null)}>
+              <button type="button" onClick={() => show(openProduct(p.id) ? p : null)}>
                 <span className="store__image" aria-hidden="true">
                   {p.name.charAt(0)}
                 </span>

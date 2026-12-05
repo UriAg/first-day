@@ -3,9 +3,16 @@ import { Terminal as XTerm } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
 import { LineEditor, type Completer } from './lineEditor';
+import { endsLine } from './output';
 
 export interface TerminalRunResult {
   output: string;
+  /**
+   * The same output split in time, for commands that take seconds (`docker compose up -d`
+   * draws its progress): each piece is written `delay` ms after the line ran. The prompt comes
+   * back after the last one; until then the terminal only draws.
+   */
+  timed?: { text: string; delay: number }[];
   clear?: boolean;
   /** The shell ended: no new prompt (the window is closing). */
   close?: boolean;
@@ -88,12 +95,15 @@ export function Terminal({
     if (banner) term.write(toCrlf(banner) + '\r\n');
     term.write(editor.render(view()));
 
-    const isBusy = () => handlers.current.busy?.() ?? false;
+    // A command whose output is still being drawn in time owns the terminal.
+    let playing = false;
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    const isBusy = () => playing || (handlers.current.busy?.() ?? false);
 
     const handleChunk = (chunk: string) => {
       if (isBusy()) {
         // A running command (`logs -f`) owns the terminal: only Ctrl+C stops it.
-        if (chunk.includes('\x03')) {
+        if (chunk.includes('\x03') && !playing) {
           handlers.current.onInterrupt?.();
           term.write('^C\r\n' + editor.render(view()));
         }
@@ -126,11 +136,30 @@ export function Terminal({
               term.clear();
               term.write('\x1b[H\x1b[2J');
             }
-            if (result.output) {
-              const out = toCrlf(result.output);
-              term.write(out.endsWith('\r\n') ? out : out + '\r\n');
-            }
-            if (!isBusy() && !result.close) term.write(editor.render(view()));
+            const finish = (output: string) => {
+              if (output) {
+                const out = toCrlf(output);
+                term.write(endsLine(out) ? out : out + '\r\n');
+              }
+              if (!isBusy() && !result.close) term.write(editor.render(view()));
+            };
+            const timed = result.timed ?? [];
+            if (timed.some((piece) => piece.delay > 0)) {
+              playing = true;
+              timed.forEach((piece, i) => {
+                const last = i === timed.length - 1;
+                timers.push(
+                  setTimeout(() => {
+                    if (!last) {
+                      term.write(toCrlf(piece.text));
+                      return;
+                    }
+                    playing = false;
+                    finish(piece.text);
+                  }, piece.delay),
+                );
+              });
+            } else finish(result.output);
             break;
           }
         }
@@ -152,6 +181,7 @@ export function Terminal({
     resize.observe(container);
 
     return () => {
+      for (const timer of timers) clearTimeout(timer);
       unsubscribe?.();
       resize.disconnect();
       disposable.dispose();

@@ -216,3 +216,21 @@ Uri asked Claude to keep iterating and close things on its own, PRs included, as
   - **Act 3, port:** `Bind for 0.0.0.0:80 failed: port is already allocated`, exit 125, the container left `Created`. Engine 29 prefixes `failed to set up container networking: driver failed programming external connectivity on endpoint …`.
   - `inspect -f '{{.Nope}}'` really fails with `map has no entry for key "Nope"`; the simulator keeps its honest "field not available" message, because it cannot tell an unknown field from one it does not model.
 - **Pending:** nothing for B5 from the reference: `compose up -d` in a terminal (animated ✔ lines, 80 columns) is in `reference/outputs/tty-up-d-recreates-api.txt`.
+
+## B5 — Mutations and Compose (2026-12-05) · closes Milestone 2
+
+- **Done:**
+  - **Script v0.7** (iteration 6): Act 2 made executable from `reference/outputs/act2-*` (decisions D48–D60).
+  - **Simulator:** `restart`, `stop`, `start`, `rm [-f]`, `run`; `compose up -d [service…]` (`--force-recreate`), `restart`, `stop`, `start`, `down`, with a configuration hash per service, interpolation from `.env` at create time and recreation of only what changed. IPs: the lowest free address. Commands that take seconds have a timeline (`at` on each output chunk); Compose's progress goes to stderr, animated in a TTY and plain without one. `2>&1` before a pipe. In the shell: `$?` and `grep -A/-B/-C`.
+  - **Engine:** timed reactions, the answer's `to` (the asker), world effects in the transcript (Lucía edits `.env`), `Act.intro`/`assumes`/`flowsIntoNext`.
+  - **Content:** Act 2 complete (M2.1–M2.4 and the challenge, both M2.3 branches, three guards), its Map (the `.env` node, the frozen envelope with its ghost, pulses, 500/201 flashes) and Manual entries. Tests: 71 missions + 10 map.
+  - **Desktop:** the store's checkout (paid/failed/unreachable), one Charla conversation per person (Caro), the Terminal plays timed output, the server's world and disk are shared by every window and saved in `localStorage`, the clock jumps to the next act's start.
+  - Tests: 717 in total.
+- **Technical decisions (and why):**
+  - **The server is saved, not replayed** (`technical-design` §3.4): Act 2 recreates containers and edits files, and a replay would need the same clock and order of everything that happened on its own. About 600 KB; a saved server that already applied effects the progress does not have is ignored.
+  - **Windows render in opening order** and stack by `z-index`: moving a node to raise it reset the chat's scroll.
+  - **The `.env` node goes under the API** with an upward edge: there is no room between images and containers (script updated).
+- **Pending:**
+  - Script gaps the scenario agent reported, to settle in the next script iteration: "15 hours ago" vs the script's "14 horas"; empty replies for the challenge's after-the-fact correct and "Ninguno" options; the ghost title format; whether `compose logs` with no service counts for M2.1; the order of Compose's parallel lines.
+  - Message timestamps are recomputed on reload (all show the resume time).
+  - The 2 s red flash of the envelope before a recreation (script, "Recreation animation") is not drawn.

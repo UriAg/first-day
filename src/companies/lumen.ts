@@ -16,6 +16,13 @@ export const LUMEN = {
       initials: 'LU',
       color: '#b4568c',
     },
+    caro: {
+      id: 'caro',
+      name: 'Caro',
+      title: 'Soporte',
+      initials: 'CA',
+      color: '#3a7bd5',
+    },
   },
   sites: {
     store: 'https://lumen.example',

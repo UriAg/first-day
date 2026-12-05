@@ -16,10 +16,22 @@ export type DesktopEvent =
   | { type: 'wiki.read'; url: string }
   /** The Browser loaded a page (and with it, its requests to the server). */
   | { type: 'browser.visit'; url: string }
+  /** A purchase from the Browser's store: the HTTP status, or null if the site did not answer. */
+  | { type: 'store.checkout'; status: number | null }
   /** Charla is in front and every message so far has arrived. */
   | { type: 'chat.caughtUp' }
   /** A tab of Primer Día was opened. */
-  | { type: 'guide.tab'; tab: 'mission' | 'map' | 'manual' };
+  | { type: 'guide.tab'; tab: 'mission' | 'map' | 'manual' }
+  /**
+   * What a Terminal showed: the output of a line (`line`), or new output of a command that keeps
+   * printing, like `docker logs -f` (`line: null`). Missions that depend on what was on screen
+   * (an error line in the logs) read it here, never the text the user typed.
+   */
+  | {
+      type: 'terminal.output';
+      line: string | null;
+      chunks: { stream: 'stdout' | 'stderr'; text: string }[];
+    };
 
 export type LumenEvent = WorkstationEvent | DesktopEvent;
 
@@ -71,3 +83,6 @@ export const positional = (args: string[], withValue: string[] = []): string[] =
 
 /** A line from Lucía. */
 export const lucia = (text: string): ChatMessage => ({ from: LUMEN.people.lucia.id, text });
+
+/** A line from Caro, from Support (her own conversation in Charla). */
+export const caro = (text: string): ChatMessage => ({ from: LUMEN.people.caro.id, text });

@@ -151,7 +151,7 @@ describe('tokenizer: unsupported features answer with an honest simulator messag
     ['echo $(whoami)', 'subshells'],
     ['echo `whoami`', 'subshells'],
     ['(cd /tmp)', 'subshells'],
-    ['echo $?', '$?'],
+    ['echo $$', '$$'],
     ['echo ${NAME:-x}', '${NAME:-x}'],
     ["echo $'a'", "$'...'"],
     ['echo !!', 'historial'],

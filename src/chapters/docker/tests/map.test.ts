@@ -140,7 +140,7 @@ describe('the Map reveals itself as the script says', () => {
 
   it('the act close completes the map', () => {
     const done = playAll(reach('M1.challenge'), EXPECTED['M1.challenge'] ?? []);
-    expect(done.state.finished).toBe(true);
+    expect(done.state.actDone).toBe(true);
     const m = map(done);
     expect(m.nodes.filter((n) => n.kind === 'container')).toHaveLength(6);
     expect(m.nodes.filter((n) => n.kind === 'image')).toHaveLength(6);

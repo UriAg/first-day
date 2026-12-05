@@ -165,12 +165,13 @@ export function execute(
   if (!parsed.ok) {
     io.err(parsed.error.message + '\n');
     exitCode = parsed.error.exitCode;
+    current = { ...current, lastExit: exitCode };
   } else {
     for (const item of parsed.items) {
       if (item.connector === '&&' && exitCode !== 0) continue;
       const outcome = runPipeline(item.pipeline, current, externals, io);
-      current = outcome.state;
       exitCode = outcome.exitCode;
+      current = { ...outcome.state, lastExit: exitCode };
       if (outcome.clear) {
         // The screen is cleared: what was printed before is no longer visible.
         clearScreen = true;
@@ -204,7 +205,14 @@ function runPipeline(
     const isLast = index === pipeline.commands.length - 1;
     // stdout is collected for the next command; stderr goes straight to the terminal.
     const cmdIo = new Io();
-    const ctx: CommandContext = { state, stdin, stdoutIsTTY: isLast, externals };
+    const merge = command.mergeStderr === true;
+    const ctx: CommandContext = {
+      state,
+      stdin,
+      stdoutIsTTY: isLast,
+      stderrIsTTY: isLast || !merge,
+      externals,
+    };
 
     const expanded = expandWords(command.words, state);
     let outcome: PipelineOutcome;
@@ -217,8 +225,10 @@ function runPipeline(
 
     let piped = '';
     for (const chunk of cmdIo.chunks) {
-      if (chunk.stream === 'stdout' && !isLast) piped += chunk.text;
-      else io.write(chunk.stream, chunk.text);
+      // `2>&1`: stderr follows stdout, into the pipe or to the terminal.
+      const stream = merge ? 'stdout' : chunk.stream;
+      if (stream === 'stdout' && !isLast) piped += chunk.text;
+      else io.write(stream, chunk.text, chunk.at);
     }
     stdin = isLast ? null : piped;
     last = {
@@ -257,9 +267,10 @@ function runCommand(fields: string[], ctx: CommandContext, io: Io): PipelineOutc
       const result = external(args, ctx.stdin ?? '', state, {
         stdinIsTTY: ctx.stdin === null,
         stdoutIsTTY: ctx.stdoutIsTTY,
+        stderrIsTTY: ctx.stderrIsTTY,
       });
       if (result.output !== undefined) {
-        for (const chunk of result.output) io.write(chunk.stream, chunk.text);
+        for (const chunk of result.output) io.write(chunk.stream, chunk.text, chunk.at);
       } else {
         io.out(result.stdout);
         io.err(result.stderr);

@@ -16,8 +16,8 @@ import {
   type NodeProps,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import type { MapEdge, MapModel, MapNode } from '../../engine';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import type { MapEdge, MapEnvelope, MapEnvelopeRow, MapModel, MapNode } from '../../engine';
 import './map.css';
 
 /** Size of a box, for the frames drawn around them. */
@@ -33,6 +33,7 @@ const BOX_HANDLES: NodeHandle[] = [
   { id: 'bt', type: 'target', position: Position.Bottom, x: BOX.width / 2, y: BOX.height },
   { id: 'b', type: 'source', position: Position.Bottom, x: BOX.width / 2, y: BOX.height },
   { id: 'r', type: 'source', position: Position.Right, x: BOX.width, y: BOX.height / 2 },
+  { id: 'ts', type: 'source', position: Position.Top, x: BOX.width / 2, y: 0 },
 ];
 const FRAME_PADDING = { network: 22, project: 52 };
 /** Which sides an edge leaves and enters by. */
@@ -40,19 +41,33 @@ const ROUTES = {
   down: { sourceHandle: 'b', targetHandle: 't' },
   side: { sourceHandle: 'r', targetHandle: 'l' },
   under: { sourceHandle: 'b', targetHandle: 'bt' },
+  /** From a box below to the one above it (the `.env` under the API). */
+  up: { sourceHandle: 'ts', targetHandle: 'bt' },
 } as const;
 const DEFAULT_ROUTE: Record<MapEdge['kind'], keyof typeof ROUTES> = {
   image: 'down',
   volume: 'down',
   traffic: 'side',
   link: 'under',
+  config: 'up',
 };
 /** Delay between the hops of one request, so the packet travels in order. */
 const HOP_SECONDS = 0.45;
 
 type BoxData = { node: MapNode; highlight?: boolean };
+type EnvelopeData = { envelope: MapEnvelope; open: boolean; toggle: (node: string) => void };
+
+/** Where an envelope sits: to the right of its box, a little higher. */
+const ENVELOPE = { dx: BOX.width + 14, dy: -18, width: 270 };
 type FrameData = { label: string; kind: 'network' | 'project' };
-type TrafficData = { kind: MapEdge['kind']; label?: string; hop?: number; seq?: number };
+type TrafficData = {
+  kind: MapEdge['kind'];
+  label?: string;
+  hop?: number;
+  seq?: number;
+  /** The outcome of the request on this hop ("500" in red), shown as the packet arrives. */
+  flash?: { label: string; tone: string };
+};
 
 const KIND_LABEL: Record<MapNode['kind'], string> = {
   client: 'Cliente',
@@ -61,6 +76,7 @@ const KIND_LABEL: Record<MapNode['kind'], string> = {
   image: 'Imagen',
   network: 'Red',
   volume: 'Volumen',
+  file: 'Archivo',
 };
 
 function BoxNode({ data }: NodeProps<Node<BoxData>>) {
@@ -91,9 +107,90 @@ function BoxNode({ data }: NodeProps<Node<BoxData>>) {
         </span>
       )}
       {node.note && <span className="map-box__note">{node.note}</span>}
+      {node.pulse && (
+        <span key={node.pulse.seq} className="map-box__pulse" role="status">
+          {node.pulse.label}
+        </span>
+      )}
       <Handle id="b" type="source" position={Position.Bottom} isConnectable={false} />
       <Handle id="r" type="source" position={Position.Right} isConnectable={false} />
+      <Handle id="ts" type="source" position={Position.Top} isConnectable={false} />
     </div>
+  );
+}
+
+function EnvelopeRows({ rows, columns }: { rows: MapEnvelopeRow[]; columns?: [string, string] }) {
+  return (
+    <table className="map-envelope__table">
+      {columns && (
+        <thead>
+          <tr>
+            <th scope="col">Variable</th>
+            <th scope="col">{withCode(columns[0])}</th>
+            <th scope="col">{withCode(columns[1])}</th>
+          </tr>
+        </thead>
+      )}
+      <tbody>
+        {rows.map((r) => (
+          <tr key={r.name} className={r.differs ? 'map-envelope__row--differs' : undefined}>
+            <th scope="row">{r.name}</th>
+            <td>{r.left}</td>
+            <td>
+              {r.right}
+              {!r.differs && <span aria-label="coincide"> ✓</span>}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+/** Map texts mark commands and names with backticks, as the rest of the course. */
+const withCode = (text: string): ReactNode[] =>
+  text.split('`').map((part, i) => (i % 2 === 1 ? <code key={i}>{part}</code> : part));
+const plain = (text: string) => text.replaceAll('`', '');
+
+/** An envelope: open, a card next to its box; folded, a ✉ button that opens it. */
+function EnvelopeNode({ data }: NodeProps<Node<EnvelopeData>>) {
+  const { envelope, open, toggle } = data;
+  if (!open) {
+    return (
+      <button
+        type="button"
+        key={envelope.pulse}
+        className="map-envelope__badge"
+        aria-label={`Abrir: ${plain(envelope.title)}`}
+        title={plain(envelope.title)}
+        onClick={() => toggle(envelope.node)}
+      >
+        ✉
+      </button>
+    );
+  }
+  return (
+    <section
+      key={envelope.pulse}
+      className="map-envelope"
+      aria-label={plain(envelope.title)}
+      style={{ width: ENVELOPE.width }}
+    >
+      <header>
+        <strong>{withCode(envelope.title)}</strong>
+        <button type="button" aria-label="Cerrar el sobre" onClick={() => toggle(envelope.node)}>
+          ×
+        </button>
+      </header>
+      <EnvelopeRows rows={envelope.rows} columns={envelope.columns} />
+      {envelope.caption && <p className="map-envelope__caption">{withCode(envelope.caption)}</p>}
+      {envelope.ghost && (
+        <div className="map-envelope__ghost" aria-label={plain(envelope.ghost.title)}>
+          <span>{withCode(envelope.ghost.title)}</span>
+          <EnvelopeRows rows={envelope.ghost.rows} />
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -133,6 +230,18 @@ function MapEdgeView(props: EdgeProps<Edge<TrafficData>>) {
         </text>
       )}
       {active && <Packet key={data.seq} path={path} hop={data.hop ?? 0} />}
+      {active && data.flash && (
+        <text
+          key={`flash-${data.seq}`}
+          x={labelX}
+          y={labelY + 16}
+          textAnchor="middle"
+          className={`map-edge__flash map-edge__flash--${data.flash.tone}`}
+          style={{ animationDelay: `${((data.hop ?? 0) + 1) * HOP_SECONDS}s` }}
+        >
+          {data.flash.label}
+        </text>
+      )}
     </>
   );
 }
@@ -193,7 +302,36 @@ function reuse<T extends { id: string }>(previous: Map<string, [string, T]>, ite
   return out;
 }
 
-const nodeTypes = { box: BoxNode, frame: FrameNode };
+const nodeTypes = { box: BoxNode, frame: FrameNode, envelope: EnvelopeNode };
+
+function envelopeNodes(
+  model: MapModel,
+  isOpen: (e: MapEnvelope) => boolean,
+  toggle: (node: string) => void,
+): Node<EnvelopeData>[] {
+  return (model.envelopes ?? []).flatMap((envelope) => {
+    const box = model.nodes.find((n) => n.id === envelope.node);
+    if (!box) return [];
+    const open = isOpen(envelope);
+    return [
+      {
+        id: `envelope:${envelope.node}`,
+        type: 'envelope',
+        position: open
+          ? { x: box.x + ENVELOPE.dx, y: box.y + ENVELOPE.dy }
+          : { x: box.x + BOX.width - 18, y: box.y - 12 },
+        data: { envelope, open, toggle },
+        // An estimate, so it shows before React Flow measures it (it never connects edges).
+        measured: open
+          ? { width: ENVELOPE.width, height: 90 + 22 * envelope.rows.length }
+          : { width: 26, height: 22 },
+        zIndex: 10,
+        draggable: false,
+        selectable: false,
+      },
+    ];
+  });
+}
 const edgeTypes = { map: MapEdgeView };
 
 function frameNodes(model: MapModel): Node<FrameData>[] {
@@ -256,6 +394,23 @@ export function SystemMap({ model, emptyText }: SystemMapProps) {
   // Requests made before the map was open are not replayed.
   const [openedAt] = useState(() => model.traffic?.seq ?? 0);
   const [nodeCache] = useState(() => new Map<string, [string, Node]>());
+  // What the user opened or folded by hand, until the model changes that envelope again.
+  const [handOpen, setHandOpen] = useState<Record<string, { open: boolean; key: string }>>({});
+  const envelopeKey = (e: MapEnvelope) => `${e.open}:${e.pulse ?? 0}`;
+  const isOpen = (e: MapEnvelope) => {
+    const hand = handOpen[e.node];
+    return hand && hand.key === envelopeKey(e) ? hand.open : e.open;
+  };
+  const toggle = (node: string) => {
+    const envelope = model.envelopes?.find((e) => e.node === node);
+    if (envelope) {
+      setHandOpen((h) => ({
+        ...h,
+        [node]: { open: !isOpen(envelope), key: envelopeKey(envelope) },
+      }));
+    }
+  };
+  const envelopes = envelopeNodes(model, isOpen, toggle);
   const [edgeCache] = useState(() => new Map<string, [string, Edge<TrafficData>]>());
   const nodes = useMemo<Node[]>(
     () =>
@@ -273,8 +428,10 @@ export function SystemMap({ model, emptyText }: SystemMapProps) {
           draggable: false,
           selectable: false,
         })),
-      ]),
-    [model, nodeCache, highlightKey],
+      ]).concat(envelopes),
+    // `envelopes` is rebuilt every render; its content is what `model` and `handOpen` say.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [model, nodeCache, highlightKey, handOpen],
   );
   const edges = useMemo<Edge<TrafficData>[]>(() => {
     const hops = model.traffic?.edges ?? [];
@@ -287,6 +444,8 @@ export function SystemMap({ model, emptyText }: SystemMapProps) {
         if (hop >= 0 && model.traffic && model.traffic.seq > openedAt) {
           data.hop = hop;
           data.seq = model.traffic.seq;
+          const flash = model.traffic.flash;
+          if (flash?.edge === e.id) data.flash = { label: flash.label, tone: flash.tone };
         }
         return {
           id: e.id,

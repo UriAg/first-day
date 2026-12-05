@@ -120,3 +120,34 @@ export const baseMeta: Record<string, NodeMeta> = {
   '/srv/lumen/.env': { owner: 'dev', group: 'dev', mode: '600' },
   '/tmp': { mode: '1777' },
 };
+
+// --- Act 2 ---
+
+/**
+ * `/srv/lumen/.env` on Tuesday morning: Monday's key rotation left `PAYMENT_API_KEY` empty
+ * (script: "World details for Act 2").
+ */
+export const act2EnvFile = envFile.replace(/^PAYMENT_API_KEY=.*$/m, 'PAYMENT_API_KEY=');
+
+/** Monday 18:46:31: the rotation's edit of `.env`. */
+export const ACT2_ENV_MTIME = Date.UTC(2025, 11, 8, 18, 46, 31);
+
+/** The server's files at the start of Act 2. */
+export const act2Files: Record<string, string> = { ...baseFiles, '/srv/lumen/.env': act2EnvFile };
+
+export const act2Meta: Record<string, NodeMeta> = {
+  ...baseMeta,
+  '/srv/lumen/.env': { owner: 'dev', group: 'dev', mode: '600', mtime: ACT2_ENV_MTIME },
+};
+
+/** The server's files each act starts with, by act id. */
+export const ACT_FILES: Record<
+  string,
+  { files: Record<string, string>; dirs: string[]; meta: Record<string, NodeMeta> }
+> = {
+  act2: { files: act2Files, dirs: baseDirs, meta: act2Meta },
+};
+
+/** The server's files for an act (the Prologue and Act 1 share the base). */
+export const serverFiles = (actId: string) =>
+  ACT_FILES[actId] ?? { files: baseFiles, dirs: baseDirs, meta: baseMeta };

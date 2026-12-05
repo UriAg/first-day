@@ -12,17 +12,10 @@ import {
 } from '../shell';
 import { formatLogLine } from './commands';
 import { docker } from './docker';
-import { appendLogs, containerPrompt, containerShell, httpRequest, runInContainer } from './exec';
+import { advanceWorld } from './clock';
+import { containerPrompt, containerShell, httpRequest, runInContainer } from './exec';
 import { Out, type ExecSession, type LogStream } from './output';
-import type {
-  AppContext,
-  Behaviors,
-  DockerWorld,
-  HttpRequest,
-  HttpResponse,
-  LogLine,
-  SimEvent,
-} from './types';
+import type { Behaviors, DockerWorld, HttpRequest, HttpResponse, LogLine, SimEvent } from './types';
 
 export interface Machine {
   host: ShellState;
@@ -54,6 +47,14 @@ export function prompt(machine: Machine): string {
 /** True while a `logs -f` is printing: the terminal does not take new lines. */
 export const isStreaming = (machine: Machine): boolean => machine.stream !== undefined;
 
+export interface RunOptions {
+  /**
+   * false when no terminal is attached: `ssh prod-01 <command>` allocates none, so programs that
+   * draw for a terminal (Compose's progress) print plain lines. Default: true.
+   */
+  tty?: boolean;
+}
+
 /**
  * Runs a line typed in the terminal, in the innermost open session. `externals` adds commands to
  * the host shell (the SSH session gives it `exit` and `logout`); container shells have their own.
@@ -62,6 +63,7 @@ export function run(
   machine: Machine,
   line: string,
   externals: Record<string, ExternalCommand> = {},
+  options: RunOptions = {},
 ): RunResult {
   const top = machine.sessions[machine.sessions.length - 1];
   if (top) return runNested(machine, top, line);
@@ -75,7 +77,14 @@ export function run(
     const out = new Out(world);
     const exitCode = docker(
       args,
-      { world, behaviors: machine.behaviors, shell: state, stdin, context },
+      {
+        world,
+        behaviors: machine.behaviors,
+        shell: state,
+        stdin,
+        context,
+        tty: options.tty ?? true,
+      },
       out,
     );
     world = out.world;
@@ -159,37 +168,7 @@ export function poll(machine: Machine): { machine: Machine; output: OutputChunk[
   return { machine: sources.length ? next : interrupt(next), output };
 }
 
-/** Advances simulated time: apps write their periodic logs. */
-export function advanceWorld(world: DockerWorld, behaviors: Behaviors, ms: number): DockerWorld {
-  if (ms <= 0) return world;
-  const from = world.now;
-  const to = from + ms;
-  let current: DockerWorld = { ...world, now: to };
-  for (const id of current.containers.map((c) => c.id)) {
-    const container = current.containers.find((c) => c.id === id);
-    const behavior = container?.behavior ? behaviors[container.behavior] : undefined;
-    if (!container || !behavior?.onTick || container.state.status !== 'running') continue;
-    const pending: Parameters<typeof appendLogs>[1] = [];
-    const ctx: AppContext = {
-      get world() {
-        return current;
-      },
-      container,
-      log(text, stream = 'stdout', time = to) {
-        pending.push({ id: container.id, line: { time, stream, text } });
-      },
-      request(host, port, req) {
-        current = appendLogs(current, pending.splice(0));
-        const result = httpRequest(current, behaviors, container, host, port, req);
-        current = result.world;
-        return result.response;
-      },
-    };
-    behavior.onTick(ctx, from, to);
-    current = appendLogs(current, pending);
-  }
-  return current;
-}
+export { advanceWorld } from './clock';
 
 /** Advances the machine's world and returns the new output of a `logs -f`, if any. */
 export function advance(machine: Machine, ms: number): { machine: Machine; output: OutputChunk[] } {

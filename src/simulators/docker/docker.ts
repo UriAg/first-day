@@ -11,6 +11,16 @@ import {
 } from './commands';
 import { exec } from './exec';
 import { composeConfig, composeExec, composeLogs } from './compose';
+import {
+  composeDown,
+  composeRestart,
+  composeStart,
+  composeStop,
+  composeUp,
+} from './compose-lifecycle';
+import { COMPOSE_VERSION, ENGINE_BUILD, ENGINE_VERSION } from './compose-project';
+import { restart, rm, start, stop } from './lifecycle';
+import { run } from './run';
 import type { CommandEnv, DockerCommand, Out } from './output';
 
 /** Real docker commands the simulator does not implement yet (they get an honest message). */
@@ -102,6 +112,9 @@ const COMPOSE_KNOWN = new Set([
   'watch',
 ]);
 
+const COMPOSE_HELP =
+  "la ayuda completa de 'docker compose' todavía no está disponible. En este escenario podés usar: docker compose ps, ls, logs, exec, config, up -d, restart, stop, start, down y version";
+
 const notYet = (out: Out, what: string): number => {
   out.err(simulatorMessage(`'${what}' todavía no está disponible en este escenario`));
   return 1;
@@ -128,11 +141,29 @@ const SUBCOMMANDS: Record<string, DockerCommand> = {
   inspect: inspectCommand(),
   logs,
   exec,
+  restart,
+  stop,
+  start,
+  rm,
+  run,
 };
 
 /** `docker container …` and `docker image …` management commands. */
 const MANAGEMENT: Record<string, Record<string, DockerCommand>> = {
-  container: { ls: ps, ps, list: ps, inspect: inspectCommand('container'), logs, exec },
+  container: {
+    ls: ps,
+    ps,
+    list: ps,
+    inspect: inspectCommand('container'),
+    logs,
+    exec,
+    restart,
+    stop,
+    start,
+    rm,
+    remove: rm,
+    run,
+  },
   image: { ls: images, list: images, inspect: inspectCommand('image') },
 };
 
@@ -145,13 +176,26 @@ function compose(args: string[], env: CommandEnv, out: Out): number {
     else if (arg.startsWith('--project-name=')) options.project = arg.slice(15);
     else if (arg === '-f' || arg === '--file') options.files.push(args[++i] ?? '');
     else if (arg.startsWith('--file=')) options.files.push(arg.slice(7));
-    else if (arg.startsWith('-')) {
-      if (arg === '--help' || arg === '-h') {
-        out.out(
+    else if (arg === '--project-directory') options.projectDirectory = args[++i] ?? '';
+    else if (arg.startsWith('--project-directory=')) options.projectDirectory = arg.slice(20);
+    else if (arg === '--progress' || arg.startsWith('--progress=')) {
+      const value = arg === '--progress' ? (args[++i] ?? '') : arg.slice(11);
+      if (value !== 'auto' && value !== 'tty' && value !== 'plain' && value !== 'quiet') {
+        out.err(
           simulatorMessage(
-            "la ayuda completa de 'docker compose' todavía no está disponible. En este escenario podés usar: docker compose ps, ls, logs, exec y config",
+            `--progress ${value} todavía no está disponible: probá con plain, tty o quiet`,
           ),
         );
+        return 1;
+      }
+      options.progress = value;
+    } else if (arg === '-v' || arg === '--version') {
+      out.out(`Docker Compose version v${COMPOSE_VERSION}
+`);
+      return 0;
+    } else if (arg.startsWith('-')) {
+      if (arg === '--help' || arg === '-h') {
+        out.out(simulatorMessage(COMPOSE_HELP));
         return 0;
       }
       out.err(
@@ -164,11 +208,7 @@ function compose(args: string[], env: CommandEnv, out: Out): number {
   }
   const [sub, ...rest] = args.slice(i);
   if (sub === undefined) {
-    out.out(
-      simulatorMessage(
-        "la ayuda completa de 'docker compose' todavía no está disponible. En este escenario podés usar: docker compose ps, ls, logs, exec y config",
-      ),
-    );
+    out.out(simulatorMessage(COMPOSE_HELP));
     return 0;
   }
   if (sub === 'ps') return composePs(options)(rest, env, out);
@@ -176,6 +216,20 @@ function compose(args: string[], env: CommandEnv, out: Out): number {
   if (sub === 'logs') return composeLogs(options)(rest, env, out);
   if (sub === 'exec') return composeExec(options)(rest, env, out);
   if (sub === 'config') return composeConfig(options)(rest, env, out);
+  if (sub === 'up') return composeUp(options)(rest, env, out);
+  if (sub === 'restart') return composeRestart(options)(rest, env, out);
+  if (sub === 'stop') return composeStop(options)(rest, env, out);
+  if (sub === 'start') return composeStart(options)(rest, env, out);
+  if (sub === 'down') return composeDown(options)(rest, env, out);
+  if (sub === 'version') {
+    if (rest.includes('--short'))
+      out.out(`${COMPOSE_VERSION}
+`);
+    else
+      out.out(`Docker Compose version v${COMPOSE_VERSION}
+`);
+    return 0;
+  }
   if (COMPOSE_KNOWN.has(sub)) return notYet(out, `docker compose ${sub}`);
   out.err(`unknown docker command: "compose ${sub}"\n`);
   return 1;
@@ -185,16 +239,7 @@ function compose(args: string[], env: CommandEnv, out: Out): number {
 export const COMPLETIONS = {
   docker: [...Object.keys(SUBCOMMANDS), 'compose', ...KNOWN].sort(),
   compose: [...new Set(['ps', 'ls', 'logs', 'exec', 'config', ...COMPOSE_KNOWN])].sort(),
-  container: [
-    ...new Set([
-      ...Object.keys(MANAGEMENT.container ?? {}),
-      'rm',
-      'restart',
-      'start',
-      'stop',
-      'run',
-    ]),
-  ].sort(),
+  container: [...new Set(Object.keys(MANAGEMENT.container ?? {}))].sort(),
   image: [
     ...new Set([...Object.keys(MANAGEMENT.image ?? {}), 'rm', 'pull', 'push', 'tag', 'build']),
   ].sort(),
@@ -208,7 +253,7 @@ export function docker(args: string[], env: CommandEnv, out: Out): number {
     return 0;
   }
   if (sub === '--version' || sub === '-v') {
-    out.out('Docker version 27.3.1, build ce12230\n');
+    out.out(`Docker version ${ENGINE_VERSION}, build ${ENGINE_BUILD}\n`);
     return 0;
   }
   if (sub.startsWith('-')) {

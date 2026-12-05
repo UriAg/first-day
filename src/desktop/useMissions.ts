@@ -146,6 +146,8 @@ export interface PlayedMessage {
   seq: number;
   /** Person id, or `me` for the user's answers. */
   from: string;
+  /** For the user's answers: who they answer (the person whose conversation it goes to). */
+  to?: string;
   text: string;
   time: string;
 }
@@ -207,7 +209,13 @@ export function useChatPlayback(
       // Answers show at once; markers are not chat messages.
       const timer = setTimeout(() => {
         if (entry.kind === 'answer') {
-          const message = { seq: entry.seq, from: 'me', text: entry.text, time: time.current() };
+          const message: PlayedMessage = {
+            seq: entry.seq,
+            from: 'me',
+            text: entry.text,
+            time: time.current(),
+            ...(entry.to ? { to: entry.to } : {}),
+          };
           setPlayed((p) => [...p, message]);
         }
         setCursor((c) => c + 1);
@@ -241,7 +249,7 @@ function toMessages(transcript: Entry[], time: string): PlayedMessage[] {
     e.kind === 'message'
       ? [{ seq: e.seq, from: e.from, text: e.text, time }]
       : e.kind === 'answer'
-        ? [{ seq: e.seq, from: 'me', text: e.text, time }]
+        ? [{ seq: e.seq, from: 'me', text: e.text, time, ...(e.to ? { to: e.to } : {}) }]
         : [],
   );
 }

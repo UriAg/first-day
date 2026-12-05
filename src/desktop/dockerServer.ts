@@ -1,6 +1,6 @@
 /**
- * The server the terminals connect to: one Docker world shared by every Terminal window and the
- * Browser, advanced by the simulated clock.
+ * The server the terminals connect to: one Docker world and one filesystem shared by every
+ * Terminal window and the Browser, advanced by the simulated clock.
  */
 import {
   advanceWorld,
@@ -11,15 +11,41 @@ import {
   type HttpResponse,
   type SimEvent,
 } from '../simulators/docker';
+import type { VirtualFS } from '../simulators/shell';
 
 export class DockerServer {
   world: DockerWorld;
+  /** The server's disk (`/srv/lumen/.env`…): what one Terminal changes, the others see. */
+  files: VirtualFS;
+  /** Seq of the last world effect (of the engine's transcript) already applied to `files`. */
+  effectSeq: number;
   readonly behaviors: Behaviors;
   private readonly listeners = new Set<() => void>();
 
-  constructor(world: DockerWorld, behaviors: Behaviors) {
+  constructor(world: DockerWorld, files: VirtualFS, behaviors: Behaviors, effectSeq = 0) {
     this.world = world;
+    this.files = files;
+    this.effectSeq = effectSeq;
     this.behaviors = behaviors;
+  }
+
+  /** A command changed the disk. */
+  replaceFiles(files: VirtualFS): void {
+    this.files = files;
+  }
+
+  /** Applies the world effects of the transcript that are newer than the last one applied. */
+  applyEffects(
+    entries: readonly { kind: string; seq: number; effect?: string }[],
+    apply: (files: VirtualFS, effect: string, now: number) => VirtualFS,
+  ): void {
+    for (const entry of entries) {
+      if (entry.kind !== 'effect' || entry.effect === undefined || entry.seq <= this.effectSeq) {
+        continue;
+      }
+      this.files = apply(this.files, entry.effect, this.world.now);
+      this.effectSeq = entry.seq;
+    }
   }
 
   /** Brings the world up to `now` (simulated ms) and tells the terminals. */
@@ -38,7 +64,9 @@ export class DockerServer {
    * Back to a snapshot ("Reiniciar acto"), keeping the current time: the snapshot is brought up
    * to now, as if the server had been in that state all along.
    */
-  reset(snapshot: DockerWorld): void {
+  reset(snapshot: DockerWorld, files?: VirtualFS, effectSeq?: number): void {
+    if (files) this.files = files;
+    if (effectSeq !== undefined) this.effectSeq = effectSeq;
     const now = this.world.now;
     this.world =
       now > snapshot.now ? advanceWorld(snapshot, this.behaviors, now - snapshot.now) : snapshot;

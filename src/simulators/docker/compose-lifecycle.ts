@@ -1,0 +1,783 @@
+/**
+ * `docker compose up -d`, `restart`, `stop`, `start` and `down` (Compose v5.8, reference/outputs
+ * 36, 40, 42, 43, 47, 48 and act2-*). They run on a `Timeline`: the progress events carry the
+ * simulated time they happen at, and the world advances while they happen.
+ *
+ * `up -d` reconciles: for each service, the hash of its configuration now (file + `.env`) against
+ * the `com.docker.compose.config-hash` label of its container. Same hash and running: `Running`.
+ * Different hash (or `--force-recreate`): the old container is stopped and removed and a new one
+ * is created from the current configuration (new ID, fresh logs). No container: it is created.
+ * Then every target that is not running is started, dependencies first.
+ */
+import { simulatorMessage } from '../shell';
+import { flagBool, flagValue, parseFlags, type CommandSpec, type ParsedFlags } from './args';
+import type { ComposeOptions } from './commands';
+import { resolveCompose } from './commands';
+import {
+  containerSpec,
+  dependencyOrder,
+  loadProject,
+  projectNetwork,
+  projectOf,
+  serviceContainer,
+  serviceOf,
+  withDependencies,
+  type ComposeProject,
+  type ServiceModel,
+} from './compose-project';
+import { newContainer } from './daemon';
+import type { CommandEnv, DockerCommand, Out } from './output';
+import { writeProgress, type ProgressEvent } from './progress';
+import { Timeline } from './timeline';
+import type { Container, DockerWorld } from './types';
+
+/** How long Compose's own steps take (implementation data, fitted to reference/outputs). */
+const TIMING = {
+  /** After the old container exited, until the new one exists. */
+  recreateCreate: 500,
+  /** From the new container's creation to `Recreated` (rename, remove the old one). */
+  recreateDone: 2600,
+  /** `Creating` → `Created`. TODO(reference): capture a TTY `up -d` that creates. */
+  create: 300,
+  /** Between the end of the create phase and the first `Starting`. */
+  startPhase: 100,
+  remove: 100,
+  network: 200,
+};
+
+// --- Help (Cobra's format: pflag wraps the descriptions to the terminal width - 1) ---
+
+interface HelpFlag {
+  flag: string;
+  usage: string;
+}
+
+/** pflag's `wrap`: descriptions in a column at `indent`, wrapped at `width - indent - 5`. */
+function wrapUsage(indent: number, width: number, text: string): string {
+  const room = width - indent - 5;
+  if (room < 24) return text;
+  const lines: string[] = [];
+  let rest = text;
+  while (rest.length > room + 5) {
+    const cut = rest.lastIndexOf(' ', room - 1);
+    if (cut <= 0) break;
+    lines.push(rest.slice(0, cut));
+    rest = rest.slice(cut + 1);
+  }
+  lines.push(rest);
+  return lines.join('\n' + ' '.repeat(indent));
+}
+
+function help(
+  usage: string,
+  description: string,
+  flags: HelpFlag[],
+  indent: number,
+  env: CommandEnv,
+  note?: string,
+): string {
+  // The Docker CLI wraps to the width of the terminal on stdin, or 80 without one.
+  const columns = env.tty && env.context.stdinIsTTY ? Number(env.shell.env.COLUMNS) || 80 : 80;
+  let text = `Usage:  ${usage}\n\n${description}\n`;
+  if (flags.length) {
+    text += '\nOptions:\n';
+    for (const f of flags)
+      text += `${f.flag.padEnd(indent)}${wrapUsage(indent, columns - 1, f.usage)}\n`;
+  }
+  return text + (note ? '\n' + simulatorMessage(note) : '');
+}
+
+// The real lists have more options; the help shows the real header and the options this scenario
+// supports, in Cobra's alphabetical order, at the column of the full list. TODO(reference):
+// capture the full `--help` of each command.
+const HELPS: Record<string, (env: CommandEnv) => string> = {
+  up: (env) =>
+    help(
+      'docker compose up [OPTIONS] [SERVICE...]',
+      'Create and start containers',
+      [
+        {
+          flag: '      --abort-on-container-exit',
+          usage: 'Stops all containers if any container was stopped. Incompatible with -d',
+        },
+        { flag: '  -d, --detach', usage: 'Detached mode: Run containers in the background' },
+        {
+          flag: '      --force-recreate',
+          usage: "Recreate containers even if their configuration and image haven't changed",
+        },
+        { flag: '      --no-deps', usage: "Don't start linked services" },
+      ],
+      37,
+      env,
+      'esta ayuda está recortada: la real lista más opciones. En este escenario funcionan -d, --force-recreate y --no-deps',
+    ),
+  down: (env) =>
+    help(
+      'docker compose down [OPTIONS] [SERVICES]',
+      'Stop and remove containers, networks',
+      [
+        {
+          flag: '      --remove-orphans',
+          usage: 'Remove containers for services not defined in the Compose file',
+        },
+        { flag: '  -t, --timeout int', usage: 'Specify a shutdown timeout in seconds' },
+        {
+          flag: '  -v, --volumes',
+          usage:
+            'Remove named volumes declared in the "volumes" section of the Compose file and anonymous volumes attached to containers',
+        },
+      ],
+      25,
+      env,
+      'esta ayuda está recortada: la real lista más opciones',
+    ),
+  restart: (env) =>
+    help(
+      'docker compose restart [OPTIONS] [SERVICE...]',
+      'Restart service containers',
+      [
+        { flag: '      --no-deps', usage: "Don't restart dependent services" },
+        { flag: '  -t, --timeout int', usage: 'Specify a shutdown timeout in seconds' },
+      ],
+      22,
+      env,
+    ),
+  stop: (env) =>
+    help(
+      'docker compose stop [OPTIONS] [SERVICE...]',
+      'Stop services',
+      [{ flag: '  -t, --timeout int', usage: 'Specify a shutdown timeout in seconds' }],
+      22,
+      env,
+    ),
+  start: (env) => help('docker compose start [SERVICE...]', 'Start services', [], 0, env),
+};
+
+/** Parses a compose subcommand's flags; `--help` prints its help. A number is the exit code. */
+function parse(
+  name: string,
+  spec: CommandSpec,
+  args: string[],
+  env: CommandEnv,
+  out: Out,
+): ParsedFlags | number {
+  const parsed = parseFlags(args, spec);
+  if (!parsed.ok) {
+    out.err(parsed.stderr);
+    return parsed.exitCode;
+  }
+  if (flagBool(parsed.flags, 'help')) {
+    out.out(HELPS[name]?.(env) ?? '');
+    return 0;
+  }
+  return parsed.flags;
+}
+
+// --- Shared ---
+
+function finish(
+  tl: Timeline,
+  events: ProgressEvent[],
+  title: string,
+  env: CommandEnv,
+  options: ComposeOptions,
+  out: Out,
+): void {
+  out.world = tl.world;
+  out.events.push(...tl.events);
+  for (const c of tl.world.containers) {
+    if (events.some((e) => e.resource === `Container ${c.name}`))
+      out.discovered('container', c.name);
+  }
+  const sorted = events.map((e, i) => ({ e, i })).sort((a, b) => a.e.at - b.e.at || a.i - b.i);
+  const mode = options.progress ?? 'auto';
+  if (mode === 'quiet') return;
+  // Compose draws its live view only when stderr is a terminal.
+  const tty = mode === 'tty' || (mode === 'auto' && env.tty && env.context.stderrIsTTY);
+  writeProgress(
+    out,
+    sorted.map((x) => x.e),
+    {
+      tty,
+      title,
+      start: tl.start,
+      end: tl.now,
+      columns: Number(env.shell.env.COLUMNS) || 80,
+    },
+  );
+}
+
+/** Waits for a set of names to be done before running callbacks. */
+class Barrier {
+  private readonly done = new Set<string>();
+  private waiting: { names: string[]; fn: () => void }[] = [];
+
+  mark(name: string): void {
+    this.done.add(name);
+    const ready = this.waiting.filter((w) => w.names.every((n) => this.done.has(n)));
+    this.waiting = this.waiting.filter((w) => !ready.includes(w));
+    for (const w of ready) w.fn();
+  }
+
+  when(names: string[], fn: () => void): void {
+    if (names.every((n) => this.done.has(n))) fn();
+    else this.waiting.push({ names, fn });
+  }
+
+  has(name: string): boolean {
+    return this.done.has(name);
+  }
+}
+
+const unknownService = (out: Out, name: string): number => {
+  out.err(`no such service: ${name}\n`);
+  return 1;
+};
+
+// --- up ---
+
+const UP_SPEC: CommandSpec = {
+  path: 'docker compose up',
+  flags: [
+    { long: 'detach', short: 'd' },
+    { long: 'force-recreate' },
+    { long: 'no-deps' },
+    { long: 'timeout', short: 't', value: true },
+  ],
+  unsupported: [
+    'abort-on-container-exit',
+    'abort-on-container-failure',
+    'always-recreate-deps',
+    'attach',
+    'attach-dependencies',
+    'build',
+    'exit-code-from',
+    'menu',
+    'no-attach',
+    'no-build',
+    'no-color',
+    'no-log-prefix',
+    'no-recreate',
+    'no-start',
+    'pull',
+    'quiet-build',
+    'quiet-pull',
+    'remove-orphans',
+    'renew-anon-volumes',
+    'scale',
+    'timestamps',
+    'wait',
+    'wait-timeout',
+    'watch',
+    'yes',
+    'dry-run',
+  ],
+};
+
+export function composeUp(options: ComposeOptions): DockerCommand {
+  return (args, env, out) => {
+    const flags = parse('up', UP_SPEC, args, env, out);
+    if (typeof flags === 'number') return flags;
+    if (!flagBool(flags, 'detach')) {
+      out.err(
+        simulatorMessage(
+          'docker compose up sin -d (pegado a la terminal, mostrando los logs) todavía no está disponible en este escenario. Usá docker compose up -d',
+        ),
+      );
+      return 2;
+    }
+    const project = loadProject(env, options, out);
+    if (!project) return 1;
+    const names = flags.operands;
+    for (const name of names) {
+      if (!project.services.some((s) => s.name === name)) return unknownService(out, name);
+    }
+    return up(project, names, flags, env, options, out);
+  };
+}
+
+function up(
+  project: ComposeProject,
+  names: string[],
+  flags: ParsedFlags,
+  env: CommandEnv,
+  options: ComposeOptions,
+  out: Out,
+): number {
+  const targets = names.length
+    ? flagBool(flags, 'no-deps')
+      ? new Set(names)
+      : withDependencies(project.services, names)
+    : new Set(project.services.map((s) => s.name));
+  const order = dependencyOrder(project.services).filter((s) => targets.has(s.name));
+  const forced = (s: ServiceModel) =>
+    flagBool(flags, 'force-recreate') && (names.length === 0 || names.includes(s.name));
+  const timeout = Number.parseInt(flagValue(flags, 'timeout') ?? '10', 10) || 10;
+
+  const tl = new Timeline(out.world, env.behaviors);
+  const events: ProgressEvent[] = [];
+  const event = (resource: string, status: string, done: boolean) =>
+    events.push({ at: tl.now, resource, status, done });
+  const errors: string[] = [];
+
+  // The project's network, if `down` removed it.
+  if (!tl.world.networks.some((n) => n.name === `${project.name}_default`)) {
+    const created = projectNetwork(tl.world, project.name);
+    event(`Network ${created.name}`, 'Creating', false);
+    tl.world = { ...tl.world, networks: [...tl.world.networks, created] };
+    tl.after(TIMING.network, () => event(`Network ${created.name}`, 'Created', true));
+  }
+  for (const v of project.volumes) {
+    const name = `${project.name}_${v}`;
+    if (tl.world.volumes.some((x) => x.name === name)) continue;
+    event(`Volume ${name}`, 'Creating', false);
+    tl.world = {
+      ...tl.world,
+      volumes: [
+        ...tl.world.volumes,
+        {
+          name,
+          driver: 'local',
+          created: tl.now,
+          labels: { 'com.docker.compose.project': project.name, 'com.docker.compose.volume': v },
+        },
+      ],
+    };
+    event(`Volume ${name}`, 'Created', true);
+  }
+
+  // Phase 1: converge each service's container to the configuration.
+  const converged = new Barrier();
+  const pending = new Set<string>();
+  type Plan = 'running' | 'start' | 'create' | 'recreate';
+  const plans = new Map<string, Plan>();
+  for (const s of order) {
+    const c = serviceContainer(tl.world, project.name, s.name);
+    const image = c
+      ? tl.world.images.find((i) => i.tags.includes(s.config.image as string))
+      : undefined;
+    const imageChanged = c !== undefined && image !== undefined && c.imageId !== image.id;
+    const plan: Plan = !c
+      ? 'create'
+      : forced(s) || c.config.labels['com.docker.compose.config-hash'] !== s.hash || imageChanged
+        ? 'recreate'
+        : c.state.status === 'running'
+          ? 'running'
+          : 'start';
+    plans.set(s.name, plan);
+  }
+  // Unchanged running services report at once: those without dependencies first, then the
+  // rest, each group in the file's order (the order of reference/outputs 36, 40 and 42; Compose
+  // checks them in parallel, so the real order varies between runs).
+  const reportOrder = [...order].sort(
+    (a, b) =>
+      Number(a.dependsOn.length > 0) - Number(b.dependsOn.length > 0) ||
+      project.services.indexOf(a) - project.services.indexOf(b),
+  );
+  for (const s of reportOrder) {
+    if (plans.get(s.name) === 'running') event(`Container ${s.containerName}`, 'Running', true);
+  }
+  let phaseEnd = tl.now;
+  const convergedOne = (s: ServiceModel) => {
+    phaseEnd = Math.max(phaseEnd, tl.now);
+    pending.delete(s.name);
+    converged.mark(s.name);
+    if (pending.size === 0) beginStarts();
+  };
+
+  const create = (s: ServiceModel, done: (c?: Container) => void) => {
+    const spec = containerSpec(tl.world, project, s);
+    if (!spec.ok) {
+      errors.push(spec.error);
+      done();
+      return;
+    }
+    const taken = tl.world.containers.find((c) => c.name === s.containerName);
+    if (taken) {
+      errors.push(
+        `Error response from daemon: Conflict. The container name "/${s.containerName}" is already in use by container "${taken.id}". You have to remove (or rename) that container to be able to reuse that name.\n`,
+      );
+      done();
+      return;
+    }
+    const container = newContainer(spec.spec, tl.now);
+    tl.add(container);
+    done(container);
+  };
+
+  const converge = (s: ServiceModel) => {
+    const resource = `Container ${s.containerName}`;
+    const old = serviceContainer(tl.world, project.name, s.name);
+    if (plans.get(s.name) === 'create' || !old) {
+      event(resource, 'Creating', false);
+      tl.after(TIMING.create, () =>
+        create(s, (c) => {
+          if (c) event(resource, 'Created', true);
+          convergedOne(s);
+        }),
+      );
+      return;
+    }
+    event(resource, 'Recreate', false);
+    tl.stop(
+      old.id,
+      () =>
+        tl.after(TIMING.recreateCreate, () => {
+          tl.remove(old.id);
+          create(s, (c) => {
+            if (!c) {
+              convergedOne(s);
+              return;
+            }
+            tl.events.push({
+              type: 'container.recreated',
+              oldId: old.id,
+              newId: c.id,
+              name: c.name,
+              project: project.name,
+              service: s.name,
+            });
+            tl.after(TIMING.recreateDone, () => {
+              event(resource, 'Recreated', true);
+              convergedOne(s);
+            });
+          });
+        }),
+      timeout,
+    );
+  };
+
+  // Phase 2: start what is not running, dependencies first.
+  let startsBegun = false;
+  const started = new Barrier();
+  function beginStarts() {
+    if (startsBegun) return;
+    startsBegun = true;
+    const begin = phaseEnd === tl.start ? tl.start : phaseEnd + TIMING.startPhase;
+    tl.at(begin, () => {
+      for (const s of order) {
+        const c = serviceContainer(tl.world, project.name, s.name);
+        if (!c || c.state.status === 'running') {
+          started.mark(s.name);
+          continue;
+        }
+        const deps = s.dependsOn.filter((d) => targets.has(d));
+        started.when(deps, () => {
+          const resource = `Container ${c.name}`;
+          event(resource, 'Starting', false);
+          tl.startContainer(c.id, (error) => {
+            if (error) errors.push(`Error response from daemon: ${error}\n`);
+            else event(resource, 'Started', true);
+            started.mark(s.name);
+          });
+        });
+      }
+    });
+  }
+
+  for (const s of order) {
+    const plan = plans.get(s.name);
+    if (plan === 'create' || plan === 'recreate') pending.add(s.name);
+  }
+  for (const s of order) {
+    if (!pending.has(s.name)) converged.mark(s.name);
+  }
+  if (pending.size === 0) beginStarts();
+  else {
+    for (const s of order) {
+      if (!pending.has(s.name)) continue;
+      // A service is recreated after the services it depends on.
+      converged.when(
+        s.dependsOn.filter((d) => targets.has(d)),
+        () => tl.at(tl.now, () => converge(s)),
+      );
+    }
+  }
+  tl.run();
+  finish(tl, events, 'up', env, options, out);
+  if (errors.length) {
+    out.write('stderr', errors.join(''), tl.now);
+    return 1;
+  }
+  return 0;
+}
+
+// --- restart, stop, start, down: they work from the containers' labels ---
+
+interface Members {
+  project: string;
+  containers: Container[];
+}
+
+/**
+ * The project's containers (by label), for the selected services. Like Compose, `-p` alone is
+ * enough: the file is only needed to know the project's name (reference act2-14).
+ */
+function members(
+  env: CommandEnv,
+  options: ComposeOptions,
+  names: string[],
+  out: Out,
+): Members | number {
+  const resolved = resolveCompose(env, options, out);
+  if (!resolved) return 1;
+  const all = out.world.containers.filter((c) => projectOf(c) === resolved.project);
+  for (const name of names) {
+    if (!all.some((c) => serviceOf(c) === name)) return unknownService(out, name);
+  }
+  const containers = all
+    .filter((c) => names.length === 0 || names.includes(serviceOf(c)))
+    .sort((a, b) => (a.name < b.name ? -1 : 1));
+  return { project: resolved.project, containers };
+}
+
+/** Services a container depends on, from its label (`db:service_started:false,redis:…`). */
+const dependsOnLabel = (c: Container): string[] =>
+  (c.config.labels['com.docker.compose.depends_on'] ?? '')
+    .split(',')
+    .filter(Boolean)
+    .map((d) => d.split(':')[0] ?? '');
+
+const RESTART_SPEC: CommandSpec = {
+  path: 'docker compose restart',
+  flags: [{ long: 'timeout', short: 't', value: true }, { long: 'no-deps' }],
+  unsupported: ['dry-run'],
+};
+
+/**
+ * Restarts each container in place (same container, same configuration), all at once
+ * (reference act2-07): `Restarting`, then `Started` as each one is back. A job that had ended
+ * (`migrations`) runs again. It applies nothing from the file: it only reads which containers
+ * are the project's.
+ */
+export function composeRestart(options: ComposeOptions): DockerCommand {
+  return (args, env, out) => {
+    const flags = parse('restart', RESTART_SPEC, args, env, out);
+    if (typeof flags === 'number') return flags;
+    const found = members(env, options, flags.operands, out);
+    if (typeof found === 'number') return found;
+    const timeout = Number.parseInt(flagValue(flags, 'timeout') ?? '10', 10) || 10;
+    const tl = new Timeline(out.world, env.behaviors);
+    const events: ProgressEvent[] = [];
+    for (const c of found.containers) {
+      events.push({
+        at: tl.now,
+        resource: `Container ${c.name}`,
+        status: 'Restarting',
+        done: false,
+      });
+    }
+    for (const c of found.containers) {
+      tl.stop(
+        c.id,
+        () =>
+          tl.startContainer(c.id, (error) => {
+            if (error) return;
+            tl.events.push({ type: 'container.restarted', id: c.id, name: c.name, policy: false });
+            events.push({
+              at: tl.now,
+              resource: `Container ${c.name}`,
+              status: 'Started',
+              done: true,
+            });
+          }),
+        timeout,
+      );
+    }
+    tl.run();
+    finish(tl, events, 'restart', env, options, out);
+    return 0;
+  };
+}
+
+const STOP_SPEC: CommandSpec = {
+  path: 'docker compose stop',
+  flags: [{ long: 'timeout', short: 't', value: true }],
+  unsupported: ['dry-run'],
+};
+
+/** Stops dependents before what they depend on: `Stopping`, `Stopped`. */
+export function composeStop(options: ComposeOptions): DockerCommand {
+  return (args, env, out) => {
+    const flags = parse('stop', STOP_SPEC, args, env, out);
+    if (typeof flags === 'number') return flags;
+    const found = members(env, options, flags.operands, out);
+    if (typeof found === 'number') return found;
+    const timeout = Number.parseInt(flagValue(flags, 'timeout') ?? '10', 10) || 10;
+    const tl = new Timeline(out.world, env.behaviors);
+    const events: ProgressEvent[] = [];
+    stopInReverseOrder(tl, found.containers, events, timeout, () => undefined);
+    tl.run();
+    finish(tl, events, 'stop', env, options, out);
+    return 0;
+  };
+}
+
+/** Stops the running containers, each after the ones that depend on it. */
+function stopInReverseOrder(
+  tl: Timeline,
+  containers: Container[],
+  events: ProgressEvent[],
+  timeout: number,
+  each: (c: Container) => void,
+): void {
+  const stopped = new Barrier();
+  for (const c of containers) {
+    const dependents = containers
+      .filter((d) => dependsOnLabel(d).includes(serviceOf(c)))
+      .map((d) => d.id);
+    stopped.when(dependents, () =>
+      tl.at(tl.now, () => {
+        const live = tl.find(c.id);
+        if (!live || live.state.status !== 'running') {
+          each(c);
+          stopped.mark(c.id);
+          return;
+        }
+        events.push({
+          at: tl.now,
+          resource: `Container ${c.name}`,
+          status: 'Stopping',
+          done: false,
+        });
+        tl.stop(
+          c.id,
+          () => {
+            events.push({
+              at: tl.now,
+              resource: `Container ${c.name}`,
+              status: 'Stopped',
+              done: true,
+            });
+            each(c);
+            stopped.mark(c.id);
+          },
+          timeout,
+        );
+      }),
+    );
+  }
+}
+
+const START_SPEC: CommandSpec = {
+  path: 'docker compose start',
+  flags: [],
+  unsupported: ['dry-run', 'wait', 'wait-timeout'],
+};
+
+/** Starts the project's containers that are not running, dependencies first. */
+export function composeStart(options: ComposeOptions): DockerCommand {
+  return (args, env, out) => {
+    const flags = parse('start', START_SPEC, args, env, out);
+    if (typeof flags === 'number') return flags;
+    const found = members(env, options, flags.operands, out);
+    if (typeof found === 'number') return found;
+    const tl = new Timeline(out.world, env.behaviors);
+    const events: ProgressEvent[] = [];
+    const errors: string[] = [];
+    const started = new Barrier();
+    const services = new Set(found.containers.map(serviceOf));
+    for (const c of found.containers) {
+      if (c.state.status === 'running') started.mark(serviceOf(c));
+    }
+    for (const c of found.containers) {
+      if (c.state.status === 'running') continue;
+      started.when(
+        dependsOnLabel(c).filter((d) => services.has(d)),
+        () =>
+          tl.at(tl.now, () => {
+            events.push({
+              at: tl.now,
+              resource: `Container ${c.name}`,
+              status: 'Starting',
+              done: false,
+            });
+            tl.startContainer(c.id, (error) => {
+              if (error) errors.push(`Error response from daemon: ${error}\n`);
+              else
+                events.push({
+                  at: tl.now,
+                  resource: `Container ${c.name}`,
+                  status: 'Started',
+                  done: true,
+                });
+              started.mark(serviceOf(c));
+            });
+          }),
+      );
+    }
+    tl.run();
+    finish(tl, events, 'start', env, options, out);
+    if (errors.length) {
+      out.write('stderr', errors.join(''), tl.now);
+      return 1;
+    }
+    return 0;
+  };
+}
+
+const DOWN_SPEC: CommandSpec = {
+  path: 'docker compose down',
+  flags: [
+    { long: 'timeout', short: 't', value: true },
+    { long: 'volumes', short: 'v' },
+    { long: 'remove-orphans' },
+  ],
+  unsupported: ['rmi', 'dry-run'],
+};
+
+/**
+ * Stops and removes the project's containers (dependents first), then its default network and,
+ * with `-v`, its volumes. TODO(reference): capture `docker compose down` on Compose v5.
+ */
+export function composeDown(options: ComposeOptions): DockerCommand {
+  return (args, env, out) => {
+    const flags = parse('down', DOWN_SPEC, args, env, out);
+    if (typeof flags === 'number') return flags;
+    const found = members(env, options, flags.operands, out);
+    if (typeof found === 'number') return found;
+    const timeout = Number.parseInt(flagValue(flags, 'timeout') ?? '10', 10) || 10;
+    const tl = new Timeline(out.world, env.behaviors);
+    const events: ProgressEvent[] = [];
+    let left = found.containers.length;
+    const removeNetwork = () => {
+      const name = `${found.project}_default`;
+      const world: DockerWorld = tl.world;
+      const network = world.networks.find((n) => n.name === name);
+      if (flags.operands.length === 0 && network) {
+        events.push({ at: tl.now, resource: `Network ${name}`, status: 'Removing', done: false });
+        tl.after(TIMING.network, () => {
+          tl.world = { ...tl.world, networks: tl.world.networks.filter((n) => n.name !== name) };
+          events.push({ at: tl.now, resource: `Network ${name}`, status: 'Removed', done: true });
+        });
+      }
+      if (flagBool(flags, 'volumes') && flags.operands.length === 0) {
+        for (const v of world.volumes.filter(
+          (x) => x.labels['com.docker.compose.project'] === found.project,
+        )) {
+          events.push({
+            at: tl.now,
+            resource: `Volume ${v.name}`,
+            status: 'Removing',
+            done: false,
+          });
+          tl.world = { ...tl.world, volumes: tl.world.volumes.filter((x) => x.name !== v.name) };
+          events.push({ at: tl.now, resource: `Volume ${v.name}`, status: 'Removed', done: true });
+        }
+      }
+    };
+    stopInReverseOrder(tl, found.containers, events, timeout, (c) => {
+      events.push({ at: tl.now, resource: `Container ${c.name}`, status: 'Removing', done: false });
+      tl.after(TIMING.remove, () => {
+        tl.remove(c.id);
+        events.push({ at: tl.now, resource: `Container ${c.name}`, status: 'Removed', done: true });
+        left -= 1;
+        if (left === 0) removeNetwork();
+      });
+    });
+    if (left === 0) removeNetwork();
+    tl.run();
+    finish(tl, events, 'down', env, options, out);
+    return 0;
+  };
+}

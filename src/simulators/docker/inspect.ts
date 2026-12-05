@@ -4,7 +4,7 @@
  * docs/architecture/simplifications.md).
  */
 import { hexId, rfc3339Nano, shortId } from './format';
-import { goMap, goNilFields } from './template';
+import { GoStringer, goMap, goNilFields } from './template';
 import type { Container, DockerWorld, Image, Network } from './types';
 
 const DOCKER_ROOT = '/var/lib/docker';
@@ -64,7 +64,7 @@ export function inspectContainer(
           NetworkID: network?.id ?? '',
           EndpointID: running ? hexId(`${container.id}/endpoint`) : '',
           Gateway: running ? (network?.gateway ?? '') : '',
-          IPAddress: running ? container.ipAddress : '',
+          IPAddress: running ? container.ipAddress : new GoStringer('', 'invalid IP'),
           IPPrefixLen: running ? 16 : 0,
           IPv6Gateway: '',
           GlobalIPv6Address: '',
@@ -99,7 +99,9 @@ export function inspectContainer(
         Error: '',
         StartedAt: state.startedAt ? rfc3339Nano(state.startedAt, 2) : ZERO_TIME,
         FinishedAt: state.finishedAt ? rfc3339Nano(state.finishedAt, 3) : ZERO_TIME,
-        ...(state.health ? { Health: { Status: state.health, FailingStreak: 0, Log: [] } } : {}),
+        ...(state.health
+          ? { Health: { Status: state.health, FailingStreak: state.failingStreak ?? 0, Log: [] } }
+          : {}),
       },
       state.health ? [] : ['Health'],
     ),

@@ -19,6 +19,9 @@
   inset: 0;
   display: grid;
   grid-template-rows: 1fr 40px;
+  /* The area is as wide as the screen: a wide window must not stretch it (the notifications
+     are anchored to its right edge). */
+  grid-template-columns: minmax(0, 1fr);
   color: var(--text);
   font-size: 14px;
   user-select: none;
@@ -1596,12 +1599,44 @@
 .store__detail {
   padding: 24px;
 }
-.store__detail button {
+.store__back {
   border: 0;
   background: none;
   color: #c2600f;
   font: inherit;
   cursor: pointer;
+}
+.store__buy {
+  margin-top: 8px;
+  padding: 10px 22px;
+  border: 0;
+  border-radius: 6px;
+  background: #e0803a;
+  color: #fff;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.store__buy:disabled {
+  opacity: 0.7;
+  cursor: progress;
+}
+.store__detail .store__error {
+  margin: 14px 0 0;
+}
+.store__error small {
+  display: block;
+  margin-top: 4px;
+  color: #8a8f98;
+  font-size: 12px;
+}
+.store__confirmed {
+  padding: 32px 24px;
+}
+.store__confirmed h2 {
+  margin-top: 0;
+  font-size: 20px;
+  color: #2f7d4f;
 }
 .store__price {
   font-size: 22px;

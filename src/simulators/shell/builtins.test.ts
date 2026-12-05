@@ -322,6 +322,40 @@ describe('grep', () => {
     });
   });
 
+  describe('context (-A, -B, -C), as GNU grep', () => {
+    const text = ['a', 'x1', 'b', 'c', 'd', 'e', 'x2', 'f'].join('\n') + '\n';
+    const base = testShell();
+    const withFile = {
+      ...base,
+      fs: (() => {
+        const fs = structuredClone(base.fs);
+        const tmp = fs.root.children['tmp'];
+        if (tmp?.kind === 'dir') tmp.children['t.txt'] = { kind: 'file', content: text };
+        return fs;
+      })(),
+    };
+
+    it('-A prints lines after; separate groups get --', () => {
+      expect(sh('grep -A1 x /tmp/t.txt', withFile).out).toBe('x1\nb\n--\nx2\nf\n');
+    });
+
+    it('-B with -n marks context lines with -', () => {
+      expect(sh('grep -n -B 2 x2 /tmp/t.txt', withFile).out).toBe('5-d\n6-e\n7:x2\n');
+    });
+
+    it('-C joins groups that touch, and -A wins over -C', () => {
+      expect(sh('grep -C3 x /tmp/t.txt', withFile).out).toBe(text);
+      expect(sh('grep -A0 -C1 x2 /tmp/t.txt', withFile).out).toBe('e\nx2\n');
+    });
+
+    it('an invalid number is an error, exit 2', () => {
+      expect(sh('grep -A x y /tmp/t.txt', withFile)).toMatchObject({
+        err: 'grep: x: invalid context length argument\n',
+        code: 2,
+      });
+    });
+  });
+
   it('real options not simulated answer with the simulator', () => {
     expect(sh('grep -r x /srv')).toMatchObject({
       err: 'simulador: grep -r todavía no está disponible\n',
@@ -494,7 +528,7 @@ describe('help', () => {
   });
 
   it('help <command> shows its line; an unknown one fails', () => {
-    expect(sh('help grep').out).toContain('grep [-ivnc]');
+    expect(sh('help grep').out).toContain('grep [-ivncABC]');
     expect(sh('help vim').code).toBe(1);
   });
 });

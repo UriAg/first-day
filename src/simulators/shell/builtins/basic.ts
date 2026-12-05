@@ -253,7 +253,7 @@ const HELP_LINES: [string, string][] = [
   ['pwd', 'mostrar el directorio actual'],
   ['ls [-alh1rtS] [ruta...]', 'listar archivos (-a ocultos, -l detalle)'],
   ['cat [-n] [archivo...]', 'mostrar el contenido de archivos'],
-  ['grep [-ivnc] patrón [archivo...]', 'buscar las líneas con un patrón'],
+  ['grep [-ivncABC] patrón [archivo...]', 'buscar las líneas con un patrón'],
   ['head [-n N] [archivo...]', 'primeras líneas (10 por defecto)'],
   ['tail [-n N] [archivo...]', 'últimas líneas (10 por defecto)'],
   ['echo [texto...]', 'imprimir texto (expande $VARIABLES)'],
@@ -286,7 +286,8 @@ export const help: Builtin = (args, ctx, io) => {
   }
   text +=
     '\nPodés encadenar comandos con | (pipe), && y ;.\n' +
-    'Todavía no hay redirecciones (>, <), comodines (*) ni subshells.\n';
+    'Con 2>&1 antes del |, los errores también pasan por el pipe.\n' +
+    'Todavía no hay otras redirecciones (>, <), comodines (*) ni subshells.\n';
   io.out(text);
   return { exitCode: 0 };
 };

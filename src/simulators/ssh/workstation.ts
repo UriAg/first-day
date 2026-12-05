@@ -315,7 +315,8 @@ function runLocal(ws: Workstation, line: string): WorkstationResult {
 
     if (target.command.length > 0) {
       // `ssh prod-01 docker ps`: runs one command in a fresh login and comes back.
-      const result = runMachine(login(next.remote), target.command.join(' '));
+      // No terminal is allocated for a remote command: programs print their plain output.
+      const result = runMachine(login(next.remote), target.command.join(' '), {}, { tty: false });
       if (machineStreaming(result.machine)) {
         // Real ssh would stream until Ctrl+C; the simulator only runs one-shot commands that end.
         return {

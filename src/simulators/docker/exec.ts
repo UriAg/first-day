@@ -300,7 +300,9 @@ export function httpRequest(
       events: [],
     };
   const behavior = target.behavior ? behaviors[target.behavior] : undefined;
-  if (!behavior?.onHttp || !(behavior.listens ?? []).includes(port) || depth > 5) {
+  // Until the app listens (its start-up), the port refuses connections.
+  const listening = target.process?.readyAt === undefined || world.now >= target.process.readyAt;
+  if (!behavior?.onHttp || !(behavior.listens ?? []).includes(port) || !listening || depth > 5) {
     return {
       world,
       response: null,
@@ -365,80 +367,147 @@ export function appendLogs(
   };
 }
 
-const CURL_KNOWN = new Set([
-  '-s',
-  '--silent',
-  '-f',
-  '--fail',
-  '-i',
-  '--include',
-  '-S',
-  '--show-error',
-  '-sS',
-  '-sf',
-  '-fs',
-  '-fsS',
-  '-sSf',
-  '-L',
-  '--location',
+/** curl options the simulator knows but does not run: an honest message instead. */
+const CURL_NOT_YET = new Set([
   '-v',
-  '-X',
-  '--request',
+  '--verbose',
   '-I',
   '--head',
   '-H',
   '--header',
   '-d',
   '--data',
-  '-o',
-  '--output',
-  '-w',
-  '--write-out',
   '-m',
   '--max-time',
 ]);
 
-/** The part of curl the missions use: GET, -s, -f, -i, -S, -L. */
-function curl(world: DockerWorld, behaviors: Behaviors, from: Container, args: string[]) {
-  let silent = false;
-  let fail = false;
-  let include = false;
-  let showError = false;
-  let url: string | undefined;
-  for (const arg of args) {
-    if (arg.startsWith('-') && arg.length > 1) {
-      if (!CURL_KNOWN.has(arg) && !/^-[sfiSL]+$/.test(arg)) {
-        return {
-          world,
-          stdout: '',
-          stderr: `curl: option ${arg}: is unknown\ncurl: try 'curl --help' or 'curl --manual' for more information\n`,
-          exitCode: 2,
-          events: [],
-        };
-      }
-      if (/^-[sfiSL]+$/.test(arg)) {
-        silent ||= arg.includes('s');
-        fail ||= arg.includes('f');
-        include ||= arg.includes('i');
-        showError ||= arg.includes('S');
-        continue;
-      }
-      if (['--silent'].includes(arg)) silent = true;
-      else if (['--fail'].includes(arg)) fail = true;
-      else if (['--include'].includes(arg)) include = true;
-      else if (['--show-error'].includes(arg)) showError = true;
-      else if (arg !== '--location') {
-        return {
-          world,
-          stdout: '',
-          stderr: simulatorMessage(`curl ${arg} todavía no está disponible en este escenario`),
-          exitCode: 2,
-          events: [],
-        };
-      }
+/** Boolean short options, possibly grouped (`-sS`, `-fsS`). */
+const CURL_BOOLEANS = 'sfiSL';
+/** Short options that take a value (`-X POST` or `-XPOST`). */
+const CURL_VALUES: Record<string, string> = { X: '--request', o: '--output', w: '--write-out' };
+
+interface CurlOptions {
+  silent: boolean;
+  fail: boolean;
+  include: boolean;
+  showError: boolean;
+  method: string;
+  output?: string;
+  writeOut?: string;
+  url?: string;
+}
+
+type CurlParse =
+  { ok: true; options: CurlOptions } | { ok: false; stderr: string; exitCode: number };
+
+const curlUnknown = (arg: string): CurlParse => ({
+  ok: false,
+  stderr: `curl: option ${arg}: is unknown\ncurl: try 'curl --help' or 'curl --manual' for more information\n`,
+  exitCode: 2,
+});
+
+const curlNotYet = (arg: string): CurlParse => ({
+  ok: false,
+  stderr: simulatorMessage(`curl ${arg} todavía no está disponible en este escenario`),
+  exitCode: 2,
+});
+
+function parseCurl(args: string[]): CurlParse {
+  const o: CurlOptions = {
+    silent: false,
+    fail: false,
+    include: false,
+    showError: false,
+    method: 'GET',
+  };
+  const setValue = (long: string, value: string | undefined, arg: string): CurlParse | null => {
+    if (value === undefined)
+      return {
+        ok: false,
+        stderr: `curl: option ${arg}: requires parameter\ncurl: try 'curl --help' or 'curl --manual' for more information\n`,
+        exitCode: 2,
+      };
+    if (long === '--request') o.method = value;
+    else if (long === '--output') o.output = value;
+    else o.writeOut = value;
+    return null;
+  };
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i] ?? '';
+    if (!arg.startsWith('-') || arg === '-') {
+      o.url = arg;
       continue;
     }
-    url = arg;
+    if (arg.startsWith('--')) {
+      const [name = '', inline] = arg.includes('=')
+        ? [arg.slice(0, arg.indexOf('=')), arg.slice(arg.indexOf('=') + 1)]
+        : [arg];
+      if (name === '--silent') o.silent = true;
+      else if (name === '--fail') o.fail = true;
+      else if (name === '--include') o.include = true;
+      else if (name === '--show-error') o.showError = true;
+      else if (name === '--location') continue;
+      else if (name === '--request' || name === '--output' || name === '--write-out') {
+        const error = setValue(name, inline ?? args[++i], name);
+        if (error) return error;
+      } else if (CURL_NOT_YET.has(name)) return curlNotYet(name);
+      else return curlUnknown(name);
+      continue;
+    }
+    // Short options, grouped: -sS, -XPOST, -sX POST.
+    for (let j = 1; j < arg.length; j++) {
+      const letter = arg[j] ?? '';
+      if (CURL_BOOLEANS.includes(letter)) {
+        if (letter === 's') o.silent = true;
+        if (letter === 'f') o.fail = true;
+        if (letter === 'i') o.include = true;
+        if (letter === 'S') o.showError = true;
+        continue;
+      }
+      const long = CURL_VALUES[letter];
+      if (long) {
+        const rest = arg.slice(j + 1);
+        const error = setValue(long, rest !== '' ? rest : args[++i], `-${letter}`);
+        if (error) return error;
+        break;
+      }
+      if (CURL_NOT_YET.has(`-${letter}`)) return curlNotYet(`-${letter}`);
+      return curlUnknown(`-${letter}`);
+    }
+  }
+  return { ok: true, options: o };
+}
+
+/** curl's `-w`: `%{http_code}` and the `\n` escape. */
+function writeOut(format: string, status: number): string {
+  return format.replace(/%\{http_code\}/g, String(status).padStart(3, '0')).replace(/\\n/g, '\n');
+}
+
+/** The part of curl the missions use: -s, -f, -i, -S, -L, -X, -o /dev/null and -w '%{http_code}'. */
+function curl(world: DockerWorld, behaviors: Behaviors, from: Container, args: string[]) {
+  const parsed = parseCurl(args);
+  if (!parsed.ok)
+    return { world, stdout: '', stderr: parsed.stderr, exitCode: parsed.exitCode, events: [] };
+  const { silent, fail, include, showError, method, url } = parsed.options;
+  if (parsed.options.output !== undefined && parsed.options.output !== '/dev/null') {
+    return {
+      world,
+      stdout: '',
+      stderr: simulatorMessage(
+        'curl -o a un archivo todavía no está disponible; probá con -o /dev/null',
+      ),
+      exitCode: 2,
+      events: [],
+    };
+  }
+  if (parsed.options.writeOut !== undefined && /%\{(?!http_code\})/.test(parsed.options.writeOut)) {
+    return {
+      world,
+      stdout: '',
+      stderr: simulatorMessage('curl -w solo admite %{http_code} en este escenario'),
+      exitCode: 2,
+      events: [],
+    };
   }
   if (url === undefined) {
     return {
@@ -472,13 +541,13 @@ function curl(world: DockerWorld, behaviors: Behaviors, from: Container, args: s
     };
   }
   const port = portText ? Number(portText) : 80;
-  const result = httpRequest(world, behaviors, from, host, port, { method: 'GET', path });
+  const result = httpRequest(world, behaviors, from, host, port, { method, path });
   const quietErrors = silent && !showError;
   if (!result.response) {
     const code = result.error?.startsWith('curl: (6)') ? 6 : 7;
     return {
       world: result.world,
-      stdout: '',
+      stdout: parsed.options.writeOut !== undefined ? writeOut(parsed.options.writeOut, 0) : '',
       stderr: quietErrors ? '' : `${result.error ?? ''}\n`,
       exitCode: code,
       events: result.events,
@@ -502,7 +571,9 @@ function curl(world: DockerWorld, behaviors: Behaviors, from: Container, args: s
     for (const [k, v] of Object.entries(response.headers ?? {})) stdout += `${k}: ${v}\r\n`;
     stdout += '\r\n';
   }
-  stdout += response.body;
+  if (parsed.options.output === undefined) stdout += response.body;
+  if (parsed.options.writeOut !== undefined)
+    stdout += writeOut(parsed.options.writeOut, response.status);
   return { world: result.world, stdout, stderr: '', exitCode: 0, events: result.events };
 }
 

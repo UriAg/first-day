@@ -73,3 +73,10 @@ export const LAST_LOGIN = { time: Date.UTC(2025, 11, 5, 18, 19, 40), from: '10.8
 
 /** The notebook's address on the company VPN. */
 export const NOTEBOOK_ADDRESS = '10.8.0.23';
+
+/** The user's own last session on Monday, when a later act starts the next day. */
+const MONDAY_LOGIN = { time: Date.UTC(2025, 11, 8, 17, 46, 12), from: NOTEBOOK_ADDRESS };
+
+/** What `ssh prod-01` shows as the last login when an act starts. */
+export const lastLoginOf = (actId: string) =>
+  actId === 'prologue' || actId === 'act1' ? LAST_LOGIN : MONDAY_LOGIN;

@@ -38,9 +38,25 @@ const isGoMap = (value: unknown): boolean =>
 
 export class TemplateError extends Error {}
 
+/**
+ * A Go value whose JSON and printed forms differ. Engine 29's `IPAddress` is a `netip.Addr`: an
+ * unset one marshals to `""` but prints `invalid IP` in a template (reference act2-01).
+ */
+export class GoStringer {
+  constructor(
+    readonly json: unknown,
+    readonly text: string,
+  ) {}
+
+  toJSON(): unknown {
+    return this.json;
+  }
+}
+
 /** Go's `%v`. */
 export function goPrint(value: unknown): string {
   if (value === null || value === undefined) return '<nil>';
+  if (value instanceof GoStringer) return value.text;
   if (typeof value === 'string') return value;
   if (typeof value === 'number' || typeof value === 'boolean') return String(value);
   if (Array.isArray(value)) return '[' + value.map(goPrint).join(' ') + ']';

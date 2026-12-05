@@ -31,6 +31,8 @@ export interface CommandEnv {
   shell: ShellState;
   stdin: string;
   context: ExternalContext;
+  /** A terminal is attached to the session (false in a one-shot `ssh host command`). */
+  tty: boolean;
 }
 
 export class Out {
@@ -52,11 +54,12 @@ export class Out {
     this.write('stderr', text);
   }
 
-  write(stream: OutputChunk['stream'], text: string): void {
+  /** `at`: the simulated time the text appears, for commands that take time. */
+  write(stream: OutputChunk['stream'], text: string, at?: number): void {
     if (text === '') return;
     const last = this.chunks[this.chunks.length - 1];
-    if (last?.stream === stream) last.text += text;
-    else this.chunks.push({ stream, text });
+    if (last?.stream === stream && last.at === at) last.text += text;
+    else this.chunks.push(at === undefined ? { stream, text } : { stream, text, at });
   }
 
   discovered(kind: EntityKind, id: string): void {

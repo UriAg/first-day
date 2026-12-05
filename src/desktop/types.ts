@@ -19,6 +19,8 @@ export interface DesktopNotification {
   appId: string;
   title: string;
   body: string;
+  /** Besides opening its app: what else opening it does (for example, picking a tab). */
+  onOpen?: () => void;
 }
 
 /** A desktop app. Each chapter builds its desktop with its own list. */

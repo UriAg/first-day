@@ -18,15 +18,30 @@ import type {
   Mission,
   Option,
   Question,
+  Reaction,
+  Say,
 } from './types';
 
 export type Entry =
   | { kind: 'message'; seq: number; from: string; text: string }
   /** The user picked an option. */
-  | { kind: 'answer'; seq: number; questionId: string; optionId: string; text: string }
+  | {
+      kind: 'answer';
+      seq: number;
+      questionId: string;
+      optionId: string;
+      text: string;
+      /** Who asked: the answer goes to that person's conversation (missing in old saves). */
+      to?: string;
+    }
   /** A mission closed (outside the story: the guide shows it, the chat does not). */
   | { kind: 'mission.completed'; seq: number; missionId: string }
-  | { kind: 'act.completed'; seq: number; actId: string };
+  | { kind: 'act.completed'; seq: number; actId: string }
+  /**
+   * A change to the world (`Mission.effects`), outside the chat: the caller applies it when it
+   * reaches this point of the transcript, before the messages that follow.
+   */
+  | { kind: 'effect'; seq: number; effect: string };
 
 export interface EngineState<W, E extends EngineEvent> {
   /** Index in `chapter.acts`. */
@@ -43,12 +58,21 @@ export interface EngineState<W, E extends EngineEvent> {
   events: E[];
   /** Where the current mission's events start in `events`. */
   missionStart: number;
+  /** The current mission's id (missing in old saves and once the act closed). */
+  missionId?: string;
+  /** Where each mission of the act started in `events` (missing in old saves). */
+  starts?: Record<string, number>;
   /** Correct answers of the act: question id → option id. */
   answers: Record<string, string>;
   /** Wrong options already tried, per question. */
   attempts: Record<string, string[]>;
   /** Reactions that already fired in the act. */
   fired: string[];
+  /**
+   * State reactions with `for` whose condition holds now: since when (the chapter's clock).
+   * Missing in old saves.
+   */
+  holding?: Record<string, number>;
   /** `askWhenOpen` questions already asked in the act. */
   asked: string[];
   /** Hint level shown per mission (0 = none). */
@@ -89,6 +113,8 @@ export function context<W, E extends EngineEvent>(state: EngineState<W, E>, worl
     events: state.events,
     missionEvents: state.events.slice(state.missionStart),
     answers: state.answers,
+    fired: state.fired,
+    ...(state.missionId !== undefined ? { mission: state.missionId } : {}),
   };
 }
 
@@ -97,11 +123,20 @@ export function pendingQuestion<W, E extends EngineEvent>(
   chapter: Chapter<W, E>,
   state: EngineState<W, E>,
   world: W,
-): { question: Question<W, E>; open: boolean; tried: string[] } | undefined {
+):
+  | {
+      question: Question<W, E>;
+      open: boolean;
+      tried: string[];
+      /** Its `ask` was already sent (an `askWhenOpen` question waits for its gate). */
+      asked: boolean;
+    }
+  | undefined {
   const question = currentMission(chapter, state)?.questions?.[state.question];
   if (!question) return undefined;
   const open = question.gate ? question.gate(context(state, world)) : true;
-  return { question, open, tried: state.attempts[question.id] ?? [] };
+  const asked = !question.askWhenOpen || (state.asked ?? []).includes(question.id);
+  return { question, open, tried: state.attempts[question.id] ?? [], asked };
 }
 
 /** Hints shown so far for the current mission. */
@@ -115,6 +150,7 @@ export function revealed<W, E extends EngineEvent>(
   for (const m of missionsOf(act)) {
     if (state.completed.includes(m.id)) for (const l of m.mapReveal ?? []) layers.add(l);
   }
+  for (const l of act.mapStart ?? []) layers.add(l);
   if (state.actDone || state.finished) for (const l of act.mapReveal ?? []) layers.add(l);
   return layers;
 }
@@ -156,6 +192,16 @@ function say<W, E extends EngineEvent>(
   return { ...state, seq, transcript: [...state.transcript, ...entries] };
 }
 
+/** The lines of a `Say`, for this moment. */
+function lines<W, E extends EngineEvent>(
+  what: Say<W, E>,
+  state: EngineState<W, E>,
+  world: W,
+  event?: E,
+): ChatMessage[] {
+  return typeof what === 'function' ? what(context(state, world), event) : what;
+}
+
 function mark<W, E extends EngineEvent>(
   state: EngineState<W, E>,
   marker:
@@ -181,6 +227,34 @@ function sayAsk<W, E extends EngineEvent>(
   return question && !question.askWhenOpen ? say(state, question.ask) : state;
 }
 
+/** Moves past the current questions that are moot now (`skip`); they are never asked. */
+function skipMoot<W, E extends EngineEvent>(
+  chapter: Chapter<W, E>,
+  state: EngineState<W, E>,
+  world: W,
+): EngineState<W, E> {
+  const question = currentMission(chapter, state)?.questions?.[state.question];
+  if (!question?.skip?.(context(state, world))) return state;
+  return enterQuestion(chapter, { ...state, question: state.question + 1 }, world);
+}
+
+/**
+ * The mission moves to the question at `state.question`: moot ones are passed over, and the
+ * first that is not is asked (unless it waits for its gate).
+ */
+function enterQuestion<W, E extends EngineEvent>(
+  chapter: Chapter<W, E>,
+  state: EngineState<W, E>,
+  world: W,
+): EngineState<W, E> {
+  let next = state;
+  for (;;) {
+    const question = currentMission(chapter, next)?.questions?.[next.question];
+    if (!question?.skip?.(context(next, world))) return sayAsk(next, question);
+    next = { ...next, question: next.question + 1 };
+  }
+}
+
 /** An `askWhenOpen` question whose gate just opened is asked now. */
 function askOpened<W, E extends EngineEvent>(
   chapter: Chapter<W, E>,
@@ -202,7 +276,22 @@ function openMission<W, E extends EngineEvent>(
 ): EngineState<W, E> {
   const mission = currentMission(chapter, state);
   if (!mission) return state;
-  const opened = say({ ...state, question: 0, missionStart: state.events.length }, mission.trigger);
+  let opened: EngineState<W, E> = {
+    ...state,
+    question: 0,
+    missionStart: state.events.length,
+    missionId: mission.id,
+    starts: { ...state.starts, [mission.id]: state.events.length },
+  };
+  for (const effect of mission.effects ?? []) {
+    const seq = opened.seq + 1;
+    opened = {
+      ...opened,
+      seq,
+      transcript: [...opened.transcript, { kind: 'effect', seq, effect }],
+    };
+  }
+  opened = say(opened, mission.trigger);
   return sayAsk(opened, mission.questions?.[0]);
 }
 
@@ -230,7 +319,9 @@ export function startAct<W, E extends EngineEvent>(
     answers: {},
     attempts: {},
     fired: [],
+    holding: {},
     asked: [],
+    starts: {},
   };
   return openMission(chapter, say(unlock(started, act.manual), act.transition));
 }
@@ -248,6 +339,7 @@ export function createEngine<W, E extends EngineEvent>(chapter: Chapter<W, E>): 
     answers: {},
     attempts: {},
     fired: [],
+    holding: {},
     asked: [],
     hints: {},
     completed: [],
@@ -278,10 +370,10 @@ function settle<W, E extends EngineEvent>(
 ): EngineState<W, E> {
   let next = state;
   for (;;) {
-    next = askOpened(chapter, next, world);
+    next = askOpened(chapter, skipMoot(chapter, next, world), world);
     const mission = currentMission(chapter, next);
     if (!mission || !isComplete(mission, next, world)) return next;
-    next = unlock(say(next, mission.closing), mission.manual);
+    next = unlock(say(next, lines(mission.closing, next, world)), mission.manual);
     next = mark(next, { kind: 'mission.completed', missionId: mission.id });
     next = { ...next, completed: [...next.completed, mission.id], mission: next.mission + 1 };
     const act = currentAct(chapter, next);
@@ -293,7 +385,9 @@ function settle<W, E extends EngineEvent>(
         next = startAct(chapter, next, next.act + 1, world);
         continue;
       }
-      return { ...next, actDone: true, finished: last };
+      const done = { ...next, actDone: true, finished: last };
+      delete done.missionId;
+      return done;
     }
     next = openMission(chapter, next);
   }
@@ -313,21 +407,88 @@ export function observe<W, E extends EngineEvent>(
   let next = state;
   for (const event of events) {
     next = { ...next, events: [...next.events, event] };
-    const mission = currentMission(chapter, next);
-    const reactions = [
-      ...(currentAct(chapter, next).reactions ?? []),
-      ...(mission?.reactions ?? []),
-    ];
-    for (const reaction of reactions) {
-      const once = reaction.once ?? 'act';
-      const key = once === 'mission' ? `${mission?.id ?? ''}:${reaction.id}` : reaction.id;
-      if (once !== false && next.fired.includes(key)) continue;
-      if (!reaction.when(event, context(next, world))) continue;
-      next = say({ ...next, fired: [...next.fired, key] }, reaction.say);
-      next = unlock(next, reaction.unlocks);
+    for (const reaction of reactionsNow(chapter, next)) {
+      if (!reaction.when) continue;
+      const key = firedKey(chapter, next, reaction);
+      if (key === null || !reaction.when(event, context(next, world))) continue;
+      next = fire(next, world, reaction, key, event);
     }
   }
+  next = checkStates(chapter, next, world);
   return settle(chapter, next, world);
+}
+
+/** The act's reactions and the current mission's, in that order. */
+function reactionsNow<W, E extends EngineEvent>(
+  chapter: Chapter<W, E>,
+  state: EngineState<W, E>,
+): Reaction<W, E>[] {
+  return [
+    ...(currentAct(chapter, state).reactions ?? []),
+    ...(currentMission(chapter, state)?.reactions ?? []),
+  ];
+}
+
+/** The key a reaction fires under, or null if it already fired and may not fire again. */
+function firedKey<W, E extends EngineEvent>(
+  chapter: Chapter<W, E>,
+  state: EngineState<W, E>,
+  reaction: Reaction<W, E>,
+): string | null {
+  const once = reaction.once ?? 'act';
+  const mission = currentMission(chapter, state);
+  const key = once === 'mission' ? `${mission?.id ?? ''}:${reaction.id}` : reaction.id;
+  return once !== false && state.fired.includes(key) ? null : key;
+}
+
+function fire<W, E extends EngineEvent>(
+  state: EngineState<W, E>,
+  world: W,
+  reaction: Reaction<W, E>,
+  key: string,
+  event?: E,
+): EngineState<W, E> {
+  const fired = state.fired.includes(key) ? state.fired : [...state.fired, key];
+  const next = { ...state, fired };
+  return unlock(say(next, lines(reaction.say, next, world, event)), reaction.unlocks);
+}
+
+const without = (map: Record<string, number>, key: string): Record<string, number> =>
+  Object.fromEntries(Object.entries(map).filter(([k]) => k !== key));
+
+/**
+ * State reactions (`holds`): those whose condition holds fire, at once or once it has held for
+ * `for` ms of the chapter's clock in a row.
+ */
+function checkStates<W, E extends EngineEvent>(
+  chapter: Chapter<W, E>,
+  state: EngineState<W, E>,
+  world: W,
+): EngineState<W, E> {
+  let next = state;
+  const now = chapter.clock?.(world) ?? 0;
+  for (const reaction of reactionsNow(chapter, next)) {
+    if (!reaction.holds) continue;
+    const key = firedKey(chapter, next, reaction);
+    if (key === null) continue;
+    const holding = next.holding ?? {};
+    if (!reaction.holds(context(next, world))) {
+      if (key in holding) next = { ...next, holding: without(holding, key) };
+      continue;
+    }
+    const wait = reaction.for ?? 0;
+    if (wait > 0) {
+      const since = holding[key];
+      if (since === undefined) {
+        next = { ...next, holding: { ...holding, [key]: now } };
+        continue;
+      }
+      if (now - since < wait) continue;
+    }
+    if (key in holding) next = { ...next, holding: without(holding, key) };
+    next = fire(next, world, reaction, key);
+  }
+  return next;
 }
 
 /** The user picks an option of the pending question. Ignored if it is not offered. */
@@ -340,7 +501,7 @@ export function answer<W, E extends EngineEvent>(
 ): EngineState<W, E> {
   const pending = pendingQuestion(chapter, state, world);
   if (!pending?.open || pending.question.id !== questionId) return state;
-  const option: Option | undefined = pending.question.options.find((o) => o.id === optionId);
+  const option: Option<W, E> | undefined = pending.question.options.find((o) => o.id === optionId);
   if (!option) return state;
 
   const seq = state.seq + 1;
@@ -349,10 +510,17 @@ export function answer<W, E extends EngineEvent>(
     seq,
     transcript: [
       ...state.transcript,
-      { kind: 'answer', seq, questionId, optionId, text: option.text },
+      {
+        kind: 'answer',
+        seq,
+        questionId,
+        optionId,
+        text: option.text,
+        ...(pending.question.ask[0] ? { to: pending.question.ask[0].from } : {}),
+      },
     ],
   };
-  next = say(next, option.reply);
+  next = say(next, lines(option.reply, next, world));
   if (!option.correct) {
     const tried = next.attempts[questionId] ?? [];
     return {
@@ -366,7 +534,7 @@ export function answer<W, E extends EngineEvent>(
     answers: { ...next.answers, [questionId]: optionId },
     question: next.question + 1,
   };
-  next = sayAsk(next, currentMission(chapter, next)?.questions?.[next.question]);
+  next = enterQuestion(chapter, next, world);
   return settle(chapter, next, world);
 }
 
@@ -390,9 +558,10 @@ export function guard<W, E extends EngineEvent>(
   line: string,
 ): Guard<W, E> | null {
   if (state.actDone) return null;
+  // The mission's guards first: they are more specific than the act's.
   const guards = [
-    ...(currentAct(chapter, state).guards ?? []),
     ...(currentMission(chapter, state)?.guards ?? []),
+    ...(currentAct(chapter, state).guards ?? []),
   ];
   const ctx = context(state, world);
   return guards.find((g) => g.matches(line, ctx)) ?? null;
