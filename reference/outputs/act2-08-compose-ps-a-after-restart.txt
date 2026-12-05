@@ -1,0 +1,8 @@
+$ docker compose ps -a --format '{{.Name}} {{.Status}}'
+lumen-api Up Less than a second (health: starting)
+lumen-db Up 2 seconds
+lumen-migrations Exited (0) 2 seconds ago
+lumen-redis Up 3 seconds
+lumen-web Up 3 seconds
+lumen-worker Up 3 seconds
+[exit 0]

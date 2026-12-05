@@ -1,0 +1,11 @@
+$ docker compose up -d | grep -c Running; echo grep-exit=$?
+ Container lumen-worker Running 
+ Container lumen-redis Running 
+ Container lumen-db Running 
+ Container lumen-web Running 
+ Container lumen-api Running 
+ Container lumen-migrations Starting 
+ Container lumen-migrations Started 
+0
+grep-exit=1
+[exit 0]

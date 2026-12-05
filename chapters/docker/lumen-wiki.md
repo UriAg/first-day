@@ -11,6 +11,8 @@
   - Gap on purpose: the project path is a TODO → M1.7 is solved with the labels.
   - The runbook says "if a service hangs, docker restart": it is correct for that case,
     which is why it is tempting to apply it in M2.3, which is a different case (config change).
+    The MVP close adds a runbook row for ".env changes → docker compose up -d".
+  - "Configuración y secretos: viven en el .env del servidor" points the user to the file in M2.2.
 -->
 
 # 👋 Bienvenida al equipo de Plataforma

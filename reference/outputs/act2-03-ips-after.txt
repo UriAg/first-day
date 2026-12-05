@@ -1,0 +1,8 @@
+$ docker inspect -f "{{.Name}} {{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}" $(docker ps -aq)
+/lumen-api 172.18.0.3
+/lumen-web 172.18.0.6
+/lumen-worker 172.18.0.5
+/lumen-migrations invalid IP
+/lumen-redis 172.18.0.4
+/lumen-db 172.18.0.2
+[exit 0]

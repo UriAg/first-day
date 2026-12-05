@@ -1,0 +1,3 @@
+$ cd /tmp && docker compose -p lumen up -d
+no configuration file provided: not found
+[exit 1]

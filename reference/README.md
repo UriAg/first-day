@@ -11,10 +11,14 @@ fictional, like the course: the secrets in `.env.example` are demo values.
   (`restart` versus `compose up -d`), the out-of-memory loop and a taken port. Each command's
   output goes to `outputs/NN-name.txt`.
 - `capture-shell.sh`: shell outputs of prod-01 (Ubuntu 24.04) in `outputs/shell-*.txt`.
+- `capture-act2.sh`: Act 2 extras in `outputs/act2-*.txt`: addresses before and after a recreation, a
+  checkout through nginx with Docker's resolver, `compose restart` (one service and all),
+  `up -d api`, `up -d` after `rm -f`, `-p` without a compose file, and `up -d | grep`.
 
 ```sh
 ./capture.sh        # needs Docker with Compose v2 and host port 80 free
 ./capture-shell.sh
+./capture-act2.sh   # after capture.sh (uses its images)
 ```
 
 The outputs are versioned so the simulator's goldens can be compared without running Docker.

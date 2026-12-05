@@ -1,0 +1,3 @@
+$ docker rm -f lumen-api
+lumen-api
+[exit 0]

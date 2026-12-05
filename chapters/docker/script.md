@@ -1,6 +1,6 @@
 # Chapter 1 — Docker: "Primer día en Lumen"
 
-> Chapter script. **Version 0.6 — iteration 5 (Act 1 executable detail, reviewed)** (see the [iteration log](iterations.md)).
+> Chapter script. **Version 0.7 — iteration 6 (Act 2 executable detail)** (see the [iteration log](iterations.md)).
 > Follows the [chapter template](../../docs/content/chapter-template.md) and the [teaching principles](../../docs/content/teaching-principles.md).
 > MVP = Acts 1 to 3. Acts 4 to 7 are sketched for the following deliveries.
 > Basis: [research](research.md) + real production experience as reinforcement.
@@ -149,9 +149,10 @@ Full texts in [Manual entries — Prologue and Act 1](#manual-entries--prologue-
 - **Used in the script:**
   - **M1.3:** the Wiki says `9c1d2e0`, but `ps` shows `4f2a91c`. Lesson: documentation guides you, **the system is the source of truth**.
   - **M1.7:** the path is a TODO, so it has to be found with the labels.
+  - **M2.2:** "Configuración y secretos: viven en el `.env` del servidor" points the user to the file where the empty key is. Here the Wiki guides well.
   - **M2.3:** the runbook says `docker restart` for a hung service. It is correct for that case, which is why it is tempting to use it for a configuration change.
   - **Act 3:** the section "Lo que todavía no tenemos" (no alerts) explains why customers are the ones reporting the problem.
-- **MVP close:** Lucía asks to update the Wiki. The user picks with options what to fix (the version and the path) and the page is updated. It is a small narrative reward: you now know more than the documentation.
+- **MVP close:** Lucía asks to update the Wiki. The user picks with options what to fix (the version, the path and, after Act 2, a runbook row: _"Cambió algo en el `.env` → `docker compose up -d` desde la carpeta del proyecto"_) and the page is updated. It is a small narrative reward: you now know more than the documentation.
 
 - **Guide texts** (Primer Día, Misión tab): the checklist mission reads _"Conocé tu escritorio: cinco cositas, en el orden que quieras."_; the wait for the quick reply reads _"Contale a Lucía cuando estés listo para arrancar."_
 
@@ -774,59 +775,487 @@ Full text as the Manual shows it (Spanish, the course's voice, outside the story
 > **Act objective:** diagnose a real incident end to end and learn the most common trap with environment variables.
 > **Afterwards, the user knows:** how to search logs, check environment variables and tell **restarting** from **recreating**.
 
+**Initial state:** the Act 2 snapshot (below, "World details for Act 2"). **Transition:** _"Al día siguiente"_: Act 1 closed with _"Mañana arrancás en serio"_, so Act 2 is Tuesday morning. Nothing the user did in Act 1 carries over.
+**Assumes** (shown by Primer Día when the user jumps straight to Act 2): _"Este acto asume que ya sabés usar `docker ps`, `logs`, `exec` e `inspect`, y que el proyecto de Lumen está en `/srv/lumen`."_ Every Prologue and Act 1 Manual entry is available from the start of Act 2.
+
+#### World details for Act 2 (what the simulator shows)
+
+Same server, same images, same `compose.yaml` and same network as Act 1. What changes is told by the story: **on Monday afternoon the team rotated the payment provider's key; the new key did not get pasted into `.env`, the line was left empty, and the change was applied with `docker compose up -d`.** Compose interpolated an empty value and recreated `lumen-api` with `PAYMENT_API_KEY=` (empty). Nobody tried a purchase afterwards. This is exactly the reference capture's sequence (outputs 36 to 38), and it settles iteration 3's continuity item: a rotated key that ends up _empty_, not _wrong_, explains why the variable is empty in the container.
+
+- **Time.** UTC everywhere, as in Act 1. Act 2 starts on **Tuesday at 09:20**, the day after Act 1 (Monday was the 8th, so Tuesday is the 9th of December). The clock advances in real time.
+- **Docker and Compose versions (all acts; Act 1 included, implemented in B5).** The world runs the versions the reference outputs were captured with: `docker --version` prints `Docker version 29.10.1, build b0d7e6f` (fictional build hash, same style as before); `docker compose version` prints `Docker Compose version v5.8.1`; the containers' label `com.docker.compose.version` is `5.8.1` (it was `2.29.7`). Compose's terminal headers are the v5 ones (`[+] up 6/6`).
+- **Monday's rotation** (pinned, so the snapshot is deterministic):
+  - `.env` modified at **18:46:31**.
+  - `docker compose up -d` at **18:47:05**. The old `lumen-api` stopped at 18:47:05.4 (freeing `172.18.0.5`); the new one was created at 18:47:05.9 and started at 18:47:08.9, about 3.5 s of `Recreate` like the reference capture. It recreated **only** `lumen-api` (its `PAYMENT_API_KEY` went from the old key to empty).
+  - Then it started `lumen-migrations` again (every `up -d` without service names does: see M2.3) at 18:47:09.0. With the same offsets as Friday's run, it logged `[migrate] Connecting to db:3306...` (+410 ms), `[migrate] 14 migrations already applied` (+2600 ms) and `[migrate] No pending migrations` (+2620 ms), and exited with 0 at +2870 ms.
+- **What `docker ps -a` shows at 09:20:**
+  - `lumen-api`: CREATED `14 hours ago`, STATUS `Up 14 hours (healthy)`. Its healthcheck asks `/health`, which does not depend on the key, so it stayed healthy all night while every purchase failed. M2.4 uses this.
+  - `lumen-web` and `lumen-worker`: `Up 3 days` (Friday's deploy).
+  - `lumen-redis` and `lumen-db`: `Up 3 weeks`.
+  - `lumen-migrations`: `Exited (0) 14 hours ago`. It is the **same** container as Friday's (Compose started it again, it did not recreate it), so `docker logs lumen-migrations` shows **two runs** of the same three lines (Friday's and Monday's).
+  - `RestartCount` is 0 everywhere.
+- **IP addresses: Docker gives a starting container the lowest free address on the network** (verified; not "the next one", not its predecessor's). Act 1's world: db `.2`, redis `.3`, migrations `.4` (exited, so `.4` is free), api `.5`, worker `.6`, web `.7` (all `172.18.0.x`). So:
+  - **Monday:** the old api stopped and freed `.5`; the lowest free address was `.4`, so the new `lumen-api` got **`172.18.0.4`** and its address changed. Then migrations took `.5` and freed it when it exited. A static `proxy_pass` would have kept sending to `.5` and the store would have answered 502 all night: that is why Lumen's nginx re-resolves (below).
+  - **At the start of Act 2:** api `.4`, `.5` free, worker `.6`, web `.7`.
+  - **M2.3 recreation:** the api frees `.4` and gets `.4` again (the lowest free); migrations, if started, takes `.5` and frees it on exit. A restart in place also comes back on `.4`.
+  - **Challenge recreation:** the worker frees `.6`; the lowest free is `.5`, so the new `lumen-worker` gets **`.5`**.
+  - `rm -f lumen-api` + `up -d`: the API is created first and gets `.4`; migrations `.5`.
+- **`lumen-api`:** a new container ID since Monday (implementation data: deterministic, different from Act 1's), CREATED Monday 18:47:05.9, `StartedAt` 18:47:08.9, IP `172.18.0.4`. Its logs start 480 ms after its start with the usual NestJS start-up (same lines and offsets as Act 1); Friday's lines left with the old container.
+- **`/srv/lumen/.env` at the start of Act 2** (mode 600, owner `dev`, modified Monday 18:46:31):
+
+  ```
+  # Configuración de producción de Lumen.
+  # NO subir al repo ni pegar en el chat.
+  DB_PASSWORD=demo-db-lumen-2024
+  DB_ROOT_PASSWORD=demo-root-lumen-2024
+  PAYMENT_API_KEY=
+  SMTP_PASSWORD=demo-smtp-9f8e7d
+  ```
+
+- **Lucía's two edits** (she edits from her own session; the user never edits `.env`, see "Who edits `.env`" below):
+  - **At the M2.3 trigger:** `PAYMENT_API_KEY=demo-pay-7e4f9a2c`. Nothing else changes.
+  - **At the challenge trigger:** `SMTP_PASSWORD=demo-smtp-3c6b1e`. Nothing else changes.
+  - Each edit updates the file's modification time (visible in `ls -l`). All values are fictional demo values, like the rest of the file.
+- **Who edits `.env`.** The simulated shell has no editor and no redirections (`nano`, `vim`, `vi`, `sed` and `tee` answer `simulador: <cmd> existe en un servidor real, pero no está disponible en esta terminal simulada`; `>`/`>>` answer the redirection message). So **Lucía edits it** and says so. It is also realistic: she holds the provider accounts. The user only has to make the containers take the change. Act-wide reaction below if the user tries an editor on `.env`.
+- **`compose.yaml` is the same as Act 1's:** `PAYMENT_API_KEY: ${PAYMENT_API_KEY}` only in `api`, `SMTP_PASSWORD: ${SMTP_PASSWORD}` only in `worker`, `DB_PASSWORD: ${DB_PASSWORD}` in `api`, `worker`, `migrations` and `db`. That is what makes `up -d` recreate **only** `lumen-api` in M2.3 and **only** `lumen-worker` in the challenge.
+- **The failing checkout, in the API's log.** Two lines per attempt, in the world's NestJS format (same format, colors and context names as Act 1; see the decision note below):
+
+  ```
+  [Nest] 1  - 12/09/2025, 9:24:31 AM   ERROR [CheckoutService] PAYMENT_API_KEY is not set
+  [Nest] 1  - 12/09/2025, 9:24:31 AM     LOG [HTTP] POST /checkout 500 3ms
+  ```
+
+  - The `ERROR` line is red (pid, level and message), its context yellow, and it goes to **stderr**: NestJS's `ConsoleLogger` writes the `error` level to stderr (Nest 10 source: `printMessages(..., 'error', 'stderr')`). The `LOG [HTTP]` line is green and goes to stdout, like every request line in Act 1.
+  - **`grep` sees the color codes, as in reality.** The log holds the ANSI escapes, and the simulator's `grep` matches the raw text, codes included. Between `ERROR` and `[CheckoutService]` there are color codes, so `grep 'ERROR \[CheckoutService\]'` finds nothing, while `grep -i error`, `grep PAYMENT_API_KEY`, `grep CheckoutService` and `grep 'POST /checkout 500'` (the message is a single colored span) work. No hint, expected path or Manual example uses a pattern that spans a color code.
+  - The path is `/checkout`, not `/api/checkout`: nginx strips the `/api` prefix (Act 1's world). nginx's access log shows `"POST /api/checkout HTTP/1.1" 500 52`: the body is NestJS's default `{"statusCode":500,"message":"Internal server error"}`.
+  - **Why this line and not the sketch's `Error: PAYMENT_API_KEY is not defined at PaymentService.charge`:** the world already logs successful purchases as `LOG [CheckoutService] Order <n> paid`, so the failure comes from the same context, in the same logger format. The sketch's line is a raw Node stack trace, which NestJS's logger does not print that way, and it names a `PaymentService` that does not exist in the world's routes. `PAYMENT_API_KEY is not set` is the reference stack's own text; "not set" is the app's wording for "empty or missing" (the app checks that the value is truthy).
+
+- **Overnight traffic.** The store's customers kept browsing (same deterministic source as Act 1). Since 18:47 every `/api/checkout` they tried failed, so the API's log has a few dozen request lines and, among them, some `ERROR [CheckoutService]` + `POST /checkout 500` pairs. During the act, customers keep trying, so new pairs appear now and then. `docker logs lumen-api --tail 50` at 09:20 includes at least two failed checkouts (the implementation checks this against the traffic seed). nginx's log, which is not recreated, has the same night: each failed checkout as `"POST /api/checkout HTTP/1.1" 500 52`. If a customer visit to `/api/…` falls in the ~3.5 s of Monday's recreation (18:47:05.4 to 18:47:08.9), it is logged with 502 (nginx's 502 page); the deterministic seed decides it, and the snapshot keeps it.
+- **The store's checkout (all acts).** B5 adds a **«Comprar»** button to the product page of the Browser's store (Act 1's world also has it, and there it works). Clicking it sends `POST /api/checkout` through `lumen-web`; meanwhile the button reads _"Procesando…"_.
+  - **201:** a confirmation panel: _"¡Listo! Tu compra está confirmada. Pedido #<n>."_ and a button _"Seguir comprando"_. The API logs `Order <n> paid` and `POST /checkout 201`.
+  - **500:** an alert in the product page: _"No pudimos procesar tu pago. Probá de nuevo en unos minutos."_ and under it, small and gray, _"Error 500"_. This is the message the customer quoted to Support.
+  - **502, or the store unreachable:** the existing states (the store's error alert, or the offline page).
+  - The desktop emits a `store.checkout` event with the status, so missions can tell a Browser purchase from a `curl`.
+- **nginx re-resolves `api` (all acts; world detail needed by Act 2).** With a static `proxy_pass http://api:3000/`, nginx resolves `api` once at start-up. When `lumen-api` is recreated and gets another address, as on Monday (`.5` → `.4`, see "IP addresses"), nginx keeps sending requests to the old one and the store answers 502 until nginx restarts. That is a real gotcha, but it is not Act 2's lesson, and with Monday's address change the store would have been down all night, not only the checkout. So Lumen's `default.conf` uses Docker's DNS with a short cache:
+
+  ```
+  server {
+      listen       80;
+      server_name  _;
+      root   /usr/share/nginx/html;
+
+      # DNS de Docker: vuelve a resolver "api" si se reemplaza el contenedor.
+      resolver 127.0.0.11 valid=10s;
+
+      location / {
+          try_files $uri /index.html;
+      }
+
+      location /api/ {
+          set $api_upstream http://api:3000;
+          rewrite ^/api/(.*)$ /$1 break;
+          proxy_pass $api_upstream;
+      }
+  }
+  ```
+
+  This replaces the file shown inside `lumen-web` in Act 1 (nobody reads it in Act 1's missions). Checked against the reference stack: its `web/default.conf` now uses `resolver 127.0.0.11 valid=10s` and a variable upstream; `reference/outputs/act2-04-checkout-through-resolver.txt` shows the checkout answering 201 after the recreation; `extra-recreate-keeps-ip.txt` shows the same-IP case (the freed address was the lowest, so it came back). **Simplification:** nginx caches the answer for up to 10 s; the simulator re-resolves on every request, so the store works as soon as the new container listens. If a request lands within those seconds in reality, it may still get a 502.
+
+- **During a recreation** (`Recreate` → `Started`, about 4 s), requests to the API get 502 from nginx. After it, the new container answers. Its health is `starting` until the first check passes, 30 s after start (the healthcheck has no `start_period`), and then `healthy`. The store does not wait for health: plain Docker does not route by health.
+
+#### The frozen envelope (Map)
+
+The Map's representation of "a container's configuration is fixed when it is created". It is a card attached to a container box. It exists for the containers that receive variables from `.env`: `lumen-api` and `lumen-worker` in Act 2.
+
+- **What it shows** (Spanish, as on the Map):
+  - Title: _"Sobre de `lumen-api` · cerrado al crearlo, hace 14 horas"_ (the container's CREATED, relative and live).
+  - A table with one row per variable that the service takes from `.env` (from `${…}` in its `environment:`): for `api`, `DB_PASSWORD` and `PAYMENT_API_KEY`; for `worker`, `DB_PASSWORD` and `SMTP_PASSWORD`. Two columns: _"En el contenedor (al crearlo)"_, read from the container's `Config.Env`, and _"En el `.env` (ahora)"_, read from the file on disk.
+  - Values are masked like secrets: `••••` plus the last four characters (`••••9a2c`); an empty value shows _"(vacía)"_. The Map never shows a full secret, consistent with the Wiki's rule about secrets.
+  - Rows whose two columns differ are red. Rows that match are neutral. The caption _"El sobre se cerró al crear el contenedor. Lo que cambia en el `.env` le llega solo a un contenedor nuevo."_ is shown only once Primer Día's strip fired (branch A on evidence, branch B after the follow-up answer), or at mission close if it never fired: before that, red rows alone, so the Map does not answer M2.3's question or its follow-up. **In the challenge there are no captions** (red rows only): the captions explain, and the challenge is unguided.
+- **One metaphor.** "Sobre" is introduced once, in the `restart-vs-recreate` Manual entry (_"Pensalo como un sobre cerrado…"_), and used the same way in every Map caption. No character mentions the Map or the envelope: characters live in the story, the Map is Primer Día (outside it).
+- **Restart in place: the box only pulses.** When the container is restarted in place, its box pulses with the label _"Reiniciado: mismo ID"_. The envelope does **not** open yet: the user has not seen any evidence, and opening it would solve the trap for them.
+- **When it opens** (expanded next to the box). Only while there is **drift** (some row differs) and one of these happens in the current mission:
+  1. **Evidence after a restart in place** (branch A): the first checkout that gets 500 after the restart (a look at the environment is rule 2). It is the same moment as Lucía's "Still empty" reaction (M2.3). Not in the challenge.
+  2. The user **looks at that container's environment** (`docker exec <it> printenv`/`env`, any form, or an `inspect` that shows `Config.Env`), challenge included: they found the drift themselves, and the Map shows it.
+  3. The container is **recreated** (any route). If the envelope was closed, it opens first with the drift in red for 2 s, so a user who went straight to the right command also sees the trap (principle 8). Then the recreation animation (below).
+- **Recreation animation.** The old box fades out; its envelope stays as a **ghost** (translucent, the old value in red) next to the new box for the rest of the mission, so the before/after can be compared. A new box comes in at the same place with the new short ID and a new envelope, whose rows now match (neutral, with a ✓) and the caption _"Contenedor nuevo, sobre nuevo: al día."_ (no caption in the challenge). The other boxes do not move; those that `up -d` reported as `Running` get no animation. If `lumen-migrations` was started, its box turns `Up` for a moment and goes back to gray `Exited (0)`.
+- **When it closes.** When the mission closes, the envelope and its ghost fold into a small ✉ badge on the box, except while Primer Día's strip is showing: then they stay open until the user dismisses the strip or opens the Map, or 15 s after the strip appeared, and only then fold (in branch B the strip fires as the mission closes). The badge stays for the rest of the act; clicking it opens the envelope again, with the ghost's old values next to the live ones. Before the envelope has opened once in the act, there is no badge.
+- **Primer Día's signal.** Characters do not point to the Map, so Primer Día does it, in the course's voice and outside the story, like the follow-mode notice in M1.5: the ✉ badge (or the open envelope) pulses and a strip appears over the Map's panel icon: _"Mirá el sobre de `lumen-api` en el Mapa."_ It fires twice at most in M2.3: when the envelope opens on evidence (branch A), and when the branch-B follow-up question is answered. Never in the challenge.
+- **The `.env` file on the Map.** Revealed when M2.2 closes: a file node _"/srv/lumen/.env"_ at the top of the project frame, with a dashed edge to `lumen-api` labeled `PAYMENT_API_KEY`. When Lucía edits the file, the node pulses with _"editado recién"_. The edge to `lumen-worker` (`SMTP_PASSWORD`) appears only when the worker is recreated in the challenge, so the Map does not answer the challenge's "who uses it".
+
+#### Act 2 conventions (engine)
+
+Act 1's conventions apply unless stated here: **where a command counts** (including aliases, IDs and the Compose forms), **gated questions** and their default disabled text, **answering**, **hints** (course voice), **Manual unlocks** on mission close, the **Docker on the notebook** reaction and **no time-of-day references** (the clock runs from 09:20; relative references to yesterday, like _"ayer a la tarde"_ or _"anoche"_, are fine).
+
+- **Two people in Charla.** Act 2 introduces **Caro, from Support** (_"Caro · Soporte"_), in her own conversation, which appears when her first message arrives (notification and unread badge, as Lucía's first message). A question's options appear in the conversation of whoever asked it. Caro does not speak Docker: her lines never use commands.
+- **Mutations are allowed.** Act 1's read-only guard does not apply: `restart`, `stop`, `start`, `rm` and `run`, and `docker compose up`, `restart`, `stop` and `start`, run and have consequences. What is still stopped is listed under "Guards".
+- **Restarted in place.** A container is _restarted in place_ when its `State.StartedAt` changes while its ID stays the same: `docker restart`, `docker container restart`, `docker compose restart [service]`, `docker stop` + `docker start`, `docker compose stop <service>` + `start`. The engine compares state, not commands, so any of them counts.
+- **Recreated with the change.** A service is _recreated with the change_ when its container is running, carries the Compose labels of project `lumen` and of that service (`com.docker.compose.service=api`), its ID differs from the one it had when the mission started, and its `Config.Env` has the variable with the value `.env` has now (non-empty). The label check keeps a hand-made `docker run --name lumen-api …` from passing. Any Compose route counts: `up -d`, `up -d <service>`, `up -d --force-recreate [service]`, `rm -f` + `up -d`.
+- **World effects at a trigger.** M2.3's and the challenge's triggers edit `/srv/lumen/.env` (above). The edit happens when the trigger fires, before Lucía's first line, so a fast user can never apply the change before it exists.
+
+**Guards** (the command does not run; the Terminal prints one line outside the story, `simulador: Lucía te frenó antes de que corriera: no se ejecutó.`, and Lucía's message goes to Charla). As in Act 1, the guard looks at the whole line: if any part matches, nothing on the line runs (`docker compose down && docker compose up -d` runs neither half). The line ends with exit code 1, so the engine and the shell never treat it as a success. Global Compose options are skipped when finding the subcommand, as in Act 1. Listed in priority order; only the first that matches answers.
+
+1. **`docker compose down`** (any flags). Lucía: _"¡Pará! `down` frena y borra todos los contenedores del proyecto, base incluida, y la tienda queda caída hasta que todo vuelva a subir. Regla de oro número 3 de la wiki 😉"_. In M2.3 only, she adds: _"Para aplicar un cambio no hace falta bajar nada."_
+2. **`docker compose up` without `-d`/`--detach`** (`--help` excepted). Lucía: _"¡Ojo! Sin `-d`, `up` se queda pegado a tu terminal mostrando los logs de todos los contenedores, y si lo cortás con Ctrl+C, los frena a todos. En el server, siempre con `-d`."_ (Real behavior: foreground `up` attaches, and `Ctrl+C` stops the project's containers.) It is the right command with a dangerous form, so naming `-d` does not give away more than the user already typed.
+3. **Data and things outside the incident:** `rm`, `stop`, `kill` or `pause` of `lumen-db` or `lumen-redis` (by name or ID, short or long form); `docker compose rm`, `stop`, `kill` or `pause` naming `db` or `redis`, or naming no service (they affect the whole project); `docker volume rm`/`prune`, any `prune`, `docker rmi`/`docker image rm`, `docker network rm`. Lucía: _"¡Epa! Eso frena o borra cosas que no tienen nada que ver con este incidente, y algunas después cuesta recuperarlas. Hoy no hace falta 😉"_. Restarting `db` or `redis` is allowed: they come back in seconds with the same data. This resolves the "destructive actions" pending item for Act 2.
+
+**Act-wide reactions**
+
+- **Docker on the notebook:** as in Act 1.
+- **Editing `.env`:** any line that runs `nano`, `vim`, `vi`, `sed` or `tee` with `.env` among its arguments, or redirects to it. The shell answers its honest simulator message. Lucía: _"El `.env` ya lo edité yo 🙂 No hace falta tocarlo: lo que falta es que el contenedor lo tome."_ In M2.1 and M2.2, before her edit, she says instead: _"Pará, que todavía no sabemos qué pasa 🙂 Primero entendamos; los cambios los hago yo."_ Once per mission.
+- **The store is down:** `lumen-web` or `lumen-api` has not been running for 30 consecutive seconds (a recreation takes about 4 s, so it never fires on a normal `up -d`). Caro, in her conversation: _"¿Pasa algo con la tienda? Me escriben clientes que no les carga 😬"_. Once per mission. It does not say what to do: the consequence emerges from the state.
+- **Removed a stateless container:** `docker rm -f` (or `stop` + `rm`) of `lumen-api`, `lumen-web` or `lumen-worker` succeeded (`rm -f` prints the name, reference act2-10). Lucía: _"¡Uh! Borraste `<container>`: hasta que haya otro, eso no anda. Su receta sigue en el `compose.yaml`, así que `docker compose up -d` desde `/srv/lumen` lo vuelve a crear."_ In the challenge she stops before the command: _"¡Uh! Borraste `<container>`: hasta que haya otro, eso no anda. Su receta sigue en el `compose.yaml`."_ Once per act. Naming the command is what a teammate does after an outage; in M2.3 it is also the right path, and the follow-up question still checks the why. `docker rm lumen-api` without `-f` fails with the real error and gets no reaction: `Error response from daemon: cannot remove container "lumen-api": container is running: stop the container before removing or force remove`.
+- **Recreated everything:** `docker compose up -d --force-recreate` with no service names succeeded. Lucía: _"Anduvo, pero recreaste todos los contenedores, base incluida. En prod, cuanto menos toques, mejor: `up -d` sin `--force-recreate` recrea solo lo que cambió."_ Once per act. **Precedence:** for that command, this is the only reaction; mission reactions about touching a specific container (the challenge's "Touched the API instead", M2.1/M2.2's "Too early") do not fire for it.
+- **Compose from the wrong folder:** a `docker compose …` that needs the file fails with `no configuration file provided: not found` and names no file (`-f`) or project directory (`--project-directory`). That includes `-p lumen` with `up`: `-p` names the project, but `up` still needs the `compose.yaml` (reference act2-13). (`-p lumen` with `ps`, `logs` or `restart` works from any folder: reference act2-14.) Lucía: _"Compose busca el `compose.yaml` en la carpeta donde estás parado. ¿Dónde estaba el del proyecto?"_ Once per mission.
+- **Too early** (M2.1 and M2.2 only): `lumen-api` restarted in place or recreated before M2.3. Lucía: _"Pará, que todavía no sabemos qué pasa 🙂 Reiniciar a ciegas puede tapar la evidencia."_ Once per act.
+- **Container name instead of service:** `docker compose <cmd> lumen-api` (or another `lumen-*`) fails with `no such service: lumen-api`. Lucía: _"Compose habla en servicios, no en contenedores: el de la API es `api`."_ Once per act.
+
 ### M2.1 — "Reproducilo"
 
-- **Chat (Support):** _"Ticket #1042: un cliente no puede pagar. Al confirmar la compra le sale un error."_
-- **Goal:** reproduce the error and find it in the logs.
-- **Expected path:** in the Browser, buy → "Error 500". Then `docker logs lumen-api --since 10m` (or `--tail 50 | grep -i error`) → `Error: PAYMENT_API_KEY is not defined at PaymentService.charge`.
-- **Validation:** the user reproduced the error **and** answers in the Chat what the error is.
-- **Map:** the web → api arrow turns red on checkout.
-- **Manual:** _Searching logs:_ `--since`, combining with `grep`.
+- **Type:** verify + answer.
+- **Trigger:** Lucía announces Caro; Caro's ticket arrives in her own conversation; Lucía says what to do first.
+- **Goal:** reproduce the error and find its cause in the logs.
+- **Guide text** (Primer Día, Misión tab): _"Reproducí el error del ticket en la tienda y buscá en los logs de la API qué pasa."_
+- **New concepts:** searching logs by time and text; stdout vs stderr.
+- **Expected path:** in the Browser, open a product and press «Comprar» → _"No pudimos procesar tu pago."_ Then `docker logs lumen-api --since 10m` → `ERROR [CheckoutService] PAYMENT_API_KEY is not set` followed by `POST /checkout 500`.
+- **Alternative paths:** `docker logs lumen-api --tail 50`; `docker logs -f lumen-api` while buying; `docker compose logs api`; `docker logs lumen-api 2>&1 | grep -i error`; reproducing with `docker exec lumen-web curl -s -X POST localhost/api/checkout` (accepted, the state is the same).
+- **Validation:** the user reproduced the failure **and** answers what it is.
+- **Map:** each failed checkout animates notebook → :80 → web → api; the web → api hop flashes red with _"500"_.
+- **Manual:** `searching-logs`.
+
+**Executable detail**
+
+- **Chat:**
+  1. Lucía: _"¡Buen día! Te va a escribir Caro, de Soporte: tiene un ticket para vos."_
+  2. Caro (her conversation appears, with notification and unread badge, about 3 s later): _"¡Hola! Soy Caro, de Soporte 👋"_
+  3. Caro: _"Ticket #1042: un cliente no puede pagar. Elige el producto, toca «Comprar» y le sale «No pudimos procesar tu pago». Ya van tres reclamos iguales desde anoche 😬"_
+  4. Lucía (in her conversation, once Caro's lines have arrived): _"Antes que nada, reproducilo vos en la tienda. Después contame qué dice la API."_
+- **Question** (Lucía) _"¿Qué encontraste?"_ — sent after Lucía's line 4; options offered when both have happened in this mission, in any order:
+  - **reproduced:** a `POST /checkout` reached `lumen-api` and got 500: from the Browser's «Comprar» (expected) or from a `curl -X POST` inside a container;
+  - **read:** a successful `docker logs lumen-api` or `docker compose logs api` (any flags, a follow stream included, piped or not) whose output on screen contained at least one of the `CheckoutService` error lines (the engine matches the line, not the text the user typed). The night's failures are already in the log, so this can come first.
+- **Disabled text:** _"Vas a poder responder cuando lo hayas reproducido en la tienda y lo hayas visto en los logs."_
+
+  | Option                                                                 | Lucía's reply                                                                                                                       |
+  | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+  | **A la API le falta la key de pagos: `PAYMENT_API_KEY is not set`** ✅ | _"Eso. Y mirá este detalle: `lumen-api` está `(healthy)` desde anoche. Raro, ¿no?"_ (M2.4 closes the thought)                       |
+  | nginx no le llega a la API: es un 502                                  | _"nginx le llega bien: en su log el checkout sale con 500, no con 502. El 500 lo devuelve la API. ¿Qué dice ella?"_                 |
+  | La base de datos no responde                                           | _"Si fuera la base, tampoco cargaría el catálogo, y carga. Mirá la línea `ERROR` de la API: ¿qué nombra?"_                          |
+  | La ruta del checkout no existe: es un 404                              | _"Un 404 sería «no encontré esa ruta». Acá la API la encontró y falló adentro: fijate el status en la línea del `POST /checkout`."_ |
+
+- **Hints:**
+  1. _"Un error que ve el cliente casi siempre deja rastro en los logs del servicio que lo atendió. Primero hacé que te pase a vos; después buscá el rastro."_
+  2. _"Abrí https://lumen.example, entrá a un producto y tocá «Comprar». Después, en prod-01: `docker logs lumen-api --since 10m` (lo de los últimos 10 minutos)."_
+  3. _"La compra falla con «No pudimos procesar tu pago». En `docker logs lumen-api --since 10m` hay dos líneas por cada intento: `ERROR [CheckoutService] PAYMENT_API_KEY is not set`, en rojo, y `POST /checkout 500`. La API no tiene la key del proveedor de pagos. Respuesta: «A la API le falta la key de pagos»."_
+- **Reactions:**
+  - **Only nginx's log:** a `docker logs lumen-web` (any flags) after the trigger showed a `POST /api/checkout` line with 500, and no read of the API's logs yet. Lucía: _"Ese es nginx: anota que el checkout salió con 500, pero el 500 lo generó la API. Mirá qué dice ella."_ Once.
+  - **`grep` let the errors through:** a `docker logs lumen-api … | grep <pattern>` without `2>&1` printed stderr lines that do not match the pattern (they skipped the pipe). With `grep -i error` or `grep PAYMENT` the error lines match anyway, so it does not fire. Lucía: _"Ojo: esas líneas rojas pasaron sin filtrar. Los errores salen por stderr, y el `|` solo le pasa stdout al `grep`. Si agregás `2>&1` antes del `|`, filtra todo."_ Once. It makes the "stdout vs stderr" concept visible to those who meet it, and the Manual covers it for everyone else.
+- **Manual:** `searching-logs` — _"Buscar en los logs"_.
 
 ### M2.2 — "Confirmá la hipótesis"
 
-- **Chat (Lucía):** _"¿La variable está o no está en el contenedor?"_
-- **Goal:** check which variables the container really has.
-- **Expected path:** `docker exec lumen-api printenv | grep PAYMENT` (empty) or `docker inspect -f '{{.Config.Env}}' lumen-api`.
-- **Validation:** the user confirmed the variable is missing.
-- **Manual:** _Environment variables are fixed when the container is created._
+- **Type:** answer.
+- **Trigger:** Lucía, after M2.1.
+- **Goal:** confirm what the container has and find where the value should come from.
+- **Guide text** (Primer Día, Misión tab): _"Fijate si `lumen-api` tiene la key de pagos y de dónde la tendría que sacar."_
+- **New concepts:** the container's environment (image + configuration); Compose interpolation from `.env`.
+- **Expected path:** `docker exec lumen-api printenv | grep PAYMENT` → `PAYMENT_API_KEY=` (empty) → `cd /srv/lumen` → `cat compose.yaml` (`PAYMENT_API_KEY: ${PAYMENT_API_KEY}`) → `cat .env` → `PAYMENT_API_KEY=`.
+- **Alternative paths:** `docker inspect -f '{{.Config.Env}}' lumen-api`; `docker exec -it lumen-api sh` and `printenv`; `grep PAYMENT /srv/lumen/.env`; `docker compose config`, which prints the value Compose interpolates (empty).
+- **Validation:** two answers.
+- **Design note:** "variables are fixed when the container is created" is **not** this mission's concept, as the sketch had it: it is the reason the M2.3 trap fails, so unlocking it here would spoil the trap. It moves to M2.3's Manual. M2.2 teaches where the variables come from, which the user needs to understand Lucía's fix.
+- **Map:** when the mission closes, the `.env` file node appears with its dashed edge to `lumen-api` (`PAYMENT_API_KEY`), and the API box gets a red badge _"PAYMENT_API_KEY (vacía)"_ until it is recreated with a value.
+- **Manual:** `env-from-compose`.
+
+**Executable detail**
+
+- **Chat:**
+  1. _"Bueno, hipótesis: a la API le falta la key."_
+  2. _"Confirmala: ¿la variable está en el contenedor? Y si no está bien, ¿de dónde la tendría que sacar?"_
+- **Question 1** _"¿La API tiene la key de pagos?"_ — offered **after the trigger** once either ran: any `docker exec` (or `docker compose exec api`) into `lumen-api`, or a `docker inspect lumen-api` that showed its environment (full JSON, `-f '{{.Config.Env}}'` or `{{json .Config}}`). Same rule as M1.6.
+- **Disabled text:** _"Vas a poder responder cuando lo hayas mirado adentro del contenedor."_
+
+  | Option                                         | Lucía's reply                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+  | ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | **No: la variable está, pero vacía** ✅        | _"Exacto: `PAYMENT_API_KEY=` y nada más. Para la app, vacía es lo mismo que no tenerla: por eso dice «is not set»."_                                                                                                                                                                                                                                                                                                                                                                     |
+  | Sí: `PAYMENT_API_KEY` aparece en el contenedor | _"Aparece, sí… ¿pero qué tiene después del `=`?"_                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+  | No: la variable no existe en el contenedor     | _"Casi. Si no existiera, no aparecería en la lista, y aparece: `PAYMENT_API_KEY=`, sin nada después del igual. Existe, pero vacía."_ **Variant** when the only looks in this mission asked for that single variable (`printenv PAYMENT_API_KEY`, or `echo $PAYMENT_API_KEY` in a shell inside the container), which print a blank line either way: _"Con eso solo no se nota la diferencia, es verdad: imprime una línea en blanco. Probá `printenv` sin nombre y buscala en la lista."_ |
+
+- **Question 2** _"¿Y de dónde sale ese valor?"_ — sent right after question 1 is answered correctly; options offered once, after the trigger, either happened: `docker compose config` against project `lumen` (it shows the file and the interpolated value together), **or** both a read of `/srv/lumen/compose.yaml` and a read of `/srv/lumen/.env` (`cat`, `grep`, `head` or `tail`, by any path, in any order). Reading only `.env` is not enough: the answer is the link between the two files.
+- **Disabled text:** _"Vas a poder responder cuando hayas mirado de dónde sale la variable en el server."_
+
+  | Option                                                       | Lucía's reply                                                                                                                                                                    |
+  | ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | **Del `.env` de `/srv/lumen`, y ahí la línea está vacía** ✅ | _"¡Bien visto! El `compose.yaml` tiene un hueco, `${PAYMENT_API_KEY}`, y Compose lo llena con lo que dice el `.env`. Si ahí está vacía, al contenedor le llega vacía."_ → M2.3   |
+  | Está escrita en el `compose.yaml`                            | _"El `compose.yaml` dice `PAYMENT_API_KEY: ${PAYMENT_API_KEY}`: el `${…}` es un hueco que Compose llena con lo que encuentra en el `.env` de la misma carpeta. ¿Y qué hay ahí?"_ |
+  | Viene adentro de la imagen                                   | _"La imagen trae algunas, como `NODE_ENV` o `PATH`, pero no secretos: la misma imagen corre en todos lados. Esta se la pone Compose al contenedor. Mirá el `compose.yaml`."_     |
+  | Del `.env`, y ahí la key está bien                           | _"Mirá de nuevo el `.env`: ¿qué hay después de `PAYMENT_API_KEY=`?"_                                                                                                             |
+
+- **Hints:**
+  1. _"Hay que mirar dos lugares: lo que el contenedor tiene ahora y lo que se le quiso dar. Lo que se le da a cada servicio está en el `compose.yaml`, y la wiki dice dónde viven los secretos en Lumen."_
+  2. _"`docker exec lumen-api printenv | grep PAYMENT` muestra la variable adentro del contenedor. Después, en `/srv/lumen`: `cat compose.yaml` (¿de dónde dice que sale?) y `cat .env`."_
+  3. _"Adentro del contenedor está `PAYMENT_API_KEY=`, vacía. El `compose.yaml` dice `PAYMENT_API_KEY: ${PAYMENT_API_KEY}`: Compose completa ese hueco con el `.env` de la carpeta del proyecto. Y en `/srv/lumen/.env` la línea es `PAYMENT_API_KEY=`, sin valor. Respuestas: «No: la variable está, pero vacía» y «Del `.env` de `/srv/lumen`, y ahí la línea está vacía»."_
+- **Reactions:** `sh` without `-it` (M1.6's reaction, reused once in this mission). Act-wide ones (including "Too early").
+- **Manual:** `env-from-compose` — _"¿De dónde salen las variables de un contenedor?"_.
 
 ### M2.3 — "Hacé que la tome" _(branching mission)_
 
-- **Chat (Lucía):** _"Uh, rotamos la key ayer. Ya la agregué al `.env`. Hacé que la API la tome."_
-- **Goal:** the API container has the new variable.
-- **New concepts:** restart vs recreate, Compose reconciliation.
-- **Branch A, the intuitive path (the trap):** `docker restart lumen-api` (or `docker compose restart api`), which is also what the Wiki runbook suggests for a hung service → the logs and `printenv` **still lack the variable**.
-  - If the user does not check and goes straight to testing the checkout, the Browser still shows the 500 error.
-  - On checking, `cat /srv/lumen/.env` shows the variable _is_ in the file. So why is it not picked up?
-  - **Map (key moment):** next to the `lumen-api` box an "envelope" appears with the container's frozen configuration, compared with the `.env` on disk. The difference is highlighted in red.
-  - Conceptual hint: _"¿Cuándo recibe un contenedor sus variables?"_ (back to what was seen in M2.2).
-  - Then the user continues through branch B.
-- **Branch B, the correct path:** `cd /srv/lumen && docker compose up -d` → Compose detects the change and **recreates only `lumen-api`**. The rest stays `up-to-date`.
-  - If they came straight to this branch, Lucía says: _"¡Bien! Mucha gente prueba primero con `restart`… ¿sabés por qué no hubiera funcionado?"_, with options. The Map plays the "frozen envelope" animation so they also see the trap.
-- **Other valid paths:** `docker compose up -d api` or `docker compose up -d --force-recreate api`.
-- **Dangerous path (feedback):** if the user tries `docker compose down`, Lucía stops it before it runs: _"¡Pará! `down` baja TODO, incluida la base. Con `up -d` alcanza."_ This seeds Act 6.
-- **Validation (state):** the `lumen-api` container has an ID different from the original, has `PAYMENT_API_KEY` and is healthy.
-- **Map:** the old box leaves and the new one comes in, with another ID. The other containers do not move.
-- **Manual:** _Restart vs recreate._ `restart` stops and starts **the same container** again, with the configuration it was created with. _What `up -d` does underneath:_ it compares what is declared (`compose.yaml` + `.env`) with what runs and recreates only what changed. Why the ID is different.
+- **Type:** repair.
+- **Trigger:** Lucía explains the rotation and edits `.env` (world effect: `PAYMENT_API_KEY=demo-pay-7e4f9a2c`).
+- **Goal:** `lumen-api` runs with the new key.
+- **Guide text** (Primer Día, Misión tab): _"Lucía ya puso la key nueva en el `.env`. Hacé que `lumen-api` la tome."_
+- **New concepts:** restart vs recreate; what `docker compose up -d` does (reconciliation).
+- **Branch A, the intuitive path (the trap):** a restart in place (`docker restart lumen-api`, `docker compose restart api`, `stop` + `start`). It is what the Wiki runbook says for a hung service. The container comes back with the same ID and the same empty variable; the checkout still fails.
+- **Branch B, the correct path:** `cd /srv/lumen && docker compose up -d` → Compose sees `api`'s configuration changed and **recreates only `lumen-api`**; the others say `Running`.
+- **Other valid paths:** `docker compose up -d api`; `docker compose up -d --force-recreate api`; any of them with `-f /srv/lumen/compose.yaml` or `--project-directory /srv/lumen` from another folder (not `-p lumen` alone: `up` still needs the file, and it gets the wrong-folder reaction); `ssh prod-01 docker compose -f /srv/lumen/compose.yaml up -d` from the notebook; `docker rm -f lumen-api` + `docker compose up -d` (accepted, with its reaction); `docker compose up -d --force-recreate` (accepted, with its reaction).
+- **Dangerous paths:** `docker compose down` and `docker compose up` without `-d` are stopped by the guards.
+- **Validation (state):** `lumen-api` is _recreated with the change_ (conventions): running, a different ID from the one it had at the trigger, `PAYMENT_API_KEY=demo-pay-7e4f9a2c` in its environment. Health is not required: it is `starting` for 30 s, and health is not this mission's concept (M2.4 makes the point that health is not enough).
+- **Map:** on a restart in place, the box only pulses (_"Reiniciado: mismo ID"_); the frozen envelope opens on the first evidence after it, on an env look, or at the recreation; then the recreation animation, with the old envelope's ghost kept until the mission closes.
+- **Manual:** `restart-vs-recreate` · `compose-up`.
+
+**Executable detail**
+
+- **Chat:**
+  1. _"¡Ahí está! 🤦‍♀️ Ayer a la tarde rotamos la key del proveedor de pagos: nos dio una nueva y dimos de baja la vieja."_
+  2. _"Se ve que al pegar la nueva en el `.env` no entró nada. Culpa nuestra."_
+  3. _"Ya puse la key nueva en el `.env`. Hacé que la API la tome."_
+- **Terminal outputs** (the simulator copies the reference captures' format; IDs, times and spacing are implementation data):
+  - `docker restart lumen-api` prints `lumen-api` (reference 39) after a second or two. Same ID, same IP (`.4`, the lowest free). The log keeps everything and appends a new NestJS start-up. STATUS becomes `Up 2 seconds (health: starting)`, CREATED still `14 hours ago`. `RestartCount` is **reset to 0** (`docker restart` and `docker start` reset it; it is 0 here anyway), and health goes back to `starting` (reference act2-06: `0 starting`).
+  - `docker exec lumen-api printenv PAYMENT_API_KEY` after the restart prints an empty line, exit 0 (reference 39).
+  - `docker compose restart api` prints `Container lumen-api Restarting` and `Container lumen-api Started` (reference act2-05, plain lines; in the Terminal, the same two steps drawn as progress with ✔). It also works from any folder with `-p lumen` (reference act2-14).
+  - `docker compose restart` with no service names restarts **all six** containers, `lumen-migrations` included: the job runs again and exits with 0 (references act2-07 and act2-08). It reads `compose.yaml` and `.env` only to find the project's containers; it applies nothing from them.
+  - `docker compose up -d` from `/srv/lumen`, **in the Terminal (a TTY)**: Compose's live progress, as in `reference/outputs/tty-up-d-recreates-api.txt`. Lines for unchanged containers appear at once with `✔ … Running`; `lumen-api` shows a spinner with `Recreate` for about 3.5 s, then `Starting`, then `✔ … Started`; `lumen-migrations` appears with `Starting` once the API starts and ends `✔ … Started`. Final frame (colors: ✔ and the states green, times blue):
+
+    ```
+    [+] up 6/6
+     ✔ Container lumen-redis      Running                                       0.0s
+     ✔ Container lumen-db         Running                                       0.0s
+     ✔ Container lumen-web        Running                                       0.0s
+     ✔ Container lumen-worker     Running                                       0.0s
+     ✔ Container lumen-api        Started                                       3.8s
+     ✔ Container lumen-migrations Started                                       0.4s
+    ```
+
+  - The same command **without a TTY** (a one-shot `ssh prod-01 docker compose -f /srv/lumen/compose.yaml up -d`, since `ssh` with a command allocates no terminal) prints the plain lines of reference 40: `Container lumen-redis Running` … `Container lumen-api Recreate`, `Recreated`, `Starting`, `Container lumen-migrations Starting`, `Container lumen-api Started`, `Container lumen-migrations Started`.
+  - `docker compose up -d api` (no force) reports `lumen-db` and `lumen-redis` `Running` and recreates `lumen-api` (`Recreate`, `Recreated`, `Starting`, `Started`); `lumen-migrations` is not touched (reference act2-09).
+  - After `docker rm -f lumen-api` (prints `lumen-api`, reference act2-10), `docker compose up -d` **creates** it: `Container lumen-api Creating`, `Created`, `Starting`, `Started`, with the other four `Running` and `lumen-migrations` `Starting`/`Started` (reference act2-11).
+  - Compose writes its progress to **stderr**: `docker compose up -d | grep -c Running` still prints every progress line and `grep` counts 0 (reference act2-15).
+  - `docker compose up -d --force-recreate api`: reference 43 (redis and db `Running`, api recreated).
+  - After any recreation: `docker exec lumen-api printenv PAYMENT_API_KEY` prints `demo-pay-7e4f9a2c` (reference 41); `docker ps` shows a new CONTAINER ID, CREATED and STATUS of a few seconds; `docker logs lumen-api` starts with the new start-up (the night's lines left with the old container); `docker ps -a` shows `lumen-migrations` `Exited (0) N seconds ago` if it was started.
+- **Branch detection (engine):** `restartedFirst` = `lumen-api` was **restarted in place** after the trigger and before the mission completes. The mission completes when `lumen-api` is **recreated with the change** and either `restartedFirst` holds, or the follow-up question is answered correctly.
+- **Reactions:**
+  - **Still empty after the restart** (branch A): after `restartedFirst`, the first of these in the mission: a checkout gets 500 (Browser or `curl`), or the user looks at `lumen-api`'s environment and it is still empty. Lucía: _"Mmm… el `.env` tiene la key nueva y la API sigue sin verla. Mirá `lumen-api` en `docker ps`: ¿qué dicen CREATED y STATUS?"_ Once. (CREATED `14 hours ago` next to STATUS `Up 30 seconds` is the evidence: started again, never created again.) At the same moment the envelope opens and Primer Día shows its strip (see "The frozen envelope").
+  - **Bridge** (branch A): 60 s after "Still empty" with no recreation of `lumen-api`. Lucía: _"¿Y quién creó ese contenedor la primera vez? 😉"_ Once. It points at Compose without naming the command; hints 2 and 3 are still there.
+  - **Silence after the restart** (branch A): 45 s after `restartedFirst` with no evidence yet (no checkout, no env look, no recreation). Lucía: _"¿Y? ¿Ya la toma?"_ Once. It invites the user to verify instead of assuming.
+  - **Restarted the whole project:** `docker compose restart` with no service names (a restart in place of `lumen-api`, so branch A). Lucía, besides the branch: _"Reiniciaste todo el proyecto, base incluida, y hasta `migrations` corrió de nuevo. En prod, tocá solo lo que hace falta."_ Once.
+  - Guards and act-wide reactions (wrong folder, `lumen-api` as a service name, `rm -f`, force-recreate everything) as in the conventions.
+- **Closing, branch A** (`restartedFirst`; no question). Line 1 depends on whether "Still empty" fired:
+  1. If it fired: _"¡Ahora sí! Contenedor nuevo, con la key."_ If it never fired (the user restarted, then recreated without checking in between): _"¡Ahora sí! Ojo que el `restart` de antes no había servido: la API seguía sin la key. Recién ahora, con un contenedor nuevo, la tiene."_
+  2. _"El `restart` de la wiki sirve cuando algo se cuelga: vuelve a arrancar el mismo contenedor, con la misma ficha. Y las variables son parte de la ficha: se fijan cuando el contenedor se crea. Para que tome un cambio de configuración hay que crearlo de nuevo, y eso hace `up -d`."_
+- **Follow-up question, branch B** (Lucía) _"¡Bien! Mucha gente prueba primero con `restart`. ¿Hubiera funcionado?"_ — sent as soon as `lumen-api` is recreated with the change without `restartedFirst`; options offered at once (gate: that same condition, `askWhenOpen`). The question is neutral (it does not say it fails) and the options are of similar length, so the answer cannot be guessed from the wording.
+
+  | Option                                                             | Lucía's reply                                                                                                                                                                                                                                     |
+  | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | **No: arranca el mismo contenedor, que ya tiene sus variables** ✅ | _"Exacto: mismo contenedor, mismas variables. `restart` sirve cuando algo se cuelga; para un cambio de configuración hay que recrear. Y es fácil confundirse: el runbook de la wiki dice `restart` para todo."_ Then Primer Día's envelope strip. |
+  | No: la API lee el `.env` solo la primera vez que arranca           | _"Casi: la API nunca lee el `.env`. Lo lee Compose, y se lo pasa al contenedor cuando lo crea."_                                                                                                                                                  |
+  | Sí: `restart` vuelve a leer el `.env`                              | _"`docker restart` no lee ningún archivo. `docker compose restart` sí lee el `compose.yaml` y el `.env`, pero solo para saber qué contenedores son del proyecto: los reinicia tal como están, sin aplicar nada."_                                 |
+  | No: `restart` no espera a que esté `healthy`                       | _"Es cierto que no espera, pero eso no tiene que ver con la key: el contenedor arranca con las mismas variables que tenía."_                                                                                                                      |
+
+- **Closing line about `migrations`** (both branches, only if an `up -d` in this mission started `lumen-migrations`): _"Ah, y si viste que arrancó `lumen-migrations`: `up -d` arranca todo servicio que no esté corriendo, y `migrations` es un job que había terminado. Corrió, no encontró nada pendiente y salió con 0. Normal."_ It answers the question a careful reader of the output will have, in one line, without making it a topic; the Manual entry `compose-up` has the detail.
+- **Hints:**
+  1. _"Lucía cambió el archivo, pero el contenedor ya existía cuando lo cambió. ¿Cuándo recibe un contenedor sus variables?"_
+  2. _"Las variables se le dan al contenedor cuando se crea. En `/srv/lumen`, `docker compose up -d` compara lo que dice el `compose.yaml` (con el `.env`) con lo que está corriendo, y crea de nuevo lo que cambió."_
+  3. _"`docker restart lumen-api` no alcanza: arranca de nuevo el mismo contenedor, con la variable vacía que tenía al crearse. Hacé `cd /srv/lumen` y `docker compose up -d`: Compose ve que la configuración de `api` cambió y recrea solo `lumen-api` (los demás dicen `Running`). Después, `docker exec lumen-api printenv PAYMENT_API_KEY` muestra la key nueva y `docker ps`, otro CONTAINER ID."_
+- **Manual:** `restart-vs-recreate` — _"Reiniciar no es recrear"_ · `compose-up` — _"Qué hace `docker compose up -d`"_.
 
 ### M2.4 — "Cerrá el ticket"
 
-- **Chat (Support):** _"¿Podés confirmar que el cliente ya puede pagar?"_
-- **Goal:** verify the fix from the end user's point of view, not only from the terminal.
-- **Expected path:** make a purchase in the Browser → "Compra confirmada" → `docker logs lumen-api --tail 5` shows the processed payment → answer in the Chat.
-- **Validation:** there is a successful purchase in the Browser after the fix.
-- **Manual:** _Verify end to end:_ "the container is healthy" is not the same as "the feature works".
+- **Type:** verify.
+- **Trigger:** Caro asks for confirmation.
+- **Goal:** verify the fix as the customer would, and report it in the customer's terms.
+- **Guide text** (Primer Día, Misión tab): _"Probá una compra en la tienda y contale a Caro si ya se puede pagar."_
+- **New concepts:** end-to-end verification (health ≠ the feature works).
+- **Expected path:** Browser → product → «Comprar» → _"¡Listo! Tu compra está confirmada. Pedido #<n>."_ → optionally `docker logs lumen-api --tail 5` (`Order <n> paid`, `POST /checkout 201`) → answer Caro.
+- **Validation:** a successful purchase **from the Browser** (`store.checkout` with 201) made after the recreated `lumen-api` started (act scope: a purchase made while waiting at the end of M2.3 counts, and then the options appear at once) **and** Caro's question answered.
+- **Map:** the successful checkout animates notebook → :80 → web → api in green with _"201"_.
+- **Manual:** `verify-end-to-end`.
+
+**Executable detail**
+
+- **Chat:**
+  1. Caro: _"¿Cómo va lo del #1042? Me siguen escribiendo 😬 ¿Ya se puede pagar?"_
+- **Question:** Caro's trigger line is the question; its options are offered after a Browser purchase with 201 since the new `lumen-api` started.
+- **Disabled text:** _"Vas a poder responder cuando hayas probado una compra en la tienda."_
+
+  | Option                                         | Caro's reply                                                    |
+  | ---------------------------------------------- | --------------------------------------------------------------- |
+  | **Sí: hice una compra y salió confirmada** ✅  | _"¡Genial! Le aviso al cliente y cierro el #1042 🎉 ¡Gracias!"_ |
+  | Sí: `lumen-api` está `healthy`                 | _"Ni idea qué es healthy 😅 ¿Pero se puede pagar?"_             |
+  | Sí: `printenv` muestra la key en el contenedor | _"Eso no lo entiendo 🙈 ¿Probaste pagar?"_                      |
+
+- **Closing** (Lucía, in her conversation, after Caro's reply):
+  1. _"Bien ahí 👌 Fijate que anoche la API estuvo `healthy` todo el tiempo, y cada compra fallaba."_
+  2. _"«El contenedor está sano» no es lo mismo que «la tienda anda». Por eso se prueba como el cliente. Ayer, después de rotar la key, nadie probó una compra: ese fue el error de verdad."_
+- **Hints:**
+  1. _"Que el contenedor tenga la key no prueba que el cliente pueda pagar. Probalo como lo haría él."_
+  2. _"En el Navegador, https://lumen.example: entrá a un producto y tocá «Comprar». Si querés el rastro, `docker logs lumen-api --tail 5`."_
+  3. _"La compra sale confirmada, con un número de pedido, y en `docker logs lumen-api --tail 5` aparecen `Order … paid` y `POST /checkout 201`. Respondele a Caro: «Sí: hice una compra y salió confirmada»."_
+- **Reactions:**
+  - **Tested from the server:** a `curl -X POST …/checkout` inside a container got 201 in this mission, and no Browser purchase yet. Lucía: _"Eso prueba la API desde adentro del server. Caro pregunta por el cliente: probalo en la tienda, como él."_ Once.
+- **Manual:** `verify-end-to-end` — _"Verificá de punta a punta"_.
 
 ### Act 2 challenge — "La otra key" _(unguided)_
 
-- **Chat (Lucía):** _"Ya que estás: también rotamos la contraseña del mail (`SMTP_PASSWORD`) en el `.env`. La usa el **worker**. Aplicala."_
-- **Goal:** repeat the learning with another service, without command help.
-- **Validation (state):** `lumen-worker` was recreated with the new `SMTP_PASSWORD`. Both `up -d` and `up -d worker` are valid: in both cases Compose recreates only the worker, because `api` does not use that variable.
-- **If they use `restart`:** Lucía answers _"¿seguro que la tomó?"_, without giving the solution. It is the proof that the concept stuck.
+- **Type:** challenge.
+- **Trigger:** Lucía rotates the mail password (world effect: `SMTP_PASSWORD=demo-smtp-3c6b1e`).
+- **Goal:** apply a change in `.env` to the service that uses it, without command help.
+- **Guide text** (Primer Día, Misión tab): _"Aplicá la contraseña nueva del mail al servicio que la usa. Sin ayuda."_
+- **Changes from the sketch:** Lucía no longer says the worker uses it. And, so that the challenge is recall and not a repeat of M2.3's command, the user first has to **predict** what will be recreated, motivated by the Wiki's golden rule 2 (warn in the chat before any change in prod). Finding who uses `SMTP_PASSWORD` (`compose.yaml`, `compose config`, or the Wiki's "Algo raro con los mails → worker") is part of the recall.
+- **Validation:** the correct prediction **and** the state: `lumen-worker` is _recreated with the change_ (`SMTP_PASSWORD=demo-smtp-3c6b1e`). `up -d` and `up -d worker` are both valid: in both cases Compose recreates only the worker, because no other service uses that variable. Recreating more (`--force-recreate`) is valid, with the act-wide reaction. Order does not matter (see "Applied before warning").
+- **Map:** the frozen envelope of `lumen-worker`, with red rows and **no captions**, opening only by rules 2 and 3 (an env look, or the recreation; never on a restart); no Primer Día strip. On recreation the new worker box comes in (on `172.18.0.5`) and the `.env` → `lumen-worker` edge labeled `SMTP_PASSWORD` appears.
 
-**Act close:** Support closes ticket #1042. Lucía: _"Esa trampa nos pasó a todos."_
-**Estimated length:** 15 minutes.
+**Executable detail**
+
+- **Chat:**
+  1. _"Una más y terminamos. El proveedor de mail nos pidió rotar la contraseña: ya puse la nueva `SMTP_PASSWORD` en el `.env`."_
+  2. _"Aplicala vos, sin ayudita. Y como dice la wiki: antes de tocar, avisame qué vas a recrear."_
+- **Question** (Lucía) _"¿Qué se va a recrear?"_ — options offered at once (no gate: the user decides when they know enough). Wrong options get short replies that do not give the answer.
+
+  | Option                                   | Lucía's reply                         |
+  | ---------------------------------------- | ------------------------------------- |
+  | **Solo `lumen-worker`** ✅               | _"Anotado. Dale."_                    |
+  | `lumen-api` y `lumen-worker`             | _"¿Seguro? Fijate qué usa cada uno."_ |
+  | Todos los contenedores                   | _"¿Todos usan esa línea?"_            |
+  | Ninguno: alcanza con reiniciar el worker | _"¿Con un `restart` la toma?"_        |
+
+  The options carry no reasons, so they do not tell who uses the variable; Lucía's closing line gives the reason.
+
+- **Terminal outputs:** `docker compose up -d` recreates only `lumen-worker` and starts `lumen-migrations` (same shape as M2.3's, with `lumen-api` `Running` and `lumen-worker` going through `Recreate` → `Started`). `docker compose up -d worker` reports `lumen-redis` `Running` and recreates `lumen-worker` (reference 48). The worker has no healthcheck, so `docker ps` shows plain `Up N seconds`.
+- **Hint** (the only level, also shown by "Pedir ayuda"): _"Es el mismo caso que la key de pagos, con otra variable: fijate quién la usa y qué hace falta para que la reciba."_
+- **Reactions** (mission ones first; act-wide ones after, with the precedence stated in the conventions):
+  - **Applied before warning:** the worker is recreated with the change before the correct prediction. Lucía: _"¡Epa, me tenías que avisar antes! 😅 Igual contame: ¿qué se recreó?"_ Once. The question stays open with its title changed to _"¿Qué se recreó?"_ and its last option to _"Ninguno"_; the challenge completes when it is answered. The prediction is lost in this case (the Compose output shows it), and that is accepted: the reaction already taught golden rule 2.
+  - **Restarted the worker in place:** right after it. Lucía: _"¿Seguro que la tomó? 🤔"_ Once. No solution: it is the proof that the concept stuck.
+  - **Touched the API instead:** `lumen-api` restarted in place, or a command that named `api` (`up -d api`, which reports `Running` and recreates nothing because the API's configuration did not change, `up -d --force-recreate api`, `rm -f lumen-api`…); it fires on the command, not on the state. Lucía: _"Eso tocó la API, y esa variable no la usa. ¿Quién manda los mails?"_ Once.
+  - **Precedence for `docker compose up -d --force-recreate` with no names:** it recreates everyone, worker included, so it can complete the state. Only the act-wide "Recreated everything" reaction answers it; "Touched the API instead" does not fire for it. If the prediction was not answered yet, "Applied before warning" follows it.
+  - **`rm -f`:** the act-wide reaction, in its challenge form (it does not name the command).
+  - Act-wide ones (guards, store down).
+- **Closing:** _"Eso 👌 `SMTP_PASSWORD` la usa solo el worker, así que era el único que había que recrear."_
+- **Not included:** an optional end-to-end check of the mail (a purchase, then the worker's log). It needs a new per-order line in the worker's behavior and makes the challenge longer; the act already ends with a verification in M2.4.
+
+**Act close**
+
+- Lucía, after the challenge's closing line:
+  1. _"Listo, las dos keys aplicadas."_
+  2. _"Hoy hiciste un incidente completo: lo reprodujiste, encontraste la causa en los logs, la confirmaste adentro del contenedor, aplicaste el arreglo tocando solo lo necesario y lo verificaste como el cliente."_
+  3. _"Y lo del `restart`: esa trampa nos pasó a todos 😅 Sumalo a la lista de la wiki: el runbook dice `restart`, pero para un cambio en el `.env` es `docker compose up -d`."_
+- **Primer Día** (outside the story) shows the act card: _"Acto 2 completo · Error en el checkout"_, the list _"Lo que aprendiste"_ with the titles of the Manual entries unlocked in the act (each one opens its entry), and two buttons: _"Repasar el Manual"_ and _"Seguir: Acto 3 — Una noche movida"_ (shown as _"Próximamente"_ while Act 3 is not implemented).
+- **Transition:** Act 3 starts from its own snapshot (section 4). Nothing from Act 2's state carries over.
+
+**Unlocked concepts (Act 2):** `searching-logs`, `env-from-compose`, `restart-vs-recreate`, `compose-up`, `verify-end-to-end`.
+**Estimated length:** 15 to 20 minutes.
+
+#### Technical notes (Act 2)
+
+- **The API's log line format** follows the world (NestJS `ConsoleLogger`, locale date, colors), not the reference stack, whose minimal API prints an ISO date. Only the format differs; the message is the reference's.
+- **TTY vs no TTY.** The Terminal is a terminal, so Compose draws its live progress (`[+] up N/M`, spinners, ✔). One-shot `ssh prod-01 <command>` has no terminal and gets the plain lines. Both are real (README of the reference).
+- **Compose and Engine version (decided).** The world moves to the captured versions, Engine 29.10.1 and Compose v5.8.1, in every act (see "World details for Act 2"), so the labels, `docker --version`, `docker compose version` and the v5 terminal headers (`[+] up 6/6`) agree with the reference outputs.
+- **IP addresses.** The lowest free address on the network goes to the container that starts (verified, see "IP addresses" in the world details). The simulator applies the same rule to every start, create and recreate.
+- **`grep` and colors.** The simulator's `grep` matches the raw log text, ANSI escapes included, as the real one does (world details).
+- **`2>&1`.** NestJS writes errors to stderr and `docker logs` keeps the streams apart, so `docker logs lumen-api | grep …` filters only stdout while the error lines go straight to the screen (the shell already models this). That resolves iteration 3's pending item: the expected path does not use `grep`, the Manual explains why `grep` alone misleads, and the simulator supports exactly one redirection, `2>&1`, so the Manual's command works. Every other redirection keeps the honest "redirecciones" message.
+- **`docker compose config` with an empty value** prints `PAYMENT_API_KEY: ""` (the same YAML quoting as `BATCH_MB: "0"` and `restart: "no"` in reference 29; the simulator's `yamlScalar` already does it).
+- **`restart` resets `RestartCount`** to 0 (`docker restart` and `docker start` both do), and health goes back to `starting` on every start (reference act2-06).
+- **Restart timing.** The world's API stops cleanly on `SIGTERM` (NestJS shutdown hooks), so `restart` and a recreation take a second or two, in line with the reference's 3.5 s `Recreate`; no 10 s timeout.
+
+### Manual entries — Act 2
+
+Full text as the Manual shows it (Spanish, the course's voice, outside the story).
+
+#### `searching-logs` — "Buscar en los logs" _(M2.1)_
+
+> Cuando algo falla, los logs son lo primero que mirás. Pero un contenedor que lleva horas arriba tiene cientos de líneas: hay que acotar.
+>
+> - **Por tiempo:** `--since 10m` muestra lo de los últimos 10 minutos (también `30s` o `2h`). Si recién reprodujiste el error, es lo más directo.
+> - **Por cantidad:** `--tail 50`, las últimas 50 líneas.
+> - **En vivo:** `-f`, mientras reproducís el error.
+> - **Por texto:** con `grep`, por ejemplo `docker logs lumen-api --since 10m 2>&1 | grep -i error`.
+>
+> **Ojo con stdout y stderr.** Las aplicaciones suelen escribir lo normal en stdout y los errores en stderr; NestJS lo hace así. `docker logs` respeta esa separación: lo que el proceso escribió en stderr, te lo devuelve por stderr. Y el `|` solo le pasa stdout al `grep`: lo de stderr va directo a la pantalla, sin filtrar. Por eso `docker logs lumen-api | grep Order` te muestra los pedidos… y además todas las líneas de error, coincidan o no. `2>&1` junta stderr con stdout antes del `|`, y entonces el `grep` filtra todo.
+>
+> **Leer el status de una línea** te dice quién falló:
+>
+> - **500:** la aplicación recibió el pedido y falló adentro. El porqué está en sus logs.
+> - **502:** nginx no pudo hablar con la aplicación (no está, o no contesta).
+> - **404:** la ruta no existe.
+>
+> Un error que ve el cliente deja rastro en dos lugares: en nginx, que anota cada pedido con su status, y en el servicio que falló, que suele decir por qué.
+
+#### `env-from-compose` — "¿De dónde salen las variables de un contenedor?" _(M2.2)_
+
+> Un contenedor ve variables de entorno que vienen de dos lugares:
+>
+> - **La imagen:** las que trae de fábrica, iguales en todos lados, como `PATH` o `NODE_ENV=production`.
+> - **La configuración del contenedor:** las que se le pasan a ese contenedor. En Lumen las pone Compose, desde el bloque `environment:` de cada servicio.
+>
+> En el `compose.yaml` de Lumen, `PAYMENT_API_KEY: ${PAYMENT_API_KEY}` no tiene la key: tiene un hueco. Compose lo completa (**interpola**) con el valor que encuentra en el archivo `.env` de la carpeta del proyecto. Así los secretos viven en un solo archivo del servidor, fuera del repo, y la misma imagen sirve en todos lados.
+>
+> Si el `.env` tiene la línea vacía, `PAYMENT_API_KEY=`, al contenedor le llega vacía. Si directamente no la tiene, Compose avisa con un warning y también la deja vacía. Para la aplicación, vacía suele ser lo mismo que no tenerla.
+>
+> Para mirar:
+>
+> - `docker exec lumen-api printenv` lista todas las del contenedor. Una vacía aparece así: `PAYMENT_API_KEY=`.
+> - `docker exec lumen-api printenv PAYMENT_API_KEY` imprime solo el valor. Si está vacía, una línea en blanco; si no existe, nada (y sale con código 1). A simple vista, casi igual.
+> - `docker compose config` muestra el `compose.yaml` con los huecos ya completados con el `.env`: lo que Compose **le daría** a cada servicio. Ojo: lee los archivos, no el contenedor. Para saber qué tiene el contenedor, `exec` o `inspect`.
+>
+> Cada servicio de Lumen declara solo las variables que usa: `PAYMENT_API_KEY` la tiene solo `api`, y `SMTP_PASSWORD`, solo `worker`. Si todos cargaran el mismo archivo con `env_file:`, todos recibirían todas.
+
+#### `restart-vs-recreate` — "Reiniciar no es recrear" _(M2.3)_
+
+> Un contenedor se **crea** una vez, con una configuración: imagen, comando, variables, puertos, política de reinicio. Esa configuración queda en su ficha (`docker inspect`) y **no cambia** mientras el contenedor exista.
+>
+> Pensalo como un **sobre cerrado**: la ficha del contenedor se llena al crearlo y no se vuelve a abrir. En el Mapa lo vas a ver así: el sobre de cada contenedor al lado de lo que dice hoy el `.env`.
+>
+> - **Reiniciar** (`docker restart`, `docker compose restart`, o `stop` + `start`) frena el proceso y lo vuelve a arrancar **en el mismo contenedor**: mismo ID, mismo sobre, mismas variables. Los logs siguen ahí, con el arranque nuevo agregado al final. Sirve cuando el proceso se colgó o quedó en un estado raro: es el caso del runbook. (`docker compose restart` lee el `compose.yaml` y el `.env`, pero solo para saber qué contenedores son del proyecto: no aplica nada de lo que dicen.)
+> - **Recrear** es borrar el contenedor y crear otro desde la imagen, con la configuración de **ahora**: ID nuevo, sobre nuevo, variables leídas de nuevo. Es lo que hace falta cuando cambió la configuración: una variable, un puerto, la imagen.
+>
+> Por eso el `restart` no toma una key nueva: el `.env` cambió, pero nadie se lo vuelve a leer al contenedor. **Las variables se fijan al crearlo.**
+>
+> **Cómo darte cuenta en `docker ps`:** CREATED dice cuándo se creó el contenedor y STATUS, desde cuándo está arriba. Después de un `restart`, STATUS vuelve a cero y CREATED no cambia. Después de recrear, cambian los dos, y también el CONTAINER ID.
+>
+> **Lo que se va al recrear:** todo lo que estaba en la capa del contenedor, incluidos **sus logs** (se van con el contenedor viejo) y cualquier cosa que alguien haya cambiado a mano adentro. Lo que está en un volumen, queda.
+
+#### `compose-up` — "Qué hace `docker compose up -d`" _(M2.3)_
+
+> `docker compose up -d` no «levanta todo de nuevo». **Compara** lo que dice el `compose.yaml`, con el `.env` ya interpolado, contra lo que está corriendo, y hace lo mínimo para que coincidan:
+>
+> - Un servicio cuya configuración **no cambió** y que está corriendo: no lo toca (`Running`).
+> - Un servicio cuya configuración **cambió**: **recrea** su contenedor (`Recreate` → `Started`). Para saberlo, Compose le deja a cada contenedor una label con un resumen (hash) de su configuración, `com.docker.compose.config-hash`, y la compara con la que calcula ahora.
+> - Un servicio que **no está corriendo**: lo arranca (`Starting` → `Started`).
+>
+> Como `api` es el único servicio que usa `PAYMENT_API_KEY`, cambiar esa línea del `.env` recrea solo `lumen-api`. El resto ni se entera.
+>
+> El último punto explica algo que vas a ver en cada `up -d`: **arranca `lumen-migrations`**. Es un job que había terminado, o sea, no está corriendo, y Compose lo arranca. Corre las migraciones pendientes (hoy, ninguna) y vuelve a salir con 0. Si nombrás servicios, como en `docker compose up -d api`, Compose se ocupa solo de esos y de los que necesitan para arrancar (`depends_on`: si no están corriendo, también los arranca): ahí `migrations` no se toca.
+>
+> - **`-d`** (_detached_): deja los contenedores corriendo y te devuelve la terminal. Sin `-d`, `up` se queda mostrando los logs de todos, y un `Ctrl+C` los frena a todos. En un servidor, siempre `-d`.
+> - **`--force-recreate`:** recrea aunque nada haya cambiado.
+>
+> Un contenedor recién recreado muestra `(health: starting)` hasta que pasa su primer chequeo; en la API, unos 30 segundos.
+>
+> **`docker compose down`** es otra cosa: frena y **borra** todos los contenedores del proyecto y su red, base incluida (los volúmenes con nombre quedan, salvo con `-v`). Para aplicar un cambio no hace falta: con `up -d` alcanza.
+
+#### `verify-end-to-end` — "Verificá de punta a punta" _(M2.4)_
+
+> Que un contenedor esté `Up (healthy)` quiere decir dos cosas: el proceso corre y su healthcheck pasa. Nada más.
+>
+> El healthcheck de la API pregunta por `/health`: si la API contesta, pasa. No prueba pagar. Por eso la API estuvo `healthy` toda la noche mientras cada compra fallaba.
+>
+> Cada chequeo prueba algo distinto:
+>
+> - `docker ps`: el proceso está vivo.
+> - El healthcheck: contesta lo que su chequeo pregunta.
+> - `printenv`: tiene la configuración que esperás.
+> - **Una compra en la tienda:** el cliente puede hacer lo que vino a hacer.
+>
+> Un arreglo está terminado cuando probaste lo que el cliente reportó, como lo haría él. Y cuando cambies algo en producción (rotar una key, por ejemplo), probá enseguida lo que depende de eso. Si no, te enterás por los clientes.
+>
+> Los logs confirman lo que viste: después de la compra, `docker logs lumen-api --tail 5` muestra `Order … paid` y `POST /checkout 201`.
 
 ---
 
@@ -951,3 +1380,25 @@ This chapter uses the mission card and the act structure from the [chapter templ
 - **Terminal:** `Ctrl+C` to stop `logs -f`; history with arrows; basic autocompletion (nice to have, not required)
 - **Implicit behaviors:** `run` does a `pull` if the image does not exist; a `run` that fails to publish the port leaves the container in the `Created` state
 - **Engine, Act 1:** the read-only guard (the list of mutating commands is in "Act 1 conventions"; the command does not run and the Terminal prints only `simulador: en el Acto 1 este comando está deshabilitado: no se ejecutó.`) and the per-mission question gates are engine behavior, not simulator behavior: the simulator stays honest and would run the command
+
+**Added for Act 2 (iteration 6, block B5).** Details and outputs in section 3 ("World details for Act 2", the M2.3 terminal outputs and the technical notes).
+
+- **Versions (all acts):** `docker --version` → `Docker version 29.10.1, build b0d7e6f`; `docker compose version` → `Docker Compose version v5.8.1`; label `com.docker.compose.version` = `5.8.1`.
+- **docker:**
+  - `logs`: stdout and stderr kept apart (NestJS's `ERROR` lines on stderr); the lines keep their ANSI color codes, and `grep` matches the raw text with the codes; `--since` with durations (`30s`, `10m`, `2h`).
+  - `restart` (prints the name; same ID, `StartedAt` updated, start-up appended to the logs, health back to `starting`, `RestartCount` **reset to 0**), `stop` and `start` (print the name; references 44 and 45; `start` also resets `RestartCount`), `rm` (a running container fails with the real error of reference 46; `-f` removes it and prints the name, reference act2-10), with their `container …` aliases.
+  - `exec … curl`: `-X <METHOD>` with its value parsed as a separate argument (`-X POST`, also `-XPOST` and `--request POST`), for `POST …/checkout`, besides `-s`.
+- **docker compose:**
+  - `up -d [service…]` and `--force-recreate`: interpolation of `compose.yaml` from `.env` at create time; a configuration hash per service (`com.docker.compose.config-hash`); recreate only the services whose hash changed; **create** the services that have no container (after `rm -f`: `Creating`, `Created`, `Starting`, `Started`, reference act2-11); start the services that are not running (including the exited `migrations` job on every `up -d` without names); with names, only those services and their `depends_on`: dependencies that are not running are started, those that run are reported `Running` (reference act2-09).
+  - Output: in the Terminal (a TTY), the animated progress of `reference/outputs/tty-up-d-recreates-api.txt` (`[+] up N/M`, spinner, `✔ … Running|Started`, times); without a TTY (one-shot `ssh prod-01 …`), the plain lines of references 36, 40, 42, 43, 48, act2-09 and act2-11. Compose's progress goes to **stderr**, so it is not filtered by a pipe (`docker compose up -d | grep -c Running` prints the lines and `0`, reference act2-15).
+  - `restart [service…]`: `Container <name> Restarting` / `Container <name> Started` per container (reference act2-05). With no names it restarts all six, **`lumen-migrations` included**, which runs again and exits 0 (references act2-07 and act2-08). `stop <service>` and `start <service>`.
+  - `config` showing the interpolated values (an empty value as `""`). `down` exists in the simulator (help text as reference 47) but Act 2's guard stops it; `up` without `-d` likewise.
+  - Help texts updated for Act 2: `docker compose up --help` starts as reference act2-12 (`Usage:  docker compose up [OPTIONS] [SERVICE...]`, `Create and start containers`, `Options:`…); `restart`, `stop`, `start` and `down` get their `--help` too.
+  - Global options: `-p` names the project, but commands that need the file (`up`, `config`) still look for `compose.yaml` and fail without it (reference act2-13), while `ps`, `logs` and `restart` work with `-p` alone (reference act2-14). `--project-directory <dir>` must be parsed (not implemented yet): it sets where `compose.yaml` and `.env` are looked for.
+  - Errors: `no such service: <name>` (reference 34), `no configuration file provided: not found` (references 33 and act2-13).
+- **IP rule (simulator):** every container that starts on `lumen_default` gets the **lowest free** address of the network; stopping or removing it frees the address. This gives Monday's `.5` → `.4`, the api's `.4` again in M2.3, migrations' `.5` while it runs and the worker's `.5` in the challenge (world details).
+- **Recreation (simulator):** the old container is removed and a new one created from the current configuration: new ID, the lowest free IP on `lumen_default`, empty logs that start with the app's start-up, `RestartCount` 0, health `starting` for 30 s and then `healthy` (API). During the ~4 s of the recreation the API is not reachable (nginx answers 502).
+- **Shell:** `2>&1` before a pipe (the only redirection supported; the others keep the honest message). Editors (`nano`, `vim`, `vi`, `sed`, `tee`) keep their "not available in this simulated terminal" message: Lucía edits `.env`.
+- **World effects from the engine:** a mission trigger can edit a host file (`/srv/lumen/.env`), updating its content and modification time.
+- **Browser:** the store's «Comprar» button (`POST /api/checkout`) with its confirmation and error states, and the `store.checkout` event.
+- **Engine, Act 2:** the three guards (`compose down`, `up` without `-d`, data and things outside the incident) with the Terminal line `simulador: Lucía te frenó antes de que corriera: no se ejecutó.` and exit code 1 for the whole line; "restarted in place" and "recreated with the change" (with the Compose service label) as state conditions; timed reactions (M2.3's 45 s and 60 s, the 30 s store-down check); questions asked by Caro in her own conversation; mission completion that depends on a branch (M2.3) or on a question plus state (the challenge); Primer Día's envelope strip.
