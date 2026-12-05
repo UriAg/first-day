@@ -219,7 +219,6 @@ export function useChatPlayback(
             ...(entry.to ? { to: entry.to } : {}),
           };
           setPlayed((p) => [...p, message]);
-          onDeliver.current(message);
         }
         setCursor((c) => c + 1);
       }, 0);

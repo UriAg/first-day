@@ -338,9 +338,6 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
   const chatTimes = useRef<ChatTimes | null>(null);
   chatTimes.current ??= loadChatTimes(dockerChapter.slug);
   const onDeliver = useCallback((message: PlayedMessage) => {
-    const times = chatTimes.current ?? {};
-    times[message.seq] = message.time;
-    saveChatTimes(dockerChapter.slug, times);
     if (focusedRef.current === CHAT_ID || message.from === 'me') return;
     setNotifications((prev) => [
       ...prev,
@@ -359,12 +356,14 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
     timeOf: (seq) => chatTimes.current?.[seq],
     onDeliver,
   });
-  // Messages of a save from before the times were kept get the resume time once, and keep it.
+  // Each message keeps the time it arrived (those of a save from before the times were kept get
+  // the resume time once).
   useEffect(() => {
-    const times = chatTimes.current ?? {};
-    const missing = chat.played.filter((m) => times[m.seq] === undefined);
+    const saved = chatTimes.current ?? {};
+    const missing = chat.played.filter((m) => saved[m.seq] === undefined);
     if (missing.length === 0) return;
-    for (const m of missing) times[m.seq] = m.time;
+    const times = { ...saved, ...Object.fromEntries(missing.map((m) => [m.seq, m.time])) };
+    chatTimes.current = times;
     saveChatTimes(dockerChapter.slug, times);
   }, [chat.played]);
   const [readCount, setReadCount] = useState(() => chat.played.length);
