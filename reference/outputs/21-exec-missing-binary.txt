@@ -1,0 +1,3 @@
+$ docker exec lumen-api bash
+OCI runtime exec failed: exec failed: unable to start container process: exec: "bash": executable file not found in $PATH
+[exit 127]

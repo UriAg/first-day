@@ -1,0 +1,7 @@
+$ ls -la
+total 16
+drwxr-xr-x 2 dev  dev  4096 Dec  5 05:05 .
+drwxr-xr-x 1 root root 4096 Dec  5 05:05 ..
+-rw------- 1 dev  dev     4 Dec  5 05:05 .env
+-rw-r--r-- 1 dev  dev    13 Dec  5 05:05 compose.yaml
+[exit 0]

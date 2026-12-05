@@ -1,0 +1,3 @@
+$ docker stop lumen-worker
+lumen-worker
+[exit 0]

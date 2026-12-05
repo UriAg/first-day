@@ -1,0 +1,6 @@
+$ docker run -d --name lumen-maintenance -p 80:80 nginx:1.27-alpine
+8b028c3a0ae411141d5b3c7437959fb5c6ba6be22039185757a29041a0458ac8
+docker: Error response from daemon: failed to set up container networking: driver failed programming external connectivity on endpoint lumen-maintenance (7efc6a82fb7869330fae46339f94d110406d6ddb69e13974bc7dfab27ecd34c2): Bind for 0.0.0.0:80 failed: port is already allocated
+
+Run 'docker run --help' for more information
+[exit 125]

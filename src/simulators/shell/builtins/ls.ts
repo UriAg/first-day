@@ -91,8 +91,7 @@ function sortEntries<T extends Entry>(entries: T[], opts: Options): T[] {
   return opts.reverse ? sorted.reverse() : sorted;
 }
 
-// TODO(reference): capture real `ls`, `ls -la` and `ls -lh` in /srv/lumen to compare columns,
-// ordering (locale-dependent) and the `total` line.
+// Columns, ordering and the `total` line checked against Ubuntu 24.04 (reference/outputs/shell-ls*).
 /**
  * Columns like GNU ls in a terminal: fills by column, with two spaces between them, and
  * picks the largest number of columns whose total width is less than the terminal's.

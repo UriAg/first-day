@@ -29,7 +29,8 @@ const boundary = (files, forbidden, message, extra = []) => ({
 });
 
 export default tseslint.config(
-  { ignores: ['dist', 'coverage', 'node_modules', 'chapters/*/private'] },
+  // reference/ is the real Node stack used to capture outputs, not part of the app.
+  { ignores: ['dist', 'coverage', 'node_modules', 'chapters/*/private', 'reference'] },
   js.configs.recommended,
   ...tseslint.configs.strict,
   {

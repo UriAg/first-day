@@ -48,9 +48,21 @@ export function parseOrFail(args: string[], spec: CommandSpec, out: Out): Parsed
 }
 
 /** Cobra's message for a wrong number of arguments. */
+/**
+ * Wrong number of arguments, worded as the Docker CLI (Engine 29, reference/outputs): "accepts
+ * no arguments", "requires 1 argument", "requires at most/at least N". Only the "at least"
+ * errors end in "See"; the rest end in "Run".
+ */
 function argsError(out: Out, path: string, rule: string, usage: string): number {
+  const problem = rule === 'no arguments' ? 'accepts no arguments' : `requires ${rule}`;
+  const verb = rule.startsWith('at least') ? 'See' : 'Run';
   out.err(
-    `docker: '${path}' requires ${rule}\n\nUsage:  ${usage}\n\nSee '${path} --help' for more information\n`,
+    `docker: '${path}' ${problem}
+
+Usage:  ${usage}
+
+${verb} '${path} --help' for more information
+`,
   );
   return 1;
 }
@@ -549,7 +561,7 @@ export const logs: DockerCommand = (args, env, out) => {
   const flags = parseOrFail(args, LOGS_SPEC, out);
   if (typeof flags === 'number') return flags;
   if (flags.operands.length !== 1) {
-    return argsError(out, 'docker logs', 'exactly 1 argument', 'docker logs [OPTIONS] CONTAINER');
+    return argsError(out, 'docker logs', '1 argument', 'docker logs [OPTIONS] CONTAINER');
   }
   const { world } = env;
   const found = findContainer(world, flags.operands[0] ?? '');
@@ -779,7 +791,10 @@ export const composeLs: DockerCommand = (args, env, out) => {
   const flags = parseOrFail(args, COMPOSE_LS_SPEC, out);
   if (typeof flags === 'number') return flags;
   if (flags.operands.length > 0) {
-    return argsError(out, 'docker compose ls', 'no arguments', 'docker compose ls [OPTIONS]');
+    // Compose's own Cobra message (reference/outputs).
+    out.err(`unknown command "${flags.operands[0] ?? ''}" for "docker compose ls"
+`);
+    return 1;
   }
   const all = flagBool(flags, 'all');
   const projects = new Map<string, { states: Map<string, number>; files: string }>();

@@ -1,0 +1,4 @@
+$ docker version --format '{{.Server.Version}} / {{.Client.Version}}'; docker compose version
+29.10.1 / 29.10.1
+Docker Compose version v5.8.1
+[exit 0]

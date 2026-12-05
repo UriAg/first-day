@@ -1,0 +1,4 @@
+$ docker inspect -f '{{.HostConfig.RestartPolicy.Name}}' lumen-api lumen-migrations
+unless-stopped
+no
+[exit 0]

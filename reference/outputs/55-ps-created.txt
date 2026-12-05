@@ -1,0 +1,4 @@
+$ docker ps -a --filter name=lumen-maintenance
+CONTAINER ID   IMAGE               COMMAND                  CREATED        STATUS    PORTS     NAMES
+8b028c3a0ae4   nginx:1.27-alpine   "/docker-entrypoint.…"   1 second ago   Created             lumen-maintenance
+[exit 0]

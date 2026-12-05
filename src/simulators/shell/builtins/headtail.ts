@@ -20,8 +20,8 @@ interface LineCount {
   fromOtherEnd: boolean;
 }
 
-// TODO(reference): the ‘’ quotes come from coreutils quote() with a UTF-8 locale; with LANG=C
-// they would be ''. Capture on the reference server.
+// With LANG=C.UTF-8 (Ubuntu 24.04, checked on the reference stack), coreutils writes values
+// between ‘’ and file names between ''.
 function parseCount(which: Which, raw: string, io: Io): LineCount | null {
   const match = /^([+-]?)(\d+)$/.exec(raw);
   if (match === null) {

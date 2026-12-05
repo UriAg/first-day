@@ -137,7 +137,7 @@ export function inspectContainer(
       ShmSize: 67108864,
       Runtime: 'runc',
       Memory: config.memoryLimit,
-      // TODO(reference): MemorySwap the daemon reports when only --memory / mem_limit is set.
+      // With only --memory / mem_limit the daemon reports twice the memory (reference/outputs).
       MemorySwap: config.memoryLimit ? config.memoryLimit * 2 : 0,
       NanoCpus: 0,
       CpuShares: 0,

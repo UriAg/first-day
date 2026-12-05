@@ -1,0 +1,4 @@
+$ docker restart lumen-api && docker exec lumen-api printenv PAYMENT_API_KEY
+lumen-api
+
+[exit 0]

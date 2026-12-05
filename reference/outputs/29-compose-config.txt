@@ -1,0 +1,116 @@
+$ docker compose config
+name: lumen
+services:
+  api:
+    restart: unless-stopped
+    container_name: lumen-api
+    environment:
+      DB_HOST: db
+      DB_PASSWORD: demo-db-lumen-2024
+      DB_USER: lumen
+      PAYMENT_API_KEY: demo-pay-0a1b2c3d
+      REDIS_HOST: redis
+    image: lumen-api:4f2a91c
+    networks:
+      default: null
+    build:
+      context: /srv/lumen/api
+      dockerfile: Dockerfile
+    depends_on:
+      db:
+        condition: service_started
+        required: true
+      redis:
+        condition: service_started
+        required: true
+    healthcheck:
+      test:
+        - CMD
+        - curl
+        - -f
+        - http://localhost:3000/health
+      timeout: 5s
+      interval: 30s
+      retries: 3
+  db:
+    restart: unless-stopped
+    container_name: lumen-db
+    environment:
+      MYSQL_DATABASE: lumen
+      MYSQL_PASSWORD: demo-db-lumen-2024
+      MYSQL_ROOT_PASSWORD: demo-root-lumen-2024
+      MYSQL_USER: lumen
+    image: mysql:8.0
+    networks:
+      default: null
+    volumes:
+      - type: volume
+        source: dbdata
+        target: /var/lib/mysql
+        volume: {}
+  migrations:
+    restart: "no"
+    container_name: lumen-migrations
+    command:
+      - node
+      - migrate.js
+    environment:
+      DB_HOST: db
+    image: lumen-api:4f2a91c
+    networks:
+      default: null
+    depends_on:
+      db:
+        condition: service_started
+        required: true
+  redis:
+    restart: unless-stopped
+    container_name: lumen-redis
+    image: redis:7.2
+    networks:
+      default: null
+  web:
+    restart: unless-stopped
+    container_name: lumen-web
+    image: lumen-web:4f2a91c
+    networks:
+      default: null
+    build:
+      context: /srv/lumen/web
+      dockerfile: Dockerfile
+    depends_on:
+      api:
+        condition: service_started
+        required: true
+    ports:
+      - mode: ingress
+        target: 80
+        published: "80"
+        protocol: tcp
+  worker:
+    restart: unless-stopped
+    container_name: lumen-worker
+    command:
+      - node
+      - worker.js
+    environment:
+      BATCH_MB: "0"
+      DB_HOST: db
+      REDIS_HOST: redis
+      SMTP_HOST: smtp.lumen.example
+      SMTP_PASSWORD: demo-smtp-9f8e7d
+    image: lumen-api:4f2a91c
+    mem_limit: "268435456"
+    networks:
+      default: null
+    depends_on:
+      redis:
+        condition: service_started
+        required: true
+networks:
+  default:
+    name: lumen_default
+volumes:
+  dbdata:
+    name: lumen_dbdata
+[exit 0]

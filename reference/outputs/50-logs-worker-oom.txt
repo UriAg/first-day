@@ -1,0 +1,5 @@
+$ docker logs --tail 3 lumen-worker
+[worker] batch 480/800 MB
+[worker] batch 496/800 MB
+[worker] started, batch 800 MB
+[exit 0]

@@ -1,0 +1,3 @@
+$ docker exec lumen-api /nope
+OCI runtime exec failed: exec failed: unable to start container process: exec: "/nope": stat /nope: no such file or directory
+[exit 127]

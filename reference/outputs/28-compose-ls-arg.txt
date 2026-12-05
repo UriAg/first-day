@@ -1,0 +1,3 @@
+$ docker compose ls x
+unknown command "x" for "docker compose ls"
+[exit 1]

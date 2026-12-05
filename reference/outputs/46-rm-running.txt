@@ -1,0 +1,4 @@
+$ docker rm lumen-migrations-x; docker rm lumen-api
+Error response from daemon: No such container: lumen-migrations-x
+Error response from daemon: cannot remove container "lumen-api": container is running: stop the container before removing or force remove
+[exit 1]

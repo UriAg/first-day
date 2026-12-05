@@ -60,7 +60,7 @@ exports[`golden outputs > docker exec -it demo-app sh 1`] = `
 exports[`golden outputs > docker exec demo-app bash 1`] = `
 {
   "exit": 127,
-  "stderr": "OCI runtime exec failed: exec failed: unable to start container process: exec: "bash": executable file not found in $PATH: unknown
+  "stderr": "OCI runtime exec failed: exec failed: unable to start container process: exec: "bash": executable file not found in $PATH
 ",
   "stdout": "",
 }

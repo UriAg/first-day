@@ -1,0 +1,9 @@
+$ docker ps -a
+CONTAINER ID   IMAGE               COMMAND                  CREATED          STATUS                      PORTS                                 NAMES
+0ae89fd92ce8   lumen-web:4f2a91c   "/docker-entrypoint.…"   35 seconds ago   Up 32 seconds               0.0.0.0:80->80/tcp, [::]:80->80/tcp   lumen-web
+ea02320ecbd4   lumen-api:4f2a91c   "docker-entrypoint.s…"   35 seconds ago   Exited (0) 33 seconds ago                                         lumen-migrations
+2bddafba1223   lumen-api:4f2a91c   "docker-entrypoint.s…"   35 seconds ago   Up 32 seconds               3000/tcp                              lumen-worker
+ce3874acd2fc   lumen-api:4f2a91c   "docker-entrypoint.s…"   35 seconds ago   Up 32 seconds (healthy)     3000/tcp                              lumen-api
+c6732e93739a   redis:7.2           "docker-entrypoint.s…"   35 seconds ago   Up 33 seconds               6379/tcp                              lumen-redis
+1a79b8b2f9c5   mysql:8.0           "docker-entrypoint.s…"   35 seconds ago   Up 33 seconds               3306/tcp, 33060/tcp                   lumen-db
+[exit 0]

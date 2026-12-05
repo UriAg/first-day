@@ -1,0 +1,5 @@
+$ wait_restarting; docker ps -a --filter name=lumen-worker; docker inspect -f '{{.State.Status}} {{.State.ExitCode}} {{.State.OOMKilled}} {{.RestartCount}}' lumen-worker
+CONTAINER ID   IMAGE               COMMAND                  CREATED          STATUS                                    PORTS     NAMES
+e338eb64acac   lumen-api:4f2a91c   "docker-entrypoint.s…"   34 seconds ago   Restarting (137) Less than a second ago             lumen-worker
+running 0 false 2
+[exit 0]

@@ -1,0 +1,4 @@
+$ docker ps -a --filter name=lumen-worker
+CONTAINER ID   IMAGE               COMMAND                  CREATED          STATUS                      PORTS     NAMES
+e338eb64acac   lumen-api:4f2a91c   "docker-entrypoint.s…"   52 seconds ago   Exited (137) 1 second ago             lumen-worker
+[exit 0]

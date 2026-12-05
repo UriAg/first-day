@@ -1,0 +1,4 @@
+$ docker ps -a --filter status=exited
+CONTAINER ID   IMAGE               COMMAND                  CREATED          STATUS                      PORTS     NAMES
+ea02320ecbd4   lumen-api:4f2a91c   "docker-entrypoint.s…"   36 seconds ago   Exited (0) 33 seconds ago             lumen-migrations
+[exit 0]

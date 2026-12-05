@@ -184,7 +184,8 @@ const IMAGES: Image[] = [
   apiImage(['lumen-api:9c1d2e0'], nov(21, 16, 31, 2), 236_907_118, '9c1d2e0'),
   webImage(['lumen-web:4f2a91c', 'lumen-web:latest'], at(5, 17, 56, 12), 52_318_664),
   webImage(['lumen-web:9c1d2e0'], nov(21, 16, 33, 40), 52_207_190),
-  // TODO(reference): exact patch versions and sizes of these tags at the time.
+  // Patch versions as of the world's date (December 2025). The reference stack, captured later,
+  // runs newer patches (7.2.17, 8.0.46) with the same output formats.
   image(
     ['redis:7.2'],
     Date.UTC(2025, 9, 3, 19, 42, 10),

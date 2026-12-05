@@ -1,0 +1,3 @@
+$ docker exec lumen-api printenv DB_HOST
+db
+[exit 0]
