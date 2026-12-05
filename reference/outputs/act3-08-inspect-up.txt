@@ -1,0 +1,4 @@
+$ wait_state running 1; docker inspect -f "$S" lumen-worker; docker inspect -f "$F" lumen-worker
+false 0 running false
+11 running 2026-12-05T16:35:08.463741729Z 2026-12-05T16:34:08.418985014Z
+[exit 0]

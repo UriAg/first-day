@@ -16,8 +16,8 @@
     and customers reported it; "Algo raro con los mails → worker" points to the container in M3.1;
     golden rule 1 backs the evidence guard (M3.1–M3.2) and golden rule 4 closes M3.5.
   - This file is the page as the user finds it (Prologue to Act 3). The MVP close edits it in-story
-    (script, section 4, "MVP close — the Wiki update"): the version (4f2a91c, plus how to check it),
-    the path (/srv/lumen), two runbook rows (.env/compose.yaml → docker compose up -d; Restarting →
+    (script, section 4, "MVP close — the Wiki update"): Lucía fixes the version (4f2a91c, plus how
+    to check it) and the path (/srv/lumen) herself; the user writes two runbook rows (.env/compose.yaml → docker compose up -d; Restarting →
     logs + inspect, then docker update --restart=no) and "Última edición". "Lo que todavía no
     tenemos" stays as it is.
 -->

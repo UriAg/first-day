@@ -1,0 +1,16 @@
+$ wait_state restarting 6; docker inspect -f "$F" lumen-worker; time docker stop lumen-worker; echo "stop-exit=$?"; docker inspect -f "$S $F" lumen-worker; docker ps -a --filter name=lumen-worker; echo '--- 30 s later'; sleep 30; docker inspect -f "$S $F" lumen-worker; docker ps -a --filter name=lumen-worker
+6 restarting 2026-12-05T16:39:05.413518799Z 2026-12-05T16:39:13.687279258Z
+lumen-worker
+
+real	0m0.180s
+user	0m0.015s
+sys	0m0.030s
+stop-exit=0
+true 137 exited false 6 exited 2026-12-05T16:39:05.413518799Z 2026-12-05T16:39:13.687279258Z
+CONTAINER ID   IMAGE               COMMAND                  CREATED          STATUS                                PORTS     NAMES
+4d5e97372ec7   lumen-api:4f2a91c   "docker-entrypoint.s…"   55 seconds ago   Exited (137) Less than a second ago             lumen-worker
+--- 30 s later
+true 137 exited false 6 exited 2026-12-05T16:39:05.413518799Z 2026-12-05T16:39:13.687279258Z
+CONTAINER ID   IMAGE               COMMAND                  CREATED              STATUS                        PORTS     NAMES
+4d5e97372ec7   lumen-api:4f2a91c   "docker-entrypoint.s…"   About a minute ago   Exited (137) 31 seconds ago             lumen-worker
+[exit 0]

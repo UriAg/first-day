@@ -1,0 +1,5 @@
+$ docker run -d --name status -p 8080:80 nginx
+docker: Error response from daemon: Conflict. The container name "/status" is already in use by container "437568b62a707283084d3589661bade76fc699e7b34b25ccb7924457cc34cc98". You have to remove (or rename) that container to be able to reuse that name.
+
+Run 'docker run --help' for more information
+[exit 125]

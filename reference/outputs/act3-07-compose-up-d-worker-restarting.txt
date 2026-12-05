@@ -1,0 +1,7 @@
+$ docker inspect -f '{{.State.Status}} {{.RestartCount}} {{.Id}}' lumen-worker; docker compose up -d worker; docker inspect -f '{{.State.Status}} {{.RestartCount}} {{.Id}}' lumen-worker
+restarting 11 cfce0d6c0a64f0c69baaa1a8e93ee39c3caed3653beae92ec90c2a34685602b3
+ Container lumen-redis Running 
+ Container lumen-worker Starting 
+ Container lumen-worker Started 
+restarting 11 cfce0d6c0a64f0c69baaa1a8e93ee39c3caed3653beae92ec90c2a34685602b3
+[exit 0]

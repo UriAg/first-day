@@ -1,0 +1,5 @@
+$ docker ps -a --filter name=lumen-worker; docker inspect -f "$S {{.RestartCount}}" lumen-worker
+CONTAINER ID   IMAGE               COMMAND                  CREATED         STATUS                        PORTS     NAMES
+cfce0d6c0a64   lumen-api:4f2a91c   "docker-entrypoint.s…"   5 minutes ago   Exited (137) 12 seconds ago             lumen-worker
+true 137 exited false 12
+[exit 0]

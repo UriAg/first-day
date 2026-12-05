@@ -1,0 +1,6 @@
+$ docker inspect -f '{{.State.Status}}' lumen-worker; docker stats --no-stream lumen-worker; docker inspect -f '{{.State.Status}}' lumen-worker
+restarting
+CONTAINER ID   NAME           CPU %     MEM USAGE / LIMIT   MEM %     NET I/O   BLOCK I/O   PIDS
+cfce0d6c0a64   lumen-worker   0.00%     0B / 0B             0.00%     0B / 0B   0B / 0B     0
+restarting
+[exit 0]

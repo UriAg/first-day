@@ -1,0 +1,10 @@
+$ docker inspect -f '{{.State.Status}}' lumen-worker; docker stats --no-stream; docker inspect -f '{{.State.Status}}' lumen-worker
+restarting
+CONTAINER ID   NAME           CPU %     MEM USAGE / LIMIT     MEM %     NET I/O         BLOCK I/O   PIDS
+cfce0d6c0a64   lumen-worker   0.00%     0B / 0B               0.00%     0B / 0B         0B / 0B     0
+9ce223bc1a20   lumen-web      0.00%     7.234MiB / 11.65GiB   0.06%     3.12kB / 126B   0B / 0B     7
+9b67606f611d   lumen-api      0.00%     19.43MiB / 11.65GiB   0.16%     3.16kB / 126B   0B / 0B     7
+6e85e02534e9   lumen-db       0.77%     430.8MiB / 11.65GiB   3.61%     3.33kB / 126B   0B / 0B     37
+b86bfcb72d7e   lumen-redis    0.17%     11.3MiB / 11.65GiB    0.09%     3.63kB / 126B   0B / 0B     5
+restarting
+[exit 0]

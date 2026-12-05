@@ -1,0 +1,3 @@
+$ docker update lumen-worker
+you must provide one or more flags when using this command
+[exit 1]

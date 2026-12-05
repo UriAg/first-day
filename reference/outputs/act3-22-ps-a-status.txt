@@ -1,0 +1,4 @@
+$ docker ps -a --filter name=status
+CONTAINER ID   IMAGE     COMMAND                  CREATED         STATUS    PORTS     NAMES
+437568b62a70   nginx     "/docker-entrypoint.…"   5 seconds ago   Created             status
+[exit 0]

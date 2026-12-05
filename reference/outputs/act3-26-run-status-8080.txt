@@ -1,0 +1,3 @@
+$ docker run -d --name status -p 8080:80 nginx
+0927973bfb47733675b91504932453574817cc40a0c2cbc002db87d25afb900f
+[exit 0]

@@ -1135,12 +1135,13 @@ Act 1's conventions apply unless stated here: **where a command counts** (includ
 - **Reactions** (mission ones first; act-wide ones after, with the precedence stated in the conventions):
   - **Applied before warning:** the worker is recreated with the change before the correct prediction. Lucía: _"¡Epa, me tenías que avisar antes! 😅 Igual contame: ¿qué se recreó?"_ Once. The question stays open with its title changed to _"¿Qué se recreó?"_ and its last option to _"Ninguno"_; the challenge completes when it is answered. The prediction is lost in this case (the Compose output shows it), and that is accepted: the reaction already taught golden rule 2. **Replies after the fact** (decided in iteration 7; they were empty). The correct option is what was really recreated in this mission: _"Solo `lumen-worker`"_ normally, _"Todos los contenedores"_ if it was a `--force-recreate` with no names.
 
-    | Option                       | Lucía's reply                                                                                                                                                   |
-    | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-    | Solo `lumen-worker`          | Correct: _"Eso. Y la próxima, primero avisá 😉"_. Wrong (everything was recreated): _"Fijate en la salida de Compose: ¿alguno dice `Running`?"_                 |
-    | `lumen-api` y `lumen-worker` | _"Fijate en la salida de Compose: ¿cuáles dicen `Recreated` y cuáles `Running`?"_                                                                               |
-    | Todos los contenedores       | Correct: _"Eso: con `--force-recreate`, todos. Y la próxima, primero avisá 😉"_. Wrong: _"Los que dicen `Running` en la salida de Compose no se tocaron."_       |
-    | Ninguno                      | _"Algo se recreó: fijate el CONTAINER ID de `lumen-worker` en `docker ps`, o la salida de Compose."_                                                            |
+    | Option                       | Lucía's reply                                                                                                                                              |
+    | ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+    | Solo `lumen-worker`          | Correct: _"Eso. Y la próxima, primero avisá 😉"_. Wrong (everything was recreated): _"Fijate en la salida de Compose: ¿alguno dice `Running`?"_            |
+    | `lumen-api` y `lumen-worker` | _"Fijate en la salida de Compose: ¿`lumen-api` dice `Running` o `Started`?"_                                                                               |
+    | Todos los contenedores       | Correct: _"Eso: con `--force-recreate`, todos. Y la próxima, primero avisá 😉"_. Wrong: _"Los que dicen `Running` en la salida de Compose no se tocaron."_ |
+    | Ninguno                      | _"Algo se recreó: fijate el CONTAINER ID de `lumen-worker` en `docker ps`, o la salida de Compose."_                                                       |
+
   - **Restarted the worker in place:** right after it. Lucía: _"¿Seguro que la tomó? 🤔"_ Once. No solution: it is the proof that the concept stuck.
   - **Touched the API instead:** `lumen-api` restarted in place, or a command that named `api` (`up -d api`, which reports `Running` and recreates nothing because the API's configuration did not change, `up -d --force-recreate api`, `rm -f lumen-api`…); it fires on the command, not on the state. Lucía: _"Eso tocó la API, y esa variable no la usa. ¿Quién manda los mails?"_ Once.
   - **Precedence for `docker compose up -d --force-recreate` with no names:** it recreates everyone, worker included, so it can complete the state. Only the act-wide "Recreated everything" reaction answers it; "Touched the API instead" does not fire for it. If the prediction was not answered yet, "Applied before warning" follows it.
@@ -1298,10 +1299,10 @@ Same server, images, network and `compose.yaml` as Act 2. What changed is told b
   It is Act 2's base file with both of Tuesday's edits applied.
 
 - **`/srv/lumen/compose.yaml`** is Act 2's, with the deploy's date (Friday) as its modification time. **Lucía's edit at the M3.4 trigger** (world effect, before her first line): the worker's `    mem_limit: 256m` becomes `    mem_limit: 512m`; nothing else changes; the modification time becomes the trigger's time. Like `.env` in Act 2, **Lucía edits it** (the shell has no editor) and the user applies it.
-- **The loop** (the restart manager's real rule: wait 100 ms after the first quick death, double the wait each time up to **1 minute**, and go back to 100 ms when the container ran **10 s or more** before dying):
+- **The loop** (the restart manager's real rule, captured in `reference/outputs/act3-01`/`02`/`12`/`13`: wait 100 ms after the first quick death, double the wait each time up to **1 minute**, and go back to 100 ms when the container ran **10 s or more** before dying). **`RestartCount` goes up when the container enters `Restarting`**, that is, at the death after which Docker decides to restart it, not when it starts again (act3-01: the count changes on the `restarting` line):
   - **One run of the looping worker:** start-up lines at +512, +760 and +771 ms (the world's worker start-up), `Processing invoice batch (5000 items)...` at **+1200 ms**, memory from 61.2 MiB growing 45.44 MiB/s, **killed by the kernel at +5.5 s** when it reaches 256 MiB: exit code **137**, `OOMKilled` true. A run of 5.5 s is under 10 s, so the wait keeps doubling.
   - **Midnight:** the worker had been up since Tuesday 09:41:33.9, so its first death (at **00:00:04.3**, the batch started at 00:00:00.0) came after more than 10 s of running and the first wait is 100 ms. Then: restart 1 at 00:00:04.4, waits of 0.2, 0.4, 0.8, 1.6, 3.2, 6.4, 12.8, 25.6 and 51.2 s, and **60 s from restart 11 on** (started at 00:03:41.6). From there the cycle is fixed: **5.5 s up, 60 s `Restarting`, period 65.5 s**. Restart _n_ (n ≥ 11) starts at 00:03:41.6 + 65.5 × (n − 11) s.
-  - **At 09:00:00:** restart 502 started at 08:59:42.1 and died at 08:59:47.6; restart 503 comes at **09:00:47.6**. So `docker ps` shows `Restarting (137) 12 seconds ago` and `RestartCount` is **502**, and it keeps going: 503 at 09:00:47.6, then one more every 65.5 s. In each cycle the worker is `Up` 5.5 s (about 8 % of the time) and `Restarting (137) N seconds ago` the other 60 s (N from 0 to 59; never "About a minute").
+  - **At 09:00:00:** restart 502 started at 08:59:42.1 and died at 08:59:47.6. That was the 503rd death (the midnight one plus one after each of the 502 restarts), so **`RestartCount` is 503** and `docker ps` shows `Restarting (137) 12 seconds ago`. Restart 503 comes at **09:00:47.6** (the count does not change then); it dies at 09:00:53.1 and the count becomes 504; then +1 every 65.5 s. In each cycle the worker is `Up` 5.5 s (about 8 % of the time: `Up Less than a second`, `Up 1 second`, `Up 2 seconds`…, as act3-09) and `Restarting (137) … ago` the other 60 s (`Less than a second ago`, `1 second ago`, `2 seconds ago` … `59 seconds ago`; never "About a minute").
   - The IP stays `172.18.0.5`: each death frees it and each start takes the lowest free address, which is that one again.
 - **What `docker ps -a` shows at 09:00** (Docker's rounding: hours round to the nearest):
   - `lumen-worker`: CREATED `23 hours ago` (`24 hours ago` from 09:11:30.9), STATUS `Restarting (137) 12 seconds ago`. PORTS is **empty** while `Restarting` and `3000/tcp` while `Up`: the same image shows `3000/tcp` in reference 02 and an empty column in reference 49, so it is the state.
@@ -1309,9 +1310,9 @@ Same server, images, network and `compose.yaml` as Act 2. What changed is told b
   - `lumen-web`: `Up 4 days` (Friday's deploy). `lumen-redis` and `lumen-db`: `Up 3 weeks`.
   - `lumen-migrations`: `Exited (0) 23 hours ago`. Same container since Friday, so `docker logs lumen-migrations` shows **four runs** (Friday, Monday, and Tuesday twice).
   - `RestartCount` is 0 everywhere except the worker.
-- **The worker's state, by phase** (what `inspect` shows; the field values are Docker's, reference 49 for the running phase):
-  - **`Restarting`** (60 s of each cycle): `State.Status` `restarting`, `Running` true, `Restarting` true, `OOMKilled` **true**, `ExitCode` **137**, `Pid` 0, `FinishedAt` the last death, `StartedAt` the last start. `docker ps` without `-a` lists it (a restarting container counts as running).
-  - **`Up`** (5.5 s): `State.Status` `running`, `Restarting` false, `OOMKilled` **false**, `ExitCode` **0**: Docker clears both when it starts the container again (reference 49: `running 0 false 2`).
+- **The worker's state, by phase** (what `inspect` shows; captured):
+  - **`Restarting`** (60 s of each cycle): `State.Status` `restarting`, `Running` true, `Restarting` true, `OOMKilled` **true**, `ExitCode` **137**, `Pid` 0, `FinishedAt` the last death, `StartedAt` the last start. `-f '{{.State.OOMKilled}} {{.State.ExitCode}} {{.State.Status}} {{.State.Restarting}}'` prints `true 137 restarting true` (act3-03). `docker ps` without `-a` lists it, with an empty PORTS column (act3-04).
+  - **`Up`** (5.5 s): the same template prints `false 0 running false`: Docker clears `OOMKilled` and `ExitCode` when it starts the container again (act3-08, reference 49).
   - Always: `HostConfig.Memory` `268435456`, `HostConfig.MemorySwap` `536870912` (reference 11), `HostConfig.RestartPolicy.Name` `unless-stopped`.
 - **The worker's logs** (same NestJS format and colors as the rest of the world; `docker logs` keeps every run of the same container): Tuesday's start-up at 09:41:34, the email lines of the 15-minute cycle all day (bigger counts during the promo, `Sent 21 order confirmation emails`…), then at midnight `LOG [InvoiceJob] Processing invoice batch (5000 items)...` and nothing else, and then **502 cycles of four lines**, each cut off with no error. `docker logs lumen-worker --tail 8` at 09:00 (colors omitted):
 
@@ -1327,6 +1328,7 @@ Same server, images, network and `compose.yaml` as Act 2. What changed is told b
   ```
 
   The pid is 1 in every run (the container's process starts as PID 1 each time). The timestamps a minute apart are the backoff, visible in the log.
+
 - **Why the emails never go out.** The worker handles both queues in one process, and at start-up it resumes the pending invoice batch first and only then sends the pending emails. In the loop it never gets past the batch.
 - **Redis** (`lumen-redis`, plain lists):
   - `queue:emails`: one item per paid order, pushed by the API. **287 at 09:00:00** (every order since midnight), and it keeps growing with the customers' purchases (the same deterministic traffic as Acts 1 and 2, about one paid order every two minutes in the morning) and with the user's own purchases in the store.
@@ -1338,7 +1340,8 @@ Same server, images, network and `compose.yaml` as Act 2. What changed is told b
   - **prod-01 has 2 vCPUs** (consistent with `lumen-web`'s two nginx worker processes in its start-up log). The worker's CPU is about 98 % while it loads a batch, under 1 % idle; the others under 1 %.
   - PIDS: `lumen-api` 7, `lumen-worker` 7 (reference 51), `lumen-web` 3 (master + 2 workers), `lumen-redis` 5, `lumen-db` 37, a standalone `nginx` 3.
   - NET I/O and BLOCK I/O: cumulative since the container started, plausible and growing with the traffic (implementation data).
-  - **A `Restarting` container in `docker stats --no-stream`:** all zeros (`0.00%`, `0B / 0B`, `0.00%`, `0B / 0B`, `0B / 0B`, `0`): between attempts there is no process to measure, and the daemon answers a one-shot request for a restarting container with empty stats. ⚠️ verify (moby's `ContainerStats` returns an empty `StatsJSON` when the container is not running or is restarting and `Stream` is false).
+  - **A `Restarting` container in `docker stats --no-stream`:** all zeros, `lumen-worker   0.00%     0B / 0B               0.00%     0B / 0B         0B / 0B     0` (act3-05): between attempts there is no process to measure. A stopped container (only listed with `-a`) shows the same zeros.
+  - PIDS scale with the CPUs for nginx (master + one worker per CPU): prod-01's 2 vCPUs give 3 for `lumen-web` and for a standalone `nginx` (the captures, on 6 CPUs, show 7).
 - **The store.** Purchases work (201, Act 2 fixed it); the customer sees _"¡Listo! Tu compra está confirmada. Pedido #<n>."_ and nothing about the email: the Browser has no mailbox, so the missing emails are only told by Caro and seen in Redis and in the worker.
 - **Images:** Act 2's. `nginx` is **not** on the server at the start: M3.5's `docker run` pulls it. The simulated registry has `nginx:latest`, `nginx:alpine`, `nginx:1.27` and `nginx:1.27-alpine` (and the world's own images); see section 7 for any other tag.
 - **Browser addresses on prod-01** (added for M3.5):
@@ -1346,6 +1349,9 @@ Same server, images, network and `compose.yaml` as Act 2. What changed is told b
   - `http://prod-01.lumen.example:<port>` → the container published on that host port, if any. If none, the Browser's error page: _"No se puede acceder a este sitio · prod-01.lumen.example rechazó la conexión."_
   - `http://prod-01:<port>` (the bare alias) → _"No se puede acceder a este sitio · No se encontró la dirección de prod-01."_ `prod-01` is an alias in `~/.ssh/config`, which only `ssh` reads (Prologue).
   - `https://prod-01.lumen.example:<port>` on a plain HTTP port → _"No se puede establecer una conexión segura con prod-01.lumen.example."_
+  - A published port whose container port has nothing listening (`-p 8080:8080` on nginx), or a port published only on `127.0.0.1` (`-p 127.0.0.1:8080:80`) → the same _"rechazó la conexión"_ page. prod-01 is native Linux: the DNAT rule sends the packet to the container, which answers with a reset (act3-34, from inside the VM, gets `Could not connect to server`; act3-33's empty reply is Docker Desktop's Windows forwarding, not prod-01's case).
+  - `http://localhost:<port>` → _"rechazó la conexión"_: `localhost` in the Browser is the notebook, which runs nothing.
+  - Containers log the **notebook's address** as the client of each Browser request (the same address the world already uses for the user's visits), not `172.17.0.1` (that gateway address in act3-29 comes from Docker Desktop's forwarding).
   - The notebook reaches prod-01's published ports directly: there is no firewall between them in Lumen's small setup (the Manual says, in one sentence, that many real servers have one).
 
 #### The Map in Act 3
@@ -1353,7 +1359,7 @@ Same server, images, network and `compose.yaml` as Act 2. What changed is told b
 Act 2's Map (boxes, the project frame, the `.env` node) plus these pieces. As always, each one appears when the user **discovers** it with a command, never before.
 
 - **The loop on the worker box.** While `Restarting`, the box blinks red and yellow with _"Restarting (137)"_ and a countdown _"próximo intento en 41 s"_ (the live backoff wait); on each policy restart it turns green with _"Up 2 s"_ and a ↻ pulse. Revealed by the first listing or inspect that shows the worker after the act starts.
-- **Restart counter.** A badge _"↻ 502"_ on the worker box, live (it ticks on every policy restart). Revealed when the user reads `RestartCount` (any inspect that shows it). A manual `restart`/`start` sets it to 0 with a short "reset" flash.
+- **Restart counter.** A badge _"↻ 503"_ on the worker box, live: it ticks when the worker **enters** `Restarting` (that is when `RestartCount` changes). Revealed when the user reads `RestartCount` (any inspect that shows it). A manual `docker restart` sets it to 0 with a short "reset" flash; `stop`, `kill` and `update` leave it as it is.
 - **Memory bar.** Inside the worker box: _"memoria 198 / 256 MiB"_, filling during each run. At the limit the box **explodes**: a red flash with _"OOM · SIGKILL (137)"_ and the bar empties; the countdown follows. Revealed when the user sees memory evidence: `OOMKilled` true, `HostConfig.Memory`, or a `docker stats` line of the worker. Before that the user only sees the blinking box, so the Map does not answer M3.2. Other boxes get a memory bar only when the user runs `docker stats` (their bar has no limit mark: _"118 MiB · sin límite"_).
 - **The worker's envelope (Act 3 form).** The frozen envelope of Act 2, now for the configuration that changes in this act. Title _"Sobre de `lumen-worker`"_; rows `mem_limit` and `restart`; columns _"En el contenedor"_ (its `HostConfig` now) and _"En el `compose.yaml`"_ (the file on disk). Red rows when they differ.
   - It opens in M3.3 when `docker update` changes a row (`restart`: `no` vs `unless-stopped`), with a stamp on that row: _"cambiado con `docker update`"_. Caption: _"`docker update` abre el sobre para cambiar unas pocas cosas, sin recrear el contenedor."_
@@ -1366,7 +1372,7 @@ Act 2's Map (boxes, the project frame, the `.env` node) plus these pieces. As al
 
 Act 2's conventions apply unless stated here: where a command counts (aliases, IDs, Compose forms), gated questions and their default disabled text, answering, hints, Manual unlocks on mission close, the Docker-on-the-notebook reaction, two people in Charla (**Caro** is already known; her conversation keeps Act 2's look), mutations allowed, "restarted in place", world effects at a trigger, and **no time-of-day references** (the clock runs from 09:00; "anoche", "esta noche" and "a la medianoche" are fine).
 
-- **Restarted by policy.** The daemon restarts a container on its own when its process ends and its policy says so; the simulator emits `container.restarted` with `policy: true`, increments `RestartCount`, and applies the backoff above. It is not a "restart in place" for any mission (that term stays for the user's commands).
+- **Restarted by policy.** When a process ends and its policy says so, the daemon puts the container in `Restarting` (here `RestartCount` + 1) and starts it again after the backoff wait; the simulator emits `container.restarted` with `policy: true` at that start. It is not a "restart in place" for any mission (that term stays for the user's commands).
 - **Loop cut.** The worker will not be restarted by Docker again: its `HostConfig.RestartPolicy.Name` is `no`, **or** it was stopped by the user (`docker stop`, `docker kill`, `docker compose stop worker`, any form) and is not running, **or** it was removed, **or** it has run 10 s in a row with a memory limit raised by `docker update` (the batch fits, so it stopped dying). A pending restart already scheduled does not undo it (see M3.3).
 - **Worker applied.** `lumen-worker` is running (not `restarting`), carries the Compose labels of project `lumen` and service `worker`, its ID differs from the one it had at the M3.4 trigger, and its `HostConfig.Memory` is `536870912` (512 MiB). Any Compose route counts: `up -d`, `up -d worker`, `--force-recreate`, `rm -f` + `up -d`. A `docker update --memory` on the old container does not.
 - **Questions checked against live state.** Some correct options are computed when the user answers, from what the user saw (the last relevant output on screen) or from the world: stated per question.
@@ -1391,7 +1397,8 @@ Act 2's conventions apply unless stated here: where a command counts (aliases, I
 - **Restarted the whole project:** `docker compose restart` with no names (from M3.3 on). Act 2's text.
 - **Removed the worker** (from M3.3 on; before, guard 5): `docker rm -f lumen-worker` (or `stop` + `rm`) succeeded. M3.3 has its own variant; elsewhere: _"¡Uh! Borraste `lumen-worker`, y con él sus logs. Su receta sigue en el `compose.yaml`, así que `docker compose up -d` desde `/srv/lumen` lo vuelve a crear."_ In the challenge, without the command: _"¡Uh! Borraste `lumen-worker`. Su receta sigue en el `compose.yaml`."_ Once per act.
 - **Patched by hand:** a `docker update` with `--memory`/`-m` or `--memory-swap` on the worker succeeded before the worker is applied (M3.1 to M3.4). Lucía: _"Eso le cambia la memoria a este contenedor, sí. Pero el `compose.yaml` no se entera: el día que Compose lo recree, vuelve a lo que diga el archivo. El cambio va en el archivo."_ Between the M3.3 and M3.4 triggers she adds: _"Ya lo estoy haciendo yo."_ Once per act. With a limit the batch fits in (it peaks at 402 MiB), the next run survives and the loop stops on its own: that counts as _loop cut_ for M3.3 (with its own closing line), but never as _worker applied_ for M3.4.
-- **The scheduled restart:** after a `docker update --restart=no` of the worker, Docker restarts it **once more** by policy (the restart that was already scheduled before the update). Lucía: _"Tranqui: ese reinicio ya estaba agendado antes del `update`, y Docker lo cumple igual. Cuando vuelva a morir, queda abajo."_ Once. ⚠️ verify (see the technical notes: if a real daemon cancels the pending restart on `update`, the simulator does not restart it and this reaction never fires).
+- **The scheduled restart:** after a `docker update --restart=no` during the wait, Docker still starts the worker **once more** (the restart already scheduled), without adding to `RestartCount`, and on that run's death it stays `Exited (137)` (act3-10, act3-11). The reaction fires when the user sees it `Up` or `Restarting` after the update. Lucía: _"Tranqui: ese reinicio ya estaba agendado antes del `update`, y Docker lo cumple igual. Cuando vuelva a morir, queda abajo."_ Once.
+- **Recreated before the change:** `docker compose up -d --force-recreate worker` (or `rm -f` + `up -d`) from M3.3 until the M3.4 trigger. The new container gets what the file says, still 256 MB, and dies at its first run. Lucía: _"Lo recreaste con lo que dice el archivo, que todavía es 256 MB: va a volver a morir. Y los logs de anoche se fueron con el contenedor viejo."_ Once. (In M3.1–M3.2, guard 5 stops it.)
 - **The store is down:** Act 2's (Caro), for completeness; with guard 4 it should not fire.
 
 ### M3.1 — "Algo está mal"
@@ -1401,7 +1408,7 @@ Act 2's conventions apply unless stated here: where a command counts (aliases, I
 - **Goal:** spot the container with problems and how bad it is.
 - **Guide text** (Primer Día, Misión tab): _"Fijate en prod-01 qué contenedor anda mal y cuántas veces se reinició."_
 - **New concepts:** the `Restarting` state (a restart-policy loop); `RestartCount`.
-- **Expected path:** `docker ps` → `lumen-worker … Restarting (137) 12 seconds ago` → `docker inspect -f '{{.RestartCount}}' lumen-worker` → `502`.
+- **Expected path:** `docker ps` → `lumen-worker … Restarting (137) 12 seconds ago` → `docker inspect -f '{{.RestartCount}}' lumen-worker` → `503`.
 - **Alternative paths:** `docker compose ps`; `docker ps -a`; `docker ps --filter status=restarting`; a full `docker inspect lumen-worker` (both answers are in it); `-f '{{.State.Status}} {{.RestartCount}}'`. Catching it `Up` is possible (about 8 % of the time): CREATED `23 hours ago` with STATUS `Up 3 seconds` is the same evidence, and question 1's options cover it.
 - **Validation:** two answers, each after looking at the system (gates below).
 - **Map:** the worker box blinks with its countdown; the ↻ counter appears on the `RestartCount` read.
@@ -1416,22 +1423,22 @@ Act 2's conventions apply unless stated here: where a command counts (aliases, I
   4. Lucía: _"Fijate qué pasa en prod-01."_
 - **Question 1** (Lucía) _"¿Qué encontraste?"_ — sent after line 4; options offered, after the trigger, once the user saw the worker's state: a listing with the STATUS column that includes `lumen-worker` (`docker ps` any flags, unless `--format` leaves STATUS out; `docker compose ps`), or a `docker inspect lumen-worker` that showed `State` (full, `{{.State.Status}}`, `{{json .State}}`).
 
-  | Option                                                              | Lucía's reply                                                                                                                                                                                         |
-  | ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | **`lumen-worker` se cae y Docker lo vuelve a arrancar, una y otra vez** ✅ | _"Eso: `Restarting` quiere decir que su proceso murió y que Docker lo va a volver a arrancar, porque su política es `unless-stopped`. Es el que manda los mails."_ → question 2                       |
-  | `lumen-worker` está frenado                                         | _"Frenado sería `Exited`, y ahí se queda. Este no se queda quieto: mirá bien la palabra de su STATUS."_                                                                                              |
-  | Está todo bien: todos dicen `Up`                                    | _"Mirá `lumen-worker`: CREATED y STATUS juntos. Lo crearon hace casi un día y está arriba hace unos segundos. ¿Qué pasó en el medio? Volvé a mirar en un ratito."_                                     |
-  | La API: los mails salen de ahí                                      | _"Los mails los manda el worker, lo dice la wiki 😉 Y la API está `healthy`. Mirá bien la lista."_                                                                                                    |
+  | Option                                                                     | Lucía's reply                                                                                                                                                                   |
+  | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | **`lumen-worker` se cae y Docker lo vuelve a arrancar, una y otra vez** ✅ | _"Eso: `Restarting` quiere decir que su proceso murió y que Docker lo va a volver a arrancar, porque su política es `unless-stopped`. Es el que manda los mails."_ → question 2 |
+  | `lumen-worker` está frenado                                                | _"Frenado sería `Exited`, y ahí se queda. Este no se queda quieto: mirá bien la palabra de su STATUS."_                                                                         |
+  | Está todo bien: todos dicen `Up`                                           | _"Mirá `lumen-worker`: CREATED y STATUS juntos. Lo crearon hace casi un día y está arriba hace unos segundos. ¿Qué pasó en el medio? Volvé a mirar en un ratito."_              |
+  | La API: los mails salen de ahí                                             | _"Los mails los manda el worker, lo dice la wiki 😉 Y la API está `healthy`. Mirá bien la lista."_                                                                              |
 
 - **Question 2** (Lucía) _"¿Y cuántas veces lo reinició Docker?"_ — sent right after question 1 is answered correctly; options offered, after the trigger, once an inspect of the worker showed `RestartCount` (full JSON, `-f` with `.RestartCount`, `{{json .}}`).
 - **Disabled text:** _"Vas a poder responder cuando lo hayas mirado en la ficha del contenedor."_
 
-  | Option                | Lucía's reply                                                                                                                                                                                                                   |
-  | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | **Más de 500** ✅     | _"Más de 500 veces desde la medianoche 😱 Cada vez que muere, Docker lo levanta, y entre intento e intento espera un poco más, hasta un minuto. Así toda la noche, y nadie se enteró."_                                          |
-  | Ninguna: está `Up`    | _"Fijate el número que devuelve `RestartCount` en su ficha."_                                                                                                                                                                  |
-  | Una o dos             | _"Mirá el número exacto: `RestartCount`, en su ficha."_                                                                                                                                                                       |
-  | No se puede saber     | _"Docker lo cuenta: está en la ficha del contenedor."_                                                                                                                                                                         |
+  | Option             | Lucía's reply                                                                                                                                                                           |
+  | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | **Más de 500** ✅  | _"Más de 500 veces desde la medianoche 😱 Cada vez que muere, Docker lo levanta, y entre intento e intento espera un poco más, hasta un minuto. Así toda la noche, y nadie se enteró."_ |
+  | Ninguna: está `Up` | _"Fijate el número que devuelve `RestartCount` en su ficha."_                                                                                                                           |
+  | Una o dos          | _"Mirá el número exacto: `RestartCount`, en su ficha."_                                                                                                                                 |
+  | No se puede saber  | _"Docker lo cuenta: está en la ficha del contenedor."_                                                                                                                                  |
 
   The count is always above 500 here: guard 5 stops anything that would reset it before M3.3.
 
@@ -1462,31 +1469,32 @@ Act 2's conventions apply unless stated here: where a command counts (aliases, I
 - **Chat:**
   1. _"Más de 500 reinicios, y ni una alerta 😬"_
   2. _"Ahora lo importante: ¿qué lo mata?"_
-- **Question 1** _"¿Qué lo mata?"_ — options offered, after the trigger, once the user saw `OOMKilled` with the value `true` for the worker (full inspect, `{{json .State}}`, `-f '{{.State.OOMKilled}}'`, any template that prints it).
+- **Question 1** _"¿Qué lo mata?"_ — options offered once the user has seen `OOMKilled` with the value `true` for the worker **at any point in the act** (full inspect, `{{json .State}}`, `-f '{{.State.OOMKilled}}'`, any template that prints it); seen before the trigger, they appear at once.
+- **Fallback (no dead end).** If the worker no longer loops (stopped while `Up`, or patched with `update -m`), its `OOMKilled` now reads `false`, and `true` was never seen, the proof cannot be seen any more. Then the options open with the remaining evidence: a read of the worker's logs in this act that showed a run cut with no error, **and** either a 137 seen for the worker (`Restarting (137)` or `Exited (137)` in a listing, `ExitCode` 137) or its memory limit read (`HostConfig.Memory`, `mem_limit` in `compose.yaml` or `compose config`). Lucía sends first: _"Lo frenaste antes de que lo viéramos en la ficha. Igual hay pistas: el log se corta sin error y salió con 137. ¿Qué lo mata?"_ The correct reply then says _"Eso: con esas pistas, memoria."_ instead of _"Eso: `OOMKilled: true`."_; the rest is the same.
 - **Disabled text:** _"Vas a poder responder cuando tengas una prueba de qué lo mata."_
 
-  | Option                                                 | Lucía's reply                                                                                                                                                                                                  |
-  | ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | **Se queda sin memoria y el kernel lo mata (OOM)** ✅ | _"Eso: `OOMKilled: true`. Se pasa de su límite de memoria y el kernel lo mata con SIGKILL, la señal 9: 128 + 9 = 137. En el `compose.yaml` tiene `mem_limit: 256m`."_ → question 2                             |
-  | Tira un error y se cae                                 | _"¿Qué error? Fijate en los logs: cada arranque termina en `Processing invoice batch…` y después… nada."_                                                                                                       |
-  | Alguien lo frena con `docker stop`                     | _"Si alguien lo frenara, Docker no lo volvería a arrancar: `unless-stopped` respeta un stop a mano. Y `stop` primero pide por las buenas, con SIGTERM."_                                                       |
-  | Redis no le contesta                                   | _"Si fuera Redis, lo diría: en cada arranque el log dice `Connected to Redis`."_                                                                                                                               |
+  | Option                                                | Lucía's reply                                                                                                                                                                      |
+  | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | **Se queda sin memoria y el kernel lo mata (OOM)** ✅ | _"Eso: `OOMKilled: true`. Se pasa de su límite de memoria y el kernel lo mata con SIGKILL, la señal 9: 128 + 9 = 137. En el `compose.yaml` tiene `mem_limit: 256m`."_ → question 2 |
+  | Tira un error y se cae                                | _"¿Qué error? Fijate en los logs: cada arranque termina en `Processing invoice batch…` y después… nada."_                                                                          |
+  | Alguien lo frena con `docker stop`                    | _"Si alguien lo frenara, Docker no lo volvería a arrancar: `unless-stopped` respeta un stop a mano. Y `stop` primero pide por las buenas, con SIGTERM."_                           |
+  | Redis no le contesta                                  | _"Si fuera Redis, lo diría: en cada arranque el log dice `Connected to Redis`."_                                                                                                   |
 
 - **Question 2** _"¿Y por qué no dejó ni un error en los logs?"_ — sent right after question 1 is answered correctly; options offered at once.
 
-  | Option                                                              | Lucía's reply                                                                                                                                                                                                          |
-  | ------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | **Porque SIGKILL lo corta en seco: no llega a escribir nada** ✅    | _"Exacto. Cuando un log se corta sin error y el código es 137, sospechá de la memoria. Y fijate que los logs de todos los arranques siguen ahí: viven con el contenedor, aunque se reinicie."_                          |
-  | Porque los logs se borran en cada reinicio                          | _"No: están todos los arranques, uno atrás del otro. Los logs viven con el contenedor; se van si lo borrás o lo recreás."_                                                                                              |
-  | Porque el worker escribe los errores en otro lado                   | _"Escribe en stdout y stderr, como la API. El tema es que no llegó a escribir nada: ¿cuánto tiempo le da SIGKILL?"_                                                                                                    |
+  | Option                                                           | Lucía's reply                                                                                                                                                                                  |
+  | ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | **Porque SIGKILL lo corta en seco: no llega a escribir nada** ✅ | _"Exacto. Cuando un log se corta sin error y el código es 137, sospechá de la memoria. Y fijate que los logs de todos los arranques siguen ahí: viven con el contenedor, aunque se reinicie."_ |
+  | Porque los logs se borran en cada reinicio                       | _"No: están todos los arranques, uno atrás del otro. Los logs viven con el contenedor; se van si lo borrás o lo recreás."_                                                                     |
+  | Porque el worker escribe los errores en otro lado                | _"Escribe en stdout y stderr, como la API. El tema es que no llegó a escribir nada: ¿cuánto tiempo le da SIGKILL?"_                                                                            |
 
 - **Hints:**
   1. _"El 137 es una pista: un código mayor a 128 es 128 más el número de la señal que terminó el proceso. ¿Qué señal es la 9, y quién la manda sin avisar? Mirá también qué dice el worker justo antes de morir."_
-  2. _"`docker logs lumen-worker --tail 30`: fijate cómo termina cada arranque. Después, su ficha: `docker inspect -f '{{.State.OOMKilled}}' lumen-worker` dice si lo mató el kernel por memoria. Miralo mientras está `Restarting`."_
+  2. _"`docker logs lumen-worker --tail 30`: fijate cómo termina cada arranque. Después, su ficha: `docker inspect -f '{{.State.OOMKilled}}' lumen-worker` dice si lo mató el kernel por memoria. Miralo mientras está `Restarting`."_ **Variant** when the worker no longer loops and `OOMKilled` reads `false`: _"`docker logs lumen-worker --tail 30`: fijate cómo termina cada arranque. Y su límite de memoria: `docker inspect -f '{{.HostConfig.Memory}}' lumen-worker`, o `mem_limit` en el `compose.yaml`."_
   3. _"Los logs repiten lo mismo: `Worker started`, `Processing invoice batch (5000 items)...` y el arranque siguiente, sin ningún error. `docker inspect -f '{{.State.OOMKilled}}' lumen-worker` devuelve `true`: se pasó de su límite de memoria, 256 MB (`mem_limit: 256m` en el `compose.yaml`, `268435456` bytes en `{{.HostConfig.Memory}}`), y el kernel lo mató con SIGKILL: 128 + 9 = 137. Un proceso que muere así no llega a escribir nada. Respuestas: «Se queda sin memoria y el kernel lo mata (OOM)» y «Porque SIGKILL lo corta en seco»."_
 - **Reactions:**
-  - **`OOMKilled` read as `false`:** the user's output showed `false` for the worker (it was in its `Up` phase). Lucía: _"Ojo: ese dato habla de la última vez que terminó, y Docker lo limpia cada vez que lo vuelve a arrancar. Lo agarraste justo andando: mirá de nuevo cuando esté `Restarting`."_ Once.
-  - **`stats` in a gap:** a `docker stats --no-stream` showed the worker at `0B / 0B` (it was `Restarting`). Lucía: _"En cero, porque justo estaba entre un intento y otro: no hay proceso que medir."_ Once. ⚠️ depends on the `stats` verification in the world details.
+  - **`OOMKilled` read as `false`:** the user's output showed `false` for the worker (it was in its `Up` phase). Lucía: _"Ojo: ese dato habla de la última vez que terminó, y Docker lo limpia cada vez que lo vuelve a arrancar. Lo agarraste justo andando: mirá de nuevo cuando esté `Restarting`."_ Once. **Variant** when the worker no longer loops (it will not be `Restarting` again): _"Ojo: ese dato habla de la última vez que terminó, y esta vez terminó de otra forma. Las pistas de anoche siguen en sus logs."_ (Then the fallback above applies.)
+  - **`stats` in a gap:** a `docker stats --no-stream` showed the worker at `0B / 0B` (it was `Restarting`, act3-05). Lucía: _"En cero, porque justo estaba entre un intento y otro: no hay proceso que medir."_ Once.
   - Guard 5 and the act-wide ones.
 - **Manual:** `exit-137-oom` — _"Código 137: lo mató el kernel"_ · `memory-limits` — _"Límites de memoria"_.
 
@@ -1510,35 +1518,33 @@ Act 2's conventions apply unless stated here: where a command counts (aliases, I
   1. _"Eso. Anoche hubo ofertas, y el batch de facturas de medianoche juntó 5000, cuando normalmente son unas 300. El worker las carga todas en memoria y no entran en 256 MB."_
   2. _"Como el batch quedó sin terminar, cada vez que arranca lo vuelve a agarrar y muere a la mitad. Y los mails esperan atrás de las facturas: por eso no salen."_
   3. _"Le voy a subir la memoria en el `compose.yaml`. Mientras, cortá el loop: que Docker deje de levantarlo. Sin borrar nada, que los logs nos sirven."_
-  - **Variant** if the loop was already cut: lines 1 and 2, then _"Y veo que ya lo frenaste 😉 Le subo la memoria en el `compose.yaml`."_ and the mission closes with the matching closing line.
+  - **Variants** if the loop was already cut (lines 1 and 2 stay; line 3 changes by path, and the mission closes with the matching closing line):
+    - Policy changed (`update --restart=no`): _"Y veo que ya le sacaste la política de reinicio 😉 Le subo la memoria en el `compose.yaml`."_
+    - Stopped (`stop`, `kill`, `compose stop`): _"Y veo que ya lo frenaste 😉 Le subo la memoria en el `compose.yaml`."_
+    - Memory raised by hand (`update -m`, loop cut by a run that survived): _"Y veo que ya le subiste la memoria a mano 😉 Eso quedó en el contenedor, no en el archivo: lo paso al `compose.yaml`."_
+    - Removed (`rm -f`): _"Y el loop ya está cortado, porque lo borraste. Le subo la memoria en el `compose.yaml` y Compose lo crea de nuevo."_
 - **Terminal outputs:**
   - `docker update --restart=no lumen-worker` and `docker update --restart no lumen-worker` print `lumen-worker`, exit 0 (reference 52). The container is not recreated: same ID, logs, `RestartCount`. `inspect -f '{{.HostConfig.RestartPolicy.Name}}'` → `no`.
-  - If it was `Up` at that moment: it dies at the end of its 5.5 s run and stays `Exited (137)`. If it was `Restarting`: the restart already scheduled still happens (one more run, `RestartCount` + 1), and on that death it stays `Exited (137)`. ⚠️ verify (technical notes). Either way, at most about 66 s.
-  - `docker stop lumen-worker` while `Restarting`: prints `lumen-worker` at once; the pending restart is cancelled and the container is `Exited (137)` with its last death's `FinishedAt`. While `Up`: SIGTERM, the worker exits cleanly in about 300 ms, `Exited (0)` (Lumen's Node apps exit 0 on SIGTERM, as the API in Act 2). ⚠️ verify the restarting case (technical notes).
-  - `docker kill lumen-worker` while `Restarting`: prints `lumen-worker`, same result as `stop`. While `Up`: `Exited (137)` (SIGKILL), `OOMKilled` false. ⚠️ verify the restarting case.
+  - If it was `Up` at that moment: it dies at the end of its 5.5 s run and stays `Exited (137)`. If it was `Restarting`: the restart already scheduled still happens once (one more run of 5.5 s), **without** adding 1 to `RestartCount` (the count only grows when it enters `Restarting`, and with `no` it never does again); on that death it stays `Exited (137)` (act3-10, act3-11). Either way, at most about 66 s.
+  - `docker stop lumen-worker`, `docker kill lumen-worker` or `docker container kill lumen-worker` while `Restarting`: immediate, prints `lumen-worker`, exit 0. The pending restart is cancelled and the container stays `Exited (137)` with its last death's `StartedAt`/`FinishedAt`; `OOMKilled` stays `true`; it never comes back (act3-14, act3-15). `docker compose stop worker` in the same phase prints ` Container lumen-worker Stopping` and ` Container lumen-worker Stopped` (plain, without a TTY), exit 0, same result (act3-16).
+  - `docker stop lumen-worker` while `Up`: SIGTERM, the worker exits cleanly in about 300 ms, `Exited (0)` (Lumen's Node apps exit 0 on SIGTERM, as the API in Act 2). `docker kill lumen-worker` while `Up`: SIGKILL, `Exited (137)`, `OOMKilled` `false` (it was not the kernel).
   - Once it is down, `docker ps` no longer lists it; `docker ps -a` shows `Exited (137) N seconds ago` (or `Exited (0)` after a `stop` that caught it `Up`).
 - **Closing** (depends on the path):
   - `update --restart=no`: _"Listo, sin loop. Y fijate que no lo recreaste: mismo contenedor, mismos logs, mismo contador. `docker update` cambia unas pocas cosas de la ficha en el lugar."_
   - Stopped (`stop`, `kill`, `compose stop`): _"Listo, frenado. Ojo con la diferencia: `stop` lo frena ahora, pero su política sigue siendo `unless-stopped`, y si alguien lo arranca, el loop vuelve. Con `docker update --restart=no` cambiás la política misma, sin recrearlo."_
   - Removed: the reaction below, then _"Bueno, el loop está cortado. Compose lo va a crear de nuevo cuando apliquemos el cambio."_
   - Patched with `docker update --memory` (it stopped dying): _"Bueno, con eso dejó de morirse y el loop se cortó solo. Pero es un parche en el contenedor: el archivo sigue diciendo 256. Lo cambio ahí y lo aplicamos prolijo."_
-- **Follow-up question** (Lucía, after the closing line) _"Pregunta de repaso, ya que estamos: con `docker update`, ¿le podrías haber cambiado la `SMTP_PASSWORD` ayer, sin recrearlo?"_ — options offered at once; the mission completes when it is answered correctly. It ties `update` to Act 2's trap.
-
-  | Option                                                                   | Lucía's reply                                                                                                                                   |
-  | ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-  | **No: `update` cambia recursos y la política de reinicio, no variables** ✅ | _"Exacto. `update` toca solo algunas cosas de la ficha: memoria, CPU, política de reinicio. Las variables, los puertos y la imagen se fijan al crear."_ |
-  | Sí: `update` puede cambiar cualquier cosa de la ficha                    | _"Ojalá 😅 `update` solo toca recursos (memoria, CPU) y la política de reinicio. Lo demás se fija al crear el contenedor."_                       |
-  | Sí, pero solo con el contenedor frenado                                  | _"Frenado o andando, da igual: `update` no toca variables. Esas se fijan al crear."_                                                            |
-
+- The mission completes with the closing line; there is no follow-up question. What `update` cannot change (variables, ports, image) is left to the `docker-update` Manual entry and to the Wiki (W4).
 - **Hints:**
   1. _"El que lo vuelve a levantar es Docker, porque la política de reinicio se lo pide. Para cortar el loop hay que cambiar eso, sin borrar el contenedor: sus logs son la evidencia."_
   2. _"`docker update` cambia algunas cosas de un contenedor sin recrearlo, entre ellas la política de reinicio: `docker update --restart=no lumen-worker`."_
-  3. _"`docker update --restart=no lumen-worker` imprime `lumen-worker` y deja la política en `no`: la próxima vez que muera, Docker no lo levanta y queda `Exited (137)` (si ya tenía un reinicio agendado, puede volver una vez más). También vale `docker stop lumen-worker`, que lo frena ahora: `unless-stopped` respeta que lo frenaste a mano. No hace falta borrarlo."_
+  3. _"`docker update --restart=no lumen-worker` imprime `lumen-worker` y deja la política en `no`: la próxima vez que muera, Docker no lo levanta y queda `Exited (137)` (si ya tenía un reinicio agendado, vuelve una vez más, sin sumar al contador). También vale `docker stop lumen-worker`, que lo frena ahora: `unless-stopped` respeta que lo frenaste a mano. No hace falta borrarlo."_
 - **Reactions:**
   - **A restart doesn't cut a loop:** `docker restart lumen-worker` (or `docker compose restart worker`) in this mission. Lucía: _"Eso lo arranca de nuevo, y en unos segundos se muere otra vez: el batch sigue ahí. Y encima el contador volvió a cero 😅 Lo que hay que cambiar es qué hace Docker cuando muere."_ Once.
   - **Removed the worker:** `docker rm -f lumen-worker` succeeded. Lucía: _"Cortaste el loop, sí… pero borraste el contenedor, y con él sus logs y su ficha: la evidencia de esta noche. Para cortar un loop alcanza con frenarlo."_ Once (it replaces the act-wide one here).
-  - **Compose before the change:** `docker compose up -d` or `up -d worker` (no `--force-recreate`) before the M3.4 trigger. The configuration did not change, so Compose recreates nothing. If the worker was `Restarting` it is left as it is (output ⚠️ verify, technical notes); if it had been stopped, Compose **starts it again** (`Starting`, `Started`), and the loop resumes (with policy `no`, it dies once and stays down). Lucía: _"El `compose.yaml` todavía dice 256 MB: Compose no tiene nada que aplicar."_ and, if it started it: _"Y como estaba frenado, lo arrancó tal cual… y va a volver a morir."_ Once per act; it works act-wide from the start of the act until the M3.4 trigger (M3.1–M3.2 included).
+  - **Compose before the change:** `docker compose up -d` or `up -d worker` (no `--force-recreate`) before the M3.4 trigger. The configuration did not change, so Compose recreates nothing. If the worker was `Restarting` it is left as it is: Compose prints ` Container lumen-redis Running`, ` Container lumen-worker Starting`, ` Container lumen-worker Started`, exit 0, and nothing changes (same ID, same `RestartCount`, still `Restarting`; act3-07). If it was `Up`, ` Container lumen-redis Running` and ` Container lumen-worker Running`. If it had been stopped, Compose **starts it again** (`Starting`, `Started`), and the loop resumes (with policy `no`, it dies once and stays down). Lucía: _"El `compose.yaml` todavía dice 256 MB: Compose no tiene nada que aplicar."_ and, if it started it: _"Y como estaba frenado, lo arrancó tal cual… y va a volver a morir."_ Once per act; it works act-wide from the start of the act until the M3.4 trigger (M3.1–M3.2 included).
   - **On-failure is not off:** `docker update --restart=on-failure` (any form). Lucía: _"137 también es una falla: con `on-failure` lo sigue levantando."_ Once.
+  - **Forced recreation before the change:** `docker compose up -d --force-recreate worker` (or `up -d --force-recreate`) before the M3.4 trigger: the act-wide "Recreated before the change" reaction. The new container has 256 MB and `unless-stopped`, picks up the batch and the loop starts over from `RestartCount` 0; the loop is not cut.
   - Act-wide ones (the scheduled restart, patched by hand…).
 - **Manual:** `docker-update` — _"`docker update`: cambiar la ficha sin recrear"_.
 
@@ -1548,9 +1554,9 @@ Act 2's conventions apply unless stated here: where a command counts (aliases, I
 - **Trigger:** Lucía has raised the limit in `compose.yaml` (world effect: `mem_limit: 512m`).
 - **Goal:** the worker runs with the new limit, the emails go out, and its memory fits.
 - **Guide text** (Primer Día, Misión tab): _"Lucía ya subió la memoria en el `compose.yaml`. Aplicalo al worker y fijate que los mails salgan."_
-- **New concepts:** `compose.yaml` is the source of truth (recreating applies all of it, also the restart policy); `docker stats`. The Manual adds patch vs root cause.
-- **Expected path:** `cat compose.yaml` (optional: `mem_limit: 512m`) → `docker compose up -d worker` (the **service** name) → `docker exec lumen-redis redis-cli llen queue:emails` twice, a little apart (the number goes down) → `docker stats --no-stream` (Lucía asks for it in question 2).
-- **Alternative paths:** `docker compose up -d` (recreates only the worker, because only its configuration changed, and starts `lumen-migrations` as always); `up -d --force-recreate worker`; `-f`/`--project-directory` from another folder; `docker compose exec redis redis-cli llen queue:emails`; `docker logs lumen-worker` showing `Invoice batch done` and `Sent … order confirmation emails` instead of the queue.
+- **New concepts:** `compose.yaml` is the source of truth (recreating applies all of it, also the restart policy); `docker stats`. Patch vs root cause is **not** a mission concept: Lucía mentions it in line 2 and it unlocks the `patch-vs-root-cause` Manual entry, but no question or validation depends on it.
+- **Expected path:** `cat compose.yaml` (optional: `mem_limit: 512m`) → `docker compose up -d worker` (the **service** name) → `docker logs lumen-worker` showing `Sent … order confirmation emails`, or `docker exec lumen-redis redis-cli llen queue:emails` twice, a little apart (the number goes down) → `docker stats --no-stream` (Lucía asks for it in question 2).
+- **Alternative paths:** `docker compose up -d` (recreates only the worker, because only its configuration changed, and starts `lumen-migrations` as always); `up -d --force-recreate worker`; `-f`/`--project-directory` from another folder; `docker compose exec redis redis-cli llen queue:emails`. **`redis-cli` is optional:** the logs (`Invoice batch done`, then `Sent … order confirmation emails`) validate question 1 just as well; the queue is there for whoever wants to see the number go down.
 - **Trap (reused from Act 2, not forced):** `docker start lumen-worker` or `docker restart lumen-worker` brings back the old container, still with 256 MB (reaction). The Act 2 lesson applies to a `compose.yaml` change too.
 - **Validation:** _worker applied_ (conventions) and two answers.
 - **Map:** the envelope's `mem_limit` row turns red when the file is read; the recreation with the ghost; the new memory bar `/ 512 MiB` climbs to ~402 and drops, without exploding; the queue counter goes down with dots flowing to `✉ smtp.lumen.example`.
@@ -1561,12 +1567,12 @@ Act 2's conventions apply unless stated here: where a command counts (aliases, I
 - **Chat:**
   1. _"Listo: le subí el límite a 512 MB en el `compose.yaml` (`mem_limit: 512m`). Aplicalo."_
   2. _"Ojo, que esto es un parche: el problema de fondo es cargar 5000 facturas en memoria de una. Le abro un ticket al equipo de la API. Pero hoy necesitamos que salgan los mails."_
-  3. _"Los mails esperan en una cola de Redis, `queue:emails`. Cuando el worker ande, tiene que empezar a bajar: avisame."_
+  3. _"Los mails esperan en una cola de Redis, `queue:emails`. Cuando el worker ande, tiene que empezar a mandarlos: avisame."_
 - **Terminal outputs:**
-  - `docker compose up -d worker` in the Terminal (TTY): Compose's live progress with two lines, `lumen-redis` (its dependency) `Running` and `lumen-worker` through `Recreate` → `Starting` → `✔ … Started`, header `[+] up 2/2` (⚠️ verify the header count). Without a TTY, reference 48's plain lines: `Container lumen-redis Running`, `Container lumen-worker Recreate`, `Recreated`, `Starting`, `Started`. A worker that was `Exited` needs no stop, so its `Recreate` is shorter; one still in its scheduled run is stopped first (SIGTERM, ~300 ms). After `rm -f`, `Creating` → `Created` → `Starting` → `Started` (reference act2-11's shape).
+  - `docker compose up -d worker` in the Terminal (TTY): Compose's live progress with two lines, `lumen-redis` (its dependency) `Running` and `lumen-worker` through `Recreate` → `Starting` → `✔ … Started`; the header reads `[+] up 1/2` while the worker is in progress and `[+] up 2/2` at the end (act3-20). Without a TTY, the plain lines ` Container lumen-redis Running`, ` Container lumen-worker Recreate`, `Recreated`, `Starting`, `Started` (act3-19, reference 48). A worker that was `Exited` needs no stop, so its `Recreate` is shorter; one still in its scheduled run is stopped first (SIGTERM, ~300 ms). After `rm -f`, `Creating` → `Created` → `Starting` → `Started` (reference act2-11's shape).
   - `docker compose up -d`: `lumen-redis`, `lumen-db`, `lumen-web` and `lumen-api` `Running`, `lumen-worker` recreated, `lumen-migrations` `Starting` → `Started`; `[+] up 6/6`.
-  - After the recreation: a new CONTAINER ID; `docker inspect -f '{{.HostConfig.Memory}} {{.HostConfig.MemorySwap}}' lumen-worker` → `536870912 1073741824`; `{{.HostConfig.RestartPolicy.Name}}` → `unless-stopped` (even after `update --restart=no` on the old one); `{{.RestartCount}}` → `0`; the logs start with the new start-up (the night's 502 runs left with the old container).
-  - `docker exec lumen-redis redis-cli llen queue:emails` (no TTY) prints the bare number, `289`; with `-t` or `-it` (or inside `docker exec -it lumen-redis sh`, or through `docker compose exec redis …`), `(integer) 289`. ⚠️ verify redis-cli's raw output without a TTY.
+  - After the recreation: a new CONTAINER ID; `docker inspect -f '{{.HostConfig.Memory}} {{.HostConfig.MemorySwap}}' lumen-worker` → `536870912 1073741824` (act3-19: with only a memory limit set, the daemon allows swap up to twice that); `{{.HostConfig.RestartPolicy.Name}}` → `unless-stopped` (even after `update --restart=no` on the old one); `{{.RestartCount}}` → `0`; the logs start with the new start-up (the night's runs left with the old container).
+  - `docker exec lumen-redis redis-cli llen queue:emails` (no TTY) prints the bare number, `289`; with `-t` or `-it` (or inside `docker exec -it lumen-redis sh`, or through `docker compose exec redis …`), `(integer) 289` (act3-31, act3-32).
   - `docker stats --no-stream` after the batch (rows in `docker ps` order, newest first; NET I/O and BLOCK I/O are implementation data):
 
     ```
@@ -1578,34 +1584,34 @@ Act 2's conventions apply unless stated here: where a command counts (aliases, I
     <id>           lumen-db       0.63%     384.8MiB / 7.765GiB   4.84%     …                 …                 37
     ```
 
-    During the batch the worker's row reads about `98%` CPU and `402MiB / 512MiB   78.52%`.
-- **Question 1** (Lucía) _"¿Están saliendo los mails?"_ — sent after line 3; options offered once the worker is applied **and**, after the recreation, either an `llen queue:emails` printed a value lower than the queue had at the recreation (or 0), or a `docker logs` of the new worker showed a `Sent … order confirmation emails` line.
+    During the batch the worker's row reads about `98%` CPU and `402MiB / 512MiB   78.52%`. PIDS follow the captures' shape (act3-05: Node apps 7, redis 5, db 37) except `lumen-web`, whose nginx runs a master plus one worker per CPU: 3 on prod-01's 2 vCPUs (the capture machine had more CPUs and showed 7).
+- **Question 1** (Lucía) _"¿Están saliendo los mails?"_ — sent after line 3; options offered once the worker is applied **and**, after the recreation, either a `docker logs` of the new worker showed a `Sent … order confirmation emails` line, or an `llen queue:emails` printed a value lower than the queue had at the recreation (or 0).
 - **Disabled text:** _"Vas a poder responder cuando hayas aplicado el cambio y visto que los mails salen."_
 
   | Option                                                | Lucía's reply                                                                                                                                        |
   | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
   | **Sí: el worker los está mandando y la cola baja** ✅ | _"¡Bien! 🎉 Le aviso a Caro."_ Then Caro, in her conversation: _"¡Ya me están contestando clientes que les llegó el mail! 🙌 Gracias."_ → question 2 |
   | Sí: el worker está `Up`                               | _"`Up` estuvo más de 500 veces esta noche, unos segundos cada vez 😅 ¿Cómo sabés que está mandando?"_                                                |
-  | Sí: ya no dice `Restarting`                           | _"Que no se reinicie no quiere decir que mande. Los mails esperan en `queue:emails`: ¿baja?"_                                                         |
+  | Sí: ya no dice `Restarting`                           | _"Que no se reinicie no quiere decir que mande. Los mails esperan en `queue:emails`: ¿baja?"_                                                        |
   | Todavía no: sigue con las facturas                    | _"Ya las terminó: mirá la cola de nuevo."_                                                                                                           |
 
-- **Question 2** (Lucía) _"Una más: ¿cuánta memoria usa ahora? `docker stats --no-stream` te saca una foto de todos los contenedores."_ — sent after question 1's closing; options offered after **this question was sent**, once a `docker stats --no-stream` (any form whose output included `lumen-worker`) ran. "After it was sent" keeps a snapshot taken during the batch (78 %) from answering it: by now the batch is over.
+- **Question 2** (Lucía) _"¿Le alcanza con 512, o va a volver a morir? `docker stats --no-stream` te saca una foto de cuánto usa cada contenedor."_ — sent after question 1's closing; options offered once a `docker stats --no-stream` whose output included `lumen-worker` ran **after the recreation** (any form: all containers, `lumen-worker` alone, `-a`). The correct option is **computed from the last such output**: during the batch the worker reads about `402MiB / 512MiB` (78 %), after it about `64MiB` (12 %), and both mean it fits; the reply changes with the snapshot.
 - **Disabled text:** _"Vas a poder responder cuando lo hayas medido."_
 
-  | Option                                        | Lucía's reply                                                                                                                                                         |
-  | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | **Bastante menos que su límite de 512 MB** ✅ | _"Eso. Con el batch llegó a unos 400, y después lo soltó. Hoy tiene margen… hasta que un día sean 7000 facturas 😅 Por eso el ticket."_                                |
-  | Está pegado al límite                         | _"Mirá la columna MEM % del worker: ¿cuánto dice?"_                                                                                                                   |
-  | No tiene límite: dice `7.765GiB`              | _"Ese es el total del server: es lo que muestra LIMIT en los que no tienen límite, como la base. Mirá la fila del worker."_                                           |
+  | Option                                     | Lucía's reply                                                                                                                                                                                                                                                                                                       |
+  | ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | **Le alcanza: usa menos que el límite** ✅ | Snapshot during the batch: _"Eso. Agarraste el pico: unos 400 de 512. Entra, con un margen finito… hasta que un día sean 7000 facturas 😅 Por eso el ticket."_ Snapshot after the batch: _"Eso. Ahora está en unos 64, pero con el batch llegó a unos 400 de 512: entra, con un margen finito. Por eso el ticket."_ |
+  | Va a volver a morir: está pegado al límite | _"Mirá la columna MEM % del worker: ¿cuánto dice? Morir es llegar al 100 %."_                                                                                                                                                                                                                                       |
+  | No sabemos: el límite dice `7.765GiB`      | _"Ese es el total del server: es lo que muestra LIMIT en los que no tienen límite, como la base. Mirá la fila del worker."_                                                                                                                                                                                         |
 
 - **Closing:**
-  1. _"Joya 👌 Y fijate una cosa: el contenedor nuevo volvió a `unless-stopped`."_ If the old one had been changed with `update --restart=no`, she adds: _"El `update` de recién se fue con el contenedor viejo."_
-  2. _"Al recrearlo, Compose lo arma con todo lo que dice el `compose.yaml`: la memoria nueva y también la política. Lo que no está en el archivo se pierde en la próxima recreación. Por eso el límite lo cambié ahí y no con `docker update`."_
-  3. _"Y el ticket queda abierto: con 512 compramos tiempo, pero si un día son el doble de facturas, volvemos a estar acá."_
+  1. _"Joya 👌 Y fijate: el contenedor nuevo volvió a `unless-stopped`. Compose lo arma con todo lo que dice el `compose.yaml`, y lo que no está en el archivo se pierde en la próxima recreación; por eso el límite lo cambié ahí y no con `docker update`."_ If the old one had been changed with `update --restart=no`, the line starts _"Joya 👌 El `update` de recién se fue con el contenedor viejo: el nuevo volvió a `unless-stopped`."_ and continues the same.
+  2. _"Y el ticket queda abierto: con 512 compramos tiempo, pero si un día son el doble de facturas, volvemos a estar acá."_
+  - **Variant** if the loop had been cut with `stop`/`kill`/`compose stop`: line 1 becomes _"Joya 👌 Y fijate que el `stop` de antes no hizo falta deshacerlo: Compose armó un contenedor nuevo con todo lo que dice el `compose.yaml`, la memoria y la política `unless-stopped`."_; line 2 stays.
 - **Hints:**
   1. _"Lucía cambió el `compose.yaml`, pero el contenedor ya existía. Es el mismo caso que la key de pagos: ¿qué hace falta para que un contenedor tome un cambio de configuración?"_
-  2. _"En `/srv/lumen`, `docker compose up -d worker` (Compose habla en servicios). Después, la cola: `docker exec lumen-redis redis-cli llen queue:emails`, un par de veces con unos segundos en el medio. Y la memoria: `docker stats --no-stream`."_
-  3. _"`docker compose up -d worker` ve que la configuración de `worker` cambió (`mem_limit`) y lo recrea: contenedor nuevo, con 512 MB, `RestartCount` en 0 y la política del archivo, `unless-stopped`. El worker termina las facturas en menos de un minuto (llega a unos 400 MB) y empieza con los mails: `docker exec lumen-redis redis-cli llen queue:emails` devuelve cada vez menos. `docker stats --no-stream` lo muestra con mucho margen. Respuestas: «Sí: el worker los está mandando y la cola baja» y «Bastante menos que su límite de 512 MB»."_
+  2. _"En `/srv/lumen`, `docker compose up -d worker` (Compose habla en servicios). Después, `docker logs lumen-worker`: ¿terminó las facturas y manda mails? Y la memoria: `docker stats --no-stream`."_
+  3. _"`docker compose up -d worker` ve que la configuración de `worker` cambió (`mem_limit`) y lo recrea: contenedor nuevo, con 512 MB, `RestartCount` en 0 y la política del archivo, `unless-stopped`. El worker termina las facturas en menos de un minuto y sus logs empiezan a decir `Sent … order confirmation emails` (si querés ver la cola: `docker exec lumen-redis redis-cli llen queue:emails` devuelve cada vez menos). En `docker stats --no-stream` el worker entra con margen, pero el pico es lo que importa: con el batch llega a unos 400 de 512. Respuestas: «Sí: el worker los está mandando y la cola baja» y «Le alcanza: usa menos que el límite»."_
 - **Reactions:**
   - **Started the old one:** `docker start` or `docker restart` of the old `lumen-worker`, or `docker compose start`/`restart worker`, after the trigger. Lucía: _"Ese es el contenedor de antes, con 256 MB: el límite nuevo está en el archivo, y le llega solo a un contenedor nuevo. Como la key del martes 😉"_ Once. (With policy `no` it dies once more and stays down; with `unless-stopped` the loop is back.)
   - **Queue checked too early:** after the recreation, an `llen queue:emails` not lower than at the recreation while the batch is still running. Lucía: _"Todavía está con las facturas: primero termina eso, después los mails. Dale un minuto y mirá de nuevo."_ Once.
@@ -1615,7 +1621,7 @@ Act 2's conventions apply unless stated here: where a command counts (aliases, I
 ### M3.5 — "Página de mantenimiento" _(branching mission)_
 
 - **Type:** intervene + verify.
-- **Trigger:** Lucía, after M3.4, wants a plan B for the next outage.
+- **Trigger:** Lucía, after M3.4: Caro asked what customers would see if the whole store went down one night. Lucía wants a plan B, and the first step is trying a standalone nginx.
 - **Goal:** run a standalone nginx, reach it from the Browser, and clean it up.
 - **Guide text** (Primer Día, Misión tab): _"Levantá un nginx de prueba con `docker run`, miralo desde el navegador y después borralo."_
 - **New concepts:** `docker run` (create + start; implicit pull; `Created` after a failed start); publishing ports `-p host:container`.
@@ -1630,10 +1636,10 @@ Act 2's conventions apply unless stated here: where a command counts (aliases, I
 **Executable detail**
 
 - **Chat:**
-  1. _"Ya que estamos: después de esta noche quiero tener un plan B. Si un día la tienda se cae, poder mostrar al menos una página de mantenimiento."_
-  2. _"Probá levantar un nginx a mano con `docker run`: llamalo `status`, publicalo en el 80, que es por donde entran los clientes, y miralo desde el navegador."_
+  1. _"Otra cosa, por lo de anoche: Caro me preguntó qué ven los clientes si un día se cae la tienda entera. Hoy, un error pelado. Quiero un plan B: una página de mantenimiento."_
+  2. _"Arranquemos por lo básico: levantá un nginx a mano con `docker run`, llamalo `status`, publicalo en el 80, que es por donde entran los clientes, y miralo desde el navegador."_
 - **Terminal outputs:**
-  - `docker run -d --name status -p 80:80 nginx` (TTY), in order: `Unable to find image 'nginx:latest' locally` (stderr), `latest: Pulling from library/nginx`, one `<layer>: Pull complete` per layer (7 for `nginx:latest`), `Digest: sha256:<…>`, `Status: Downloaded newer image for nginx:latest`, the full container ID (stdout), and then (stderr):
+  - `docker run -d --name status -p 80:80 nginx`, in order (act3-21, reference 54): `Unable to find image 'nginx:latest' locally`; `latest: Pulling from library/nginx`; 7 `<layer>: Pulling fs layer` lines; 9 `<blob>: Download complete` lines (the 7 layers plus 2 more blobs of the image, in completion order); 7 `<layer>: Pull complete` lines; `Digest: sha256:<…>`; `Status: Downloaded newer image for nginx:latest`; the full container ID (stdout); and then:
 
     ```
     docker: Error response from daemon: failed to set up container networking: driver failed programming external connectivity on endpoint status (<64-hex endpoint ID>): Bind for 0.0.0.0:80 failed: port is already allocated
@@ -1641,52 +1647,66 @@ Act 2's conventions apply unless stated here: where a command counts (aliases, I
     Run 'docker run --help' for more information
     ```
 
-    Exit **125** (reference 54). `docker ps -a` shows `status` with STATUS `Created` and an empty PORTS column (reference 55). ⚠️ verify the pull lines of Engine 29 (containerd image store) in a TTY and without one.
-  - Running it again with the same name: `docker: Error response from daemon: Conflict. The container name "/status" is already in use by container "<64-hex ID>". You have to remove (or rename) that container to be able to reuse that name.`, a blank line, `Run 'docker run --help' for more information`, exit 125. No pull the second time (the image is local). ⚠️ verify the wording on Engine 29.
-  - `docker start status` (the `Created` one, port 80 still taken): fails with the same bind error and `Error: failed to start containers: status`, exit 1. ⚠️ verify.
-  - `docker rm status` (Created) prints `status`. On a running one, reference 46's error; `docker rm -f status` prints `status`.
-  - `docker run -d --name status -p 8080:80 nginx` (image already local): only the container ID. `docker ps` shows `nginx` / `"/docker-entrypoint.…"` / `Up N seconds` / `0.0.0.0:8080->80/tcp, [::]:8080->80/tcp` / `status`. It is on the default `bridge` network (`172.17.0.2`), with no Compose labels: `docker compose ps` does not list it.
-  - `docker logs status`: nginx's start-up (the Debian image's lines, like `lumen-web`'s) and one access line per Browser load: `"GET / HTTP/1.1" 200 615`, and `"GET /favicon.ico HTTP/1.1" 404 …` with its `open() "/usr/share/nginx/html/favicon.ico" failed (2: No such file or directory)` error line. ⚠️ verify the body size and the favicon lines for the current `nginx:latest`.
-- **The Browser at `http://prod-01.lumen.example:8080`:** nginx's default page, as it is (English, not translated: it is the real page):
+    Exit **125**. Everything except the container ID goes to stderr. The capture is without a TTY; in the Terminal the simulator shows the same lines, in this order (no live progress bars for the pull: a simplification, the final lines are the real ones). `docker ps -a` shows `status` with IMAGE `nginx`, STATUS `Created` and an empty PORTS column (act3-22, reference 55).
+
+  - Running it again with the same name (act3-23): `docker: Error response from daemon: Conflict. The container name "/status" is already in use by container "<64-hex ID>". You have to remove (or rename) that container to be able to reuse that name.`, a blank line, `Run 'docker run --help' for more information`, exit 125. No pull the second time (the image is local). **Edge:** if the requested image is **not** local (say `nginx:alpine` with the name `status` taken), the pull happens first and the `Conflict` comes after it: the CLI only learns about the name when it creates the container. The image stays pulled.
+  - `docker start status` (the `Created` one, port 80 still taken), act3-24:
+
+    ```
+    Error response from daemon: failed to set up container networking: driver failed programming external connectivity on endpoint status (<64-hex endpoint ID>): Bind for 0.0.0.0:80 failed: port is already allocated
+    failed to start containers: status
+    ```
+
+    Exit 1 (no `docker:` prefix, no `Error:`). It stays `Created`.
+
+  - `docker rm status` (Created) prints `status` (act3-25). On a running one, reference 46's error; `docker rm -f status` prints `status` (act3-30).
+  - `docker run -d --name status -p 8080:80 nginx` (image already local): only the container ID (act3-26). `docker ps` shows `nginx` / `"/docker-entrypoint.…"` / `Up N seconds` / `0.0.0.0:8080->80/tcp, [::]:8080->80/tcp` / `status`. It is on the default `bridge` network (`172.17.0.2`), with no Compose labels: `docker compose ps` does not list it.
+  - `docker logs status` (act3-29, adapted to prod-01): the entrypoint's lines (`/docker-entrypoint.sh: /docker-entrypoint.d/ is not empty, will attempt to perform configuration` … `10-listen-on-ipv6-by-default.sh: info: Enabled listen on IPv6 in /etc/nginx/conf.d/default.conf` … `Configuration complete; ready for start up`), then the `[notice]` lines: `using the "epoll" event method`, `nginx/1.31.10`, `built by gcc 14.2.0 (Debian 14.2.0-19)`, `OS: Linux <prod-01's Ubuntu kernel>`, `getrlimit(RLIMIT_NOFILE): 1048576:1048576`, `start worker processes` and **two** `start worker process <pid>` lines (2 vCPUs). Then, per Browser load, with the **notebook's address** as the client (world details; the capture's `172.17.0.1` is Docker Desktop's forwarding): `<notebook> - - [<date>] "GET / HTTP/1.1" 200 896 "-" "<the Browser's user agent>" "-"`, and for the favicon `"GET /favicon.ico HTTP/1.1" 404 154 …` with its `[error] <pid>#<pid>: *2 open() "/usr/share/nginx/html/favicon.ico" failed (2: No such file or directory), client: <notebook>, server: localhost, request: "GET /favicon.ico HTTP/1.1", host: "prod-01.lumen.example:8080"` line.
+- **The Browser at `http://prod-01.lumen.example:8080`:** nginx's default page for `nginx:latest` (`nginx/1.31.10`, 896 bytes; act3-27), as it is (English, not translated: it is the real page):
 
   > **Welcome to nginx!**
   >
-  > If you see this page, the nginx web server is successfully installed and working. Further configuration is required.
+  > If you see this page, nginx is successfully installed and working. Further configuration is required for the web server, reverse proxy, API gateway, load balancer, content cache, or other features.
   >
-  > For online documentation and support please refer to nginx.org. Commercial support is available at nginx.com.
+  > For online documentation and support please refer to nginx.org.
+  > To engage with the community please visit community.nginx.org.
+  > For enterprise grade support, professional services, additional security features and capabilities please refer to f5.com/nginx.
   >
   > _Thank you for using nginx._
 
-  ⚠️ verify against the current `nginx:latest` `index.html`.
+  Older tags (`nginx:1.27`, `nginx:1.27-alpine`) serve the older, 615-byte page (_"If you see this page, the nginx web server is successfully installed and working. Further configuration is required."_ … _"Commercial support is available at nginx.com."_).
+
 - **Branch A — question** (Lucía), sent as a reaction to the first port-80 bind failure in this mission: _"Uh, cierto 🤦‍♀️ El 80 del server ya lo tiene alguien. ¿Quién?"_ Options offered once a listing with the PORTS column ran after the failure (`docker ps`, any flags; `docker compose ps`).
 - **Disabled text:** _"Vas a poder responder cuando hayas mirado quién usa los puertos del server."_
 
-  | Option                                | Lucía's reply                                                                                                                                                                                                                                                     |
-  | ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | **`lumen-web`: es la tienda** ✅      | _"Eso: `0.0.0.0:80->80/tcp` es `lumen-web`, la puerta de entrada. Cada contenedor puede escuchar en su propio 80, pero el 80 del server es uno solo. Para la prueba usá otro puerto del server, el 8080, y miralo en `http://prod-01.lumen.example:8080`."_ |
-  | `status`, que quedó creado            | _"`status` quedó `Created`: nunca arrancó, así que no tiene ningún puerto. Mirá la columna PORTS de `docker ps`."_                                                                                                                                                |
-  | Nadie: es un error de Docker          | _"El error dice `port is already allocated`: alguien lo tiene. Mirá la columna PORTS de `docker ps`."_                                                                                                                                                            |
+  | Option                           | Lucía's reply                                                                                                                                                                                                                                               |
+  | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | **`lumen-web`: es la tienda** ✅ | _"Eso: `0.0.0.0:80->80/tcp` es `lumen-web`, la puerta de entrada. Cada contenedor puede escuchar en su propio 80, pero el 80 del server es uno solo. Para la prueba usá otro puerto del server, el 8080, y miralo en `http://prod-01.lumen.example:8080`."_ |
+  | `status`, que quedó creado       | _"`status` quedó `Created`: nunca arrancó, así que no tiene ningún puerto. Mirá la columna PORTS de `docker ps`."_                                                                                                                                          |
+  | Nadie: es un error de Docker     | _"El error dice `port is already allocated`: alguien lo tiene. Mirá la columna PORTS de `docker ps`."_                                                                                                                                                      |
 
 - **Branch B — follow-up question** (Lucía), sent when the page is first seen in the Browser without a port-80 failure in this mission: _"¡Anda! Te había dicho el 80, igual. ¿Hubiera funcionado?"_ Options offered at once; neutral wording, options of similar length, as in M2.3.
 
-  | Option                                                         | Lucía's reply                                                                                                                                       |
-  | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | **No: el 80 del server ya lo tiene `lumen-web`** ✅            | _"Exacto: te lo pedí mal yo 😅 Cada contenedor puede usar su propio 80, pero el del server es uno solo, y es de `lumen-web`."_                |
-  | No: nginx no puede usar el 80 adentro de un contenedor         | _"Sí puede: `lumen-web` escucha en el 80 adentro del suyo. El tema es el 80 **del server**: mirá PORTS de `lumen-web`."_                             |
-  | Sí: Docker le hubiera dado otro puerto libre                   | _"Docker no elige por vos: si pedís el 80 y está ocupado, falla. Mirá PORTS de `lumen-web` en `docker ps`."_                                        |
+  | Option                                                 | Lucía's reply                                                                                                                                                                                                    |
+  | ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | **No: el 80 del server ya lo tiene `lumen-web`** ✅    | _"Exacto, y bien visto: te lo pedí mal yo 😅 Cada contenedor puede usar su propio 80, pero el del server es uno solo, y es de `lumen-web`. Si lo pedías, `docker run` fallaba con `port is already allocated`."_ |
+  | No: nginx no puede usar el 80 adentro de un contenedor | _"Sí puede: `lumen-web` escucha en el 80 adentro del suyo. El tema es el 80 **del server**: mirá PORTS de `lumen-web`."_                                                                                         |
+  | Sí: Docker le hubiera dado otro puerto libre           | _"Docker no elige por vos: si pedís el 80 y está ocupado, falla. Mirá PORTS de `lumen-web` en `docker ps`."_                                                                                                     |
 
-- **Cleanup step.** After the branch's question is answered correctly **and** the page was seen (in either order), Lucía: _"Anda 👌 Ahora borralo, que era una prueba: regla de oro número 4 de la wiki."_ The mission completes when no container created with `docker run` in this act exists (`docker rm -f status`, or `stop` + `rm`; `Created` leftovers count).
+- **Cleanup step.** After the branch's question is answered correctly **and** the page was seen (in either order), Lucía: _"Anda 👌 Ahora borralo, que era una prueba: regla de oro número 4 de la wiki."_ The mission completes when no container created with `docker run` in this act exists (`docker rm -f status`, or `stop` + `rm`; `Created` leftovers count). **If nothing is left over** at that moment (the user already removed everything), Lucía skips the request and the mission completes at once: _"Y veo que ya lo borraste 👌"_ followed by the closing.
 - **Closing:** _"Listo, sin basura 👌 Y quedó claro algo: si un día hace falta una página de mantenimiento en el 80, primero hay que sacar a `lumen-web` de ahí. Eso, cuando pase, lo planeamos juntos 😉"_
 - **Hints:**
   1. _"Un contenedor suelto se crea con una imagen y algunas opciones: cómo se llama y qué puerto del server conecta con cuál del contenedor. Si algo falla, el mensaje dice qué."_
   2. _"`docker run -d --name status -p 8080:80 nginx`: el de la izquierda es el puerto del server; el de la derecha, el del contenedor. Miralo en `http://prod-01.lumen.example:8080`. Si un intento anterior falló, `docker ps -a` muestra lo que quedó."_
-  3. _"El 80 del server ya lo tiene `lumen-web` (`0.0.0.0:80->80/tcp` en `docker ps`): por eso `-p 80:80` falla con `port is already allocated`. Aun así, el contenedor quedó creado (`Created`) con el nombre `status`: borralo con `docker rm status` y corré `docker run -d --name status -p 8080:80 nginx`. En el navegador, `http://prod-01.lumen.example:8080` muestra «Welcome to nginx!». Al final, `docker rm -f status`."_
+  3. _"El 80 del server ya lo tiene `lumen-web` (`0.0.0.0:80->80/tcp` en `docker ps`): por eso `-p 80:80` falla con `port is already allocated`. Aun así, el contenedor quedó creado (`Created`) con el nombre `status`: borralo con `docker rm status` y corré `docker run -d --name status -p 8080:80 nginx`. En el navegador, `http://prod-01.lumen.example:8080` muestra «Welcome to nginx!» (y `docker logs status` muestra el pedido con un `200 896`). Al final, `docker rm -f status`."_
 - **Reactions:**
   - **Name taken:** a `docker run --name <n>` failed with `Conflict` because of a leftover from this act. Lucía: _"Ese nombre lo tiene el `status` del intento anterior: quedó `Created`, aunque nunca arrancó. Fijate en `docker ps -a`."_ Once.
-  - **Wrong side:** a container from this act publishes host port 8080 (or any) to a container port where nginx does not listen (`-p 8080:8080`), and the Browser tried it (it gets the error page _"No se puede acceder a este sitio · prod-01.lumen.example cerró la conexión inesperadamente."_ ⚠️ verify what a client sees). Lucía: _"El de la derecha es el puerto adentro del contenedor, y nginx escucha en el 80. ¿Adónde estás mandando los pedidos?"_ Once.
+  - **Wrong side:** a container from this act publishes host port 8080 (or any) to a container port where nginx does not listen (`-p 8080:8080`), and the Browser tried it: it gets the _"No se puede acceder a este sitio · prod-01.lumen.example rechazó la conexión."_ page (world details; act3-34). Lucía: _"El de la derecha es el puerto adentro del contenedor, y nginx escucha en el 80. ¿Adónde estás mandando los pedidos?"_ Once.
   - **The SSH alias in the Browser:** a Browser visit to `prod-01` (any port). Lucía: _"`prod-01` es un alias de tu `~/.ssh/config`: solo lo entiende `ssh`. Para el navegador, el nombre completo: `prod-01.lumen.example`."_ Once.
+  - **localhost in the Browser:** a Browser visit to `localhost` or `127.0.0.1` (any port) in this mission, which gets the _"rechazó la conexión"_ page. Lucía: _"Ojo: `localhost` en tu navegador es tu notebook, y el contenedor corre en el server. Probá con `prod-01.lumen.example`."_ Once.
+  - **Run in the foreground:** a `docker run` without `-d` in this mission (the Terminal stays attached to nginx's output, as with `logs -f`; section 7). Lucía, at once: _"Así quedó pegado a tu terminal: si cortás con Ctrl+C, se frena. Con `-d` queda andando de fondo."_ Once.
   - **A leftover remains:** the user removed the running test container but a `Created` one from this act is still there, 20 s later. Lucía: _"Bien. ¿Y el del primer intento? Fijate en `docker ps -a`."_ Once.
-  - **Not an nginx:** the page was served by a `docker run` container from another repository. Lucía: _"Anda, pero ese no es un nginx 🙂"_ Once; validation (1) keeps waiting.
+  - **A copy of the store:** the page was served by a `docker run` container from the `lumen-web` repository (the user ran the store's image on another port). The Browser shows the store's front page, and validation (1) keeps waiting. Lucía: _"Anda, pero esa es una copia de la tienda, no una página aparte 🙂 Para la prueba alcanza un nginx pelado: la imagen `nginx`."_ Once. Any other repository that serves a page (none in the simulated registry today) would get _"Anda, pero esa no es la imagen `nginx`."_
   - Guard 4 (stopping `lumen-web` to free the port) and the act-wide ones.
 - **Manual:** `docker-run` — _"`docker run`: un contenedor a mano"_ · `publishing-ports` — _"Publicar puertos: `-p servidor:contenedor`"_.
 
@@ -1702,85 +1722,71 @@ Act 2's conventions apply unless stated here: where a command counts (aliases, I
 
 - **Chat:**
   1. _"Antes de cerrar, confirmame que todo quedó sano. Tres preguntas, sin ayudita 😉"_
-- **Question 1** _"¿Hay algún contenedor reiniciándose o `unhealthy`?"_ — gate: a listing with the STATUS column (`docker ps`, any flags; `docker compose ps`). Correct: computed from the world when answering: _"No: ninguno"_ if no container is `restarting` and none is `unhealthy` (the normal case); otherwise the option naming the one that is. Hint: _"El estado de cada contenedor, con su salud, está en un listado que ya conocés."_
+- **Question 1** _"¿Hay algún contenedor reiniciándose o `unhealthy`?"_ — gate: a listing with the STATUS column (`docker ps`, any flags; `docker compose ps`). Correct: computed from the world when answering: _"No: ninguno"_ if no container is `restarting` and none is `unhealthy` (the normal case); otherwise the option naming the one that is. **Other containers:** if the one restarting or `unhealthy` is not among the options (say `lumen-redis` or `lumen-db`), the options are built when the question is sent: its name replaces the `lumen-api` row (`Sí: lumen-redis`), and the reply table's texts apply to it. If more than one is, any option naming one of them is correct, and the reply adds _"Y no es el único: mirá la lista entera."_ Hint: _"El estado de cada contenedor, con su salud, está en un listado que ya conocés."_
 
-  | Option                | Reply when wrong                                    |
-  | --------------------- | --------------------------------------------------- |
-  | **No: ninguno** ✅    | _"¿Seguro? Mirá bien la columna STATUS."_           |
-  | Sí: `lumen-worker`    | _"¿Ahora? Mirá cómo está."_                         |
-  | Sí: `lumen-api`       | _"Mirá bien su STATUS: ¿qué dice entre paréntesis?"_ |
-  | Sí: `lumen-migrations` | _"Ese es un job: terminó con 0."_ (never correct)  |
+  | Option                 | Reply when wrong                                     |
+  | ---------------------- | ---------------------------------------------------- |
+  | **No: ninguno** ✅     | _"¿Seguro? Mirá bien la columna STATUS."_            |
+  | Sí: `lumen-worker`     | _"¿Ahora? Mirá cómo está."_                          |
+  | Sí: `lumen-api`        | _"Mirá bien su STATUS: ¿qué dice entre paréntesis?"_ |
+  | Sí: `lumen-migrations` | _"Ese es un job: terminó con 0."_ (never correct)    |
 
-- **Question 2** _"¿Qué contenedor usa más memoria ahora?"_ — gate: a `docker stats --no-stream` with no names (or naming every running container). Correct: the row with the highest MEM USAGE in the last such output (normally `lumen-db`, 384.8 MiB). Hint: _"Docker te puede sacar una foto de cuánto usa cada contenedor."_
+- **Question 2** _"¿Qué contenedor usa más memoria ahora?"_ — gate: any `docker stats --no-stream` whose output included every running container's row (no names, `-a`, or naming them all; rows of stopped containers do not matter). Correct: the row with the highest MEM USAGE in the last such output (normally `lumen-db`, 384.8 MiB). Hint: _"Docker te puede sacar una foto de cuánto usa cada contenedor."_
 
-  | Option              | Reply when correct / wrong                                                                                                                    |
-  | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-  | **`lumen-db`** ✅   | Correct: _"Anotado. Y es normal: una base de datos usa memoria a propósito, para tener los datos a mano. Fijate que no tiene límite."_         |
-  | `lumen-worker`      | _"Tiene el MEM % más alto, pero es sobre su límite de 512. En MEM USAGE, ¿quién usa más?"_                                                    |
-  | `lumen-api`         | _"Mirá la columna MEM USAGE."_                                                                                                                |
-  | `lumen-redis`       | _"Mirá la columna MEM USAGE."_                                                                                                                |
+  | Option            | Reply when correct / wrong                                                                                                             |
+  | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+  | **`lumen-db`** ✅ | Correct: _"Anotado. Y es normal: una base de datos usa memoria a propósito, para tener los datos a mano. Fijate que no tiene límite."_ |
+  | `lumen-worker`    | _"Tiene el MEM % más alto, pero es sobre su límite de 512. En MEM USAGE, ¿quién usa más?"_                                             |
+  | `lumen-api`       | _"Mirá la columna MEM USAGE."_                                                                                                         |
+  | `lumen-redis`     | _"Mirá la columna MEM USAGE."_                                                                                                         |
 
-- **Question 3** _"¿Cuántas veces se reinició el worker desde que lo recreaste?"_ — gate: an inspect of `lumen-worker` that showed `RestartCount`. Correct: the option that contains the value printed (normally 0: a new container starts its own count). Hint: _"Ese contador está en la ficha del contenedor."_
+- **Question 3** _"¿Qué puertos del server están publicados ahora, y de quién?"_ — gate: a listing with the PORTS column (`docker ps`, any flags; `docker compose ps`) run after the trigger. Correct: computed live from the world when answering: _"Solo el 80, de `lumen-web`"_ when only `lumen-web` publishes (the normal case, after M3.5's cleanup). If a test container from this act publishes 8080 again, _"El 80 y el 8080"_ becomes correct (and Lucía's reply adds _"¿Y ese 8080? Regla 4 😉"_). The other two are never correct: a `Created` container publishes nothing, and the store always holds 80 (guard 4). Hint: _"Qué puerto del server va a qué contenedor sale en una columna del listado que ya conocés."_
 
-  | Option                | Reply when correct / wrong                                                     |
-  | --------------------- | ------------------------------------------------------------------------------ |
-  | **0** ✅              | Correct: _"Anotado. Contenedor nuevo, contador nuevo."_ Wrong: _"Mirá el número en su ficha."_ |
-  | Algunas, menos de 500 | _"Mirá el número en su ficha."_                                                |
-  | Más de 500            | _"Ese era el contenedor de anoche. ¿Y este?"_                                  |
+  | Option                                   | Reply when correct / wrong                                                                                                                                      |
+  | ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | **Solo el 80, de `lumen-web`** ✅        | Correct: _"Anotado. Y el 8080 quedó libre para la próxima prueba."_ Wrong (when a test container publishes 8080): _"Mirá bien la columna PORTS: ¿es el único?"_ |
+  | El 80 y el 8080                          | _"¿Seguro? El de la prueba ya no está: mirá la columna PORTS."_ (correct only in the case above)                                                                |
+  | El 80 de `lumen-web` y el 80 de `status` | _"El 80 del server es uno solo: no lo pueden tener dos."_                                                                                                       |
+  | Ninguno                                  | _"Si no hubiera ninguno, la tienda no tendría puerta 😉 Mirá la columna PORTS."_                                                                                |
 
 - **Reactions:** only the act-wide ones (and the guards).
 
 **Act close**
 
-- Lucía, after the third correct answer:
-  1. _"Todo sano 👌"_
-  2. _"Tres días y ya apagaste dos incendios: un checkout sin key y un worker sin memoria. Y en los dos miraste antes de tocar."_
-  3. _"Primera semana superada, y eso que recién es miércoles 😄"_
-- Then the Wiki update (below), and after it the act card.
+Order: _"Todo sano 👌"_ → the Wiki update (below) → the closing lines → the act card.
+
+- Lucía, after the third correct answer: _"Todo sano 👌"_, then the Wiki update.
+- After the Wiki's closing line:
+  1. _"Tres días y ya apagaste dos incendios: un checkout sin key y un worker sin memoria. Y en los dos miraste antes de tocar."_
+  2. _"Primera semana superada, y eso que recién es miércoles 😄"_
+- Then the act card.
 
 ### MVP close — the Wiki update
 
-Lucía asks the user to fix the Wiki: the reward is knowing more than the documentation. It happens in Charla, with options (principle 9); each correct answer **edits the Wiki** as a world effect (the Wiki is the company's site: an in-story change). If the page is open in the Browser, the changed block is highlighted for 5 s. The header changes from _"Última edición: hace 4 meses"_ to _"Última edición: hace unos segundos"_ (live: _"hace 3 minutos"_…). Lucía's questions are sent one after another; options at once (no gate: the user already found all of this).
+Lucía asks the user to fix the Wiki: the reward is knowing more than the documentation. The two **data** fixes (W1, W2) she applies herself, crediting the user: they were found on Monday and there is nothing to reason about in them. The two **runbook** rows (W3, W4) are the user's, in Charla with options (principle 9); each correct answer **edits the Wiki** as a world effect (the Wiki is the company's site: an in-story change). If the page is open in the Browser, the changed block is highlighted for 5 s. The header changes from _"Última edición: hace 4 meses"_ to _"Última edición: hace unos segundos"_ (live: _"hace 3 minutos"_…). W3 and W4 are sent one after another; options at once (no gate: the user already lived all of this). The options of each question have similar lengths, so the right one does not stand out by being the longest.
 
 - **Chat:**
-  1. _"Una última cosa: la wiki. Encontraste varias cosas que estaban mal o que faltaban. Actualizala vos, que ahora sabés más que ella 😉"_
-- **W1** _"«Versión en producción»: ¿qué ponemos?"_
+  1. _"Una última cosa: la wiki. Lo de la versión y la ruta ya lo cambié con lo que encontraste el lunes."_ (W1 and W2 are applied at this message, both highlighted if the page is open.)
+  2. _"Pero el runbook te lo dejo a vos, que ahora sabés más que ella 😉"_
+- **W1** (applied by Lucía) — Wiki change: `- **Versión en producción:** \`9c1d2e0\``→`- **Versión en producción:** \`4f2a91c\` (para ver la que corre de verdad: columna IMAGE de \`docker ps\`)`.
+- **W2** (applied by Lucía) — Wiki change: `- Ruta del proyecto en el servidor: _TODO: completar_ 🙃` → `- Ruta del proyecto en el servidor: \`/srv/lumen\` (ahí están el \`compose.yaml\` y el \`.env\`).`
+- **W3** _"En el runbook, por lo del martes: cambió algo en el `.env` o en el `compose.yaml`. ¿Qué anotamos?"_
 
-  | Option            | Lucía's reply                                                                       |
-  | ----------------- | ----------------------------------------------------------------------------------- |
-  | **`4f2a91c`** ✅  | _"Eso. Y le sumo cómo verla, que la próxima vez va a estar vieja de nuevo 😅"_       |
-  | `latest`          | _"`latest` se mueve: anotá el tag que corre."_                                      |
-  | `9c1d2e0`         | _"Esa es la que estaba, y estaba vieja."_                                           |
-
-  Wiki change: `- **Versión en producción:** \`9c1d2e0\`` → `- **Versión en producción:** \`4f2a91c\` (para ver la que corre de verdad: columna IMAGE de \`docker ps\`)`.
-
-- **W2** _"«Ruta del proyecto en el servidor», el TODO:"_
-
-  | Option               | Lucía's reply                                                         |
-  | -------------------- | --------------------------------------------------------------------- |
-  | **`/srv/lumen`** ✅  | _"¡Chau TODO! 🎉"_                                                     |
-  | `/home/dev/lumen`    | _"Ahí está tu home. El proyecto, ¿dónde lo encontraste?"_             |
-  | `/var/lib/docker`    | _"Ahí guarda Docker sus cosas. El proyecto está en otro lado."_       |
-
-  Wiki change: `- Ruta del proyecto en el servidor: _TODO: completar_ 🙃` → `- Ruta del proyecto en el servidor: \`/srv/lumen\` (ahí están el \`compose.yaml\` y el \`.env\`).`
-
-- **W3** _"En el runbook, por lo del martes:"_
-
-  | Option                                                                         | Lucía's reply                                                        |
-  | ------------------------------------------------------------------------------ | -------------------------------------------------------------------- |
-  | **Cambió algo en el `.env` o en el `compose.yaml` → `docker compose up -d`** ✅ | _"Perfecto: y vale para los dos archivos, como viste hoy."_          |
-  | Cambió algo en el `.env` → `docker restart <contenedor>`                       | _"Esa fue justo la trampa 😅"_                                       |
-  | Cambió algo en el `.env` → `docker compose down` y `docker compose up -d`      | _"Regla de oro 3: para aplicar un cambio no hace falta bajar nada."_ |
+  | Option                                                 | Lucía's reply                                                        |
+  | ------------------------------------------------------ | -------------------------------------------------------------------- |
+  | **`docker compose up -d` desde `/srv/lumen`** ✅       | _"Perfecto: y vale para los dos archivos, como viste hoy."_          |
+  | `docker restart` del contenedor que cambió             | _"Esa fue justo la trampa 😅"_                                       |
+  | `docker compose down` y después `docker compose up -d` | _"Regla de oro 3: para aplicar un cambio no hace falta bajar nada."_ |
 
   Wiki change: a new runbook row after "Un servicio se cuelga…": `| Cambió algo en el \`.env\` o en el \`compose.yaml\` | \`docker compose up -d\` desde \`/srv/lumen\` (\`restart\` no lo toma) y avisá en el chat |`. The "se cuelga → `docker restart`" row stays: it is right for its case.
 
-- **W4** _"Y por lo de anoche:"_
+- **W4** _"Y por lo de anoche: un contenedor queda en `Restarting`. ¿Qué anotamos?"_
 
-  | Option                                                                                                         | Lucía's reply                                                                                       |
-  | -------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-  | **Un contenedor en `Restarting` → mirá sus logs y su ficha (`OOMKilled`) antes de tocar; para cortar el loop, `docker update --restart=no`** ✅ | _"Eso. Mirá, entendé, cortá, arreglá."_                                    |
-  | Un contenedor en `Restarting` → `docker restart <contenedor>`                                                  | _"Lo arranca de nuevo y vuelve a morir. Y se pierde el contador."_                                  |
-  | Un contenedor en `Restarting` → subirle la memoria                                                             | _"A veces es eso, pero primero hay que ver qué lo mata: no todo loop es memoria."_                   |
+  | Option                                                      | Lucía's reply                                                                                                                               |
+  | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+  | **Mirar logs y ficha; cortar con `update --restart=no`** ✅ | _"Eso. Mirá, entendé, cortá, arreglá. Y el arreglo, en el archivo: `update` no toca variables, puertos ni imagen, y se pierde al recrear."_ |
+  | `docker restart` del contenedor, hasta que arranque bien    | _"Lo arranca de nuevo y vuelve a morir. Y se pierde el contador."_                                                                          |
+  | Subirle la memoria con `docker update -m`, por las dudas    | _"A veces es eso, pero primero hay que ver qué lo mata: no todo loop es memoria. Y un `update` se pierde al recrear."_                      |
 
   Wiki change: a new runbook row: `| Un contenedor queda en \`Restarting\` | Mirá \`docker logs\` y \`docker inspect\` (\`OOMKilled\`, \`RestartCount\`) antes de tocar. Para cortar el loop: \`docker update --restart=no <contenedor>\` |`.
 
@@ -1789,33 +1795,47 @@ Lucía asks the user to fix the Wiki: the reward is knowing more than the docume
 - **Primer Día** (outside the story) shows the act card: _"Acto 3 completo · Una noche movida"_, the list _"Lo que aprendiste"_ with the act's Manual entries, and a line _"Terminaste los tres primeros actos de «Primer día en Lumen»."_ Buttons: _"Repasar el Manual"_, _"Ir al Playground"_ and _"Seguir: Acto 4 — Deploy de la v2"_ (shown as _"Próximamente"_).
 
 **Unlocked concepts (Act 3):** `restart-loop`, `exit-137-oom`, `memory-limits`, `docker-update`, `docker-stats`, `patch-vs-root-cause`, `docker-run`, `publishing-ports`.
-**Estimated length:** 20 to 25 minutes, plus 2 or 3 for the MVP close. M3.4 and M3.5 are the longest (each about 5 minutes); the loop's 60 s waits are absorbed by the questions in M3.1–M3.2.
+**Estimated length:** 20 to 25 minutes **for a novice** (the target: no more than 25), plus 2 for the MVP close (two Wiki questions). M3.4 and M3.5 are the longest (each about 5 minutes); the loop's 60 s waits are absorbed by the questions in M3.1–M3.2. This round's trims keep it under the cap: no follow-up question in M3.3, a two-line M3.4 closing, `redis-cli` optional, and W1/W2 applied by Lucía.
 
 ### Playground
 
 The bounded playground of principle 17. **Outside the story:** Primer Día runs it; characters are silent.
 
 - **How you get there:** the act card's _"Ir al Playground"_, or the Docker course in the catalog (a _"Playground"_ button once Act 3 is complete).
-- **Initial state: the canonical end of Act 3**, not the user's own end state. It is deterministic (the same for every user, testable) and never broken. Wednesday **09:30:00**: `compose.yaml` with `mem_limit: 512m`; `lumen-worker` recreated at 09:12:00 with 512 MiB, `unless-stopped`, `RestartCount` 0, its batch done; `queue:emails` at 0 and refilled by the customers' orders (sent in the 15-minute cycle); `nginx:latest` among the images (pulled in M3.5; it also seeds Act 7's cleanup) and no `status` container; the Wiki already updated; the clock running in real time. No incident happens on its own (the next invoice batch is a normal one).
+- **Initial state: the canonical end of Act 3**, not the user's own end state. It is deterministic (the same for every user, testable) and never broken. Pinned snapshot, Wednesday **09:30:00** (the clock then runs in real time):
+  - **`compose.yaml`:** `mem_limit: 512m` in `worker`, nothing else changed; its mtime is **Wednesday 09:10** (Lucía's edit; `ls -l` shows it). `.env` as Act 2 left it.
+  - **`lumen-worker`:** recreated with **`docker compose up -d worker`** at **09:12:00** (the canonical path: only the worker was touched). New ID, 512 MiB (`536870912 1073741824`), `unless-stopped`, `RestartCount` 0, `Up 18 minutes`. Its logs hold only this container's life: the start-up at 09:12:00, `Processing invoice batch (5000 items)...` at 09:12:01, `Invoice batch done: 5000 invoices` at 09:12:41, the backlog's `Sent 25 order confirmation emails` lines every 5 s from 09:12:46 (the last with the remainder) and then the 15-minute cycle (09:15, 09:30). The night's runs are gone with the old container.
+  - **Redis:** `queue:emails` at the count of paid orders since the 09:30 cycle (0 at 09:30:00, then growing with the deterministic traffic until the next cycle sends them); `queue:invoices` **does not exist** (`llen` → 0).
+  - **`lumen-migrations`:** untouched in Act 3 (the canonical path used `up -d worker`), so it is `Exited (0)` as Act 2 left it.
+  - **The other services:** Act 2's containers, unchanged (`lumen-api` from Tuesday's fix, `lumen-web`, `lumen-db`, `lumen-redis`).
+  - **Images:** Act 2's, and **no `nginx` image**: the canonical M3.5 cleanup ends clean, as if the test image had been removed too (it keeps the Playground's first `docker run nginx` showing the pull). No `status` container and no other container from `docker run`.
+  - **The Wiki** already updated (W1–W4). No incident happens on its own (the next invoice batch is a normal one).
 - **What is available:** the Terminal (notebook and `ssh prod-01`), the Browser (store and Wiki), Charla (quiet: a pinned Primer Día note at the top), the Map **fully revealed**, and every Manual entry from the Prologue to Act 3. No missions, no hints, no reactions.
-- **Guards: none.** Nothing is at stake and the server can be reset, so `docker compose down` or stopping the database run and show their real consequences (`up` without `-d` runs too if the simulator supports a foreground `up`; if not, its honest message) (the store goes down, the Map shows it). That is the point of a playground: trying what was forbidden, safely. The simulator's own limits still answer honestly ("todavía no está disponible").
+- **Guards: none.** Nothing is at stake and the server can be reset, so `docker compose down` or stopping the database run and show their real consequences (the store goes down, the Map shows it). `docker compose up` and `docker run` without `-d` run in the foreground (section 7: attached output, `Ctrl+C` stops them). That is the point of a playground: trying what was forbidden, safely. The simulator's own limits still answer honestly ("todavía no está disponible").
 - **Primer Día strip** (on entering, dismissible): _"Playground: el mismo prod-01, sin misiones. Probá lo que quieras: acá nada llega a los clientes. Si algo queda roto, «Reiniciar el servidor» lo deja como al final del Acto 3."_
+- **Ideas strip** (Primer Día, below the first one, dismissible): _"Ideas para probar: `docker compose down` y mirá el Mapa · un `docker run -m 50m` que se quede sin memoria · `-p 127.0.0.1:8081:80`"_.
+  - What the ideas do in the world: `docker run -d -m 50m nginx` runs fine (nginx uses about 7 MiB), so the strip's idea only bites with a hungrier image. `docker run -d -m 50m lumen-api:4f2a91c` (the Node app, 118 MiB idle) grows past 50 MiB during its start-up and is OOM-killed: `Exited (137)`, `OOMKilled` `true`, its log cut after `Starting Nest application...`. `-p 127.0.0.1:8081:80` publishes only on the server's loopback: `docker ps` shows `127.0.0.1:8081->80/tcp`, `curl localhost:8081` from the prod-01 shell gets the page, and the Browser gets _"rechazó la conexión"_ (world details).
 - **Reset:** _"Reiniciar el servidor"_ in Primer Día, with a confirmation (_"¿Volver al estado del final del Acto 3? Se pierde lo que hiciste en el Playground."_).
 - **Leaving:** _"Salir del Playground"_ in Primer Día (back to the course catalog), or "Cerrar sesión". The Playground's server is saved, so coming back resumes it.
 
 #### Technical notes (Act 3)
 
-- **Backoff (moby's `restartmanager`):** 100 ms after a quick death, ×2 each time, capped at 1 minute, reset to 100 ms when the container ran 10 s or more. The world's 5.5 s runs keep it at the cap. ⚠️ verify that Engine 29 keeps these constants.
-- **`OOMKilled` and `ExitCode` are cleared when the container starts again** (reference 49: `running 0 false 2` right after a `Restarting (137)` row). While `Restarting` they hold the last death's values. ⚠️ verify by capturing `inspect` during the `Restarting` window (reference 49 only caught the running phase; block R's notes say `OOMKilled true` was seen).
-- **`docker update --restart=no` with a restart already scheduled:** by moby's code, the daemon decided to restart before the update (`ShouldRestart` → a wait channel), and `update` only changes the policy for the next decision, so the scheduled restart still happens once. ⚠️ verify (capture: `update --restart no` during the `Restarting` window, then `ps` every second for 70 s). If the real daemon cancels it, drop "The scheduled restart" reaction, the parenthesis in M3.3's hint 3, the matching sentence in the `docker-update` Manual entry, and the "one more run" line in M3.3's terminal outputs.
-- **`docker stop` / `docker kill` on a `Restarting` container:** the simulator cancels the pending restart and leaves it `Exited` with the last exit code (137) at once. ⚠️ verify the timing and the code shown.
-- **`docker stats --no-stream` on a `Restarting` container:** zeros (moby returns empty stats for a not-running or restarting container when not streaming). ⚠️ verify.
-- **`docker compose up -d [worker]` with an unchanged configuration:** a stopped worker is started (`Starting`, `Started`: certain, it is what happens to `migrations`); a `Restarting` one: ⚠️ verify what Compose prints and does (the simulator, provisionally: `Container lumen-worker Running`, nothing changes).
-- **`docker update --memory`:** on the worker (`MemorySwap` 512 MiB), `-m 512m` alone is accepted (not greater than the current swap limit) and leaves `MemorySwap` at 512 MiB; `-m 1g` alone fails with `Error response from daemon: Cannot update container <id>: Memory limit should be smaller than already set memoryswap limit, update the memoryswap at the same time`. On a restarting container it only updates the configuration, used at the next start. ⚠️ verify the wording and both cases.
-- **`docker update` with no flags:** ⚠️ verify the error (the simulator answers the real one once captured).
-- **`docker ps` lists `Restarting` containers without `-a`** (the daemon keeps `Running` true while restarting). Common experience, consistent with moby's `SetRestarting`.
+All the loop's behavior was captured on Engine 29 with a 256 MiB worker that dies in a loop (`reference/outputs/act3-*.txt`, `reference/README.md`, "Act 3 captures"):
+
+- **Backoff:** 100 ms after a quick death, ×2 each time, capped at 1 minute, reset to 100 ms when the container ran 10 s or more (act3-01/02, act3-12/13). The world's 5.5 s runs keep it at the cap.
+- **`RestartCount`** grows by one when the container **enters** `Restarting` (at the death), not when it starts again (act3-01).
+- **`OOMKilled` and `ExitCode`** hold the last death's values while `Restarting` (`true 137 restarting true`, act3-03) and are cleared when it starts again (`false 0 running false`, act3-08, reference 49).
+- **`docker ps` while `Restarting`:** listed without `-a`, `Restarting (137) N seconds ago` (`Less than a second ago` below one second), PORTS empty; while running, `Up Less than a second` / `Up N seconds` (act3-04, act3-09).
+- **`docker update --restart=no` with a restart already scheduled:** the scheduled restart happens once, without adding to `RestartCount`; on the next death it stays `Exited (137)` (act3-10, act3-11).
+- **`docker stop` / `kill` / `compose stop` on a `Restarting` container:** immediate, exit 0, the pending restart is cancelled; `Exited (137)` with the last death's times, `OOMKilled` stays `true` (act3-14/15/16).
+- **`docker stats --no-stream` on a `Restarting` container:** a row of zeros (act3-05, act3-06).
+- **`docker compose up -d worker` with an unchanged configuration on a `Restarting` worker:** `Running` for redis, `Starting`/`Started` for the worker, exit 0, nothing changes (act3-07).
+- **`docker update -m`:** `-m 1g` alone fails with the memoryswap error, exit 1; `-m 512m` is accepted and swap stays 512 MiB (act3-17). No flags: `you must provide one or more flags when using this command`, exit 1 (act3-18). On a restarting container it only updates the configuration, used at the next start.
+- **`docker update -m` below 6 MB** (`-m 4m`): the daemon refuses with `Error response from daemon: Minimum memory limit allowed is 6MB`, exit 1 (checked on Engine 29.10).
+- **`compose up -d worker` after `mem_limit: 512m`:** plain and TTY output (act3-19, act3-20); `MemorySwap` becomes `1073741824`.
+- **M3.5:** the pull and the bind error (act3-21), `Created` (act3-22), the name `Conflict` (act3-23), `docker start` with the port taken (act3-24), `rm`/`rm -f` (act3-25, act3-30), `run -p 8080:80` (act3-26), the page and its size (act3-27, act3-28), the logs (act3-29). `redis-cli llen` without and with a TTY (act3-31, act3-32). A published port with nothing listening inside: refused on native Linux (act3-34); act3-33's empty reply is Docker Desktop's Windows forwarding.
 - **Memory growth is linear** in the simulator (a simplification of a real heap): it only sets when the kill happens, which is what the user observes.
-- **No `dmesg` and no `docker events`:** on Ubuntu 24.04 a non-root `dmesg` answers `dmesg: read kernel buffer failed: Operation not permitted` (`kernel.dmesg_restrict=1`), and the simulator gives that line (⚠️ verify on the reference VM); `docker events` keeps the "todavía no está disponible" message. Both would show the OOM in reality; the missions use `inspect`.
+- **No `dmesg` and no `docker events`:** on Ubuntu 24.04 a non-root `dmesg` answers `dmesg: read kernel buffer failed: Operation not permitted` (`kernel.dmesg_restrict=1`), and the simulator gives that line (⚠️ verify on an Ubuntu 24.04 VM: the captures ran on WSL2); `docker events` keeps the "todavía no está disponible" message. Both would show the OOM in reality; the missions use `inspect`.
 
 ### Manual entries — Act 3
 
@@ -1832,7 +1852,7 @@ Full text as the Manual shows it (Spanish, the course's voice, outside the story
 >
 > **Cada vez espera un poco más.** Docker no lo relanza al instante: espera 100 ms, después 200, 400… duplicando hasta un máximo de un minuto. Si el contenedor llega a correr 10 segundos seguidos, la espera vuelve a 100 ms. Así un loop no satura el servidor, pero tampoco se arregla solo.
 >
-> **Cuántas veces:** `docker inspect -f '{{.RestartCount}}' <contenedor>`. Cuenta los reinicios que hizo Docker por la política. Un `docker restart` o un `docker start` a mano lo vuelven a cero, y recrear el contenedor también (es otro contenedor).
+> **Cuántas veces:** `docker inspect -f '{{.RestartCount}}' <contenedor>`. Cuenta las veces que Docker decidió reiniciarlo por la política: suma uno en cada muerte, cuando el contenedor pasa a `Restarting`, no cuando vuelve a arrancar. Un `docker restart`, o un `docker start` de uno que estaba frenado, lo vuelven a cero, y recrear el contenedor también (es otro contenedor).
 >
 > Un contenedor en loop aparece en `docker ps` sin `-a`, como si estuviera andando, pero no está haciendo su trabajo. La política de reinicio sirve para recuperarse de una caída de vez en cuando; si se cae siempre por lo mismo, solo esconde el problema. Sin alertas, puede pasar una noche entera sin que nadie se entere.
 
@@ -1874,9 +1894,11 @@ Full text as the Manual shows it (Spanish, the course's voice, outside the story
 >
 > Como no recrea, el contenedor sigue siendo el mismo: mismo ID, mismos logs, mismo `RestartCount`. Por eso sirve para cortar un loop sin perder la evidencia.
 >
+> Un detalle con la memoria: si le subís el límite por encima de su swap (que por defecto es el doble del límite original), Docker se niega (`Memory limit should be smaller than already set memoryswap limit`) y hay que pedir los dos juntos: `--memory 1g --memory-swap 2g`.
+>
 > **Cortar un loop:**
 >
-> - `docker update --restart=no` cambia la política: la próxima vez que el proceso muera, Docker no lo levanta. Si ya tenía un reinicio agendado, ese se cumple, y recién en la muerte siguiente queda abajo.
+> - `docker update --restart=no` cambia la política: la próxima vez que el proceso muera, Docker no lo levanta. Si ya tenía un reinicio agendado, ese se cumple igual (una vez más, sin sumar al contador), y en la muerte siguiente queda abajo.
 > - `docker stop` lo frena ahora. La política no cambia: con `unless-stopped`, Docker respeta que lo frenaste a mano, pero si alguien lo vuelve a arrancar, el loop vuelve.
 > - `docker restart` no corta nada: lo arranca de nuevo y vuelve a morir. Y pone `RestartCount` en cero.
 
@@ -1913,7 +1935,7 @@ Full text as the Manual shows it (Spanish, the course's voice, outside the story
 
 > `docker run` crea un contenedor a partir de una imagen y lo arranca, en un solo paso. Es lo que hace Compose por cada servicio, pero a mano y sin archivo: después nadie sabe con qué opciones se creó.
 >
-> - `-d`: lo deja corriendo en segundo plano y te devuelve la terminal (imprime el ID del contenedor).
+> - `-d`: lo deja corriendo en segundo plano y te devuelve la terminal (imprime el ID del contenedor). Sin `-d`, queda pegado a tu terminal mostrando su salida, como un `logs -f`; con `Ctrl+C` lo frenás.
 > - `--name status`: le pone nombre. Sin `--name`, Docker inventa uno (`jolly_curie`). Los nombres no se repiten: si ya existe un contenedor con ese nombre, aunque esté frenado, `run` falla con `Conflict. The container name "/status" is already in use`.
 > - `-p 8080:80`: publica un puerto (ver «Publicar puertos»).
 >
@@ -1936,7 +1958,7 @@ Full text as the Manual shows it (Spanish, the course's voice, outside the story
 >
 > Para saber quién tiene un puerto del servidor, mirá la columna PORTS de `docker ps`: lo que está a la izquierda de la flecha es el servidor.
 >
-> El error típico es darlos vuelta. `-p 8080:8080` publica el 8080 del servidor hacia el 8080 del contenedor, donde nginx no escucha: el navegador no recibe respuesta.
+> El error típico es darlos vuelta. `-p 8080:8080` publica el 8080 del servidor hacia el 8080 del contenedor, donde nginx no escucha: el navegador dice que el servidor **rechazó la conexión**, aunque el contenedor esté andando.
 >
 > `0.0.0.0` quiere decir «en todas las direcciones del servidor»: se llega desde afuera. Con `-p 127.0.0.1:8080:80`, solo desde el propio servidor. En muchos servidores, además, hay un firewall adelante, y el puerto tiene que estar abierto ahí también (en `prod-01` no hay).
 >
@@ -2020,33 +2042,40 @@ This chapter uses the mission card and the act structure from the [chapter templ
 - **Browser:** the store's «Comprar» button (`POST /api/checkout`) with its confirmation and error states, and the `store.checkout` event.
 - **Engine, Act 2:** the three guards (`compose down`, `up` without `-d`, data and things outside the incident) with the Terminal line `simulador: Lucía te frenó antes de que corriera: no se ejecutó.` and exit code 1 for the whole line; "restarted in place" and "recreated with the change" (with the Compose service label) as state conditions; timed reactions (M2.3's 45 s and 60 s, the 30 s store-down check); questions asked by Caro in her own conversation; mission completion that depends on a branch (M2.3) or on a question plus state (the challenge); Primer Día's envelope strip.
 
-**Added for Act 3 (iteration 7, block B6).** Details and outputs in section 4 ("World details for Act 3", the missions' terminal outputs and the technical notes). Items marked ⚠️ there are implemented as written and adjusted after the verifier's captures.
+**Added for Act 3 (iteration 7, block B6).** Details and outputs in section 4 ("World details for Act 3", the missions' terminal outputs and the technical notes). Almost everything was captured on Engine 29 (`reference/outputs/act3-*.txt`); the few items still marked ⚠️ are implemented as written and adjusted if a capture says otherwise.
 
 - **Daemon: restart policies and the loop.**
   - When a container's process ends on its own: `no` → `Exited`; `on-failure[:N]` → restart only on a non-zero code, up to N; `always`/`unless-stopped` → restart, unless the user stopped it (`stop`, `kill`, `compose stop`).
   - **Backoff:** 100 ms, doubling, capped at 60 s; back to 100 ms if the run lasted 10 s or more. During the wait: `State.Status` `restarting`, `Running` and `Restarting` true, `Pid` 0, `ExitCode` and `OOMKilled` of the death, `FinishedAt` the death; `docker ps` (without `-a`) shows `Restarting (<code>) <time since FinishedAt> ago` and an empty PORTS column.
-  - On each policy restart: `RestartCount` + 1, `StartedAt` updated, `ExitCode` 0 and `OOMKilled` false, the logs appended to the same container's, the lowest free IP; event `container.restarted` with `policy: true`.
-  - `docker restart`/`docker start` reset `RestartCount` **and** the backoff. `docker stop`/`kill` on a `Restarting` container cancel the pending restart and leave it `Exited` with the last code (⚠️). `docker update --restart` changes the policy for the next decision; a restart already scheduled still happens (⚠️).
+  - On each death the policy answers: `RestartCount` + 1 **when the container enters `Restarting`** (act3-01). On each policy restart: `StartedAt` updated, `ExitCode` 0 and `OOMKilled` false, the logs appended to the same container's, the lowest free IP; event `container.restarted` with `policy: true`.
+  - `docker restart`, and `docker start` of a stopped (`Exited`/`Created`) container, reset `RestartCount` **and** the backoff. `docker start`/`compose start` of a `Restarting` container is a **no-op**: it prints the name (`compose start`: its usual lines), exit 0, and resets nothing (the daemon treats it as already running).
+  - `docker stop`, `docker kill`, `docker container kill` and `compose stop` on a `Restarting` container: immediate, exit 0, cancel the pending restart; `Exited (137)` with the last death's times, `OOMKilled` stays `true` (act3-14/15/16). `docker update --restart` changes the policy for the next decision; a restart already scheduled still happens once, without +1 (act3-10/11).
 - **Daemon: memory.** Each app behavior reports its memory use over time; when it reaches `HostConfig.Memory` (> 0) the simulator kills the process with SIGKILL: exit 137, `OOMKilled` true, event `container.oom`, then the restart policy. The host has `7.765GiB` of RAM (2 vCPUs, no swap); a container without a limit reports that as its LIMIT.
 - **docker:**
-  - `stats --no-stream [CONTAINER…]` (also `-a`/`--all`): the table of reference 51 (`CONTAINER ID   NAME   CPU %   MEM USAGE / LIMIT   MEM %   NET I/O   BLOCK I/O   PIDS`), rows in `docker ps` order, sizes with Docker's binary units and 4 significant digits (`64.1MiB`, `7.765GiB`), percentages with two decimals; a `Restarting` container in zeros (⚠️). **`docker stats` without `--no-stream`** answers, outside the story, `simulador: la vista en vivo de docker stats todavía no está disponible: probá docker stats --no-stream (una foto).` with exit 2 (simplification: the live view redraws the table until `Ctrl+C`; the Manual says it exists).
-  - `update` with `--restart <policy>` (`=`/space, the four policies, `on-failure:N`), `-m`/`--memory` and `--memory-swap` (with the real conflict error when the memory exceeds the current swap limit, ⚠️), one or more containers; prints each name (reference 52). Other flags (`--cpus`…) answer "todavía no está disponible". With no flags: the real error (⚠️). `container update` is an alias.
+  - `stats --no-stream [CONTAINER…]` (also `-a`/`--all`): the table of reference 51 (`CONTAINER ID   NAME   CPU %   MEM USAGE / LIMIT   MEM %   NET I/O   BLOCK I/O   PIDS`), rows in `docker ps` order, sizes with Docker's binary units and 4 significant digits (`64.1MiB`, `7.765GiB`), percentages with two decimals; a `Restarting` container in zeros (`0.00%   0B / 0B   0.00%   0B / 0B   0B / 0B   0`, act3-05/06). Without `-a` it lists the running and restarting containers; `-a` adds the stopped ones, in zeros too; a stopped container named explicitly also prints its row of zeros. **`docker stats` without `--no-stream`** answers, outside the story, `simulador: la vista en vivo de docker stats todavía no está disponible: probá docker stats --no-stream (una foto).` with exit 2 (simplification: the live view redraws the table until `Ctrl+C`; the Manual says it exists).
+  - `update` with `--restart <policy>` (`=`/space, the four policies, `on-failure:N`), `-m`/`--memory` and `--memory-swap`, one or more containers; prints each name (reference 52). The memory conflict when the new memory exceeds the current swap limit: `Error response from daemon: Cannot update container <64-hex>: Memory limit should be smaller than already set memoryswap limit, update the memoryswap at the same time`, exit 1 (act3-17); `-m 512m` on the worker is accepted and swap stays `536870912`. Below 6 MB: `Error response from daemon: Minimum memory limit allowed is 6MB`, exit 1. Other flags (`--cpus`…) answer "todavía no está disponible". With no flags: `you must provide one or more flags when using this command`, exit 1 (act3-18). `container update` is an alias.
+  - `kill <container…>` and `container kill`: SIGKILL; prints each name, exit 0. On a running container: `Exited (137)`, `OOMKilled` `false`, and the policy does **not** restart it (a manual kill counts as stopped by the user). On a `Restarting` one: see the daemon above.
+  - `exec` on a `Restarting` container: `Error response from daemon: Container <64-hex> is restarting, wait until the container is running`; on an `Exited`/`Created` one: `Error response from daemon: container <64-hex> is not running`. Both exit 1 (checked for the stopped case on Engine 29.10).
   - `inspect` fields: `State.Status` `restarting`, `State.Restarting`, `State.OOMKilled`, `State.ExitCode`, `State.FinishedAt`, `RestartCount`, `HostConfig.Memory` and `HostConfig.MemorySwap` (reference 11), `HostConfig.RestartPolicy` after an `update`.
   - `ps --filter status=restarting` and `status=created`.
-  - `run -d --name <n> -p <host>:<container> <image>` (already in B5) with: the implicit pull of `nginx:latest` (7 layers) and `nginx:alpine`, `nginx:1.27`, `nginx:1.27-alpine` from the simulated registry (TTY: the final screen; without TTY: the plain lines; ⚠️ capture with Engine 29); the container ID printed before the start; the port error of reference 54 with the endpoint named after the container (exit 125, the container left `Created`, reference 55); the name `Conflict` error; containers on the default `bridge` (`172.17.0.x`) without Compose labels. A tag of `nginx` that the simulated registry does not have answers a simulator message, not `not found`, unless it is clearly not a real tag (the simulator cannot know Docker Hub's tags, and a false `not found` would teach something false).
-  - `start` of a `Created` container whose port is still taken: the bind error and `Error: failed to start containers: <name>`, exit 1 (⚠️).
-  - `logs` of a looping container: every run, in order, cut with no error.
-- **Inside containers:** `redis-cli` in `lumen-redis`: `llen <key>`, `keys <pattern>`, `ping`; commands case-insensitive; without a TTY the bare value (`287`; `keys` one per line), with a TTY `(integer) 287` and `1) "queue:emails"` (⚠️). `redis-cli` with no command (interactive) answers, outside the story, `simulador: redis-cli interactivo todavía no está disponible: probá docker exec lumen-redis redis-cli llen queue:emails`. Keys: `queue:emails` (list) and `queue:invoices` (1 until the batch is done).
+  - `run -d --name <n> -p <host>:<container> <image>` (already in B5) with: the implicit pull of `nginx:latest` and `nginx:alpine`, `nginx:1.27`, `nginx:1.27-alpine` from the simulated registry, in act3-21's lines (`Unable to find image…`, `<tag>: Pulling from library/nginx`, `Pulling fs layer` ×7, `Download complete` ×9, `Pull complete` ×7, `Digest:`, `Status: Downloaded newer image for nginx:<tag>`, all on stderr; the same lines in the Terminal, no live bars); the container ID printed before the start; the port error with the endpoint ID (exit 125, the container left `Created`, act3-21/22); the name `Conflict` error (act3-23), after the pull if the image was not local; containers on the default `bridge` (`172.17.0.x`) without Compose labels. A tag of `nginx` that the simulated registry does not have answers a simulator message, not `not found`, unless it is clearly not a real tag (the simulator cannot know Docker Hub's tags, and a false `not found` would teach something false).
+  - `run` variants: **without `-d`**, attached in the foreground (the container's output live, like `logs -f`; with `-p`, the access lines appear as the Browser loads); `Ctrl+C` stops it (the signal is passed to the process; nginx exits, the container stays `Exited (0)`, ⚠️ verify the code) and the Terminal shows the prompt again; the first time in the Playground (where characters are silent; in M3.5 Lucía's reaction says it), a Primer Día strip: _"Sin `-d`, el contenedor quedó pegado a la terminal. `Ctrl+C` lo frena."_ **Without `--name`:** a generated `adjective_surname` name, deterministic per container (the simulator's own list). **`--rm`:** the container is removed when it stops. **`-p 127.0.0.1:8080:80`:** PORTS `127.0.0.1:8080->80/tcp`; reachable from the prod-01 shell (`curl`), refused from the Browser.
+  - `start` of a `Created` container whose port is still taken: `Error response from daemon: …Bind for 0.0.0.0:80 failed: port is already allocated` and `failed to start containers: <name>`, exit 1, no `Error:` prefix (act3-24); it stays `Created`.
+  - `pull nginx[:tag]`: act3-21's pull lines without `Unable to find image…`, then `docker.io/library/nginx:<tag>` on stdout; if already local: `<tag>: Pulling from library/nginx`, `Digest: …`, `Status: Image is up to date for nginx:<tag>`, `docker.io/library/nginx:<tag>` (checked on Engine 29.10). `rmi nginx` / `image rm nginx`: `Untagged: nginx:latest` and `Deleted: sha256:<64-hex>` (checked on Engine 29.10); while a container (even `Created`) uses it: `Error response from daemon: conflict: unable to delete nginx:latest (must be forced) - container <12-hex> is using its referenced image <12-hex>`, exit 1 (checked on Engine 29.10).
+  - `logs` of a looping container: every run, in order, cut with no error. `logs` of the `status` nginx: act3-29's shape, adapted to prod-01 (M3.5).
+- **Inside containers:** `redis-cli` in `lumen-redis`: `llen <key>`, `keys <pattern>`, `ping`; commands case-insensitive; without a TTY the bare value (`287`; `keys` one per line), with a TTY (`-t`/`-it`, `compose exec`) `(integer) 287` and `1) "queue:emails"` (act3-31/32). `redis-cli` with no command (interactive) answers, outside the story, `simulador: redis-cli interactivo todavía no está disponible: probá docker exec lumen-redis redis-cli llen queue:emails`. Keys: `queue:emails` (list) and `queue:invoices` (1 until the batch is done).
 - **docker compose:**
-  - `up -d [worker]` recreating the worker on a `mem_limit` change (the hash includes it), stopping it first if it is running or restarting; a stopped worker with an unchanged configuration is **started** (`Starting`, `Started`); a `Restarting` one with an unchanged configuration is left as it is (provisional `Running` line, ⚠️). TTY header `[+] up 2/2` for `up -d worker` (⚠️).
+  - `up -d [worker]` recreating the worker on a `mem_limit` change (the hash includes it), stopping it first if it is running or restarting (plain: `Running` / `Recreate` / `Recreated` / `Starting` / `Started`, act3-19; TTY header `[+] up 1/2` while in progress, `[+] up 2/2` at the end, act3-20); a stopped worker with an unchanged configuration is **started** (`Starting`, `Started`); a `Restarting` one with an unchanged configuration prints `Starting`/`Started` and changes nothing (same ID, same count, still `Restarting`; act3-07).
+  - `up` **without `-d`** in the Playground (in the acts, guard 2 stops it): attached to every service's logs, prefixed by service, until `Ctrl+C`, which stops the project's containers (Compose's `Gracefully stopping...` line, then each container `Stopping`/`Stopped`; ⚠️ the exact lines, not captured).
+  - `kill`, `rm`, `pause`/`unpause` (and `docker pause`/`unpause`): not simulated; outside the story, `simulador: <command> todavía no está disponible.` with exit 1, after the guards (which still catch them where they apply).
   - The recreated container takes **everything** from the file, including `restart: unless-stopped` and `mem_limit` (`536870912`, `MemorySwap` `1073741824`), whatever `update` did to the old one.
   - `config` shows `mem_limit: "536870912"` after Lucía's edit.
-  - `stop worker` on a `Restarting` container (⚠️ output).
+  - `stop worker` on a `Restarting` container: ` Container lumen-worker Stopping`, ` Container lumen-worker Stopped`, exit 0, `Exited (137)` (act3-16).
   - `exec redis redis-cli …` (TTY by default).
-- **Shell:** `dmesg` on prod-01 → `dmesg: read kernel buffer failed: Operation not permitted`, exit 1 (⚠️).
+- **Shell:** `dmesg` on prod-01 → `dmesg: read kernel buffer failed: Operation not permitted`, exit 1 (⚠️ on Ubuntu 24.04). `curl` on the prod-01 host (`-s`, `-i`, `-I`, `-o /dev/null -w '%{http_code}'`): `http://localhost:<port>` and `127.0.0.1` reach whatever is published on that host port, `0.0.0.0` and `127.0.0.1` bindings alike (the page of act3-27 for `status`); nothing published: `curl: (7) Failed to connect to localhost port <port> after 0 ms: Couldn't connect to server`, exit 7 (⚠️ wording of the curl in Ubuntu 24.04; act3-34's `Could not connect to server` is a newer curl); a published port with nothing listening inside: refused too (act3-34).
 - **Apps (chapter):** the worker's invoice batch (memory curve, `Processing invoice batch (5000 items)...`, `Invoice batch done: 5000 invoices`), its email backlog (`Sent 25 order confirmation emails` every 5 s until `queue:emails` is empty, then the 15-minute cycle), the API pushing one item to `queue:emails` per paid order, and the per-container memory, CPU and PIDS values of "World details for Act 3".
-- **World effects from the engine:** the M3.4 trigger edits `/srv/lumen/compose.yaml` (`mem_limit: 256m` → `512m`, modification time); the MVP close's answers edit the Wiki page (four blocks and its "Última edición").
-- **Browser:** `http://prod-01.lumen.example[:port]` reaches the container published on that host port (port 80 → `lumen-web`); the nginx welcome page (⚠️ text); error pages for a refused connection, an unknown host (`prod-01`), a closed connection (published port with nothing listening, ⚠️) and HTTPS on a plain port. Each load is an `http.request` event to the container (its access log gets the line).
+- **World effects from the engine:** the M3.4 trigger edits `/srv/lumen/compose.yaml` (`mem_limit: 256m` → `512m`, modification time); the MVP close edits the Wiki page (W1 and W2 at Lucía's message, W3 and W4 at the user's answers; four blocks and its "Última edición").
+- **Browser:** `http://prod-01.lumen.example[:port]` reaches the container published on that host port (port 80 → `lumen-web`); the nginx welcome page (act3-27's text for `nginx:latest`, the 615-byte one for the `1.27` tags); error pages for a refused connection (also a published port with nothing listening inside, a port published only on `127.0.0.1`, and `localhost`), an unknown host (`prod-01`) and HTTPS on a plain port. Each load is an `http.request` event to the container (its access log gets the line).
 - **Map:** the loop (blink, countdown, ↻ pulse), the restart counter, the memory bar and its explosion, the Act 3 envelope (`mem_limit`, `restart`, the `docker update` stamp, the ghost), the `queue:emails` counter with its flows, the host sockets and the standalone container's box outside the project frame.
 - **Engine, Act 3:** guards 4 (the store) and 5 (the evidence, M3.1–M3.2 only); "loop cut" and "worker applied" as state conditions; gates that read printed values (`RestartCount`, `OOMKilled`, `llen`, `stats` rows); questions whose correct option is computed from live state or from the last relevant output (the challenge, the after-the-fact question of Act 2's challenge); a question sent as a reaction (M3.5 branch A); a mission whose completion has a cleanup step after its question (M3.5); questions after the act's last mission that edit the Wiki (MVP close).
 - **Playground:** a mode with no missions, hints, reactions or guards, starting from the canonical end-of-Act-3 snapshot (Wednesday 09:30), with the Map fully revealed and every Manual entry; "Reiniciar el servidor" (with confirmation) and "Salir del Playground"; its server saved separately from the acts' progress.

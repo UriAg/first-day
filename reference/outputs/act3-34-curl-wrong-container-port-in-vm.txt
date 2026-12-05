@@ -1,0 +1,4 @@
+$ docker run --rm --network host lumen-api:4f2a91c curl -sS http://localhost:8080/; echo curl-exit=$?
+curl: (7) Failed to connect to localhost:8080 after 0 ms: Could not connect to server
+curl-exit=7
+[exit 0]

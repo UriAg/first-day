@@ -1,0 +1,29 @@
+$ docker compose up -d worker   (in a terminal, 80 columns, worker running)
+[?25l[0G[2K[+] up 1/2
+[2K [32m✔[0m Container lumen-redis  [32mRunning[0m                                           [34m0.0s[0m
+[2K [33m⠋[0m Container lumen-worker Recreate                                          [34m0.0s[0m
+[?25h[?25l[3A[0G
+
+[2K [33m⠙[0m Container lumen-worker Recreate                                          [34m0.1s[0m
+[?25h[?25l[3A[0G
+
+[2K [33m⠹[0m Container lumen-worker Recreate                                          [34m0.2s[0m
+[?25h[?25l[3A[0G
+
+[2K [33m⠸[0m Container lumen-worker Recreate                                          [34m0.3s[0m
+[?25h[?25l[3A[0G
+
+[2K [33m⠼[0m Container lumen-worker Recreate                                          [34m0.4s[0m
+[?25h[?25l[3A[0G
+
+[2K [33m⠴[0m Container lumen-worker Recreate                                          [34m0.5s[0m
+[?25h[?25l[3A[0G
+
+[2K [33m⠦[0m Container lumen-worker Starting                                          [34m0.6s[0m
+[?25h[?25l[3A[0G
+
+[2K [33m⠧[0m Container lumen-worker Starting                                          [34m0.7s[0m
+[?25h[?25l[3A[0G[2K[+] up 2/2
+
+[2K [32m✔[0m Container lumen-worker [32mStarted[0m                                           [34m0.7s[0m
+[?25h
