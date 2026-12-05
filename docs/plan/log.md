@@ -178,3 +178,23 @@
   - Carried from B3: M1.2's late question, the catalog's "Empezar", the clock after a reload, `docker compose logs`/`exec`/`config`, the Spanish goals into the script.
   - The act card lists the SSH entry the act-level reaction unlocked; check with the script if it belongs there.
   - Browser automation: the pane runs as a background page, so `requestAnimationFrame` and CSS animations are paused there (screenshots look translucent); the packets were checked with a timer instead. Clicking the taskbar item of the active window minimizes it.
+
+## B4 polish — pending items from B3 and B4 (2026-12-05)
+
+Uri asked Claude to keep iterating and close things on its own, PRs included, asking only about architecture or style doubts.
+
+- **Done:**
+  - **Engine:** `askWhenOpen` on questions: the `ask` is sent when the gate opens, including right after the trigger if it is already open. M1.2 uses it, so its question no longer waits for one more action when `ps -a` ran during M1.1. The workaround reaction is gone.
+  - **Catalog and clock:** a course with saved progress says "Seguir", and the clock resumes at the saved simulated time instead of 09:40. A saved time before the course or more than a week after it is treated as broken and ignored: the world is rebuilt from the snapshot and simulates the time in between, and a year of logs froze the page while testing.
+  - **M1.5:** the Primer Día strip over the Terminal the first time a follow stream starts ("Este comando sigue corriendo… Para cortarlo: Ctrl+C."). It closes with Ctrl+C, when the stream ends or with ×, and is remembered in `primer-dia.notices`.
+  - **M1.7:** with the project frame, the Map shows a `compose.yaml · services:` bar; clicking a service highlights its box. The YAML is read in the Terminal, where nothing can be clicked, so the clickable list lives on the Map (script updated).
+  - **Simulator:** `docker compose logs` (prefix `name | ` padded to the longest name, `-f` over several containers, `--tail`, `-t`, `--since`, `--until`, `--no-log-prefix`), `docker compose exec` (TTY by default, `-T` turns it off; a stopped service is `service "x" is not running`) and `docker compose config` (the file with `.env` interpolated in Compose's canonical form, `--services`, `--volumes`, `--images`, `-q`). A `logs -f` stream can now follow several containers.
+  - **Script:** the guide texts of the Prologue, M1.1–M1.7 and the challenge are in the script.
+  - Tests: 541 (+12).
+- **Decisions (and why):**
+  - **No YAML dependency:** a small reader in `compose.ts` covers what compose files use (block maps and lists, flow lists, quotes). Installing a package was not allowed in this session, and the subset is enough.
+  - **`compose logs` prints in time order.** Real Compose prints each container's lines as it reads them, so they may interleave differently; time order is a stable approximation and teaches nothing false.
+  - **The act card keeps the SSH entry:** the script lists the entries unlocked in the act, and that one is.
+- **Pending:**
+  - `TODO(reference)`: `compose config`'s exact quoting and key order, and Compose's wording for a wrong number of arguments, to check with block R.
+  - The "+2 s" delays of the script are not checked one by one.

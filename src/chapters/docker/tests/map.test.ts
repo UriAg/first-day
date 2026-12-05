@@ -109,6 +109,24 @@ describe('the Map reveals itself as the script says', () => {
     );
   });
 
+  it('M1.7: the compose.yaml services point at their containers', () => {
+    expect(map(reach('M1.7')).legend).toBeUndefined();
+    const legend = map(reach('M1.challenge')).legend;
+    expect(legend?.title).toBe('lumen · compose.yaml');
+    expect(legend?.items.find((i) => i.id === 'api')).toMatchObject({
+      label: 'api:',
+      nodes: ['lumen-api'],
+    });
+    expect(legend?.items.map((i) => i.id).sort()).toEqual([
+      'api',
+      'db',
+      'migrations',
+      'redis',
+      'web',
+      'worker',
+    ]);
+  });
+
   it('a full inspect shows the network and the volume; a template does not', () => {
     const play = reach('M1.1');
     expect(map(sh(play, "docker inspect -f '{{.Name}}' lumen-db")).frames).toEqual([]);

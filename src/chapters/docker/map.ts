@@ -8,9 +8,20 @@
  *   policy, M1.4), `db-link` (api → db, M1.6), `compose` (the project frame, M1.7) and `all` (the
  *   act closed: the map is complete).
  * - The store's requests animate notebook → :80 → web → api (M1.5).
+ * - With the project frame comes its compose.yaml: picking a service highlights its box (M1.7).
+ *   The YAML the user reads is in the Terminal, where nothing can be clicked, so the Map shows
+ *   the file's services next to the boxes.
  */
 import type { Container, DockerWorld } from '../../simulators/docker';
-import type { MapBadge, MapEdge, MapFrame, MapModel, MapNode, MapTone } from '../../engine';
+import type {
+  MapBadge,
+  MapEdge,
+  MapFrame,
+  MapLegend,
+  MapModel,
+  MapNode,
+  MapTone,
+} from '../../engine';
 import type { LumenEvent } from './events';
 
 const COLUMN = 206;
@@ -284,7 +295,8 @@ export function lumenMap({ world, events, layers }: LumenMapInput): MapModel {
     }
   }
 
-  // --- The Compose project (M1.7) ---
+  // --- The Compose project (M1.7): its frame, and its compose.yaml with one entry per service ---
+  let legend: MapLegend | undefined;
   if (layers.has('compose') || all) {
     const projects = new Map<string, string[]>();
     for (const c of containers) {
@@ -307,8 +319,28 @@ export function lumenMap({ world, events, layers }: LumenMapInput): MapModel {
         label: `proyecto ${project} — compose.yaml`,
         nodes: [...members, ...volumes],
       });
+      const services = containers
+        .filter((c) => c.config.labels['com.docker.compose.project'] === project)
+        // In the file's order, which is also the boxes' order from left to right.
+        .sort((a, b) => (CONTAINER_COLUMN[a.name] ?? 99) - (CONTAINER_COLUMN[b.name] ?? 99))
+        .map((c) => ({ service: c.config.labels['com.docker.compose.service'] ?? c.name, c }));
+      legend = {
+        title: `${project} · compose.yaml`,
+        items: services.map(({ service, c }) => ({
+          id: service,
+          label: `${service}:`,
+          detail: `→ ${c.name}`,
+          nodes: [c.name],
+        })),
+      };
     }
   }
 
-  return { nodes, edges, frames, ...(traffic ? { traffic } : {}) };
+  return {
+    nodes,
+    edges,
+    frames,
+    ...(traffic ? { traffic } : {}),
+    ...(legend ? { legend } : {}),
+  };
 }

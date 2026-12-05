@@ -1,0 +1,116 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`docker compose config > prints the project with .env interpolated and every default spelled out 1`] = `
+"name: lumen
+services:
+  api:
+    container_name: lumen-api
+    depends_on:
+      db:
+        condition: service_started
+        required: true
+      redis:
+        condition: service_started
+        required: true
+    environment:
+      DB_HOST: db
+      DB_PASSWORD: demo-db-lumen-2024
+      DB_USER: lumen
+      PAYMENT_API_KEY: demo-pay-0a1b2c3d
+      REDIS_HOST: redis
+    healthcheck:
+      test:
+        - CMD
+        - curl
+        - -f
+        - http://localhost:3000/health
+      timeout: 5s
+      interval: 30s
+      retries: 3
+    image: lumen-api:4f2a91c
+    networks:
+      default: null
+    restart: unless-stopped
+  db:
+    container_name: lumen-db
+    environment:
+      MYSQL_DATABASE: lumen
+      MYSQL_PASSWORD: demo-db-lumen-2024
+      MYSQL_ROOT_PASSWORD: demo-root-lumen-2024
+      MYSQL_USER: lumen
+    image: mysql:8.0
+    networks:
+      default: null
+    restart: unless-stopped
+    volumes:
+      - type: volume
+        source: dbdata
+        target: /var/lib/mysql
+        volume: {}
+  migrations:
+    command:
+      - node
+      - dist/migrate.js
+    container_name: lumen-migrations
+    depends_on:
+      db:
+        condition: service_started
+        required: true
+    environment:
+      DB_HOST: db
+      DB_PASSWORD: demo-db-lumen-2024
+      DB_USER: lumen
+    image: lumen-api:4f2a91c
+    networks:
+      default: null
+    restart: "no"
+  redis:
+    container_name: lumen-redis
+    image: redis:7.2
+    networks:
+      default: null
+    restart: unless-stopped
+  web:
+    container_name: lumen-web
+    depends_on:
+      api:
+        condition: service_started
+        required: true
+    image: lumen-web:4f2a91c
+    networks:
+      default: null
+    ports:
+      - mode: ingress
+        target: 80
+        published: "80"
+        protocol: tcp
+    restart: unless-stopped
+  worker:
+    command:
+      - node
+      - dist/worker.js
+    container_name: lumen-worker
+    depends_on:
+      redis:
+        condition: service_started
+        required: true
+    environment:
+      DB_HOST: db
+      DB_PASSWORD: demo-db-lumen-2024
+      DB_USER: lumen
+      REDIS_HOST: redis
+      SMTP_HOST: smtp.lumen.example
+      SMTP_PASSWORD: demo-smtp-9f8e7d
+    image: lumen-api:4f2a91c
+    mem_limit: "268435456"
+    networks:
+      default: null
+    restart: unless-stopped
+networks:
+  default:
+    name: lumen_default
+volumes:
+  dbdata:
+    name: lumen_dbdata
+"
+`;

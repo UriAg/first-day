@@ -41,6 +41,7 @@ import { Desktop } from './Desktop';
 import { DockerServer } from './dockerServer';
 import { BrowserIcon, ChatIcon, GuideIcon, TerminalIcon } from './icons';
 import { useSimClock } from './simClock';
+import { markNoticeSeen, noticeSeen, storage } from './storage';
 import { Terminal } from './terminal/Terminal';
 import type { AppContext, AppDefinition, DesktopNotification } from './types';
 import { useChatPlayback, useMissions, type PlayedMessage } from './useMissions';
@@ -92,19 +93,13 @@ function parseProducts(body: string): Product[] | null {
   }
 }
 
-const storage = (): Storage | null => {
-  try {
-    return typeof window === 'undefined' ? null : window.localStorage;
-  } catch {
-    return null;
-  }
-};
-
 interface TerminalAppProps extends AppContext {
   server: DockerServer;
   onEvents: (events: WorkstationEvent[]) => void;
   stop: (line: string) => string | null;
 }
+
+const FOLLOW_NOTICE = 'docker.follow';
 
 /**
  * Each Terminal window opens a new shell on the notebook; `ssh prod-01` reaches the server.
@@ -112,7 +107,13 @@ interface TerminalAppProps extends AppContext {
  */
 function TerminalApp({ focused, setTitle, close, server, onEvents, stop }: TerminalAppProps) {
   const session = useShellSession({ server, ...SESSION, onEvents, stop });
-  const { prompt, run: runLine, busy, interrupt, pollOutput, complete, eof } = session;
+  const { prompt, run: runLine, busy, interrupt: stopStream, pollOutput, complete, eof } = session;
+  // The first follow stream of the chapter gets a Primer Día strip over the window (script, M1.5).
+  const [followNotice, setFollowNotice] = useState(false);
+  const interrupt = useCallback(() => {
+    setFollowNotice(false);
+    return stopStream();
+  }, [stopStream]);
 
   const onEof = useCallback(() => {
     const result = eof();
@@ -125,6 +126,7 @@ function TerminalApp({ focused, setTitle, close, server, onEvents, stop }: Termi
     (write: (text: string, done: boolean) => void) =>
       server.subscribe(() => {
         const result = pollOutput();
+        if (result.done) setFollowNotice(false);
         if (result.text || result.done) write(result.text, result.done);
       }),
     [server, pollOutput],
@@ -137,26 +139,44 @@ function TerminalApp({ focused, setTitle, close, server, onEvents, stop }: Termi
   const run = useCallback(
     (line: string, columns: number) => {
       const result = runLine(line, columns);
+      if (busy() && !noticeSeen(FOLLOW_NOTICE)) {
+        markNoticeSeen(FOLLOW_NOTICE);
+        setFollowNotice(true);
+      }
       // `exit` on the notebook ends the terminal's shell: the window closes, like a real one.
       if (result.close) close();
       else setTitle(titleFromPrompt(prompt()));
       return result;
     },
-    [runLine, prompt, setTitle, close],
+    [runLine, busy, prompt, setTitle, close],
   );
 
   return (
-    <Terminal
-      prompt={prompt}
-      run={run}
-      banner={BANNER}
-      focused={focused}
-      busy={busy}
-      onInterrupt={interrupt}
-      subscribe={subscribe}
-      complete={complete}
-      onEof={onEof}
-    />
+    <div className="terminal-app">
+      {followNotice && (
+        <div className="terminal-app__notice" role="status">
+          <span className="terminal-app__brand">Primer Día</span>
+          <span>
+            Este comando sigue corriendo y muestra lo nuevo a medida que llega. Para cortarlo:{' '}
+            <kbd>Ctrl+C</kbd>.
+          </span>
+          <button type="button" onClick={() => setFollowNotice(false)} aria-label="Cerrar aviso">
+            ×
+          </button>
+        </div>
+      )}
+      <Terminal
+        prompt={prompt}
+        run={run}
+        banner={BANNER}
+        focused={focused}
+        busy={busy}
+        onInterrupt={interrupt}
+        subscribe={subscribe}
+        complete={complete}
+        onEof={onEof}
+      />
+    </div>
   );
 }
 

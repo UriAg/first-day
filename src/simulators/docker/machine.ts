@@ -20,6 +20,7 @@ import type {
   DockerWorld,
   HttpRequest,
   HttpResponse,
+  LogLine,
   SimEvent,
 } from './types';
 
@@ -129,22 +130,33 @@ export function interrupt(machine: Machine): Machine {
   return rest;
 }
 
-/** New lines of a `logs -f` since the last poll; ends the stream if the container stopped. */
+/**
+ * New lines of a `logs -f` since the last poll, oldest first. A container that stopped is no
+ * longer followed; the stream ends when none is left.
+ */
 export function poll(machine: Machine): { machine: Machine; output: OutputChunk[] } {
   const { stream } = machine;
   if (!stream) return { machine, output: [] };
-  const container = machine.world.containers.find((c) => c.id === stream.containerId);
-  if (!container) return { machine: interrupt(machine), output: [] };
-  const fresh = container.logs.slice(stream.printed);
+  const fresh: { line: LogLine; prefix: string }[] = [];
+  const sources: LogStream['sources'] = [];
+  for (const source of stream.sources) {
+    const container = machine.world.containers.find((c) => c.id === source.containerId);
+    if (!container) continue;
+    for (const line of container.logs.slice(source.printed))
+      fresh.push({ line, prefix: source.prefix });
+    if (container.state.status === 'running')
+      sources.push({ ...source, printed: container.logs.length });
+  }
+  fresh.sort((a, b) => a.line.time - b.line.time);
   const output: OutputChunk[] = [];
-  for (const line of fresh) {
-    const text = formatLogLine(line, stream.timestamps);
+  for (const { line, prefix } of fresh) {
+    const text = prefix + formatLogLine(line, stream.timestamps);
     const last = output[output.length - 1];
     if (last?.stream === line.stream) last.text += text;
     else output.push({ stream: line.stream, text });
   }
-  const next: Machine = { ...machine, stream: { ...stream, printed: container.logs.length } };
-  return { machine: container.state.status === 'running' ? next : interrupt(next), output };
+  const next: Machine = { ...machine, stream: { ...stream, sources } };
+  return { machine: sources.length ? next : interrupt(next), output };
 }
 
 /** Advances simulated time: apps write their periodic logs. */

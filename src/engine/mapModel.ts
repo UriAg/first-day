@@ -50,10 +50,18 @@ export interface MapFrame {
   kind: 'network' | 'project';
 }
 
+/** A file next to the map whose entries point at boxes (the services of a compose.yaml). */
+export interface MapLegend {
+  title: string;
+  items: { id: string; label: string; detail?: string; nodes: string[] }[];
+}
+
 export interface MapModel {
   nodes: MapNode[];
   edges: MapEdge[];
   frames: MapFrame[];
+  /** Picking one of its items highlights its boxes. */
+  legend?: MapLegend;
   /** Edges of the last request, animated once per `seq`. */
   traffic?: { seq: number; edges: string[] };
 }

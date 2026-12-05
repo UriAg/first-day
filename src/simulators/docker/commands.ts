@@ -30,7 +30,7 @@ import { commandLine, findContainer, findImage } from './world';
 
 // --- Shared helpers ---
 
-function parseOrFail(args: string[], spec: CommandSpec, out: Out): ParsedFlags | number {
+export function parseOrFail(args: string[], spec: CommandSpec, out: Out): ParsedFlags | number {
   const parsed = parseFlags(args, spec);
   if (!parsed.ok) {
     out.err(parsed.stderr);
@@ -121,7 +121,7 @@ function labelsText(labels: Record<string, string>): string {
     .join(',');
 }
 
-function discoverContainer(out: Out, c: Container): void {
+export function discoverContainer(out: Out, c: Container): void {
   out.discovered('container', c.name);
   for (const b of c.config.ports) out.discovered('port', String(b.hostPort));
 }
@@ -500,7 +500,7 @@ function inspectOne(
 
 // --- docker logs ---
 
-const LOGS_SPEC: CommandSpec = {
+export const LOGS_SPEC: CommandSpec = {
   path: 'docker logs',
   flags: [
     { long: 'follow', short: 'f' },
@@ -524,7 +524,7 @@ function parseDuration(text: string): number | undefined {
 }
 
 /** `--since`/`--until`: a relative duration, a Unix timestamp or an RFC 3339 date. */
-function parseTimeArg(text: string, now: number): number | undefined {
+export function parseTimeArg(text: string, now: number): number | undefined {
   const duration = parseDuration(text);
   if (duration !== undefined) return now - duration;
   if (/^\d+(\.\d+)?$/.test(text)) return Number(text) * 1000;
@@ -594,7 +594,10 @@ export const logs: DockerCommand = (args, env, out) => {
       );
       return 1;
     }
-    out.stream = { containerId: container.id, printed: container.logs.length, timestamps };
+    out.stream = {
+      sources: [{ containerId: container.id, printed: container.logs.length, prefix: '' }],
+      timestamps,
+    };
   }
   return 0;
 };
@@ -641,6 +644,15 @@ export interface ComposeOptions {
  * the `name:` of the file or, if missing, the name of its directory.
  */
 function resolveProject(env: CommandEnv, options: ComposeOptions, out: Out): string | undefined {
+  return resolveCompose(env, options, out)?.project;
+}
+
+/** The project and, when there is one, its compose file (absolute path and content). */
+export function resolveCompose(
+  env: CommandEnv,
+  options: ComposeOptions,
+  out: Out,
+): { project: string; file?: { path: string; content: string } } | undefined {
   const { shell } = env;
   const readFile = (path: string) => {
     const found = lookup(shell.fs, shell.cwd, path, shell.user);
@@ -675,15 +687,18 @@ function resolveProject(env: CommandEnv, options: ComposeOptions, out: Out): str
     }
   }
 
-  if (options.project) return options.project;
+  if (options.project) return { project: options.project, ...(file ? { file } : {}) };
   if (!file) {
     out.err('no configuration file provided: not found\n');
     return undefined;
   }
   const named = /^name:\s*["']?([a-z0-9][a-z0-9_-]*)["']?\s*$/m.exec(file.content);
-  if (named?.[1]) return named[1];
+  if (named?.[1]) return { project: named[1], file };
   const dir = file.path.slice(0, file.path.lastIndexOf('/'));
-  return (dir.slice(dir.lastIndexOf('/') + 1) || '/').toLowerCase().replace(/[^a-z0-9_-]/g, '');
+  const project = (dir.slice(dir.lastIndexOf('/') + 1) || '/')
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]/g, '');
+  return { project, file };
 }
 
 export function composePs(options: ComposeOptions): DockerCommand {

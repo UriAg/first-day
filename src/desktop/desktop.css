@@ -1670,3 +1670,54 @@
 .guide__soon {
   font-weight: 400;
 }
+
+/* ---------- Primer Día strip over the Terminal (outside the story) ---------- */
+
+.terminal-app {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.terminal-app__notice {
+  position: absolute;
+  top: 8px;
+  left: 12px;
+  right: 12px;
+  z-index: 2;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: #fbf6ea;
+  color: #3a2e1c;
+  font-size: 13px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+}
+.terminal-app__brand {
+  flex: none;
+  padding: 1px 8px;
+  border-radius: 6px;
+  background: #f2b84b;
+  font-weight: 800;
+  font-size: 12px;
+}
+.terminal-app__notice kbd {
+  padding: 0 4px;
+  border: 1px solid #d8c8a4;
+  border-radius: 4px;
+  background: #fff;
+  font-family: ui-monospace, 'Cascadia Mono', Menlo, monospace;
+  font-size: 12px;
+}
+.terminal-app__notice button {
+  margin-left: auto;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}

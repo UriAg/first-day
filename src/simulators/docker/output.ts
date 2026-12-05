@@ -4,9 +4,14 @@ import type { Behaviors, DockerWorld, EntityKind, SimEvent } from './types';
 
 /** A `logs -f` that keeps printing as simulated time advances. */
 export interface LogStream {
-  containerId: string;
-  /** How many of the container's log lines were already printed. */
-  printed: number;
+  /** The containers followed (one for `docker logs`, several for `docker compose logs`). */
+  sources: {
+    containerId: string;
+    /** How many of the container's log lines were already printed. */
+    printed: number;
+    /** `docker compose logs` puts the container's name before each line. */
+    prefix: string;
+  }[];
   timestamps: boolean;
 }
 
