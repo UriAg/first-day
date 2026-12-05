@@ -348,3 +348,59 @@ Played in the browser by Claude, driving the real app. **Not a human playtest:**
 - Charla jumped to the top when its window came to the front, and the question hid behind the answers.
 - `$?` and `grep -A` were missing (both usual); `readsFile` ignored a `cd` earlier on the line.
 - A blank line after Compose's progress; "Last login" on Friday in Act 2; raw backticks in the mission goal, the envelope and toasts; the `.env` node overlapping; a recreated container inheriting the restart pulse; toasts cut off on narrow screens; the act card listing Act 1's lessons.
+
+## Iteration 7 — v0.7 → v0.8 (2026-12-05)
+
+### Inputs
+
+- B6 implements Act 3, the MVP close and the Playground: Act 3 had to reach Act 2's executable detail.
+- Ground truth: real captures made in this iteration on Engine 29.10.1 / Compose v5.8.1 (`reference/capture-act3.sh`, `reference/outputs/act3-01…34`), plus a few one-off checks (`update -m` below 6 MB, `exec` on a stopped container, `pull` when up to date, `rmi` lines and its conflict).
+- Pending from B5: five script gaps (Act 2's "15 hours", the challenge's after-the-fact replies, the ghost title, `compose logs` with no service, the order of Compose's parallel lines).
+- Uri's standing instruction: decide and close autonomously, except for architecture or style doubts.
+
+### Decisions
+
+D61–D98 are written in the script next to what they decide (section 4 and section 7). The main ones:
+
+- **D61–D63:** Act 3 is Wednesday 10 Dec from 09:00. A promo made the midnight invoice batch 5000 invoices; the worker loads it all and is OOM-killed at 256 MiB. The loop follows Docker's real backoff (100 ms doubling to 60 s, reset after a 10 s run), so at 09:00 it sits at the cap with `RestartCount` 503.
+- **D64, D89:** `OOMKilled`/`ExitCode` read `true`/`137` only during the `Restarting` wait; `RestartCount` goes up when the container enters `Restarting` (both captured).
+- **D67, D68:** two Act 3 guards: no `restart`/`rm`/forced recreation of the worker while diagnosing (they destroy the evidence), and no stopping the store (`lumen-web`, `lumen-api`).
+- **D70–D72, D91:** M3.3 is done when the loop is cut by any route; `docker update --memory` is accepted but never counts as the fix, because `compose.yaml` is the source of truth (Lucía edits it, as she edited `.env` in Act 2).
+- **D74–D76, D93:** Redis queues give M3.4 a timing-safe check; prod-01 has 8 GB, 2 vCPUs and no swap; M3.4 asks "¿Le alcanza con 512?", answered from the peak, not the resting value.
+- **D78–D80, D94:** M3.5 branches like M2.3: the ambiguity of "el 80" (container's or server's) is the trap, not an order. Addresses use `http://prod-01.lumen.example:<port>`; `localhost` in the Browser is the notebook.
+- **D81, D95:** the challenge asks whether anything is restarting, who uses the most memory, and which host ports are published and by whom, all computed from live state.
+- **D82, D96:** MVP close: Lucía applies the Wiki's version and path herself; the user writes the two runbook rows; "Primera semana superada" is the last word.
+- **D83, D97:** the Playground starts from a pinned end-of-Act-3 snapshot, with no guards, missions or reactions, and a strip of ideas.
+- **D84–D88:** B5's gaps: "15 hours" is right (Docker rounds hours); the after-the-fact replies; the ghost title; `compose logs` with no service counts; Compose's parallel order is not fixed in reality.
+- **D98:** section 7 lists every command B6 needs (`kill`, `stats`, `update`, `run` variants, `pull`, `rmi`, host `curl`, foreground `up`/`run`, honest messages for `pause` and `compose kill`/`rm`).
+
+### Rubric (only ⚠️ and ❌)
+
+| Criterion       | Status | Detail                                                                                                                         |
+| --------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| E1 No dead ends | ✅     | Was ❌ in round 1: stopping or patching the worker early left M3.2's gate unreachable. Fixed by D90 (fallback evidence).       |
+| C1 Realism      | ✅     | Was ❌ in round 1: `RestartCount` timing, `docker start` wording, nginx's new welcome page, Compose on a restarting container. |
+| A2 ≤2 concepts  | ⚠️     | M3.5 still carries `run` plus `-p`; `run`'s sub-lessons (implicit pull, `Created`, name conflict) live in reactions.           |
+| E4 Length       | ⚠️     | Estimated 20–25 min for a novice after the cuts; to measure in the Milestone 3 playtest.                                       |
+
+### Review
+
+- **Teaching reviewer:** 1 ❌ (M3.2 dead end) and 11 ⚠️ (concept load in M3.4/M3.5, a forced trap in M3.5, `run` without `-d`, `localhost` in the Browser, a false "no es un nginx", `--force-recreate` with no feedback, measuring at rest, a give-away challenge question, seven chat answers in a row at the close). All applied.
+- **Technical verifier:** 5 ❌ (`RestartCount` timing, `failed to start containers` wording, nginx's welcome page, `up -d worker` on a restarting worker, the `-p 8080:8080` page) and missing supported actions. All fixed against the captures and moby's source.
+- **Captures:** settled 12 of the 14 open points; two corrected the script (`RestartCount`, Compose on a restarting container).
+
+### Pending
+
+- Not captured: `dmesg` as non-root on Ubuntu 24.04, the exit code of a foreground `docker run nginx` after Ctrl+C, Compose's lines when a foreground `up` is stopped, and the host curl's wording on Ubuntu 24.04. Implemented as written.
+- Act 7 must seed its own leftover images (the Playground starts without nginx).
+
+## Milestone 3 playtest — Act 3 and the MVP close in the app (2026-12-05)
+
+Played in the browser by Claude, driving the real app from harness saves (start of Act 3, M3.5, the Wiki close). **Not a human playtest:** length and confusion are still unmeasured; Uri's playthrough is the real check.
+
+- **M3.1:** `docker ps` shows `lumen-worker … Restarting (137) 42 seconds ago` with empty PORTS; `inspect` gives `504 true`; `stats --no-stream` shows the worker in zeros and the rest against 7.765GiB, as the captures.
+- **Map:** the host frame, the worker blinking with "próximo intento en N s" under the box, `↻ 504`, the memory bars and the "OOM · SIGKILL (137)" flash at each death. The countdown and the pulse first overlapped the box's text; moved under the box and to its corner.
+- **M3.5:** `docker run -d --name status -p 80:80 nginx` pulls, fails with the real error and Lucía asks "¿Quién?"; on 8080 the Browser shows nginx's welcome page; `localhost:8080` shows "rechazó la conexión" and Lucía's reaction.
+- **MVP close:** the two runbook questions, the Wiki updated ("Última edición: hace unos segundos"), the act card with "Ir al Playground".
+- **Playground:** opens at Wednesday 09:30; `docker compose down` runs (no guard); "Reiniciar el servidor" brings back the pinned snapshot (worker `Up 18 minutes`); "Salir del Playground" returns to the catalog, which then offers "Playground".
+- Fixed during the playtest: the Map's overlaps, the guide's header in the Playground ("Playground", not the act), a notification on entering it, links in server pages.

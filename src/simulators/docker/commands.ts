@@ -172,6 +172,12 @@ const PS_DEFAULT =
 
 const STATUSES = ['created', 'restarting', 'running', 'removing', 'paused', 'exited', 'dead'];
 
+/**
+ * What a listing without `-a` shows: the daemon counts a `restarting` container as running (its
+ * `State.Running` stays true), so `docker ps` lists it (act3-04).
+ */
+export const LISTED = new Set(['running', 'restarting', 'paused']);
+
 type Filter = (c: Container) => boolean;
 
 function psFilter(world: DockerWorld, spec: string, out: Out): Filter | null {
@@ -263,7 +269,7 @@ export const ps: DockerCommand = (args, env, out) => {
   const all =
     flagBool(flags, 'all') || flagValues(flags, 'filter').some((f) => /^(status|exited)=/.test(f));
   const containers = world.containers
-    .filter((c) => all || c.state.status === 'running')
+    .filter((c) => all || LISTED.has(c.state.status))
     .filter((c) => filters.every((f) => f(c)))
     .sort((a, b) => b.created - a.created);
 
@@ -741,7 +747,7 @@ export function composePs(options: ComposeOptions): DockerCommand {
     const services = flags.operands;
     const containers = world.containers
       .filter((c) => c.config.labels['com.docker.compose.project'] === project)
-      .filter((c) => flagBool(flags, 'all') || c.state.status === 'running')
+      .filter((c) => flagBool(flags, 'all') || LISTED.has(c.state.status))
       .filter(
         (c) =>
           services.length === 0 ||
@@ -818,7 +824,7 @@ export const composeLs: DockerCommand = (args, env, out) => {
   const projects = new Map<string, { states: Map<string, number>; files: string }>();
   for (const c of env.world.containers) {
     const name = c.config.labels['com.docker.compose.project'];
-    if (!name || (!all && c.state.status !== 'running')) continue;
+    if (!name || (!all && !LISTED.has(c.state.status))) continue;
     const project = projects.get(name) ?? {
       states: new Map<string, number>(),
       files: c.config.labels['com.docker.compose.project.config_files'] ?? '',

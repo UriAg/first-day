@@ -57,3 +57,6 @@ export function forgetServer(slug: string): void {
     // Nothing to forget.
   }
 }
+
+/** The Playground's server is saved apart from the course's acts, under this slug. */
+export const PLAYGROUND_SLUG = 'docker-playground';

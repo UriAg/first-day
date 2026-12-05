@@ -466,3 +466,188 @@
   font-family: 'Cascadia Mono', Consolas, monospace;
   font-size: 0.95em;
 }
+
+/* --- Resources (Act 3): memory, the restart loop, the OOM kill, the host --- */
+
+/* A memory bar at the bottom of the box. */
+.map-box--metered {
+  padding-bottom: 30px;
+}
+.map-meter {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 10px;
+  color: #4b3d26;
+}
+.map-meter__label {
+  font-family: ui-monospace, 'Cascadia Mono', Menlo, monospace;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.map-meter__track {
+  height: 6px;
+  border-radius: 3px;
+  background: #eee8dc;
+  overflow: hidden;
+}
+.map-meter__fill {
+  display: block;
+  height: 100%;
+  background: #2f7a4a;
+  transition: width 600ms ease;
+}
+.map-meter--warn .map-meter__fill {
+  background: #c98a12;
+}
+.map-meter--error .map-meter__fill {
+  background: #b3261e;
+}
+
+/* A container that keeps coming back: the border blinks red and yellow. */
+.map-box--blink {
+  animation: map-blink 1.2s steps(1, end) infinite;
+}
+@keyframes map-blink {
+  0% {
+    border-color: #b3261e;
+  }
+  50% {
+    border-color: #e0a314;
+  }
+}
+/* The countdown hangs under the box, so the box keeps its own lines. */
+.map-box--counting {
+  overflow: visible;
+}
+.map-box__countdown {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: 11px;
+  color: #7a5200;
+  white-space: nowrap;
+}
+.map-box--metered .map-box__badges {
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+.map-box--metered .map-box__pulse {
+  bottom: auto;
+  top: 4px;
+  left: auto;
+  right: 6px;
+  transform: none;
+}
+
+/* The OOM kill: a red flash over the box with its label. */
+.map-box__burst {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 8px;
+  background: rgba(179, 38, 30, 0.88);
+  color: #fff;
+  font-weight: 700;
+  font-size: 13px;
+  animation: map-burst 1.6s ease-out forwards;
+  pointer-events: none;
+}
+@keyframes map-burst {
+  0% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  12% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+  30% {
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* A badge's short flash ("reset"). */
+.map-badge {
+  position: relative;
+}
+.map-badge__flash {
+  position: absolute;
+  left: 100%;
+  top: 0;
+  margin-left: 4px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: #fff4d6;
+  color: #7a5200;
+  animation: map-badge-flash 2.4s ease-out forwards;
+}
+@keyframes map-badge-flash {
+  0%,
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* What the envelope's row says changed it in place. */
+.map-envelope__stamp {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 4px;
+  border: 1px solid #b3261e;
+  border-radius: 3px;
+  color: #b3261e;
+  font-size: 10px;
+  transform: rotate(-3deg);
+}
+
+/* Something outside the machine (the mail server). */
+.map-box--external {
+  border-style: double;
+  border-width: 3px;
+  border-color: #6b5a3c;
+  background: #f7f4ee;
+}
+
+/* The machine itself: a solid frame with its sockets on the edge. */
+.map-frame--host {
+  border: 2px solid #3a2e1c;
+  background: rgba(58, 46, 28, 0.03);
+}
+
+.map-edge--error {
+  stroke: #b3261e !important;
+}
+.map-edge--warn {
+  stroke: #c98a12 !important;
+}
+.map-edge--dashed {
+  stroke-dasharray: 6 4;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .map-box--blink,
+  .map-box__burst,
+  .map-badge__flash {
+    animation: none;
+  }
+  .map-box__burst {
+    opacity: 0;
+  }
+}

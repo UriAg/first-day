@@ -3,16 +3,20 @@ import { LUMEN } from '../companies';
 import {
   NEXT_ACT_SOON,
   WIKI_PAGES,
+  browseServer,
   dockerChapter,
+  dockerPlayground,
+  isServerUrl,
+  wikiSource,
   lumenMap,
   manualEntry,
   type LumenEvent,
 } from '../chapters/docker';
 import { lumenBehaviors } from '../chapters/docker/apps/lumen';
 import { baseDirs, baseFiles, baseMeta, serverFiles } from '../chapters/docker/world/files';
-import { applyEffect, ENV_PATH, readFile } from '../chapters/docker/world/effects';
+import { applyEffect, COMPOSE_PATH, ENV_PATH, readFile } from '../chapters/docker/world/effects';
 import { createFS, type VirtualFS } from '../simulators/shell';
-import { loadServer, saveServer } from './serverState';
+import { loadServer, PLAYGROUND_SLUG, saveServer } from './serverState';
 import {
   lastLoginOf,
   NOTEBOOK_ADDRESS,
@@ -35,11 +39,21 @@ import {
 } from '../engine';
 import { SystemMap } from '../visualizations';
 import type { DockerWorld } from '../simulators/docker';
+import {
+  loadChatTimes,
+  loadEffectTimes,
+  saveChatTimes,
+  saveEffectTimes,
+  type ChatTimes,
+  type EffectTimes,
+} from './chatTimes';
 import { formatTime } from './clock';
 import { Browser, type Site } from './apps/Browser';
 import { Chat, type ChatConversation } from './apps/Chat';
 import { Guide, type ActCard, type TabId } from './apps/Guide';
 import { Store, type CheckoutResult, type Product, type StorePage } from './apps/Store';
+import { ServerPage } from './apps/ServerPage';
+import { serverPageTitle, type ServerPageView } from './apps/serverPageView';
 import { Wiki } from './apps/Wiki';
 import { normalizeUrl } from './apps/url';
 import { Desktop } from './Desktop';
@@ -94,10 +108,14 @@ const STEP_APP: Record<string, string> = {
 /** "dev@prod-01:~$ " → "dev@prod-01: ~", like the title of a real terminal emulator. */
 const titleFromPrompt = (prompt: string) => prompt.replace(/\$ $/, '').replace(':', ': ');
 
-/** `/srv/lumen/.env` as it is on the server's disk, for the Map's envelopes. */
-function envFileOf(files: VirtualFS): { envFile?: string } {
-  const content = readFile(files, ENV_PATH);
-  return content === undefined ? {} : { envFile: content };
+/** `/srv/lumen/.env` and `compose.yaml` as they are on the server's disk, for the Map's envelopes. */
+function envFileOf(files: VirtualFS): { envFile?: string; composeFile?: string } {
+  const env = readFile(files, ENV_PATH);
+  const compose = readFile(files, COMPOSE_PATH);
+  return {
+    ...(env === undefined ? {} : { envFile: env }),
+    ...(compose === undefined ? {} : { composeFile: compose }),
+  };
 }
 
 /** The server's disk at the start of an act. */
@@ -247,7 +265,16 @@ function TerminalApp({
  * The Docker course desktop, already logged in: messages only start running here.
  * Logging out goes back to the catalog.
  */
-export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
+export function DockerDesktop({
+  onLogout,
+  playground = false,
+  onPlayground,
+}: {
+  onLogout: () => void;
+  /** The Playground: the same prod-01 without missions, guards or reactions (script, Act 3). */
+  playground?: boolean;
+  onPlayground?: () => void;
+}) {
   const clock = useSimClock();
 
   const missions = useMissions(dockerChapter, {
@@ -256,11 +283,29 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
     now: () => clock.now(),
     storage: storage(),
   });
-  const { state, report, answer, hint, stop, restart, next } = missions;
+  const { state, answer, hint, restart, next } = missions;
+  // In the Playground nothing reaches the engine: no missions, reactions or guards. The world
+  // still changes on its own, so each tick redraws.
+  const [, setPlaygroundTick] = useState(0);
+  const playgroundReport = useCallback(() => setPlaygroundTick((t) => t + 1), []);
+  const playgroundStop = useCallback(() => null, []);
+  const report = playground ? playgroundReport : missions.report;
+  const stop = playground ? playgroundStop : missions.stop;
+  const serverSlug = playground ? PLAYGROUND_SLUG : dockerChapter.slug;
 
   // prod-01: one Docker world and one disk for the whole desktop, advanced by the simulated
   // clock. A reload comes back to the saved server of the act, or starts it from its snapshot.
   const [server] = useState(() => {
+    if (playground) {
+      const saved = loadServer(PLAYGROUND_SLUG, 0, Number.MAX_SAFE_INTEGER);
+      return saved
+        ? new DockerServer(saved.world, saved.files, lumenBehaviors)
+        : new DockerServer(
+            dockerPlayground.initialState(),
+            filesOf(dockerPlayground.id),
+            lumenBehaviors,
+          );
+    }
     const saved = missions.resume ? loadServer(dockerChapter.slug, state.act, state.seq) : null;
     if (saved) return new DockerServer(saved.world, saved.files, lumenBehaviors, saved.effectSeq);
     // Without a saved server, Lucía's edits of this act are applied again (they set values, so
@@ -272,13 +317,43 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
 
   // World effects (Lucía edits `.env`): applied to the server's disk as the transcript gets them.
   useEffect(() => {
-    server.applyEffects(state.transcript, applyEffect);
-  }, [server, state.transcript]);
+    if (!playground) server.applyEffects(state.transcript, applyEffect);
+  }, [server, state.transcript, playground]);
+
+  // When each effect happened, for the Wiki's "Última edición" (kept across reloads).
+  const [effectTimes, setEffectTimes] = useState<EffectTimes>(() =>
+    loadEffectTimes(dockerChapter.slug),
+  );
+  const missingTimes = state.transcript.filter(
+    (e) => e.kind === 'effect' && effectTimes[e.seq] === undefined,
+  );
+  if (missingTimes.length > 0) {
+    const now = server.world.now;
+    setEffectTimes({
+      ...effectTimes,
+      ...Object.fromEntries(missingTimes.map((e) => [e.seq, now])),
+    });
+  }
+  useEffect(() => saveEffectTimes(dockerChapter.slug, effectTimes), [effectTimes]);
+  const wikiEdits = useMemo(
+    () =>
+      playground
+        ? dockerPlayground.effects.map((effect) => ({
+            effect,
+            at: dockerPlayground.initialState().now,
+          }))
+        : state.transcript.flatMap((e) =>
+            e.kind === 'effect' && effectTimes[e.seq] !== undefined
+              ? [{ effect: e.effect, at: effectTimes[e.seq] ?? 0 }]
+              : [],
+          ),
+    [state.transcript, effectTimes, playground],
+  );
 
   useEffect(() => {
     const save = () =>
-      saveServer(dockerChapter.slug, {
-        act: state.act,
+      saveServer(serverSlug, {
+        act: playground ? 0 : state.act,
         world: server.world,
         files: server.files,
         effectSeq: server.effectSeq,
@@ -286,12 +361,12 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
     // An act that starts later than the previous one ended (Act 2: the next morning) moves
     // the clock to its own start; otherwise the server would wait for the clock to get there.
     clock.advanceTo(server.world.now);
-    server.tick(clock.now());
+    report(server.tick(clock.now()));
     let ticks = 0;
     const timer = setInterval(() => {
-      server.tick(clock.now());
-      // Conditions are checked on every tick too, for changes that happen on their own.
-      report([]);
+      // Conditions are checked on every tick too, for changes that happen on their own (with the
+      // events of what happened meanwhile: an OOM kill, a restart by the policy).
+      report(server.tick(clock.now()));
       if (++ticks % 5 === 0) save();
     }, 1_000);
     window.addEventListener('pagehide', save);
@@ -300,7 +375,7 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
       window.removeEventListener('pagehide', save);
       save();
     };
-  }, [server, clock, report, state.act]);
+  }, [server, clock, report, state.act, serverSlug, playground]);
 
   const reportOne = useCallback((event: LumenEvent) => report([event]), [report]);
 
@@ -314,7 +389,7 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
   // Another act: its own server (unless the previous act flows into it, keeping the world), and
   // Primer Día tells the jump ("Al día siguiente").
   const [serverAct, setServerAct] = useState(state.act);
-  if (serverAct !== state.act) {
+  if (serverAct !== state.act && !playground) {
     setServerAct(state.act);
     const previous = dockerChapter.acts[serverAct];
     if (state.act > serverAct && !previous?.flowsIntoNext) {
@@ -334,6 +409,8 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
 
   // --- Chat ---------------------------------------------------------------------------------
 
+  const chatTimes = useRef<ChatTimes | null>(null);
+  chatTimes.current ??= loadChatTimes(dockerChapter.slug);
   const onDeliver = useCallback((message: PlayedMessage) => {
     if (focusedRef.current === CHAT_ID || message.from === 'me') return;
     setNotifications((prev) => [
@@ -350,8 +427,19 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
     chatOpened,
     startAt: missions.resume ? state.transcript.length : 0,
     time: () => formatTime(new Date(clock.now())),
+    timeOf: (seq) => chatTimes.current?.[seq],
     onDeliver,
   });
+  // Each message keeps the time it arrived (those of a save from before the times were kept get
+  // the resume time once).
+  useEffect(() => {
+    const saved = chatTimes.current ?? {};
+    const missing = chat.played.filter((m) => saved[m.seq] === undefined);
+    if (missing.length === 0) return;
+    const times = { ...saved, ...Object.fromEntries(missing.map((m) => [m.seq, m.time])) };
+    chatTimes.current = times;
+    saveChatTimes(dockerChapter.slug, times);
+  }, [chat.played]);
   const [readCount, setReadCount] = useState(() => chat.played.length);
   const playedRef = useRef(chat.played.length);
   useEffect(() => {
@@ -379,9 +467,26 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
     }
   }, []);
 
+  // Entering the Playground, Primer Día says where its strips and buttons are.
+  useEffect(() => {
+    if (!playground) return;
+    const timer = setTimeout(() => {
+      setNotifications((prev) => [
+        ...prev,
+        {
+          id: 'playground',
+          appId: GUIDE_ID,
+          title: 'Primer Día',
+          body: 'Playground: el mismo prod-01, sin misiones. Ideas y «Reiniciar el servidor», en Primer Día.',
+        },
+      ]);
+    }, 1_000);
+    return () => clearTimeout(timer);
+  }, [playground]);
+
   // The Primer Día notice, a second after logging in (only on a fresh start).
   useEffect(() => {
-    if (missions.resume) return;
+    if (missions.resume || playground) return;
     const timer = setTimeout(() => {
       setNotifications((prev) => [
         ...prev,
@@ -394,23 +499,23 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
       ]);
     }, 1_000);
     return () => clearTimeout(timer);
-  }, [missions.resume]);
+  }, [missions.resume, playground]);
 
   // --- Mission state for the UI --------------------------------------------------------------
 
   const world = server.world;
   const act = currentAct(dockerChapter, state);
-  const mission = currentMission(dockerChapter, state);
+  const mission = playground ? undefined : currentMission(dockerChapter, state);
   const ctx = context(state, world);
   const steps = mission?.steps?.map((s) => ({ id: s.id, label: s.label, done: s.done(ctx) }));
-  const pending = pendingQuestion(dockerChapter, state, world);
+  const pending = playground ? undefined : pendingQuestion(dockerChapter, state, world);
   // The options show once Lucía has asked (the chat caught up) and the gate holds.
   const caughtUp = chat.caughtUp;
   const question = useMemo(
     () =>
       pending && pending.asked && caughtUp
         ? {
-            options: pending.question.options.map((o) => ({ id: o.id, text: o.text })),
+            options: pending.options.map((o) => ({ id: o.id, text: o.text })),
             open: pending.open,
             tried: pending.tried,
             disabledText: pending.question.disabledText,
@@ -479,10 +584,22 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
     [server, report],
   );
 
+  // The last page loaded from one of prod-01's addresses, by url (the Browser draws it).
+  const [serverPage, setServerPage] = useState<{ url: string; page: ServerPageView }>();
+
   /** A page loads in the Browser: the store asks the server for the page and the catalog. */
   const onLoad = useCallback(
     (url: string) => {
       const normalized = normalizeUrl(url);
+      if (isServerUrl(normalized)) {
+        const result = browseServer(server.world, normalized, server.behaviors);
+        if (result) {
+          server.replaceWorld(result.world);
+          setServerPage({ url: normalized, page: result.page });
+          report([...result.events, result.visit]);
+          return;
+        }
+      }
       if (normalized === STORE_URL) {
         const html = httpFromBrowser('GET', '/');
         if (!html) setStorePage({ status: 'down' });
@@ -494,7 +611,18 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
       }
       reportOne({ type: 'browser.visit', url: normalized });
     },
-    [httpFromBrowser, reportOne],
+    [httpFromBrowser, reportOne, report, server],
+  );
+
+  const renderOther = useCallback(
+    (url: string) => {
+      if (serverPage?.url !== url) return null;
+      return {
+        title: serverPageTitle(serverPage.page, new URL(url).host),
+        content: <ServerPage page={serverPage.page} />,
+      };
+    },
+    [serverPage],
   );
 
   const openProduct = useCallback(
@@ -534,13 +662,13 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
           <Wiki
             company={LUMEN.name}
             trail={page.trail}
-            source={page.source}
+            source={wikiSource(wikiEdits, clock.now(), page.source)}
             onReadToEnd={() => reportOne({ type: 'wiki.read', url: page.url })}
           />
         ),
       })),
     ],
-    [storePage, openProduct, buy, reportOne],
+    [storePage, openProduct, buy, reportOne, wikiEdits, clock],
   );
 
   // --- Apps -------------------------------------------------------------------------------------
@@ -598,11 +726,13 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
       lumenMap({
         world: server.world,
         events: state.events,
-        layers: revealed(dockerChapter, state),
+        layers: playground ? new Set(dockerPlayground.mapLayers) : revealed(dockerChapter, state),
         progress: state,
         ...envFileOf(server.files),
       }),
-    [server, state],
+    // `world` changes on every tick (meters, the restart loop): the Map follows it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [server, state, playground, world],
   );
 
   // An envelope that pulses with a notice: Primer Día points at the Map, outside the story.
@@ -640,8 +770,14 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
         return entry && entry.act === state.act ? [entry] : [];
       }),
       next: following ? { label: following.title, onNext: next } : { label: NEXT_ACT_SOON },
+      ...(state.finished && onPlayground
+        ? {
+            line: 'Terminaste los tres primeros actos de «Primer día en Lumen».',
+            extra: { label: 'Ir al Playground', onClick: onPlayground },
+          }
+        : {}),
     };
-  }, [act, state, next]);
+  }, [act, state, next, onPlayground]);
 
   const apps = useMemo<AppDefinition[]>(
     () => [
@@ -661,7 +797,7 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
             onEvents={terminalEvents}
             onOutput={terminalOutput}
             stop={stop}
-            actId={act.id}
+            actId={playground ? dockerPlayground.id : act.id}
           />
         ),
       },
@@ -678,6 +814,7 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
             bookmarks={sites.map((s) => s.url)}
             request={browserRequest}
             onLoad={onLoad}
+            renderOther={renderOther}
           />
         ),
       },
@@ -706,7 +843,7 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
         render: () => (
           <Guide
             chapter="Docker"
-            stage={act.title}
+            stage={playground ? 'Playground' : act.title}
             mission={
               mission && {
                 id: mission.id,
@@ -715,12 +852,12 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
                 ...(steps ? { steps } : {}),
               }
             }
-            hints={shownHints(dockerChapter, state)}
+            hints={shownHints(dockerChapter, state, world)}
             moreHints={
               mission !== undefined && (state.hints[mission.id] ?? 0) < mission.hints.length
             }
             onHint={hint}
-            manual={state.manual.flatMap((id) => {
+            manual={(playground ? dockerPlayground.manual : state.manual).flatMap((id) => {
               const entry = manualEntry(id);
               return entry ? [entry] : [];
             })}
@@ -738,18 +875,31 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
               />
             }
             actCard={actCard}
+            playground={
+              playground
+                ? {
+                    notices: dockerPlayground.notices,
+                    resetConfirm: dockerPlayground.resetConfirm,
+                    onReset: () =>
+                      server.reset(dockerPlayground.initialState(), filesOf(dockerPlayground.id)),
+                    onExit: onLogout,
+                  }
+                : undefined
+            }
           />
         ),
       },
     ],
     [
       server,
+      world,
       terminalEvents,
       terminalOutput,
       stop,
       sites,
       browserRequest,
       onLoad,
+      renderOther,
       conversations,
       openLink,
       act,
@@ -763,6 +913,8 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
       mapModel,
       actCard,
       guideFocus,
+      playground,
+      onLogout,
     ],
   );
 

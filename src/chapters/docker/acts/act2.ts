@@ -74,13 +74,13 @@ const current = (ctx: LumenCtx) => ctx.events.length - 1;
 // --- Guards (script: "Act 2 conventions", "Guards") --------------------------------------------
 
 /** What the Terminal prints instead of running the line (outside the story). */
-const STOPPED = simulatorMessage('Lucía te frenó antes de que corriera: no se ejecutó.');
+export const STOPPED = simulatorMessage('Lucía te frenó antes de que corriera: no se ejecutó.');
 
 const DOWN = lucia(
   '¡Pará! `down` frena y borra todos los contenedores del proyecto, base incluida, y la tienda queda caída hasta que todo vuelva a subir. Regla de oro número 3 de la wiki 😉',
 );
 
-const composeCalls = (line: string) =>
+export const composeCalls = (line: string) =>
   dockerCalls(line).flatMap((w) => {
     const call = composeCall(w);
     return call ? [call] : [];
@@ -89,7 +89,7 @@ const composeCalls = (line: string) =>
 const runsDown = (line: string) => composeCalls(line).some((c) => c.sub === 'down');
 
 /** 1. `docker compose down`, any flags. */
-const composeDown: LumenGuard = {
+export const composeDown: LumenGuard = {
   id: 'compose-down',
   matches: runsDown,
   say: [DOWN],
@@ -97,7 +97,7 @@ const composeDown: LumenGuard = {
 };
 
 /** 2. `docker compose up` without `-d`/`--detach` (`--help` excepted). */
-const upAttached: LumenGuard = {
+export const upAttached: LumenGuard = {
   id: 'up-attached',
   matches: (line) =>
     composeCalls(line).some(
@@ -118,8 +118,14 @@ const upAttached: LumenGuard = {
 const DATA = [DB, REDIS];
 const DATA_SERVICES = ['db', 'redis'];
 
-/** 3. Data and things outside the incident. */
-const outsideIncident: LumenGuard = {
+/**
+ * 3. Data and things outside the incident. `allowed` lets a call through (Act 3: removing an
+ * image pulled during the act).
+ */
+export const outsideIncidentGuard = (
+  allowed: (call: NonNullable<ReturnType<typeof dockerCall>>, ctx: LumenCtx) => boolean = () =>
+    false,
+): LumenGuard => ({
   id: 'outside-incident',
   matches: (line, ctx) =>
     dockerCalls(line).some((words) => {
@@ -131,7 +137,7 @@ const outsideIncident: LumenGuard = {
         );
       }
       const call = dockerCall(words);
-      if (!call) return false;
+      if (!call || allowed(call, ctx)) return false;
       if (call.sub === 'prune' || call.sub === 'rmi') return true;
       if (call.group === 'volume' && call.sub === 'rm') return true;
       if (call.group === 'network' && call.sub === 'rm') return true;
@@ -147,7 +153,9 @@ const outsideIncident: LumenGuard = {
     ),
   ],
   notice: STOPPED,
-};
+});
+
+const outsideIncident = outsideIncidentGuard();
 
 /** In M2.3 only, `down` gets one more line (a mission guard, checked before the act's). */
 const composeDownInM23: LumenGuard = {
@@ -158,7 +166,7 @@ const composeDownInM23: LumenGuard = {
 
 // --- Act-wide reactions (script: "Act-wide reactions") -----------------------------------------
 
-const EDITORS = ['nano', 'vim', 'vi', 'sed', 'tee'];
+export const EDITORS = ['nano', 'vim', 'vi', 'sed', 'tee'];
 const isEnvPath = (word: string) => word === '.env' || word.endsWith('/.env');
 
 /** Any line that runs an editor with `.env` among its arguments, or redirects to it. */
@@ -182,7 +190,7 @@ const editsEnv: LumenReaction = {
 };
 
 /** `lumen-web` or `lumen-api` not running for 30 seconds in a row. */
-const storeDown: LumenReaction = {
+export const storeDown: LumenReaction = {
   id: 'store-down',
   once: 'mission',
   holds: (ctx) => !isRunning(ctx.world, WEB) || !isRunning(ctx.world, API),
@@ -214,7 +222,7 @@ const removedStateless: LumenReaction = {
 };
 
 /** `docker compose up -d --force-recreate` with no service names succeeded. */
-const recreatedEverything: LumenReaction = {
+export const recreatedEverything: LumenReaction = {
   id: 'recreated-everything',
   when: (e) => e.type === 'command.executed' && e.exitCode === 0 && forceRecreatesAll(e.argv),
   say: [
@@ -228,7 +236,7 @@ const inProject = (cwd: string | undefined) =>
   cwd !== undefined && (cwd === PROJECT_DIR || cwd.startsWith(`${PROJECT_DIR}/`));
 
 /** A Compose command that failed because there is no `compose.yaml` where the user stands. */
-const fromWrongFolder = (e: LumenEvent): boolean => {
+export const fromWrongFolder = (e: LumenEvent): boolean => {
   if (e.type !== 'command.executed' || e.exitCode === 0) return false;
   const call = composeCall(e.argv);
   return (
@@ -239,7 +247,7 @@ const fromWrongFolder = (e: LumenEvent): boolean => {
   );
 };
 
-const wrongFolder: LumenReaction = {
+export const wrongFolder: LumenReaction = {
   id: 'wrong-folder',
   once: 'mission',
   when: fromWrongFolder,
@@ -611,6 +619,21 @@ const upStartedMigrations = (ctx: LumenCtx): boolean => {
   return false;
 };
 
+/** `docker compose restart` with no service names succeeded. */
+export const restartedProject: LumenReaction = {
+  id: 'm23-restarted-project',
+  when: (e) => {
+    if (e.type !== 'command.executed' || e.exitCode !== 0) return false;
+    const call = composeCall(e.argv);
+    return call?.sub === 'restart' && call.services.length === 0;
+  },
+  say: [
+    lucia(
+      'Reiniciaste todo el proyecto, base incluida, y hasta `migrations` corrió de nuevo. En prod, tocá solo lo que hace falta.',
+    ),
+  ],
+};
+
 const MIGRATIONS_LINE = lucia(
   'Ah, y si viste que arrancó `lumen-migrations`: `up -d` arranca todo servicio que no esté corriendo, y `migrations` es un job que había terminado. Corrió, no encontró nada pendiente y salió con 0. Normal.',
 );
@@ -710,19 +733,7 @@ const m23: LumenMission = {
       for: 45_000,
       say: [lucia('¿Y? ¿Ya la toma?')],
     },
-    {
-      id: 'm23-restarted-project',
-      when: (e) => {
-        if (e.type !== 'command.executed' || e.exitCode !== 0) return false;
-        const call = composeCall(e.argv);
-        return call?.sub === 'restart' && call.services.length === 0;
-      },
-      say: [
-        lucia(
-          'Reiniciaste todo el proyecto, base incluida, y hasta `migrations` corrió de nuevo. En prod, tocá solo lo que hace falta.',
-        ),
-      ],
-    },
+    restartedProject,
   ],
   closing: (ctx) => {
     const lines: ChatMessage[] = [];

@@ -14,8 +14,18 @@ export type DesktopEvent =
   | { type: 'app.opened'; app: AppId }
   /** The reader reached the end of a Wiki page. */
   | { type: 'wiki.read'; url: string }
-  /** The Browser loaded a page (and with it, its requests to the server). */
-  | { type: 'browser.visit'; url: string }
+  /**
+   * The Browser loaded a page (and with it, its requests to the server). For prod-01's addresses
+   * (M3.5) it also says what happened (`browseServer` builds it): the outcome, and the container
+   * that served the page, as it was then.
+   */
+  | {
+      type: 'browser.visit';
+      url: string;
+      outcome?: BrowserOutcome;
+      status?: number;
+      served?: ServedBy;
+    }
   /** A purchase from the Browser's store: the HTTP status, or null if the site did not answer. */
   | { type: 'store.checkout'; status: number | null }
   /** Charla is in front and every message so far has arrived. */
@@ -32,6 +42,22 @@ export type DesktopEvent =
       line: string | null;
       chunks: { stream: 'stdout' | 'stderr'; text: string }[];
     };
+
+/**
+ * What the Browser got: a page, a refused connection, an unknown host (`prod-01`, an ssh alias),
+ * or a TLS error (`https://` on a plain HTTP port).
+ */
+export type BrowserOutcome = 'page' | 'refused' | 'unknown-host' | 'tls';
+
+/** The container that served a page from a published port. */
+export interface ServedBy {
+  id: string;
+  name: string;
+  /** The reference it was created from (`nginx`, `nginx:1.27`, `lumen-web:4f2a91c`). */
+  image: string;
+  /** Created without Compose (`docker run`): no project label. */
+  standalone: boolean;
+}
 
 export type LumenEvent = WorkstationEvent | DesktopEvent;
 

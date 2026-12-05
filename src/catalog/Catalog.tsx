@@ -6,7 +6,10 @@ interface CatalogProps {
   courses: Course[];
   /** Courses with saved progress: their button says "Seguir". */
   started?: ReadonlySet<string>;
+  /** Courses whose acts are done: they also offer their Playground. */
+  playgrounds?: ReadonlySet<string>;
   onStart: (course: Course) => void;
+  onPlayground?: (course: Course) => void;
 }
 
 /**
@@ -14,7 +17,7 @@ interface CatalogProps {
  * desktop that come next: it shows what can be learned, which company each course happens in
  * and with which role. Picking one turns on that company's notebook.
  */
-export function Catalog({ courses, started, onStart }: CatalogProps) {
+export function Catalog({ courses, started, playgrounds, onStart, onPlayground }: CatalogProps) {
   return (
     <main className="catalog">
       <header className="catalog__header">
@@ -41,6 +44,7 @@ export function Catalog({ courses, started, onStart }: CatalogProps) {
                   course={course}
                   started={started?.has(course.slug) ?? false}
                   onStart={onStart}
+                  {...(onPlayground && playgrounds?.has(course.slug) ? { onPlayground } : {})}
                 />
               </li>
             ))}
@@ -57,10 +61,12 @@ function CourseCard({
   course,
   started,
   onStart,
+  onPlayground,
 }: {
   course: Course;
   started: boolean;
   onStart: (course: Course) => void;
+  onPlayground?: (course: Course) => void;
 }) {
   const action = started ? 'Seguir' : 'Empezar';
   const available = course.status === 'available';
@@ -100,6 +106,16 @@ function CourseCard({
           aria-label={`${action} ${course.title}`}
         >
           {action}
+        </button>
+      )}
+      {available && onPlayground && (
+        <button
+          type="button"
+          className="catalog__secondary"
+          onClick={() => onPlayground(course)}
+          aria-label={`Playground de ${course.title}`}
+        >
+          Playground
         </button>
       )}
     </article>

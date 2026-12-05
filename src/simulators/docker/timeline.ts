@@ -5,12 +5,13 @@
  * visits that hit a recreation get nginx's 502). The command returns when the timeline is done,
  * with the world's clock at that moment.
  */
-import { advanceTo } from './clock';
+import { advanceWorldEvents } from './clock';
 import {
   addContainer,
   exitContainer,
   removeContainer,
   startContainer,
+  stopByUser,
   stopPlan,
   type Applied,
 } from './daemon';
@@ -60,7 +61,9 @@ export class Timeline {
       this.queue.sort((a, b) => a.at - b.at || a.seq - b.seq);
       const next = this.queue.shift();
       if (!next) return;
-      this.world = advanceTo(this.world, this.behaviors, next.at);
+      const advanced = advanceWorldEvents(this.world, this.behaviors, next.at - this.now);
+      this.world = advanced.world;
+      this.events.push(...advanced.events);
       next.run();
     }
   }
@@ -76,23 +79,35 @@ export class Timeline {
 
   /**
    * `docker stop`: SIGTERM now; the app exits when it says (`AppBehavior.stop`), or SIGKILL at the
-   * timeout. `done` runs when it exited. A container that is not running is already stopped.
+   * timeout. `done` runs when it exited. From now on the restart policy does not start it again;
+   * a `restarting` container is stopped at once (it has no process). A container that is not
+   * running is already stopped.
    */
   stop(id: string, done: () => void, timeoutSeconds = 10): void {
     const c = this.find(id);
-    if (!c || c.state.status !== 'running') {
+    if (!c || (c.state.status !== 'running' && c.state.status !== 'restarting')) {
+      done();
+      return;
+    }
+    this.apply(stopByUser(this.world, id));
+    if (c.state.status === 'restarting') {
       done();
       return;
     }
     const plan = stopPlan(this.behaviors, c, timeoutSeconds);
     this.after(plan.after, () => {
+      // It may have died on its own in the meantime: then it already exited.
       this.apply(exitContainer(this.world, id, plan.exitCode));
       done();
     });
   }
 
-  /** `docker kill` (as `rm -f` does): SIGKILL, the process ends at once with 137. */
+  /**
+   * `docker kill` (as `rm -f` does): SIGKILL, the process ends at once with 137, and the policy
+   * does not restart it (a kill by the user counts as stopped by the user).
+   */
   kill(id: string): void {
+    this.apply(stopByUser(this.world, id));
     this.apply(exitContainer(this.world, id, 137));
   }
 

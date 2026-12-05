@@ -1,0 +1,33 @@
+$ docker run -d --name status -p 80:80 nginx
+Unable to find image 'nginx:latest' locally
+latest: Pulling from library/nginx
+96b93a1524c5: Pulling fs layer
+9c2c223cd436: Pulling fs layer
+40748add9f4f: Pulling fs layer
+7863f34d5b18: Pulling fs layer
+cf84a1d9ec18: Pulling fs layer
+0e963785aec6: Pulling fs layer
+2930fe57ac18: Pulling fs layer
+96b93a1524c5: Download complete
+9c2c223cd436: Download complete
+0e963785aec6: Download complete
+cf84a1d9ec18: Download complete
+2930fe57ac18: Download complete
+49964ceee462: Download complete
+93dea5ffef3a: Download complete
+40748add9f4f: Download complete
+7863f34d5b18: Download complete
+40748add9f4f: Pull complete
+7863f34d5b18: Pull complete
+9c2c223cd436: Pull complete
+0e963785aec6: Pull complete
+cf84a1d9ec18: Pull complete
+2930fe57ac18: Pull complete
+96b93a1524c5: Pull complete
+Digest: sha256:6a3df739b6312289e87d70947d900669c1b3087474ece5814b9c01bbf2e6dde3
+Status: Downloaded newer image for nginx:latest
+437568b62a707283084d3589661bade76fc699e7b34b25ccb7924457cc34cc98
+docker: Error response from daemon: failed to set up container networking: driver failed programming external connectivity on endpoint status (08845c083c00d42009bf393afa639774a053e7314291b60c095a4e3380686d1c): Bind for 0.0.0.0:80 failed: port is already allocated
+
+Run 'docker run --help' for more information
+[exit 125]

@@ -50,9 +50,18 @@ export type Say<W, E extends EngineEvent> =
 export interface Option<W = unknown, E extends EngineEvent = EngineEvent> {
   id: string;
   text: string;
-  correct?: boolean;
+  /**
+   * The right answer. A condition is checked when the user answers: for questions whose correct
+   * option depends on the live state or on what the user saw last.
+   */
+  correct?: boolean | Condition<W, E>;
   /** What the character answers to this option. */
   reply: Say<W, E>;
+  /**
+   * World effects of picking it, when it is correct (a character edits the company's Wiki with the
+   * answer): recorded in the transcript after the answer, before the reply. See `Mission.effects`.
+   */
+  effects?: string[];
 }
 
 /** A question answered with options (never free text). */
@@ -60,7 +69,11 @@ export interface Question<W, E extends EngineEvent> {
   id: string;
   /** The message that asks it. */
   ask: ChatMessage[];
-  options: Option<W, E>[];
+  /**
+   * Its options. A function builds them from the moment (an option that names whatever container
+   * is failing now); ids must stay stable.
+   */
+  options: Option<W, E>[] | ((ctx: Ctx<W, E>) => Option<W, E>[]);
   /** The options only appear once this holds (for example, after a listing ran). */
   gate?: Condition<W, E>;
   /** What the reply area says while the gate is closed. The interface has a default. */
@@ -72,14 +85,23 @@ export interface Question<W, E extends EngineEvent> {
    */
   askWhenOpen?: boolean;
   /**
+   * Send `ask` only once this holds (a question sent as a reaction to something the user did),
+   * independently of the gate, which still decides when the options are offered.
+   */
+  askWhen?: Condition<W, E>;
+  /**
    * The question is not needed when this holds as it comes up (another path made it moot): it is
    * not asked and counts as done. Checked while it is the current question.
    */
   skip?: Condition<W, E>;
 }
 
+/** A hint: fixed text, or text that depends on what happened (a variant for another path). */
+export type Hint<W = unknown, E extends EngineEvent = EngineEvent> =
+  string | ((ctx: Ctx<W, E>) => string);
+
 /** Tiered help: conceptual → command → explained solution. */
-export type Hints = readonly string[];
+export type Hints<W = unknown, E extends EngineEvent = EngineEvent> = readonly Hint<W, E>[];
 
 /**
  * Answers to something the user did, without stopping it. Either to an event (`when`), or to a
@@ -122,8 +144,8 @@ export interface Mission<W, E extends EngineEvent> {
   id: string;
   title: string;
   type: MissionType;
-  /** Messages that raise the need. */
-  trigger: ChatMessage[];
+  /** Messages that raise the need (they may depend on what the user already did). */
+  trigger: Say<W, E>;
   /** What the user must achieve, as shown in the guide. */
   goal: string;
   /** Questions, in order. Each must get its correct option. */
@@ -132,7 +154,7 @@ export interface Mission<W, E extends EngineEvent> {
   complete?: Condition<W, E>;
   /** Visible checklist; the mission also needs every step done. */
   steps?: Step<W, E>[];
-  hints: Hints;
+  hints: Hints<W, E>;
   reactions?: Reaction<W, E>[];
   guards?: Guard<W, E>[];
   /** What the character says when the mission closes. */
@@ -163,6 +185,11 @@ export interface Act<W, E extends EngineEvent> {
   missions: Mission<W, E>[];
   /** Unguided challenge, last. */
   challenge?: Mission<W, E>;
+  /**
+   * A last exchange after the challenge, before the act's closing (the MVP close: the Wiki
+   * update). Played like a mission; the guide shows it as the act's wrap-up.
+   */
+  epilogue?: Mission<W, E>;
   /** Messages when the act closes. */
   closing: ChatMessage[];
   /** Reactions and guards that apply to every mission of the act. */
@@ -182,6 +209,26 @@ export interface Act<W, E extends EngineEvent> {
   estimatedMinutes: number;
 }
 
+/**
+ * A bounded playground (principle 17): the chapter's world from a pinned snapshot, with no
+ * missions, hints, reactions or guards. The engine does not run it; the interface does, from this
+ * definition.
+ */
+export interface Playground<W> {
+  /** Deterministic snapshot it starts from (and "Reiniciar" goes back to). */
+  initialState: () => W;
+  /** Manual entries available. */
+  manual: string[];
+  /** Map layers revealed (the map is complete). */
+  mapLayers: string[];
+  /** World effects already applied to things outside the world (a Wiki already edited). */
+  effects: string[];
+  /** Notices outside the story, shown on entering, in order, each dismissible. */
+  notices: string[];
+  /** The confirmation before going back to the snapshot. */
+  resetConfirm: string;
+}
+
 export interface Chapter<W, E extends EngineEvent> {
   slug: string;
   title: string;
@@ -189,4 +236,6 @@ export interface Chapter<W, E extends EngineEvent> {
   clock?: (world: W) => number;
   /** Prologue first, then the acts. */
   acts: Act<W, E>[];
+  /** Where to try things once the acts are done. */
+  playground?: Playground<W>;
 }

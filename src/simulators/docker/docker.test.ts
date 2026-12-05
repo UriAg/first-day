@@ -98,7 +98,6 @@ const GOLDENS: string[] = [
   'docker --version',
   'docker ps --bogus',
   'docker frobnicate',
-  'docker run demo-app:v2',
   'docker compose up -d',
 ];
 

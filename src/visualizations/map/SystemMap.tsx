@@ -35,7 +35,7 @@ const BOX_HANDLES: NodeHandle[] = [
   { id: 'r', type: 'source', position: Position.Right, x: BOX.width, y: BOX.height / 2 },
   { id: 'ts', type: 'source', position: Position.Top, x: BOX.width / 2, y: 0 },
 ];
-const FRAME_PADDING = { network: 22, project: 52 };
+const FRAME_PADDING = { network: 22, project: 52, host: 80 };
 /** Which sides an edge leaves and enters by. */
 const ROUTES = {
   down: { sourceHandle: 'b', targetHandle: 't' },
@@ -59,7 +59,7 @@ type EnvelopeData = { envelope: MapEnvelope; open: boolean; toggle: (node: strin
 
 /** Where an envelope sits: to the right of its box, a little higher. */
 const ENVELOPE = { dx: BOX.width + 14, dy: -18, width: 270 };
-type FrameData = { label: string; kind: 'network' | 'project' };
+type FrameData = { label: string; kind: 'network' | 'project' | 'host' };
 type TrafficData = {
   kind: MapEdge['kind'];
   label?: string;
@@ -67,6 +67,10 @@ type TrafficData = {
   seq?: number;
   /** The outcome of the request on this hop ("500" in red), shown as the packet arrives. */
   flash?: { label: string; tone: string };
+  tone?: string;
+  dashed?: boolean;
+  /** Messages through a queue: a few dots travel each time it changes. */
+  flow?: number;
 };
 
 const KIND_LABEL: Record<MapNode['kind'], string> = {
@@ -77,13 +81,14 @@ const KIND_LABEL: Record<MapNode['kind'], string> = {
   network: 'Red',
   volume: 'Volumen',
   file: 'Archivo',
+  external: 'Servicio externo',
 };
 
 function BoxNode({ data }: NodeProps<Node<BoxData>>) {
   const { node, highlight } = data;
   return (
     <div
-      className={`map-box map-box--${node.kind} map-box--${node.tone ?? 'ok'}${highlight ? ' map-box--highlight' : ''}`}
+      className={`map-box map-box--${node.kind} map-box--${node.tone ?? 'ok'}${highlight ? ' map-box--highlight' : ''}${node.blink ? ' map-box--blink' : ''}${node.meter ? ' map-box--metered' : ''}${node.countdown ? ' map-box--counting' : ''}`}
       aria-label={`${KIND_LABEL[node.kind]} ${node.label}`}
     >
       <Handle id="t" type="target" position={Position.Top} isConnectable={false} />
@@ -102,11 +107,27 @@ function BoxNode({ data }: NodeProps<Node<BoxData>>) {
               aria-label={b.label}
             >
               {b.icon}
+              {b.flash && (
+                <span key={b.flash.seq} className="map-badge__flash" aria-hidden="true">
+                  {b.flash.label}
+                </span>
+              )}
             </span>
           ))}
         </span>
       )}
       {node.note && <span className="map-box__note">{node.note}</span>}
+      {node.meter && <Meter meter={node.meter} />}
+      {node.countdown && (
+        <span className="map-box__countdown" role="timer">
+          {node.countdown}
+        </span>
+      )}
+      {node.burst && (
+        <span key={node.burst.seq} className="map-box__burst" role="status">
+          {node.burst.label}
+        </span>
+      )}
       {node.pulse && (
         <span key={node.pulse.seq} className="map-box__pulse" role="status">
           {node.pulse.label}
@@ -116,6 +137,21 @@ function BoxNode({ data }: NodeProps<Node<BoxData>>) {
       <Handle id="r" type="source" position={Position.Right} isConnectable={false} />
       <Handle id="ts" type="source" position={Position.Top} isConnectable={false} />
     </div>
+  );
+}
+
+/** A bar inside a box: memory used against its limit (no limit: no end mark). */
+function Meter({ meter }: { meter: NonNullable<MapNode['meter']> }) {
+  const share = meter.max ? Math.min(1, meter.value / meter.max) : 0;
+  return (
+    <span className={`map-meter map-meter--${meter.tone ?? 'ok'}`} title={meter.label}>
+      <span className="map-meter__label">{meter.label}</span>
+      {meter.max !== undefined && (
+        <span className="map-meter__track" aria-hidden="true">
+          <span className="map-meter__fill" style={{ width: `${share * 100}%` }} />
+        </span>
+      )}
+    </span>
   );
 }
 
@@ -139,6 +175,7 @@ function EnvelopeRows({ rows, columns }: { rows: MapEnvelopeRow[]; columns?: [st
             <td>
               {r.right}
               {!r.differs && <span aria-label="coincide"> ✓</span>}
+              {r.stamp && <span className="map-envelope__stamp">{withCode(r.stamp)}</span>}
             </td>
           </tr>
         ))}
@@ -221,7 +258,7 @@ function MapEdgeView(props: EdgeProps<Edge<TrafficData>>) {
       <BaseEdge
         id={id}
         path={path}
-        className={`map-edge map-edge--${data?.kind ?? 'link'}${active ? ' map-edge--active' : ''}`}
+        className={`map-edge map-edge--${data?.kind ?? 'link'}${active ? ' map-edge--active' : ''}${data?.tone ? ` map-edge--${data.tone}` : ''}${data?.dashed ? ' map-edge--dashed' : ''}`}
         {...(props.markerEnd ? { markerEnd: props.markerEnd } : {})}
       />
       {data?.label && (
@@ -230,6 +267,9 @@ function MapEdgeView(props: EdgeProps<Edge<TrafficData>>) {
         </text>
       )}
       {active && <Packet key={data.seq} path={path} hop={data.hop ?? 0} />}
+      {data?.flow !== undefined &&
+        data.flow > 0 &&
+        [0, 1, 2].map((i) => <Packet key={`flow-${data.flow}-${i}`} path={path} hop={i * 0.6} />)}
       {active && data.flash && (
         <text
           key={`flash-${data.seq}`}
@@ -352,7 +392,7 @@ function frameNodes(model: MapModel): Node<FrameData>[] {
         width: maxX - minX,
         height: maxY - minY,
         measured: { width: maxX - minX, height: maxY - minY },
-        zIndex: frame.kind === 'project' ? -2 : -1,
+        zIndex: frame.kind === 'host' ? -3 : frame.kind === 'project' ? -2 : -1,
         selectable: false,
         draggable: false,
       },
@@ -441,6 +481,9 @@ export function SystemMap({ model, emptyText }: SystemMapProps) {
         const hop = hops.indexOf(e.id);
         const data: TrafficData = { kind: e.kind };
         if (e.label) data.label = e.label;
+        if (e.tone) data.tone = e.tone;
+        if (e.dashed) data.dashed = true;
+        if (e.flow !== undefined) data.flow = e.flow;
         if (hop >= 0 && model.traffic && model.traffic.seq > openedAt) {
           data.hop = hop;
           data.seq = model.traffic.seq;

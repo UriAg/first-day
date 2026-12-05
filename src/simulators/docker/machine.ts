@@ -12,10 +12,13 @@ import {
 } from '../shell';
 import { formatLogLine } from './commands';
 import { docker } from './docker';
-import { advanceWorld } from './clock';
-import { containerPrompt, containerShell, httpRequest, runInContainer } from './exec';
+import { advanceWorldEvents } from './clock';
+import { stopAttached } from './compose-lifecycle';
+import { stopPlan } from './daemon';
+import { containerPrompt, containerShell, runInContainer } from './exec';
+import { dmesg, hostCurl, publishedRequest, type PublishedRequest } from './host';
 import { Out, type ExecSession, type LogStream } from './output';
-import type { Behaviors, DockerWorld, HttpRequest, HttpResponse, LogLine, SimEvent } from './types';
+import type { Behaviors, DockerWorld, HttpResponse, LogLine, SimEvent } from './types';
 
 export interface Machine {
   host: ShellState;
@@ -101,7 +104,20 @@ export function run(
     return { state, stdout: '', stderr: '', exitCode, output: out.chunks };
   };
 
-  const result = execute(line, machine.host, { ...externals, docker: dockerCommand });
+  const curl = hostCurl(
+    () => world,
+    (w) => {
+      world = w;
+    },
+    machine.behaviors,
+    events,
+  );
+  const result = execute(line, machine.host, {
+    curl,
+    dmesg,
+    ...externals,
+    docker: dockerCommand,
+  });
   const next: Machine = { ...machine, host: result.state, world };
   if (stream) next.stream = stream;
   if (session) {
@@ -131,58 +147,112 @@ function runNested(machine: Machine, top: Machine['sessions'][number], line: str
   };
 }
 
-/** Ctrl+C: stops a `logs -f`. */
+/**
+ * Ctrl+C on what holds the terminal. A `logs -f` just stops. A `docker run` without `-d`
+ * passes SIGINT to its container's process (the app exits as it does on a stop signal) and
+ * keeps the terminal until the container stops. A `docker compose up` without `-d` stops the
+ * project's containers; its lines come at the next poll.
+ */
 export function interrupt(machine: Machine): Machine {
-  if (!machine.stream) return machine;
+  const { stream } = machine;
+  if (!stream) return machine;
+  if (stream.closing) return machine;
+  if (stream.attached) {
+    const id = stream.attached;
+    const c = machine.world.containers.find((x) => x.id === id);
+    if (!c || c.state.status !== 'running') return endStream(machine);
+    const plan = stopPlan(machine.behaviors, c);
+    const at = machine.world.now + plan.after;
+    const world: DockerWorld = {
+      ...machine.world,
+      containers: machine.world.containers.map((x) =>
+        x.id === id && x.process && (x.process.exit === undefined || x.process.exit.at > at)
+          ? { ...x, process: { ...x.process, exit: { at, code: plan.exitCode } } }
+          : x,
+      ),
+    };
+    return { ...machine, world };
+  }
+  if (stream.compose) {
+    const stopped = stopAttached(machine.world, machine.behaviors, stream.compose);
+    return {
+      ...machine,
+      world: stopped.world,
+      stream: { ...stream, sources: [], closing: stopped.output },
+    };
+  }
+  return endStream(machine);
+}
+
+function endStream(machine: Machine): Machine {
   const rest = { ...machine };
   delete rest.stream;
   return rest;
 }
 
 /**
- * New lines of a `logs -f` since the last poll, oldest first. A container that stopped is no
- * longer followed; the stream ends when none is left.
+ * New lines of what holds the terminal since the last poll, oldest first. A container that
+ * stopped is no longer followed and the stream ends when none is left. Attached to a Compose
+ * project, a container that exits gets Compose's `exited with code N` line, and one that is
+ * restarting keeps being followed.
  */
 export function poll(machine: Machine): { machine: Machine; output: OutputChunk[] } {
   const { stream } = machine;
   if (!stream) return { machine, output: [] };
+  if (stream.closing) return { machine: endStream(machine), output: stream.closing };
   const fresh: { line: LogLine; prefix: string }[] = [];
   const sources: LogStream['sources'] = [];
+  const exited: string[] = [];
   for (const source of stream.sources) {
     const container = machine.world.containers.find((c) => c.id === source.containerId);
     if (!container) continue;
     for (const line of container.logs.slice(source.printed))
       fresh.push({ line, prefix: source.prefix });
-    if (container.state.status === 'running')
+    const status = container.state.status;
+    if (status === 'running' || (stream.compose && status === 'restarting'))
       sources.push({ ...source, printed: container.logs.length });
+    else if (stream.compose) {
+      // TODO(reference): Compose's line when an attached container exits.
+      exited.push(`${container.name} exited with code ${container.state.exitCode}\n`);
+    }
   }
   fresh.sort((a, b) => a.line.time - b.line.time);
   const output: OutputChunk[] = [];
-  for (const { line, prefix } of fresh) {
-    const text = prefix + formatLogLine(line, stream.timestamps);
+  const push = (chunk: OutputChunk) => {
     const last = output[output.length - 1];
-    if (last?.stream === line.stream) last.text += text;
-    else output.push({ stream: line.stream, text });
+    if (last?.stream === chunk.stream) last.text += chunk.text;
+    else output.push({ ...chunk });
+  };
+  for (const { line, prefix } of fresh) {
+    push({ stream: line.stream, text: prefix + formatLogLine(line, stream.timestamps) });
   }
+  for (const text of exited) push({ stream: 'stdout', text });
   const next: Machine = { ...machine, stream: { ...stream, sources } };
-  return { machine: sources.length ? next : interrupt(next), output };
+  return { machine: sources.length ? next : endStream(next), output };
 }
 
-export { advanceWorld } from './clock';
+export { advanceWorld, advanceWorldEvents } from './clock';
 
-/** Advances the machine's world and returns the new output of a `logs -f`, if any. */
-export function advance(machine: Machine, ms: number): { machine: Machine; output: OutputChunk[] } {
-  return poll({ ...machine, world: advanceWorld(machine.world, machine.behaviors, ms) });
+/**
+ * Advances the machine's world and returns the new output of what holds the terminal, if any,
+ * and what happened by itself (an OOM kill, a restart by policy…).
+ */
+export function advance(
+  machine: Machine,
+  ms: number,
+): { machine: Machine; output: OutputChunk[]; events: SimEvent[] } {
+  const advanced = advanceWorldEvents(machine.world, machine.behaviors, ms);
+  return { ...poll({ ...machine, world: advanced.world }), events: advanced.events };
 }
 
 /**
  * A request from outside the server (the notebook's Browser) to a published port of the host.
- * Returns a null response if nothing listens there.
+ * Returns a null response if the connection is refused.
  */
 export function hostRequest(
   machine: Machine,
   port: number,
-  req: Omit<HttpRequest, 'from' | 'host'>,
+  req: PublishedRequest,
 ): { machine: Machine; response: HttpResponse | null; events: SimEvent[] } {
   const result = worldRequest(machine.world, machine.behaviors, port, req);
   return {
@@ -192,26 +262,23 @@ export function hostRequest(
   };
 }
 
-/** `hostRequest` over a world, for callers without a shell (the desktop's Browser). */
+/**
+ * `hostRequest` over a world, for callers without a shell (the desktop's Browser): only ports
+ * published on every address answer (not those on `127.0.0.1`), and only if the container's app
+ * listens on the target port.
+ */
 export function worldRequest(
   world: DockerWorld,
   behaviors: Behaviors,
   port: number,
-  req: Omit<HttpRequest, 'from' | 'host'>,
+  req: PublishedRequest,
 ): { world: DockerWorld; response: HttpResponse | null; events: SimEvent[] } {
-  const target = world.containers.find(
-    (c) => c.state.status === 'running' && c.config.ports.some((p) => p.hostPort === port),
-  );
-  if (!target) return { world, response: null, events: [] };
-  const binding = target.config.ports.find((p) => p.hostPort === port);
-  // The request reaches the container through the published port.
-  const result = httpRequest(
+  const result = publishedRequest(
     world,
     behaviors,
-    target,
-    'localhost',
-    binding?.containerPort ?? port,
-    req,
+    port,
+    { ...req, host: req.host ?? (port === 80 ? 'localhost' : `localhost:${port}`) },
+    'outside',
   );
   return { world: result.world, response: result.response, events: result.events };
 }

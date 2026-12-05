@@ -38,7 +38,12 @@ export {
   serviceContainer,
   type ServiceModel,
 } from './compose-project';
-export { lowestFreeIp } from './daemon';
+export { lowestFreeIp, RESTART_FIRST_WAIT, RESTART_MAX_WAIT, RESTART_RESET_RUN } from './daemon';
+export { advanceWorldEvents } from './clock';
+export { DEFAULT_HOST, MIB, memoryAt, memoryCeiling, memorySwapOf, parseRam } from './memory';
+export { redisClient, storeKey, withRedis } from './redis';
+export { containerStats, type StatsRow } from './stats';
+export { publishedRequest, type Origin, type PublishedRequest } from './host';
 export { parseDotenv } from './compose';
 export {
   parseFlags,

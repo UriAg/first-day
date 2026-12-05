@@ -39,3 +39,23 @@ format, not their values. `outputs/01-versions.txt` says which Engine and Compos
 - Memory: with only `mem_limit: 256m`, `MemorySwap` is 512 MiB and the kernel kills the process
   only past memory plus swap. The worker holds 800 MB to get there (see the Act 3 note in the
   script: prod-01 has no swap).
+
+## Act 3 captures
+
+`capture-act3.sh` (after `capture.sh`) writes `outputs/act3-*.txt`. prod-01 has no swap, so the loop's
+worker gets `--memory-swap 256m` (equal to its limit) and dies about 8 s after each start.
+
+- Backoff (`act3-01`, `act3-02`): waits of 0.1, 0.2, 0.4, 0.8, 1.6, 3.2, 6.4, 12.8, 25.6, 51.2 s
+  (plus ~0.2 s of start-up), then the 60 s cap (`act3-08`). A 16 s run resets it to 100 ms
+  (`act3-12`, `act3-13`). `RestartCount` goes up when the container enters `Restarting`.
+- In the `Restarting` wait `inspect` keeps the last death (`true 137 restarting true`); once up it
+  is cleared (`false 0 running false`). `stats --no-stream` shows zeros for it.
+- `update --restart no` in the wait: the scheduled restart still happens once, then `Exited (137)`.
+  `stop`, `kill` and `compose stop` in the wait: immediate, no restart, `Exited (137)`.
+- `compose up -d worker` in the wait prints `Starting`/`Started` but starts nothing: the worker
+  stays `restarting` until its scheduled restart.
+- `act3-20` is the terminal version of `up -d worker` after `mem_limit: 512m`, captured like
+  `tty-up-d-recreates-api.txt`; the worker was `running` (in a run) at that moment.
+- `act3-29` shows Docker Desktop's kernel (`OS: Linux ...-WSL2`) and its 6 CPUs (six nginx
+  workers): prod-01 would show Ubuntu's kernel and two workers. `act3-33` is curl from Windows
+  through Docker Desktop's forwarding; `act3-34` is curl inside the Docker VM (`--network host`).

@@ -1,18 +1,22 @@
 /**
- * World effects of the chapter's missions (`Mission.effects`): Lucía edits `/srv/lumen/.env` from
- * her own session when a trigger fires, before her first line (script: "Act 2 conventions",
- * "World effects at a trigger", and "Lucía's two edits"). The user never edits `.env`.
+ * World effects of the chapter's missions (`Mission.effects`): Lucía edits `/srv/lumen/.env` (Act
+ * 2) and `/srv/lumen/compose.yaml` (M3.4) from her own session when a trigger fires, before her
+ * first line (script: "Act 2 conventions", "World effects at a trigger", "Lucía's two edits", and
+ * "World details for Act 3"). The user never edits them. The Wiki's edits (MVP close) are effects
+ * too, but of the company's Wiki, not of the server: see wiki.ts.
  *
  * The engine records each effect in the transcript; whoever owns the server's files applies it
  * there, with the server's time as the file's new modification time.
  */
 import type { DirNode, FsNode, VirtualFS } from '../../../simulators/shell';
+import { raiseWorkerMemory } from './files';
 
 /** The new payment provider key (M2.3) and mail password (challenge). Fictional demo values. */
 export const NEW_PAYMENT_KEY = 'demo-pay-7e4f9a2c';
 export const NEW_SMTP_PASSWORD = 'demo-smtp-3c6b1e';
 
 export const ENV_PATH = '/srv/lumen/.env';
+export const COMPOSE_PATH = '/srv/lumen/compose.yaml';
 
 const setVar = (content: string, key: string, value: string) =>
   content.replace(new RegExp(`^${key}=.*$`, 'm'), `${key}=${value}`);
@@ -33,6 +37,11 @@ export const WORLD_EFFECTS: Record<string, FileEdit> = {
     path: ENV_PATH,
     edit: (c) => setVar(c, 'SMTP_PASSWORD', NEW_SMTP_PASSWORD),
   },
+  /**
+   * M3.4's trigger: the worker's `mem_limit: 256m` becomes `512m`; nothing else changes (script:
+   * "World details for Act 3", `compose.yaml`).
+   */
+  'compose.worker-memory': { path: COMPOSE_PATH, edit: raiseWorkerMemory },
 };
 
 /** The file's content in a filesystem, or undefined. */

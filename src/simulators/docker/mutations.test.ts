@@ -377,9 +377,9 @@ describe('docker compose up -d', () => {
     }
   });
 
-  it('without -d it answers honestly and runs nothing', () => {
+  it('without -d inside a pipe it answers honestly and runs nothing', () => {
     const m = edited();
-    const r = sh(m, 'docker compose up');
+    const r = sh(m, 'docker compose up | cat');
     expect(r.stderr).toMatch(/^simulador: docker compose up sin -d/);
     expect(r.machine.world).toEqual(m.world);
   });
@@ -577,12 +577,14 @@ describe('docker run', () => {
     expect(r.exit).toBe(reference('56-run-unknown-tag').exit);
   });
 
-  it('a name in use is a conflict', () => {
+  it('a name in use is a conflict, after the pull of a missing image (the image stays)', () => {
     const r = sh(composeMachine(), 'docker run -d --name lumen-api nginx:1.27-alpine');
+    expect(r.stderr).toMatch(/^Unable to find image 'nginx:1\.27-alpine' locally\n/);
     expect(r.stderr).toMatch(
-      /^docker: Error response from daemon: Conflict\. The container name "\/lumen-api" is already in use/,
+      /Status: Downloaded newer image for nginx:1\.27-alpine\ndocker: Error response from daemon: Conflict\. The container name "\/lumen-api" is already in use/,
     );
     expect(r.exit).toBe(125);
+    expect(r.machine.world.images.some((i) => i.tags.includes('nginx:1.27-alpine'))).toBe(true);
   });
 });
 

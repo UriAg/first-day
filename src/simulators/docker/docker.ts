@@ -19,8 +19,11 @@ import {
   composeUp,
 } from './compose-lifecycle';
 import { COMPOSE_VERSION, ENGINE_BUILD, ENGINE_VERSION } from './compose-project';
-import { restart, rm, start, stop } from './lifecycle';
+import { kill, restart, rm, start, stop } from './lifecycle';
+import { pullCommand, rmiCommand } from './pull';
 import { run } from './run';
+import { stats } from './stats';
+import { updateCommand } from './update';
 import type { CommandEnv, DockerCommand, Out } from './output';
 
 /** Real docker commands the simulator does not implement yet (they get an honest message). */
@@ -124,11 +127,15 @@ const HELP =
   'Usage:  docker [OPTIONS] COMMAND\n\n' +
   'A self-sufficient runtime for containers\n\n' +
   'Common Commands:\n' +
+  '  run         Create and run a new container from an image\n' +
   '  exec        Execute a command in a running container\n' +
   '  ps          List containers\n' +
   '  images      List images\n' +
+  '  pull        Download an image from a registry\n' +
   '  logs        Fetch the logs of a container\n' +
   '  inspect     Return low-level information on Docker objects\n' +
+  '  stats       Display a live stream of container(s) resource usage statistics\n' +
+  '  update      Update configuration of one or more containers\n' +
   '  compose*    Docker Compose\n\n' +
   "Run 'docker COMMAND --help' for more information on a command.\n\n" +
   simulatorMessage(
@@ -146,6 +153,20 @@ const SUBCOMMANDS: Record<string, DockerCommand> = {
   start,
   rm,
   run,
+  kill,
+  stats,
+  update: updateCommand(),
+  pull: pullCommand,
+  rmi: rmiCommand(),
+};
+
+/** Real commands the scenario does not simulate: `simulador: <command> todavía no está disponible.` */
+const NOT_SIMULATED = new Set(['pause', 'unpause']);
+const COMPOSE_NOT_SIMULATED = new Set(['kill', 'rm', 'pause', 'unpause']);
+
+const notSimulated = (out: Out, command: string): number => {
+  out.err(simulatorMessage(`${command} todavía no está disponible.`));
+  return 1;
 };
 
 /** `docker container …` and `docker image …` management commands. */
@@ -163,8 +184,18 @@ const MANAGEMENT: Record<string, Record<string, DockerCommand>> = {
     rm,
     remove: rm,
     run,
+    kill,
+    stats,
+    update: updateCommand('docker container update'),
   },
-  image: { ls: images, list: images, inspect: inspectCommand('image') },
+  image: {
+    ls: images,
+    list: images,
+    inspect: inspectCommand('image'),
+    pull: pullCommand,
+    rm: rmiCommand('docker image rm'),
+    remove: rmiCommand('docker image rm'),
+  },
 };
 
 function compose(args: string[], env: CommandEnv, out: Out): number {
@@ -230,6 +261,7 @@ function compose(args: string[], env: CommandEnv, out: Out): number {
 `);
     return 0;
   }
+  if (COMPOSE_NOT_SIMULATED.has(sub)) return notSimulated(out, `docker compose ${sub}`);
   if (COMPOSE_KNOWN.has(sub)) return notYet(out, `docker compose ${sub}`);
   out.err(`unknown docker command: "compose ${sub}"\n`);
   return 1;
@@ -272,8 +304,11 @@ export function docker(args: string[], env: CommandEnv, out: Out): number {
     const [action, ...actionArgs] = rest;
     const groupCommand = action === undefined ? undefined : group[action];
     if (groupCommand) return groupCommand(actionArgs, env, out);
+    if (sub === 'container' && action && NOT_SIMULATED.has(action))
+      return notSimulated(out, `docker container ${action}`);
     return notYet(out, `docker ${sub}${action ? ` ${action}` : ''}`);
   }
+  if (NOT_SIMULATED.has(sub)) return notSimulated(out, `docker ${sub}`);
   if (KNOWN.has(sub)) return notYet(out, `docker ${sub}`);
   out.err(`docker: '${sub}' is not a docker command.\nSee 'docker --help'\n`);
   return 1;

@@ -71,7 +71,7 @@ describe('Prologue — Primeros pasos', () => {
     const { play, said } = after(start(), reversed);
     expect(missionId(play)).toBe('P.2');
     expect(said).toContain('¿Cómo vas? ¿Pudiste entrar a prod-01?');
-    expect(pending(play)?.question.options.map((o) => o.text)).toEqual(['Sí, ya entré']);
+    expect(pending(play)?.options.map((o) => o.text)).toEqual(['Sí, ya entré']);
 
     const go = after(play, EXPECTED['P.2'] ?? []);
     expect(go.play.state.act).toBe(1);

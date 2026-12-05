@@ -5,30 +5,36 @@
  * The rules that make the chapters work live here, not in the commands:
  * - `config` is fixed at creation: starting again never reads anything new.
  * - A starting container gets the lowest free address of its network; exiting frees it.
- * - A manual start resets `RestartCount` and the health goes back to `starting`.
+ * - A manual start resets `RestartCount` (and the restart manager) and the health goes back to
+ *   `starting`.
  * - A published port that another running container holds fails the start: the container stays
  *   as it was (`Created`, for a new one).
+ * - When a process ends on its own, the restart policy decides (Docker's restart manager): wait
+ *   100 ms, doubling up to 1 minute, back to 100 ms after a run of 10 s or more. `RestartCount`
+ *   goes up when the container enters `Restarting`. A container the user stopped or killed is
+ *   never restarted by its policy.
  */
-import { appendLogs, httpRequest } from './exec';
+import { bindContext } from './context';
 import { hexId } from './format';
-import type {
-  AppContext,
-  Behaviors,
-  Container,
-  DockerWorld,
-  Image,
-  LogLine,
-  Network,
-  SimEvent,
-} from './types';
+import type { Behaviors, Container, DockerWorld, Image, Network, SimEvent } from './types';
 
 export interface Applied {
   world: DockerWorld;
   events: SimEvent[];
 }
 
-/** Statuses in which a container holds its address (and its published ports). */
-const HOLDS_NETWORK = new Set(['running', 'paused', 'restarting']);
+/**
+ * Statuses in which a container holds its address and its published ports. A `restarting`
+ * container has no process: the daemon released its network when it died (PORTS is empty in
+ * `docker ps`, act3-04) and takes the lowest free address again when it starts.
+ */
+const HOLDS_NETWORK = new Set(['running', 'paused']);
+
+/** The restart manager's first wait and its cap (moby's restartmanager). */
+export const RESTART_FIRST_WAIT = 100;
+export const RESTART_MAX_WAIT = 60_000;
+/** A run at least this long resets the wait to the first one. */
+export const RESTART_RESET_RUN = 10_000;
 
 const ipToNumber = (ip: string): number =>
   ip.split('.').reduce((n, part) => n * 256 + Number(part), 0);
@@ -92,12 +98,18 @@ const replace = (
 const pidFor = (id: string, time: number): number =>
   1000 + (Number.parseInt(hexId(`pid/${id}/${time}`).slice(0, 6), 16) % 30000);
 
-/** The endpoint ID Docker shows in a failed port bind (and in `inspect`). */
-export const endpointId = (container: Container): string => hexId(`${container.id}/endpoint`);
+/** The endpoint ID Docker shows in `inspect`; each attempt to start gets a new one (act3-21/24). */
+export const endpointId = (container: Container, attempt?: number): string =>
+  hexId(`${container.id}/endpoint${attempt === undefined ? '' : `/${attempt}`}`);
 
-/** The real daemon text when a published port is taken. */
-export function portTakenError(container: Container, port: number, hostIp = '0.0.0.0'): string {
-  return `failed to set up container networking: driver failed programming external connectivity on endpoint ${container.name} (${endpointId(container)}): Bind for ${hostIp}:${port} failed: port is already allocated`;
+/** The real daemon text when a published port is taken (`at`: the start attempt's time). */
+export function portTakenError(
+  container: Container,
+  port: number,
+  hostIp = '0.0.0.0',
+  at?: number,
+): string {
+  return `failed to set up container networking: driver failed programming external connectivity on endpoint ${container.name} (${endpointId(container, at)}): Bind for ${hostIp}:${port} failed: port is already allocated`;
 }
 
 export type StartOutcome =
@@ -106,7 +118,9 @@ export type StartOutcome =
 
 /**
  * The process starts now. Runs the app's `onStart` (start-up logs, when it listens, whether it is
- * a job that ends). `manual` (a user's start/restart, Compose): `RestartCount` goes back to 0.
+ * a job that ends, its memory). `manual` (a user's start/restart, Compose): `RestartCount` and
+ * the restart manager go back to 0, and a container that is `restarting` is left as it is (the
+ * daemon takes it as already running: act3-07). Not manual: the restart policy's own start.
  */
 export function startContainer(
   world: DockerWorld,
@@ -117,6 +131,7 @@ export function startContainer(
   const container = world.containers.find((c) => c.id === id);
   if (!container) return { ok: false, error: `No such container: ${id}`, world, events: [] };
   if (HOLDS_NETWORK.has(container.state.status)) return { ok: true, world, events: [] };
+  if (container.state.status === 'restarting' && manual) return { ok: true, world, events: [] };
 
   for (const binding of container.config.ports) {
     const holder = world.containers.find(
@@ -133,7 +148,7 @@ export function startContainer(
     if (holder) {
       return {
         ok: false,
-        error: portTakenError(container, binding.hostPort, binding.hostIp),
+        error: portTakenError(container, binding.hostPort, binding.hostIp, world.now),
         port: binding.hostPort,
         world,
         events: [{ type: 'port.bind.failed', port: binding.hostPort, container: container.name }],
@@ -143,73 +158,172 @@ export function startContainer(
 
   const now = world.now;
   const network = container.config.networks[0]?.name ?? 'bridge';
-  let current = replace(world, id, (c) => ({
-    ...c,
-    ipAddress: lowestFreeIp(world, network, id),
-    state: {
-      ...c.state,
-      status: 'running',
-      exitCode: 0,
-      oomKilled: false,
-      pid: pidFor(id, now),
-      startedAt: now,
-      restartCount: manual ? 0 : c.state.restartCount,
-      ...(c.config.healthcheck ? { health: 'starting' as const, failingStreak: 0 } : {}),
-    },
-    process: {},
-  }));
+  const cell = {
+    world: replace(world, id, (c) => {
+      const state = {
+        ...c.state,
+        status: 'running' as const,
+        exitCode: 0,
+        oomKilled: false,
+        pid: pidFor(id, now),
+        startedAt: now,
+        restartCount: manual ? 0 : c.state.restartCount,
+        ...(c.config.healthcheck ? { health: 'starting' as const, failingStreak: 0 } : {}),
+      };
+      delete state.restartAt;
+      if (manual) {
+        delete state.restartDelay;
+        delete state.manuallyStopped;
+      }
+      return { ...c, ipAddress: lowestFreeIp(world, network, id), state, process: {} };
+    }),
+  };
 
-  const started = current.containers.find((c) => c.id === id) as Container;
+  const started = cell.world.containers.find((c) => c.id === id) as Container;
   const behavior = started.behavior ? behaviors[started.behavior] : undefined;
   if (behavior?.onStart) {
-    const pending: { id: string; line: LogLine }[] = [];
-    const ctx: AppContext = {
-      get world() {
-        return current;
-      },
-      container: started,
-      log(text, stream = 'stdout', time = now) {
-        pending.push({ id, line: { time, stream, text } });
-      },
-      request(host, port, req) {
-        current = appendLogs(current, pending.splice(0));
-        const result = httpRequest(current, behaviors, started, host, port, req);
-        current = result.world;
-        return result.response;
-      },
-    };
-    const result = behavior.onStart(ctx);
-    current = appendLogs(current, pending);
+    const bound = bindContext(cell, behaviors, started, () => now);
+    const result = behavior.onStart(bound.ctx);
+    bound.flush();
     if (result) {
-      current = replace(current, id, (c) => ({
+      cell.world = replace(cell.world, id, (c) => ({
         ...c,
         process: {
+          ...c.process,
           ...(result.readyAfter !== undefined ? { readyAt: now + result.readyAfter } : {}),
           ...(result.exit ? { exit: { at: now + result.exit.after, code: result.exit.code } } : {}),
+          ...(result.memory
+            ? {
+                memory: result.memory
+                  .map((p) => ({ at: now + p.after, bytes: p.bytes }))
+                  .sort((a, b) => a.at - b.at),
+              }
+            : {}),
         },
       }));
     }
   }
-  return {
-    ok: true,
-    world: current,
-    events: [{ type: 'container.started', id, name: container.name }],
-  };
+  const events: SimEvent[] = [{ type: 'container.started', id, name: container.name }];
+  if (!manual) events.push({ type: 'container.restarted', id, name: container.name, policy: true });
+  return { ok: true, world: cell.world, events };
 }
 
-/** The main process ended now with `exitCode`: the container exits and frees its address. */
-export function exitContainer(world: DockerWorld, id: string, exitCode: number): Applied {
+/** Whether the restart policy starts the container again after its process ended with `code`. */
+function policyRestarts(c: Container, code: number): boolean {
+  if (c.state.manuallyStopped) return false;
+  const { name, maximumRetryCount } = c.config.restartPolicy;
+  if (name === 'always' || name === 'unless-stopped') return true;
+  if (name === 'on-failure') {
+    return code !== 0 && (maximumRetryCount === 0 || c.state.restartCount < maximumRetryCount);
+  }
+  return false;
+}
+
+/** The restart manager's next wait after a run of `ran` ms. */
+function nextWait(previous: number | undefined, ran: number): number {
+  const base = ran >= RESTART_RESET_RUN ? 0 : (previous ?? 0);
+  const wait = base === 0 ? RESTART_FIRST_WAIT : base < RESTART_MAX_WAIT ? base * 2 : base;
+  return Math.min(wait, RESTART_MAX_WAIT);
+}
+
+/**
+ * The main process ended now with `exitCode` (on its own, by a signal or killed by the kernel
+ * for its memory: `oom`). The container frees its address and its log keeps only what the
+ * process wrote until now. Then the restart policy decides: `Restarting` (with `RestartCount` +1
+ * and the restart scheduled) or `Exited` (removed if it was run with `--rm`).
+ */
+export function exitContainer(
+  world: DockerWorld,
+  id: string,
+  exitCode: number,
+  oom = false,
+): Applied {
   const container = world.containers.find((c) => c.id === id);
   if (!container || !HOLDS_NETWORK.has(container.state.status)) return { world, events: [] };
+  const now = world.now;
+  const events: SimEvent[] = [];
+  if (oom) events.push({ type: 'container.oom', id, name: container.name });
+  const restarts = policyRestarts(container, exitCode);
+  const wait = nextWait(container.state.restartDelay, now - container.state.startedAt);
   const next = replace(world, id, (c) => {
-    const rest = { ...c, ipAddress: '' };
+    const rest = { ...c, ipAddress: '', logs: c.logs.filter((l) => l.time <= now) };
     delete rest.process;
-    return {
-      ...rest,
-      state: { ...c.state, status: 'exited', exitCode, pid: 0, finishedAt: world.now },
+    const state = {
+      ...c.state,
+      exitCode,
+      oomKilled: oom,
+      pid: 0,
+      finishedAt: now,
+      restartDelay: wait,
     };
+    if (restarts) {
+      return {
+        ...rest,
+        state: {
+          ...state,
+          status: 'restarting' as const,
+          restartCount: c.state.restartCount + 1,
+          restartAt: now + wait,
+        },
+      };
+    }
+    return { ...rest, state: { ...state, status: 'exited' as const } };
   });
-  return { world: next, events: [{ type: 'container.stopped', id, name: container.name }] };
+  if (restarts) return { world: next, events };
+  events.push({ type: 'container.stopped', id, name: container.name });
+  if (container.config.autoRemove) {
+    const removed = removeContainer(next, id);
+    return { world: removed.world, events: [...events, ...removed.events] };
+  }
+  return { world: next, events };
+}
+
+/**
+ * The user stops or kills the container (`docker stop`, `kill`, `compose stop`): from now on its
+ * policy does not restart it. A `restarting` one has no process to signal: it is `Exited` at
+ * once, keeping its last death (code, `OOMKilled`, times; act3-14/15/16).
+ */
+export function stopByUser(world: DockerWorld, id: string): Applied {
+  const container = world.containers.find((c) => c.id === id);
+  if (!container) return { world, events: [] };
+  if (container.state.status !== 'restarting') {
+    return {
+      world: replace(world, id, (c) => ({ ...c, state: { ...c.state, manuallyStopped: true } })),
+      events: [],
+    };
+  }
+  const next = replace(world, id, (c) => {
+    const state = { ...c.state, status: 'exited' as const, manuallyStopped: true };
+    delete state.restartAt;
+    return { ...c, state };
+  });
+  const events: SimEvent[] = [{ type: 'container.stopped', id, name: container.name }];
+  if (container.config.autoRemove) {
+    const removed = removeContainer(next, id);
+    return { world: removed.world, events: [...events, ...removed.events] };
+  }
+  return { world: next, events };
+}
+
+/**
+ * The restart the policy scheduled is due: the container starts again (whatever its policy says
+ * now: a restart already scheduled happens, act3-10). If it cannot start (its port was taken in
+ * the meantime), it stays `Exited`.
+ */
+export function scheduledRestart(world: DockerWorld, behaviors: Behaviors, id: string): Applied {
+  const container = world.containers.find((c) => c.id === id);
+  if (!container || container.state.status !== 'restarting') return { world, events: [] };
+  const result = startContainer(world, behaviors, id, false);
+  if (result.ok) return result;
+  const next = replace(world, id, (c) => {
+    const state = { ...c.state, status: 'exited' as const };
+    delete state.restartAt;
+    return { ...c, state };
+  });
+  return {
+    world: next,
+    events: [...result.events, { type: 'container.stopped', id, name: container.name }],
+  };
 }
 
 export function removeContainer(world: DockerWorld, id: string): Applied {

@@ -1,0 +1,4 @@
+$ curl -sS http://localhost:8080/; echo curl-exit=$?
+curl: (52) Empty reply from server
+curl-exit=52
+[exit 0]

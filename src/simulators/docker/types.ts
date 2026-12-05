@@ -17,6 +17,23 @@ export interface DockerWorld {
    * when they are not local. A reference that is not here does not exist anywhere.
    */
   registry?: Image[];
+  /** The machine Docker runs on (`docker stats` limits, curl from its shell). Defaults: `DEFAULT_HOST`. */
+  host?: Host;
+  /**
+   * Data of the Redis servers in the world, by store key (the volume mounted at `/data`, or
+   * `container:<id>` without one): plain lists, by key. An empty list does not exist in Redis.
+   */
+  redis?: Record<string, Record<string, string[]>>;
+}
+
+export interface Host {
+  /** Names the host answers to from its own shell (`prod-01.lumen.example`). */
+  names: string[];
+  /** Bytes of RAM: the LIMIT of a container without a memory limit in `docker stats`. */
+  memory: number;
+  cpus: number;
+  /** Bytes of swap. 0: a memory limit is the real ceiling, whatever `MemorySwap` says. */
+  swap: number;
 }
 
 /** Files of an image's root filesystem (for `docker exec`). */
@@ -63,6 +80,12 @@ export interface Image {
   apps?: { cmd?: string[]; behavior: string }[];
   /** Short digests of its layers, for the `docker pull` progress. Derived from the ID if missing. */
   layers?: string[];
+  /**
+   * How a pull of this image looks (a registry image): the other blobs it downloads besides its
+   * layers (config…), the order the downloads and the extractions finish in, and its digest.
+   * Derived from the ID if missing.
+   */
+  pull?: { blobs: string[]; downloaded: string[]; extracted: string[]; digest: string };
 }
 
 export interface PortBinding {
@@ -104,6 +127,13 @@ export interface ContainerConfig {
   };
   /** Bytes; 0 = no limit. */
   memoryLimit: number;
+  /**
+   * `HostConfig.MemorySwap` in bytes (memory + swap): -1 unlimited. Missing: what the daemon sets
+   * when only a memory limit is given, twice the memory (0 without a limit).
+   */
+  memorySwap?: number;
+  /** `--rm`: the daemon removes the container when it exits. */
+  autoRemove?: boolean;
   healthcheck?: Healthcheck;
   networks: { name: string; aliases: string[] }[];
 }
@@ -121,6 +151,15 @@ export interface ContainerState {
   health?: 'starting' | 'healthy' | 'unhealthy';
   /** Consecutive failed health probes. */
   failingStreak?: number;
+  /** While `restarting`: when the restart manager starts it again. */
+  restartAt?: number;
+  /** The restart manager's current wait (ms): 0 or missing after a reset. */
+  restartDelay?: number;
+  /**
+   * Docker's `HasBeenManuallyStopped`: the user stopped or killed it, so no policy restarts it
+   * until a user starts it again.
+   */
+  manuallyStopped?: boolean;
 }
 
 /**
@@ -132,6 +171,19 @@ export interface ProcessPlan {
   readyAt?: number;
   /** The process exits by itself at this time, with this code. */
   exit?: { at: number; code: number };
+  /**
+   * The memory the process uses over time: points at absolute times, linear in between, the first
+   * value before them and the last one after. When it reaches the container's limit the kernel
+   * kills the process (OOM). Missing: the app's `usage` (if any).
+   */
+  memory?: MemoryPoint[];
+  /** The app's own data for this run (JSON values); it goes when the process ends. */
+  memo?: Record<string, string | number | boolean>;
+}
+
+export interface MemoryPoint {
+  at: number;
+  bytes: number;
 }
 
 export interface LogLine {
@@ -183,7 +235,7 @@ export interface HttpRequest {
   method: string;
   /** Path with query: `/health`. */
   path: string;
-  /** Host header as the client wrote it (`localhost:3000`). */
+  /** Host header as the client wrote it (`localhost:3000`, `prod-01.lumen.example:8080`). */
   host: string;
   /** Name of the container the request comes from. */
   from: string;
@@ -207,6 +259,36 @@ export interface AppContext {
   log(text: string, stream?: 'stdout' | 'stderr', time?: number): void;
   /** Makes an HTTP request to another container, as this container (follows Docker DNS). */
   request(host: string, port: number, req: Omit<HttpRequest, 'from' | 'host'>): HttpResponse | null;
+  /**
+   * Connects to a Redis server as this container (Docker DNS, like `request`): null if nothing
+   * there answers Redis (no such host, not listening, not a Redis server).
+   */
+  redis(host: string, port?: number): RedisClient | null;
+  /** Replaces the memory plan of this container's process (see `ProcessPlan.memory`). */
+  setMemory(points: MemoryPoint[]): void;
+  /** This run's own data (see `ProcessPlan.memo`). */
+  memo(key: string): string | number | boolean | undefined;
+  setMemo(key: string, value: string | number | boolean | undefined): void;
+}
+
+/** The Redis commands apps use, on plain lists. Changes are part of the world at once. */
+export interface RedisClient {
+  llen(key: string): number;
+  rpush(key: string, ...values: string[]): number;
+  /** Removes and returns up to `count` items from the head. */
+  lpop(key: string, count?: number): string[];
+  lrange(key: string, start: number, stop: number): string[];
+  del(...keys: string[]): number;
+  keys(pattern: string): string[];
+}
+
+/** What an app uses at a moment, for `docker stats`. */
+export interface ResourceUsage {
+  /** Bytes (a memory plan of the process, if any, takes precedence). */
+  memory: number;
+  /** Percent of one CPU, as `docker stats` shows it (98 is almost one full CPU). */
+  cpu: number;
+  pids: number;
 }
 
 /** What an app does when its container starts (technical design §2.2). */
@@ -215,11 +297,20 @@ export interface StartResult {
   readyAfter?: number;
   /** It ends by itself this many ms after the start, with this exit code (a job). */
   exit?: { after: number; code: number };
+  /** Memory over time, in ms after the start (see `ProcessPlan.memory`). */
+  memory?: { after: number; bytes: number }[];
 }
 
 export interface AppBehavior {
   /** Container ports this app listens on. */
   listens?: number[];
+  /**
+   * The process is a Redis server (on `listens`): the simulator keeps its data and answers
+   * `redis-cli` and the apps' `ctx.redis` with it.
+   */
+  datastore?: 'redis';
+  /** What it uses now (`docker stats`). Default: a few MiB, no CPU, one process. */
+  usage?(ctx: AppContext): ResourceUsage;
   /**
    * The container's process starts (on `start`, `restart`, a Compose start or a recreation). The
    * app writes its start-up lines with `ctx.log` (at `ctx.world.now` or later).
@@ -261,8 +352,13 @@ export type SimEvent =
       id: string;
       name: string;
     }
-  /** Restarted in place (same ID): `docker restart`, `docker compose restart`. */
+  /**
+   * Started again with the same ID: `docker restart`, `docker compose restart` (`policy` false), or
+   * the daemon's restart policy after the process ended (`policy` true).
+   */
   | { type: 'container.restarted'; id: string; name: string; policy: boolean }
+  /** The kernel killed the container's process for passing its memory limit (exit 137). */
+  | { type: 'container.oom'; id: string; name: string }
   /** Compose replaced a service's container with a new one (new ID, current configuration). */
   | {
       type: 'container.recreated';

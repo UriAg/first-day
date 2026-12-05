@@ -12,9 +12,11 @@ import type {
   Act,
   Chapter,
   ChatMessage,
+  Condition,
   Ctx,
   EngineEvent,
   Guard,
+  Hint,
   Mission,
   Option,
   Question,
@@ -85,9 +87,12 @@ export interface EngineState<W, E extends EngineEvent> {
   seq: number;
 }
 
-/** Missions of an act in play order, challenge last. */
-export const missionsOf = <W, E extends EngineEvent>(act: Act<W, E>): Mission<W, E>[] =>
-  act.challenge ? [...act.missions, act.challenge] : act.missions;
+/** Missions of an act in play order: the missions, the challenge, and the epilogue last. */
+export const missionsOf = <W, E extends EngineEvent>(act: Act<W, E>): Mission<W, E>[] => [
+  ...act.missions,
+  ...(act.challenge ? [act.challenge] : []),
+  ...(act.epilogue ? [act.epilogue] : []),
+];
 
 export function currentAct<W, E extends EngineEvent>(
   chapter: Chapter<W, E>,
@@ -118,6 +123,21 @@ export function context<W, E extends EngineEvent>(state: EngineState<W, E>, worl
   };
 }
 
+/** A question's `ask` waits for a condition (its own, or its gate with `askWhenOpen`). */
+const waitsToAsk = <W, E extends EngineEvent>(q: Question<W, E>): Condition<W, E> | undefined =>
+  q.askWhen ?? (q.askWhenOpen ? (q.gate ?? (() => true)) : undefined);
+
+/** The options of a question at this moment. */
+export const optionsOf = <W, E extends EngineEvent>(
+  question: Question<W, E>,
+  ctx: Ctx<W, E>,
+): Option<W, E>[] =>
+  typeof question.options === 'function' ? question.options(ctx) : question.options;
+
+/** Whether an option is the right answer now. */
+export const isCorrect = <W, E extends EngineEvent>(option: Option<W, E>, ctx: Ctx<W, E>) =>
+  typeof option.correct === 'function' ? option.correct(ctx) : option.correct === true;
+
 /** The question waiting for an answer, and whether its options are already offered. */
 export function pendingQuestion<W, E extends EngineEvent>(
   chapter: Chapter<W, E>,
@@ -126,17 +146,26 @@ export function pendingQuestion<W, E extends EngineEvent>(
 ):
   | {
       question: Question<W, E>;
+      /** Its options now (a question may build them from the moment). */
+      options: Option<W, E>[];
       open: boolean;
       tried: string[];
-      /** Its `ask` was already sent (an `askWhenOpen` question waits for its gate). */
+      /** Its `ask` was already sent (an `askWhenOpen` or `askWhen` question waits for it). */
       asked: boolean;
     }
   | undefined {
   const question = currentMission(chapter, state)?.questions?.[state.question];
   if (!question) return undefined;
-  const open = question.gate ? question.gate(context(state, world)) : true;
-  const asked = !question.askWhenOpen || (state.asked ?? []).includes(question.id);
-  return { question, open, tried: state.attempts[question.id] ?? [], asked };
+  const ctx = context(state, world);
+  const open = question.gate ? question.gate(ctx) : true;
+  const asked = !waitsToAsk(question) || (state.asked ?? []).includes(question.id);
+  return {
+    question,
+    options: optionsOf(question, ctx),
+    open,
+    tried: state.attempts[question.id] ?? [],
+    asked,
+  };
 }
 
 /** Hints shown so far for the current mission. */
@@ -169,10 +198,15 @@ export function actManual<W, E extends EngineEvent>(act: Act<W, E>): string[] {
 export function shownHints<W, E extends EngineEvent>(
   chapter: Chapter<W, E>,
   state: EngineState<W, E>,
+  /** The world now, for hints that depend on it (default: the act's snapshot). */
+  world: W = state.initial,
 ): string[] {
   const mission = currentMission(chapter, state);
   if (!mission) return [];
-  return mission.hints.slice(0, state.hints[mission.id] ?? 0);
+  const ctx = context(state, world);
+  return mission.hints
+    .slice(0, state.hints[mission.id] ?? 0)
+    .map((h: Hint<W, E>) => (typeof h === 'function' ? h(ctx) : h));
 }
 
 // --- Transitions -------------------------------------------------------------------------------
@@ -219,12 +253,12 @@ function unlock<W, E extends EngineEvent>(
   return fresh.length === 0 ? state : { ...state, manual: [...state.manual, ...fresh] };
 }
 
-/** Sends a question's `ask` when it comes up, unless it waits for its gate. */
+/** Sends a question's `ask` when it comes up, unless it waits for its gate or its moment. */
 function sayAsk<W, E extends EngineEvent>(
   state: EngineState<W, E>,
   question: Question<W, E> | undefined,
 ): EngineState<W, E> {
-  return question && !question.askWhenOpen ? say(state, question.ask) : state;
+  return question && !waitsToAsk(question) ? say(state, question.ask) : state;
 }
 
 /** Moves past the current questions that are moot now (`skip`); they are never asked. */
@@ -255,24 +289,25 @@ function enterQuestion<W, E extends EngineEvent>(
   }
 }
 
-/** An `askWhenOpen` question whose gate just opened is asked now. */
+/** A question that waits to be asked (`askWhenOpen`, `askWhen`) is asked once its moment comes. */
 function askOpened<W, E extends EngineEvent>(
   chapter: Chapter<W, E>,
   state: EngineState<W, E>,
   world: W,
 ): EngineState<W, E> {
-  const pending = pendingQuestion(chapter, state, world);
-  if (!pending?.open || !pending.question.askWhenOpen) return state;
-  const { id, ask } = pending.question;
+  const question = currentMission(chapter, state)?.questions?.[state.question];
+  const when = question && waitsToAsk(question);
+  if (!question || !when) return state;
   const asked = state.asked ?? [];
-  if (asked.includes(id)) return state;
-  return say({ ...state, asked: [...asked, id] }, ask);
+  if (asked.includes(question.id) || !when(context(state, world))) return state;
+  return say({ ...state, asked: [...asked, question.id] }, question.ask);
 }
 
 /** Opens the current mission: sends the trigger and the first question. */
 function openMission<W, E extends EngineEvent>(
   chapter: Chapter<W, E>,
   state: EngineState<W, E>,
+  world: W,
 ): EngineState<W, E> {
   const mission = currentMission(chapter, state);
   if (!mission) return state;
@@ -291,7 +326,7 @@ function openMission<W, E extends EngineEvent>(
       transcript: [...opened.transcript, { kind: 'effect', seq, effect }],
     };
   }
-  opened = say(opened, mission.trigger);
+  opened = say(opened, lines(mission.trigger, opened, world));
   return sayAsk(opened, mission.questions?.[0]);
 }
 
@@ -323,7 +358,11 @@ export function startAct<W, E extends EngineEvent>(
     asked: [],
     starts: {},
   };
-  return openMission(chapter, say(unlock(started, act.manual), act.transition));
+  return openMission(
+    chapter,
+    say(unlock(started, act.manual), act.transition),
+    initial ?? started.initial,
+  );
 }
 
 export function createEngine<W, E extends EngineEvent>(chapter: Chapter<W, E>): EngineState<W, E> {
@@ -389,7 +428,7 @@ function settle<W, E extends EngineEvent>(
       delete done.missionId;
       return done;
     }
-    next = openMission(chapter, next);
+    next = openMission(chapter, next, world);
   }
 }
 
@@ -500,9 +539,10 @@ export function answer<W, E extends EngineEvent>(
   optionId: string,
 ): EngineState<W, E> {
   const pending = pendingQuestion(chapter, state, world);
-  if (!pending?.open || pending.question.id !== questionId) return state;
-  const option: Option<W, E> | undefined = pending.question.options.find((o) => o.id === optionId);
+  if (!pending?.open || !pending.asked || pending.question.id !== questionId) return state;
+  const option: Option<W, E> | undefined = pending.options.find((o) => o.id === optionId);
   if (!option) return state;
+  const correct = isCorrect(option, context(state, world));
 
   const seq = state.seq + 1;
   let next: EngineState<W, E> = {
@@ -520,8 +560,18 @@ export function answer<W, E extends EngineEvent>(
       },
     ],
   };
+  if (correct) {
+    for (const effect of option.effects ?? []) {
+      const at = next.seq + 1;
+      next = {
+        ...next,
+        seq: at,
+        transcript: [...next.transcript, { kind: 'effect', seq: at, effect }],
+      };
+    }
+  }
   next = say(next, lines(option.reply, next, world));
-  if (!option.correct) {
+  if (!correct) {
     const tried = next.attempts[questionId] ?? [];
     return {
       ...next,
@@ -535,6 +585,8 @@ export function answer<W, E extends EngineEvent>(
     question: next.question + 1,
   };
   next = enterQuestion(chapter, next, world);
+  // An answer can make a state reaction hold (a request that waits for it).
+  next = checkStates(chapter, next, world);
   return settle(chapter, next, world);
 }
 

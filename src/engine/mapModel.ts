@@ -11,7 +11,9 @@ export type MapNodeKind =
   | 'network'
   | 'volume'
   /** A file of the host that configures boxes (a Compose project's `.env`). */
-  | 'file';
+  | 'file'
+  /** Something outside the machine that boxes talk to (a mail server): drawn at the edge. */
+  | 'external';
 
 /** How a box reads at a glance. */
 export type MapTone = 'ok' | 'muted' | 'warn' | 'error';
@@ -21,6 +23,16 @@ export interface MapBadge {
   icon: string;
   /** What it means, for the tooltip and screen readers. */
   label: string;
+  tone?: MapTone;
+  /** A short flash on the badge with a label ("reset"), replayed each time `seq` changes. */
+  flash?: { label: string; seq: number };
+}
+
+/** A bar inside a box (memory used): `value` of `max`; without `max`, a bar with no limit mark. */
+export interface MapMeter {
+  label: string;
+  value: number;
+  max?: number;
   tone?: MapTone;
 }
 
@@ -36,6 +48,17 @@ export interface MapNode {
   badges?: MapBadge[];
   /** A one-off pulse with a short label ("Reiniciado: mismo ID"), replayed each time `seq` changes. */
   pulse?: { label: string; seq: number };
+  /** A bar inside the box (memory used against its limit). */
+  meter?: MapMeter;
+  /**
+   * A one-off explosion: a red flash with a label ("OOM · SIGKILL (137)") that empties the meter,
+   * replayed each time `seq` changes.
+   */
+  burst?: { label: string; seq: number };
+  /** The box blinks (red and yellow) while this holds: a container that keeps coming back. */
+  blink?: boolean;
+  /** A live countdown under the box ("próximo intento en 41 s"), recomputed on each tick. */
+  countdown?: string;
   x: number;
   y: number;
 }
@@ -52,6 +75,12 @@ export interface MapEdge {
   kind: 'image' | 'link' | 'volume' | 'traffic' | 'config';
   /** Which sides it leaves and enters by; each kind has its own default. */
   route?: 'down' | 'side' | 'under' | 'up';
+  /** Colors the edge (a red wire to a port that could not be taken). */
+  tone?: MapTone;
+  /** Drawn dashed (besides `config` edges, which always are). */
+  dashed?: boolean;
+  /** Dots travel along the edge each time this count changes (messages through a queue). */
+  flow?: number;
 }
 
 /** A labeled frame drawn around some nodes (a Compose project). */
@@ -59,8 +88,12 @@ export interface MapFrame {
   id: string;
   label: string;
   nodes: string[];
-  /** `network` frames are drawn tighter and in blue; `project` frames wrap everything. */
-  kind: 'network' | 'project';
+  /**
+   * `network` frames are drawn tighter and in blue; `project` frames wrap a project; a `host`
+   * frame is the machine: it wraps everything on it, with its published ports (`port` nodes) as
+   * sockets on its edge, and leaves `client` and `external` nodes outside.
+   */
+  kind: 'network' | 'project' | 'host';
 }
 
 /** A file next to the map whose entries point at boxes (the services of a compose.yaml). */
@@ -75,6 +108,8 @@ export interface MapEnvelopeRow {
   left: string;
   right: string;
   differs: boolean;
+  /** A stamp on the row: what changed it in place ("cambiado con `docker update`"). */
+  stamp?: string;
 }
 
 /**

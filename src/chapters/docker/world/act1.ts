@@ -27,6 +27,7 @@ import {
   lumenVolume,
 } from './base';
 import { envFile } from './files';
+import { PROD01_HOST, REGISTRY } from './registry';
 
 export { DEPLOY } from './base';
 
@@ -115,6 +116,8 @@ export function act1World(): DockerWorld {
   return {
     now: ACT1_START,
     images: IMAGES,
+    registry: REGISTRY,
+    host: PROD01_HOST,
     containers,
     networks: [lumenNetwork()],
     volumes: [lumenVolume()],

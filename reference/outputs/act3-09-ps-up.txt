@@ -1,0 +1,10 @@
+$ docker ps; docker ps -a --filter name=lumen-worker
+CONTAINER ID   IMAGE               COMMAND                  CREATED         STATUS                   PORTS                                 NAMES
+cfce0d6c0a64   lumen-api:4f2a91c   "docker-entrypoint.s…"   4 minutes ago   Up Less than a second    3000/tcp                              lumen-worker
+9ce223bc1a20   lumen-web:4f2a91c   "/docker-entrypoint.…"   4 minutes ago   Up 4 minutes             0.0.0.0:80->80/tcp, [::]:80->80/tcp   lumen-web
+9b67606f611d   lumen-api:4f2a91c   "docker-entrypoint.s…"   4 minutes ago   Up 4 minutes (healthy)   3000/tcp                              lumen-api
+6e85e02534e9   mysql:8.0           "docker-entrypoint.s…"   4 minutes ago   Up 4 minutes             3306/tcp, 33060/tcp                   lumen-db
+b86bfcb72d7e   redis:7.2           "docker-entrypoint.s…"   4 minutes ago   Up 4 minutes             6379/tcp                              lumen-redis
+CONTAINER ID   IMAGE               COMMAND                  CREATED         STATUS        PORTS      NAMES
+cfce0d6c0a64   lumen-api:4f2a91c   "docker-entrypoint.s…"   4 minutes ago   Up 1 second   3000/tcp   lumen-worker
+[exit 0]

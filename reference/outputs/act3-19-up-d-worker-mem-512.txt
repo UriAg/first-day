@@ -1,0 +1,9 @@
+$ docker inspect -f '{{.State.Status}}' lumen-worker; docker compose up -d worker; docker inspect -f '{{.State.Status}} {{.HostConfig.Memory}} {{.HostConfig.MemorySwap}}' lumen-worker
+running
+ Container lumen-redis Running 
+ Container lumen-worker Recreate 
+ Container lumen-worker Recreated 
+ Container lumen-worker Starting 
+ Container lumen-worker Started 
+running 536870912 1073741824
+[exit 0]

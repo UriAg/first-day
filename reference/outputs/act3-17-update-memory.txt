@@ -1,0 +1,10 @@
+$ docker inspect -f '{{.HostConfig.Memory}} {{.HostConfig.MemorySwap}}' lumen-worker; docker update -m 1g lumen-worker; echo "exit=$?"; docker update -m 512m lumen-worker; echo "exit=$?"; docker inspect -f '{{.HostConfig.Memory}} {{.HostConfig.MemorySwap}}' lumen-worker; docker update -m 1g lumen-worker; echo "exit=$?"
+268435456 536870912
+Error response from daemon: Cannot update container affd2a384233dc9018a43e47942f7e69bbcd2dd4cf0bfd8acb33b0641918c2a8: Memory limit should be smaller than already set memoryswap limit, update the memoryswap at the same time
+exit=1
+lumen-worker
+exit=0
+536870912 536870912
+Error response from daemon: Cannot update container affd2a384233dc9018a43e47942f7e69bbcd2dd4cf0bfd8acb33b0641918c2a8: Memory limit should be smaller than already set memoryswap limit, update the memoryswap at the same time
+exit=1
+[exit 0]

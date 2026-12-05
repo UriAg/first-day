@@ -13,8 +13,9 @@ import {
 import { flagBool, flagValue, flagValues, parseFlags, type CommandSpec } from './args';
 import { shortId } from './format';
 import type { DockerCommand, ExecSession } from './output';
+import { bindContext } from './context';
+import { redisCli } from './redis';
 import type {
-  AppContext,
   Behaviors,
   Container,
   DockerWorld,
@@ -111,6 +112,7 @@ export function runInContainer(
   session: ExecSession,
   state: ShellState,
   line: string,
+  tty = true,
 ): ContainerRun & { state: ShellState } {
   let current = world;
   const events: SimEvent[] = [];
@@ -124,9 +126,31 @@ export function runInContainer(
       if (!self || !binaries.has('curl')) {
         return { state: shellState, stdout: '', stderr: 'sh: curl: not found\n', exitCode: 127 };
       }
-      const result = curl(current, behaviors, self, args);
-      current = result.world;
+      const result = curl(args, (host, port, req) =>
+        httpRequest(current, behaviors, self, host, port, req),
+      );
+      current = result.world ?? current;
       events.push(...result.events);
+      return {
+        state: shellState,
+        stdout: result.stdout,
+        stderr: result.stderr,
+        exitCode: result.exitCode,
+      };
+    },
+    'redis-cli': (args, _stdin, shellState, context) => {
+      const self = current.containers.find((c) => c.id === session.containerId);
+      if (!self || !binaries.has('redis-cli')) {
+        return {
+          state: shellState,
+          stdout: '',
+          stderr: 'sh: redis-cli: not found\n',
+          exitCode: 127,
+        };
+      }
+      // redis-cli formats its replies for a terminal only when its stdout is one.
+      const result = redisCli(current, behaviors, self, args, tty && context.stdoutIsTTY);
+      current = result.world;
       return {
         state: shellState,
         stdout: result.stdout,
@@ -191,6 +215,12 @@ export const exec: DockerCommand = (args, env, out) => {
     return 1;
   }
   out.discovered('container', container.name);
+  if (container.state.status === 'restarting') {
+    out.err(
+      `Error response from daemon: Container ${container.id} is restarting, wait until the container is running\n`,
+    );
+    return 1;
+  }
   if (container.state.status !== 'running') {
     out.err(`Error response from daemon: container ${container.id} is not running\n`);
     return 1;
@@ -202,7 +232,9 @@ export const exec: DockerCommand = (args, env, out) => {
 
   const interactive = flagBool(flags, 'interactive');
   const tty = flagBool(flags, 'tty');
-  if (tty && !env.context.stdinIsTTY) {
+  // The CLI only checks the terminal when it attaches stdin to a TTY (`-it`); `-t` alone works
+  // from a script (act3-32).
+  if (tty && interactive && !env.context.stdinIsTTY) {
     out.err('the input device is not a TTY\n');
     return 1;
   }
@@ -263,7 +295,14 @@ export const exec: DockerCommand = (args, env, out) => {
   return runLine(quoteArgv(argv));
 
   function runLine(line: string): number {
-    const result = runInContainer(out.world, env.behaviors, session, state as ShellState, line);
+    const result = runInContainer(
+      out.world,
+      env.behaviors,
+      session,
+      state as ShellState,
+      line,
+      tty,
+    );
     out.world = result.world;
     out.events.push(...result.events);
     for (const chunk of result.output) out.write(chunk.stream, chunk.text);
@@ -288,7 +327,7 @@ export function httpRequest(
   from: Container,
   host: string,
   port: number,
-  req: Omit<HttpRequest, 'from' | 'host'>,
+  req: Omit<HttpRequest, 'from' | 'host'> & { host?: string },
   depth = 0,
 ): HttpResult {
   const target = resolveHost(world, from, host);
@@ -311,38 +350,16 @@ export function httpRequest(
     };
   }
 
-  let current = world;
+  const cell = { world };
   const events: SimEvent[] = [];
-  const pending: {
-    id: string;
-    line: { time: number; stream: 'stdout' | 'stderr'; text: string };
-  }[] = [];
-  const ctx: AppContext = {
-    get world() {
-      return current;
-    },
-    container: target,
-    log(text, stream = 'stdout', time = current.now) {
-      pending.push({ id: target.id, line: { time, stream, text } });
-    },
-    request(h, p, r) {
-      flush();
-      const inner = httpRequest(current, behaviors, target, h, p, r, depth + 1);
-      current = inner.world;
-      events.push(...inner.events);
-      return inner.response;
-    },
-  };
-  function flush() {
-    if (!pending.length) return;
-    current = appendLogs(current, pending.splice(0));
-  }
-  const response = behavior.onHttp(ctx, {
+  const bound = bindContext(cell, behaviors, target, () => cell.world.now, events);
+  const response = behavior.onHttp(bound.ctx, {
     ...req,
-    host: port === 80 ? host : `${host}:${port}`,
+    host: req.host ?? (port === 80 ? host : `${host}:${port}`),
     from: from.name,
   });
-  flush();
+  bound.flush();
+  const current = cell.world;
   events.push({
     type: 'http.request',
     from: from.name,
@@ -371,8 +388,6 @@ export function appendLogs(
 const CURL_NOT_YET = new Set([
   '-v',
   '--verbose',
-  '-I',
-  '--head',
   '-H',
   '--header',
   '-d',
@@ -382,7 +397,7 @@ const CURL_NOT_YET = new Set([
 ]);
 
 /** Boolean short options, possibly grouped (`-sS`, `-fsS`). */
-const CURL_BOOLEANS = 'sfiSL';
+const CURL_BOOLEANS = 'sfiISL';
 /** Short options that take a value (`-X POST` or `-XPOST`). */
 const CURL_VALUES: Record<string, string> = { X: '--request', o: '--output', w: '--write-out' };
 
@@ -390,6 +405,7 @@ interface CurlOptions {
   silent: boolean;
   fail: boolean;
   include: boolean;
+  head: boolean;
   showError: boolean;
   method: string;
   output?: string;
@@ -417,6 +433,7 @@ function parseCurl(args: string[]): CurlParse {
     silent: false,
     fail: false,
     include: false,
+    head: false,
     showError: false,
     method: 'GET',
   };
@@ -445,6 +462,7 @@ function parseCurl(args: string[]): CurlParse {
       if (name === '--silent') o.silent = true;
       else if (name === '--fail') o.fail = true;
       else if (name === '--include') o.include = true;
+      else if (name === '--head') o.head = true;
       else if (name === '--show-error') o.showError = true;
       else if (name === '--location') continue;
       else if (name === '--request' || name === '--output' || name === '--write-out') {
@@ -461,6 +479,7 @@ function parseCurl(args: string[]): CurlParse {
         if (letter === 's') o.silent = true;
         if (letter === 'f') o.fail = true;
         if (letter === 'i') o.include = true;
+        if (letter === 'I') o.head = true;
         if (letter === 'S') o.showError = true;
         continue;
       }
@@ -483,35 +502,45 @@ function writeOut(format: string, status: number): string {
   return format.replace(/%\{http_code\}/g, String(status).padStart(3, '0')).replace(/\\n/g, '\n');
 }
 
-/** The part of curl the missions use: -s, -f, -i, -S, -L, -X, -o /dev/null and -w '%{http_code}'. */
-function curl(world: DockerWorld, behaviors: Behaviors, from: Container, args: string[]) {
+/** How curl reaches `host:port` (from a container, or from the server's own shell). */
+export type CurlTransport = (
+  host: string,
+  port: number,
+  req: { method: string; path: string },
+) => HttpResult;
+
+export interface CurlResult {
+  world?: DockerWorld;
+  stdout: string;
+  stderr: string;
+  exitCode: number;
+  events: SimEvent[];
+}
+
+/**
+ * The part of curl the missions use: -s, -f, -i, -I, -S, -L, -X, -o /dev/null and
+ * -w '%{http_code}', over a `transport`.
+ */
+export function curl(args: string[], transport: CurlTransport): CurlResult {
   const parsed = parseCurl(args);
   if (!parsed.ok)
-    return { world, stdout: '', stderr: parsed.stderr, exitCode: parsed.exitCode, events: [] };
-  const { silent, fail, include, showError, method, url } = parsed.options;
+    return { stdout: '', stderr: parsed.stderr, exitCode: parsed.exitCode, events: [] };
+  const { silent, fail, include, head, showError, url } = parsed.options;
+  const method = head ? 'HEAD' : parsed.options.method;
+  const message = (text: string): CurlResult => ({
+    stdout: '',
+    stderr: simulatorMessage(text),
+    exitCode: 2,
+    events: [],
+  });
   if (parsed.options.output !== undefined && parsed.options.output !== '/dev/null') {
-    return {
-      world,
-      stdout: '',
-      stderr: simulatorMessage(
-        'curl -o a un archivo todavía no está disponible; probá con -o /dev/null',
-      ),
-      exitCode: 2,
-      events: [],
-    };
+    return message('curl -o a un archivo todavía no está disponible; probá con -o /dev/null');
   }
   if (parsed.options.writeOut !== undefined && /%\{(?!http_code\})/.test(parsed.options.writeOut)) {
-    return {
-      world,
-      stdout: '',
-      stderr: simulatorMessage('curl -w solo admite %{http_code} en este escenario'),
-      exitCode: 2,
-      events: [],
-    };
+    return message('curl -w solo admite %{http_code} en este escenario');
   }
   if (url === undefined) {
     return {
-      world,
       stdout: '',
       stderr: "curl: try 'curl --help' or 'curl --manual' for more information\n",
       exitCode: 2,
@@ -521,7 +550,6 @@ function curl(world: DockerWorld, behaviors: Behaviors, from: Container, args: s
   const match = /^(?:(https?):\/\/)?([^/:]+)(?::(\d+))?(\/.*)?$/.exec(url);
   if (!match) {
     return {
-      world,
       stdout: '',
       stderr: `curl: (3) URL rejected: Malformed input to a URL function\n`,
       exitCode: 3,
@@ -530,21 +558,22 @@ function curl(world: DockerWorld, behaviors: Behaviors, from: Container, args: s
   }
   const [, scheme = 'http', host = '', portText, path = '/'] = match;
   if (scheme === 'https') {
-    return {
-      world,
-      stdout: '',
-      stderr: simulatorMessage(
-        'https entre contenedores todavía no está disponible en este escenario; usá http',
-      ),
-      exitCode: 2,
-      events: [],
-    };
+    return message('https todavía no está disponible en este escenario; usá http');
   }
   const port = portText ? Number(portText) : 80;
-  const result = httpRequest(world, behaviors, from, host, port, { method, path });
+  const result = transport(host, port, { method, path });
   const quietErrors = silent && !showError;
   if (!result.response) {
     const code = result.error?.startsWith('curl: (6)') ? 6 : 7;
+    if (result.error?.startsWith('simulador:')) {
+      return {
+        world: result.world,
+        stdout: '',
+        stderr: `${result.error}\n`,
+        exitCode: 2,
+        events: [],
+      };
+    }
     return {
       world: result.world,
       stdout: parsed.options.writeOut !== undefined ? writeOut(parsed.options.writeOut, 0) : '',
@@ -566,12 +595,12 @@ function curl(world: DockerWorld, behaviors: Behaviors, from: Container, args: s
     };
   }
   let stdout = '';
-  if (include) {
+  if (include || head) {
     stdout += `HTTP/1.1 ${response.status} ${REASONS[response.status] ?? ''}\r\n`;
     for (const [k, v] of Object.entries(response.headers ?? {})) stdout += `${k}: ${v}\r\n`;
     stdout += '\r\n';
   }
-  if (parsed.options.output === undefined) stdout += response.body;
+  if (parsed.options.output === undefined && !head) stdout += response.body;
   if (parsed.options.writeOut !== undefined)
     stdout += writeOut(parsed.options.writeOut, response.status);
   return { world: result.world, stdout, stderr: '', exitCode: 0, events: result.events };
@@ -588,6 +617,7 @@ const REASONS: Record<number, string> = {
   401: 'Unauthorized',
   403: 'Forbidden',
   404: 'Not Found',
+  405: 'Not Allowed',
   500: 'Internal Server Error',
   502: 'Bad Gateway',
   503: 'Service Unavailable',

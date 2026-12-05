@@ -31,6 +31,10 @@ describe('address bar', () => {
     expect(normalizeUrl('lumen.example/')).toBe('https://lumen.example');
     expect(normalizeUrl(' http://wiki.lumen.example/x ')).toBe('http://wiki.lumen.example/x');
     expect(normalizeUrl('')).toBe(HOME);
+    // A port or an internal host: plain HTTP, as a browser falls back to it.
+    expect(normalizeUrl('prod-01.lumen.example:8080')).toBe('http://prod-01.lumen.example:8080');
+    expect(normalizeUrl('localhost:8080/')).toBe('http://localhost:8080');
+    expect(normalizeUrl('prod-01')).toBe('http://prod-01');
   });
 });
 

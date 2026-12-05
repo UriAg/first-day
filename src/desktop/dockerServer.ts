@@ -4,6 +4,7 @@
  */
 import {
   advanceWorld,
+  advanceWorldEvents,
   worldRequest,
   type Behaviors,
   type DockerWorld,
@@ -48,11 +49,16 @@ export class DockerServer {
     }
   }
 
-  /** Brings the world up to `now` (simulated ms) and tells the terminals. */
-  tick(now: number): void {
-    if (now <= this.world.now) return;
-    this.world = advanceWorld(this.world, this.behaviors, now - this.world.now);
+  /**
+   * Brings the world up to `now` (simulated ms) and tells the terminals. Returns what happened on
+   * its own meanwhile (an OOM kill, a restart by the policy…), for the missions and the Map.
+   */
+  tick(now: number): SimEvent[] {
+    if (now <= this.world.now) return [];
+    const advanced = advanceWorldEvents(this.world, this.behaviors, now - this.world.now);
+    this.world = advanced.world;
     for (const listener of this.listeners) listener();
+    return advanced.events;
   }
 
   /** A command changed the world. */

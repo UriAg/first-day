@@ -6,15 +6,20 @@
  * The API reads `PAYMENT_API_KEY` from its container's environment, which is fixed when the
  * container is created: with the key empty, every checkout fails (Act 2).
  */
-import type {
-  AppBehavior,
-  AppContext,
-  Behaviors,
-  HttpRequest,
-  HttpResponse,
-  LogLine,
+import {
+  DEFAULT_HOST,
+  MIB,
+  type AppBehavior,
+  type AppContext,
+  type Behaviors,
+  type HttpRequest,
+  type HttpResponse,
+  type LogLine,
+  type MemoryPoint,
+  type RedisClient,
 } from '../../../simulators/docker';
 import { accessLine, nestLine } from './format';
+import { nginxBehaviors } from './nginx';
 import {
   API_LOGS_AFTER,
   API_READY_AFTER,
@@ -137,14 +142,20 @@ const api: AppBehavior = {
   stop: { after: 400, exitCode: 0 },
   onStart(ctx) {
     logAll(ctx, apiStartLogs(ctx.world.now + API_LOGS_AFTER));
-    return { readyAfter: API_READY_AFTER };
+    return { readyAfter: API_READY_AFTER, memory: API_START_MEMORY };
   },
+  usage: (ctx) => steady(ctx, 118.4 * MIB, 0.4, 7, 1),
   onHttp(ctx, req) {
     // The healthcheck endpoint does not log (otherwise it would write every 30 seconds).
     if (req.path === '/health') return json(200, { status: 'ok' });
     const hasKey = paymentKeyOf(ctx.container.config.env) !== '';
     const result = apiHandle(req.method, req.path, ctx.world.now, hasKey);
     for (const line of result.logs) ctx.log(line.text, line.stream);
+    // A paid order queues its confirmation email for the worker.
+    if (result.response.status === 201) {
+      const order = (JSON.parse(result.response.body) as { order: number }).order;
+      ctx.redis('redis')?.rpush(EMAIL_QUEUE, emailItem(order));
+    }
     return result.response;
   },
 };
@@ -195,6 +206,7 @@ function webHandle(
 
 const web: AppBehavior = {
   listens: [80],
+  usage: (ctx) => steady(ctx, 6.211 * MIB, 0.1, 1 + cpusOf(ctx), 2),
   onStart(ctx) {
     logAll(ctx, nginxStartLogs(ctx.world.now));
     return undefined;
@@ -238,13 +250,175 @@ export function workerLines(from: number, to: number): { time: number; text: str
   return lines;
 }
 
+// --- what each app uses (`docker stats`) ---
+
+const cpusOf = (ctx: AppContext) => (ctx.world.host ?? DEFAULT_HOST).cpus;
+
+/** A steady app: its memory with a small deterministic jitter (±1 %) per second. */
+function steady(ctx: AppContext, memory: number, cpu: number, pids: number, seed: number) {
+  const second = Math.floor(ctx.world.now / 1000);
+  const jitter = 1 + (noise(second * 7 + seed) - 0.5) * 0.02;
+  return { memory: memory * jitter, cpu: cpu * (0.5 + noise(second * 11 + seed)), pids };
+}
+
+/**
+ * The API's memory while it boots (Node and Nest's modules): past 50 MiB right after
+ * `Starting Nest application...`, so a `-m 50m` run dies there; 118.4 MiB once it is up.
+ */
+const API_START_MEMORY = [
+  { after: 0, bytes: 24 * MIB },
+  { after: API_LOGS_AFTER, bytes: 46 * MIB },
+  { after: API_LOGS_AFTER + 40, bytes: 86 * MIB },
+  { after: API_READY_AFTER, bytes: 108 * MIB },
+  { after: 3000, bytes: 118.4 * MIB },
+];
+
+// --- worker ---
+
+/** Redis lists the API and the worker share (`lumen-redis`). */
+export const EMAIL_QUEUE = 'queue:emails';
+export const INVOICE_QUEUE = 'queue:invoices';
+
+/** One pending confirmation email, as the API queues it. */
+export const emailItem = (order: number): string =>
+  JSON.stringify({ type: 'order-confirmation', order });
+
+/** The nightly invoicing job's batch, as it queues it. */
+export const invoiceBatchItem = (invoices: number): string =>
+  JSON.stringify({ type: 'invoice-batch', invoices });
+
+/**
+ * The invoice batch's run, from the moment the worker takes it (script, "World details for Act
+ * 3"): memory from 61.2 MiB up 45.44 MiB/s to 402 MiB, held while it works, back to 64.1 MiB when
+ * done. Under a 256 MiB limit the kernel kills it 4.3 s in.
+ */
+export const WORKER_IDLE = 61.2 * MIB;
+export const WORKER_AFTER_BATCH = 64.1 * MIB;
+export const BATCH_PEAK = 402 * MIB;
+/** `Processing invoice batch…`, after the process starts (with a pending batch). */
+export const BATCH_AFTER_START = 1200;
+/** From `Processing…` to `Invoice batch done`. */
+export const BATCH_TAKES = 40_000;
+/** The backlog of emails: 25 every 5 s, the first 5 s after the batch. */
+export const BACKLOG_EVERY = 5000;
+export const BACKLOG_SIZE = 25;
+const EMAIL_CYCLE = 15 * 60_000;
+const EMAIL_CYCLE_OFFSET = 812;
+
+export function batchMemory(begin: number): MemoryPoint[] {
+  return [
+    { at: begin, bytes: WORKER_IDLE },
+    { at: begin + 13, bytes: WORKER_IDLE },
+    { at: begin + 7513, bytes: BATCH_PEAK },
+    { at: begin + BATCH_TAKES, bytes: BATCH_PEAK },
+    { at: begin + BATCH_TAKES + 800, bytes: WORKER_AFTER_BATCH },
+  ];
+}
+
+const emailsLine = (time: number, sent: number) =>
+  nestLine(time, 'EmailJob', `Sent ${sent} order confirmation email${sent === 1 ? '' : 's'}`);
+
+/** The size of the pending batch (`invoices` in its item), if there is one. */
+function pendingBatch(store: RedisClient): number | undefined {
+  if (store.llen(INVOICE_QUEUE) === 0) return undefined;
+  const item = store.lrange(INVOICE_QUEUE, 0, 0)[0] ?? '';
+  try {
+    const parsed = JSON.parse(item) as { invoices?: unknown };
+    if (typeof parsed.invoices === 'number') return parsed.invoices;
+  } catch {
+    // Not the job's format: the worker still takes it as a batch.
+  }
+  return 0;
+}
+
+/** The worker takes the batch at `begin`: it logs it and its memory starts to climb. */
+function beginBatch(ctx: AppContext, begin: number, invoices: number): void {
+  ctx.log(
+    nestLine(begin, 'InvoiceJob', `Processing invoice batch (${invoices} items)...`),
+    'stdout',
+    begin,
+  );
+  ctx.setMemory(batchMemory(begin));
+  ctx.setMemo('batch', begin);
+  ctx.setMemo('invoices', invoices);
+}
+
+/**
+ * Lumen's worker, one process for both queues. At start-up it resumes a pending invoice batch
+ * first and only then sends the emails waiting in Redis; it also takes a batch that arrives while
+ * it runs (the midnight job). After a batch it sends the backlog, 25 every 5 s, and then goes back
+ * to its 15-minute cycle. Each `Sent` line takes those items off `queue:emails` at that moment.
+ */
 const worker: AppBehavior = {
   onStart(ctx) {
-    logAll(ctx, workerStartLogs(ctx.world.now));
+    const now = ctx.world.now;
+    logAll(ctx, workerStartLogs(now));
+    const store = ctx.redis('redis');
+    const invoices = store ? pendingBatch(store) : undefined;
+    if (invoices !== undefined) beginBatch(ctx, now + BATCH_AFTER_START, invoices);
+    // Whatever waits in the email queue goes out right after the start-up.
+    else if (store && store.llen(EMAIL_QUEUE) > 0) ctx.setMemo('sendAt', now + BATCH_AFTER_START);
     return undefined;
   },
   onTick(ctx, from, to) {
-    for (const line of workerLines(from, to)) ctx.log(line.text, 'stdout', line.time);
+    const store = ctx.redis('redis');
+    if (!store) return;
+    let batch = ctx.memo('batch');
+    if (batch === undefined) {
+      const invoices = pendingBatch(store);
+      if (invoices !== undefined) {
+        const begin = Math.max(from, ctx.container.state.startedAt + BATCH_AFTER_START);
+        if (begin < to) {
+          beginBatch(ctx, begin, invoices);
+          batch = begin;
+        }
+      }
+    }
+    if (typeof batch === 'number') {
+      const done = batch + BATCH_TAKES;
+      if (done < from || done >= to) return;
+      ctx.log(
+        nestLine(done, 'InvoiceJob', `Invoice batch done: ${ctx.memo('invoices') ?? 0} invoices`),
+        'stdout',
+        done,
+      );
+      store.del(INVOICE_QUEUE);
+      ctx.setMemo('batch', undefined);
+      ctx.setMemo('batched', true);
+      ctx.setMemo('sendAt', done + BACKLOG_EVERY);
+    }
+    let sendAt = ctx.memo('sendAt');
+    while (typeof sendAt === 'number' && sendAt < to) {
+      const sent = store.lpop(EMAIL_QUEUE, BACKLOG_SIZE).length;
+      if (sent === 0) {
+        sendAt = undefined;
+        break;
+      }
+      ctx.log(emailsLine(sendAt, sent), 'stdout', sendAt);
+      sendAt = sent === BACKLOG_SIZE ? sendAt + BACKLOG_EVERY : undefined;
+    }
+    ctx.setMemo('sendAt', sendAt);
+    if (sendAt !== undefined) return;
+    // The usual cycle: every 15 minutes, whatever is waiting.
+    const first = Math.ceil((from - EMAIL_CYCLE_OFFSET) / EMAIL_CYCLE) * EMAIL_CYCLE;
+    for (let t = first + EMAIL_CYCLE_OFFSET; t < to; t += EMAIL_CYCLE) {
+      if (t < from) continue;
+      const pending = store.llen(EMAIL_QUEUE);
+      if (pending === 0) continue;
+      store.lpop(EMAIL_QUEUE, pending);
+      ctx.log(emailsLine(t, pending), 'stdout', t);
+    }
+  },
+  usage(ctx) {
+    const batch = ctx.memo('batch');
+    const now = ctx.world.now;
+    const busy = typeof batch === 'number' && now >= batch && now < batch + BATCH_TAKES;
+    const second = Math.floor(now / 1000);
+    return {
+      memory: ctx.memo('batched') ? WORKER_AFTER_BATCH : WORKER_IDLE,
+      cpu: busy ? 97.6 + noise(second * 13) * 1.2 : 0.2 + noise(second * 13) * 0.4,
+      pids: 7,
+    };
   },
 };
 
@@ -258,6 +432,9 @@ const migrations: AppBehavior = {
 };
 
 const redis: AppBehavior = {
+  datastore: 'redis',
+  listens: [6379],
+  usage: (ctx) => steady(ctx, 9.832 * MIB, 0.3, 5, 3),
   onStart(ctx) {
     logAll(ctx, redisStartLogs(ctx.world.now));
     return undefined;
@@ -265,13 +442,22 @@ const redis: AppBehavior = {
 };
 
 const db: AppBehavior = {
+  usage: (ctx) => steady(ctx, 384.8 * MIB, 0.6, 37, 4),
   onStart(ctx) {
     logAll(ctx, mysqlStartLogs(ctx.world.now));
     return undefined;
   },
 };
 
-export const lumenBehaviors: Behaviors = { api, web, worker, migrations, redis, db };
+export const lumenBehaviors: Behaviors = {
+  api,
+  web,
+  worker,
+  migrations,
+  redis,
+  db,
+  ...nginxBehaviors,
+};
 
 /** The API as a visit found it: with or without the payment key, or not answering (nginx: 502). */
 export type ApiAt = (time: number) => 'paid' | 'no-key' | 'down';

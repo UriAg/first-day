@@ -1,15 +1,19 @@
 /**
- * `docker run -d` (Engine 29, reference/outputs 54, 55 and 56): pulls the image if it is not
- * local, creates the container, prints its full ID and starts it. If the start fails (a published
+ * `docker run` (Engine 29, reference/outputs 54, 55, 56 and act3-21 to 26): pulls the image if it
+ * is not local, creates the container (the name `Conflict` comes here, after the pull), and
+ * starts it. With `-d` it prints the full ID before the start; if the start fails (a published
  * port is taken), the container stays `Created` and the error goes to stderr with exit 125.
+ * Without `-d` the terminal stays attached to the container's output until Ctrl+C.
  */
 import { simulatorMessage } from '../shell';
 import { flagBool, flagValue, flagValues, parseFlags, type CommandSpec } from './args';
 import { behaviorFor, newContainer } from './daemon';
-import { hexId, shortId } from './format';
+import { hexId } from './format';
+import { MIB, parseRam } from './memory';
 import type { CommandEnv, DockerCommand, Out } from './output';
+import { pullOnTimeline, withTag } from './pull';
 import { Timeline } from './timeline';
-import type { DockerWorld, Image, PortBinding } from './types';
+import type { ContainerConfig, DockerWorld, PortBinding } from './types';
 import { findImage } from './world';
 
 const RUN_SPEC: CommandSpec = {
@@ -20,17 +24,18 @@ const RUN_SPEC: CommandSpec = {
     { long: 'publish', short: 'p', value: true },
     { long: 'env', short: 'e', value: true },
     { long: 'restart', value: true },
+    { long: 'memory', short: 'm', value: true },
+    { long: 'memory-swap', value: true },
+    { long: 'rm' },
     // Real flags the simulator does not run yet: parsed so the message is honest.
     { long: 'interactive', short: 'i' },
     { long: 'tty', short: 't' },
     { long: 'volume', short: 'v', value: true },
     { long: 'user', short: 'u', value: true },
     { long: 'workdir', short: 'w', value: true },
-    { long: 'memory', short: 'm', value: true },
     { long: 'label', short: 'l', value: true },
   ],
   unsupported: [
-    'rm',
     'network',
     'entrypoint',
     'env-file',
@@ -47,88 +52,31 @@ const RUN_SPEC: CommandSpec = {
     'publish-all',
     'init',
     'read-only',
+    'memory-reservation',
+    'pids-limit',
   ],
   interspersed: false,
 };
 
-const NOT_YET = ['interactive', 'tty', 'volume', 'user', 'workdir', 'memory', 'label'];
+const NOT_YET = ['interactive', 'tty', 'volume', 'user', 'workdir', 'label'];
+
+/** Docker's own minimum (daemon: `linuxMinMemory`). */
+export const MIN_MEMORY = 6 * MIB;
+export const MIN_MEMORY_ERROR = 'Minimum memory limit allowed is 6MB';
 
 const fail = (out: Out, message: string, at?: number): number => {
   out.write('stderr', `docker: ${message}\n\nRun 'docker run --help' for more information\n`, at);
   return 125;
 };
 
-/** `docker.io/library/nginx:1.27-alpine`, as the daemon names a reference. */
-function fullRef(ref: string): string {
-  const withTag = /:[^/]+$/.test(ref) ? ref : `${ref}:latest`;
-  const path = withTag.includes('/') ? withTag : `library/${withTag}`;
-  return /^[^/]+\.[^/]+\//.test(path) ? path : `docker.io/${path}`;
-}
-
-function layersOf(image: Image): string[] {
-  return image.layers ?? [0, 1, 2, 3].map((i) => shortId(hexId(`layer/${image.id}/${i}`)));
-}
-
-/**
- * Pulls `ref` from the registry. Without a terminal the daemon's messages come one per line; in
- * a terminal each layer's line is redrawn in place, and the simulator prints the final screen
- * (one `Pull complete` per layer). TODO(reference): capture a pull in a terminal.
- */
-function pull(
-  tl: Timeline,
-  ref: string,
-  terminal: boolean,
-  out: Out,
-): { ok: true; image: Image } | { ok: false } {
-  const withTag = /:[^/]+$/.test(ref) ? ref : `${ref}:latest`;
-  out.write('stderr', `Unable to find image '${withTag}' locally\n`, tl.now);
-  const remote = tl.world.registry?.find((i) => i.tags.includes(withTag));
-  if (!remote) {
-    const repo = withTag.slice(0, withTag.lastIndexOf(':'));
-    const known = tl.world.registry?.some((i) => i.tags.some((t) => t.startsWith(`${repo}:`)));
-    // TODO(reference): the text for a repository that does not exist.
-    const message = known
-      ? `Error response from daemon: failed to resolve reference "${fullRef(withTag)}": ${fullRef(withTag)}: not found`
-      : `Error response from daemon: pull access denied for ${repo}, repository does not exist or may require 'docker login'`;
-    fail(out, message, tl.now);
-    return { ok: false };
-  }
-  const tag = withTag.slice(withTag.lastIndexOf(':') + 1);
-  const repo = withTag.slice(0, withTag.lastIndexOf(':'));
-  const layers = layersOf(remote);
-  const lines: string[] = [];
-  lines.push(`${tag}: Pulling from ${repo.includes('/') ? repo : `library/${repo}`}`);
-  if (terminal) for (const l of layers) lines.push(`${l}: Pull complete `);
-  else {
-    for (const l of layers) lines.push(`${l}: Pulling fs layer`);
-    for (const l of layers) lines.push(`${l}: Download complete`);
-    for (const l of layers) lines.push(`${l}: Pull complete`);
-  }
-  lines.push(`Digest: sha256:${hexId(`digest/${withTag}`)}`);
-  lines.push(`Status: Downloaded newer image for ${withTag}`);
-  // About 300 ms per layer.
-  lines.forEach((line, i) => {
-    tl.after(((i + 1) * 300 * layers.length) / lines.length, () =>
-      out.write('stderr', line + '\n', tl.now),
-    );
-  });
-  tl.after(300 * layers.length, () => undefined);
-  tl.run();
-  const image: Image = { ...remote, tags: [withTag] };
-  const existing = tl.world.images.find((i) => i.id === remote.id);
-  tl.world = existing
-    ? {
-        ...tl.world,
-        images: tl.world.images.map((i) =>
-          i.id === remote.id ? { ...i, tags: [...new Set([...i.tags, withTag])] } : i,
-        ),
-      }
-    : { ...tl.world, images: [...tl.world.images, image] };
-  return { ok: true, image: existing ?? image };
-}
+/** pflag's error for a value it cannot parse (exit 125, like the CLI's other flag errors). */
+const badFlag = (out: Out, value: string, flag: string, reason: string): number => {
+  out.err(`invalid argument "${value}" for "${flag}" flag: ${reason}\nSee 'docker run --help'.\n`);
+  return 125;
+};
 
 /** `-p 80:80`, `-p 8080:80/tcp`, `-p 127.0.0.1:80:80`. */
-function parsePort(spec: string): PortBinding | undefined {
+export function parsePort(spec: string): PortBinding | undefined {
   const m = /^(?:(\d+\.\d+\.\d+\.\d+):)?(\d+):(\d+)(?:\/(tcp|udp))?$/.exec(spec);
   if (!m) return undefined;
   return {
@@ -162,11 +110,56 @@ const SURNAMES = [
   'turing',
 ];
 
-/** Docker's random `adjective_scientist` name, deterministic from the time. */
+/**
+ * Docker's generated `adjective_surname` name (the simulator's own, shorter list),
+ * deterministic: from the time and how many containers exist. A taken name gets a digit, as the
+ * daemon's retry does.
+ */
 function randomName(world: DockerWorld): string {
-  const seed = Number.parseInt(hexId(`name/${world.now}`).slice(0, 8), 16);
+  const seed = Number.parseInt(
+    hexId(`name/${world.now}/${world.containers.length}`).slice(0, 8),
+    16,
+  );
   const name = `${ADJECTIVES[seed % ADJECTIVES.length]}_${SURNAMES[Math.floor(seed / 16) % SURNAMES.length]}`;
   return world.containers.some((c) => c.name === name) ? `${name}${seed % 10}` : name;
+}
+
+type Policy = ContainerConfig['restartPolicy'];
+
+/** `--restart`: `no`, `always`, `unless-stopped`, `on-failure[:N]`. */
+export function parseRestart(
+  text: string,
+): { ok: true; policy: Policy } | { ok: false; error: string } {
+  const [name = '', count, ...extra] = text.split(':');
+  if (extra.length || (count !== undefined && !/^-?\d+$/.test(count))) {
+    // TODO(reference): the CLI's text for a malformed policy on Engine 29.
+    return {
+      ok: false,
+      error: 'invalid restart policy format: maximum retry count must be an integer',
+    };
+  }
+  if (!['no', 'always', 'unless-stopped', 'on-failure'].includes(name)) {
+    return {
+      ok: false,
+      error: `Error response from daemon: invalid restart policy: unknown policy '${name}'; use one of 'no', 'always', 'on-failure', or 'unless-stopped'`,
+    };
+  }
+  if (count !== undefined && name !== 'on-failure') {
+    return {
+      ok: false,
+      error: `Error response from daemon: invalid restart policy: maximum retry count can only be used with 'on-failure'`,
+    };
+  }
+  if (Number(count) < 0) {
+    return {
+      ok: false,
+      error: 'Error response from daemon: invalid restart policy: max-retry count must be >= 0',
+    };
+  }
+  return {
+    ok: true,
+    policy: { name: name as Policy['name'], maximumRetryCount: Number(count ?? 0) },
+  };
 }
 
 export const run: DockerCommand = (args, env: CommandEnv, out) => {
@@ -179,7 +172,7 @@ export const run: DockerCommand = (args, env: CommandEnv, out) => {
   if (flagBool(flags, 'help')) {
     out.out(
       simulatorMessage(
-        "la ayuda completa de 'docker run' todavía no está disponible. En este escenario podés usar -d, --name, -p, -e y --restart",
+        "la ayuda completa de 'docker run' todavía no está disponible. En este escenario podés usar -d, --name, -p, -e, -m, --restart y --rm",
       ),
     );
     return 0;
@@ -198,10 +191,11 @@ export const run: DockerCommand = (args, env: CommandEnv, out) => {
     );
     return 1;
   }
-  if (!flagBool(flags, 'detach')) {
+  const detach = flagBool(flags, 'detach');
+  if (!detach && !env.context.stdoutIsTTY) {
     out.err(
       simulatorMessage(
-        'docker run sin -d (pegado a la terminal) todavía no está disponible en este escenario. Probá con docker run -d',
+        'docker run sin -d dentro de un pipe todavía no está disponible. Probá con docker run -d',
       ),
     );
     return 2;
@@ -212,36 +206,68 @@ export const run: DockerCommand = (args, env: CommandEnv, out) => {
     if (!port) {
       out.err(
         simulatorMessage(
-          `ese formato de -p (${spec}) todavía no está disponible: probá con -p 8080:80`,
+          `ese formato de -p (${spec}) todavía no está disponible: probá con -p 8080:80 o -p 127.0.0.1:8080:80`,
         ),
       );
       return 2;
     }
     ports.push(port);
   }
-  const restart = flagValue(flags, 'restart') ?? 'no';
-  const [policy = 'no', retries = '0'] = restart.split(':');
-  if (!['no', 'always', 'unless-stopped', 'on-failure'].includes(policy)) {
-    return fail(out, `invalid restart policy '${restart}'`);
+  const restart = parseRestart(flagValue(flags, 'restart') ?? 'no');
+  if (!restart.ok) return fail(out, restart.error);
+  const autoRemove = flagBool(flags, 'rm');
+  if (autoRemove && restart.policy.name !== 'no') {
+    // TODO(reference): capture `docker run --rm --restart always` on Engine 29.
+    return fail(out, 'Conflicting options: --restart and --rm');
+  }
+  const memoryText = flagValue(flags, 'memory');
+  const memory = memoryText === undefined ? 0 : parseRam(memoryText);
+  if (memory === undefined) {
+    return badFlag(out, memoryText ?? '', '-m, --memory', `invalid size: '${memoryText ?? ''}'`);
+  }
+  const swapText = flagValue(flags, 'memory-swap');
+  const swap = swapText === undefined ? undefined : swapText === '-1' ? -1 : parseRam(swapText);
+  if (swapText !== undefined && swap === undefined) {
+    return badFlag(out, swapText, '--memory-swap', `invalid size: '${swapText}'`);
   }
 
   const tl = new Timeline(out.world, env.behaviors);
+  let image = findImage(tl.world, ref);
+  if (!image) {
+    // The daemon has no such image: the CLI pulls it and creates the container again.
+    out.write('stderr', `Unable to find image '${withTag(ref)}' locally\n`, tl.now);
+    const pulled = pullOnTimeline(tl, ref, out, 'stderr');
+    out.world = tl.world;
+    if (!pulled.ok) {
+      if (pulled.simulator) {
+        out.write('stderr', simulatorMessage(pulled.simulator), tl.now);
+        return 125;
+      }
+      return fail(out, pulled.error ?? '', tl.now);
+    }
+    image = pulled.image;
+  }
+  out.discovered('image', image.tags[0] ?? image.id);
+
   const name = flagValue(flags, 'name') ?? randomName(tl.world);
   const taken = tl.world.containers.find((c) => c.name === name);
   if (taken) {
     return fail(
       out,
       `Error response from daemon: Conflict. The container name "/${name}" is already in use by container "${taken.id}". You have to remove (or rename) that container to be able to reuse that name.`,
+      tl.now,
     );
   }
-  let image = findImage(tl.world, ref);
-  if (!image) {
-    const pulled = pull(tl, ref, env.tty && env.context.stderrIsTTY, out);
-    out.world = tl.world;
-    if (!pulled.ok) return 125;
-    image = pulled.image;
+  if (memory > 0 && memory < MIN_MEMORY) {
+    return fail(out, `Error response from daemon: ${MIN_MEMORY_ERROR}`, tl.now);
   }
-  out.discovered('image', image.tags[0] ?? image.id);
+  if (swap !== undefined && swap > 0 && memory > 0 && swap < memory) {
+    return fail(
+      out,
+      'Error response from daemon: Minimum memoryswap limit should be larger than memory limit, see usage',
+      tl.now,
+    );
+  }
 
   const env_ = new Map<string, string>();
   for (const pair of image.config.env)
@@ -251,11 +277,21 @@ export const run: DockerCommand = (args, env: CommandEnv, out) => {
     if (eq > 0) env_.set(pair.slice(0, eq), pair.slice(eq + 1));
   }
   const command = cmd.length ? cmd : image.config.cmd;
+  const behavior = behaviorFor(image, command);
+  if (cmd.length && !behavior) {
+    out.write(
+      'stderr',
+      simulatorMessage(
+        `correr otro comando (${cmd.join(' ')}) en un contenedor nuevo todavía no está disponible: probá sin comando`,
+      ),
+      tl.now,
+    );
+    return 2;
+  }
   const exposed = [...image.config.exposedPorts];
   for (const p of ports)
     if (!exposed.includes(`${p.containerPort}/${p.protocol}`))
       exposed.push(`${p.containerPort}/${p.protocol}`);
-  const behavior = behaviorFor(image, command);
   const container = newContainer(
     {
       name,
@@ -271,11 +307,10 @@ export const run: DockerCommand = (args, env: CommandEnv, out) => {
         exposedPorts: exposed,
         ports,
         mounts: [],
-        restartPolicy: {
-          name: policy as 'no' | 'always' | 'unless-stopped' | 'on-failure',
-          maximumRetryCount: Number(retries) || 0,
-        },
-        memoryLimit: 0,
+        restartPolicy: restart.policy,
+        memoryLimit: memory,
+        ...(swap !== undefined ? { memorySwap: swap } : {}),
+        ...(autoRemove ? { autoRemove } : {}),
         networks: [{ name: 'bridge', aliases: [] }],
       },
       ...(behavior ? { behavior } : {}),
@@ -283,7 +318,7 @@ export const run: DockerCommand = (args, env: CommandEnv, out) => {
     tl.now,
   );
   tl.add(container);
-  out.write('stdout', `${container.id}\n`, tl.now);
+  if (detach) out.write('stdout', `${container.id}\n`, tl.now);
   out.discovered('container', name);
   let error: string | undefined;
   tl.startContainer(container.id, (e) => {
@@ -292,6 +327,19 @@ export const run: DockerCommand = (args, env: CommandEnv, out) => {
   tl.run();
   out.world = tl.world;
   out.events.push(...tl.events);
+  // TODO(reference): a failed start without -d (the capture is with -d).
   if (error !== undefined) return fail(out, `Error response from daemon: ${error}`, tl.now);
+  if (detach) return 0;
+
+  // Attached: what the container printed so far, then the rest as it comes.
+  const started = out.world.containers.find((c) => c.id === container.id);
+  for (const line of started?.logs ?? []) out.write(line.stream, `${line.text}\n`, tl.now);
+  if (started && (started.state.status === 'running' || started.state.status === 'restarting')) {
+    out.stream = {
+      sources: [{ containerId: container.id, printed: started.logs.length, prefix: '' }],
+      timestamps: false,
+      attached: container.id,
+    };
+  }
   return 0;
 };

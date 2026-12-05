@@ -1,0 +1,4 @@
+$ wait_state restarting 1; docker inspect -f "$S" lumen-worker; docker inspect -f "$F" lumen-worker
+true 137 restarting true
+11 restarting 2026-12-05T16:34:00.122291598Z 2026-12-05T16:34:08.418985014Z
+[exit 0]

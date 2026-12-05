@@ -172,11 +172,13 @@ export function useChatPlayback(
     /** Entries before this index are already shown (saved progress). */
     startAt: number;
     time: () => string;
+    /** When an earlier entry arrived (saved times), if known. */
+    timeOf?: (seq: number) => string | undefined;
     onDeliver: (message: PlayedMessage) => void;
   },
 ) {
   const [played, setPlayed] = useState<PlayedMessage[]>(() =>
-    toMessages(transcript.slice(0, options.startAt), options.time()),
+    toMessages(transcript.slice(0, options.startAt), options.time(), options.timeOf),
   );
   const [typing, setTyping] = useState<string | null>(null);
   const [cursor, setCursor] = useState(options.startAt);
@@ -195,7 +197,7 @@ export function useChatPlayback(
     setLength(transcript.length);
     if (transcript.length < cursor) {
       setCursor(transcript.length);
-      setPlayed(toMessages(transcript, options.time()));
+      setPlayed(toMessages(transcript, options.time(), options.timeOf));
     }
   }
 
@@ -244,12 +246,17 @@ export function useChatPlayback(
   return { played, typing, caughtUp };
 }
 
-function toMessages(transcript: Entry[], time: string): PlayedMessage[] {
-  return transcript.flatMap((e): PlayedMessage[] =>
-    e.kind === 'message'
+function toMessages(
+  transcript: Entry[],
+  now: string,
+  timeOf?: (seq: number) => string | undefined,
+): PlayedMessage[] {
+  return transcript.flatMap((e): PlayedMessage[] => {
+    const time = timeOf?.(e.seq) ?? now;
+    return e.kind === 'message'
       ? [{ seq: e.seq, from: e.from, text: e.text, time }]
       : e.kind === 'answer'
         ? [{ seq: e.seq, from: 'me', text: e.text, time, ...(e.to ? { to: e.to } : {}) }]
-        : [],
-  );
+        : [];
+  });
 }

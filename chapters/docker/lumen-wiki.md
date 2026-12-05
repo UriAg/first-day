@@ -11,8 +11,15 @@
   - Gap on purpose: the project path is a TODO → M1.7 is solved with the labels.
   - The runbook says "if a service hangs, docker restart": it is correct for that case,
     which is why it is tempting to apply it in M2.3, which is a different case (config change).
-    The MVP close adds a runbook row for ".env changes → docker compose up -d".
   - "Configuración y secretos: viven en el .env del servidor" points the user to the file in M2.2.
+  - Act 3: "Lo que todavía no tenemos" (no alerts) is why the worker looped all night unnoticed
+    and customers reported it; "Algo raro con los mails → worker" points to the container in M3.1;
+    golden rule 1 backs the evidence guard (M3.1–M3.2) and golden rule 4 closes M3.5.
+  - This file is the page as the user finds it (Prologue to Act 3). The MVP close edits it in-story
+    (script, section 4, "MVP close — the Wiki update"): Lucía fixes the version (4f2a91c, plus how
+    to check it) and the path (/srv/lumen) herself; the user writes two runbook rows (.env/compose.yaml → docker compose up -d; Restarting →
+    logs + inspect, then docker update --restart=no) and "Última edición". "Lo que todavía no
+    tenemos" stays as it is.
 -->
 
 # 👋 Bienvenida al equipo de Plataforma

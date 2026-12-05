@@ -1,0 +1,8 @@
+$ wait_state restarting 1; docker inspect -f "$F" lumen-worker; date +%T.%3N; docker update --restart no lumen-worker; watch_worker 80 "$F {{.HostConfig.RestartPolicy.Name}}"
+12 restarting 2026-12-05T16:35:08.463741729Z 2026-12-05T16:35:16.773808084Z
+13:35:17.257
+lumen-worker
+13:35:17.677 12 restarting 2026-12-05T16:35:08.463741729Z 2026-12-05T16:35:16.773808084Z no
+13:36:17.238 12 running 2026-12-05T16:36:16.809549889Z 2026-12-05T16:35:16.773808084Z no
+13:36:25.464 12 exited 2026-12-05T16:36:16.809549889Z 2026-12-05T16:36:25.091543918Z no
+[exit 0]

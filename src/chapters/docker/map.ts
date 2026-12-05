@@ -15,8 +15,11 @@
  *   a checkout's outcome flashes on the web → api hop; a box restarted in place pulses
  *   ("Reiniciado: mismo ID"); after M2.2 the `.env` file appears with a dashed edge to the API
  *   and the API carries a red badge while its key is empty; the frozen envelopes (mapEnvelope.ts).
+ * - Act 3 (layer `act3`; all of it at once with `resources`): see map3.ts, and the worker's
+ *   envelope against `compose.yaml` (mapEnvelope.ts). Each Browser load animates the notebook →
+ *   the port it went to → the container.
  */
-import type { Container, DockerWorld } from '../../simulators/docker';
+import type { Behaviors, Container, DockerWorld } from '../../simulators/docker';
 import type {
   MapBadge,
   MapEdge,
@@ -26,8 +29,10 @@ import type {
   MapNode,
   MapTone,
 } from '../../engine';
+import { lumenBehaviors } from './apps/lumen';
 import type { LumenEvent } from './events';
-import { envelopes, type MapProgress } from './mapEnvelope';
+import { act3Envelope, envelopes, type MapProgress } from './mapEnvelope';
+import { act3Pieces } from './map3';
 
 const COLUMN = 206;
 const ROW = { images: 0, containers: 210, volumes: 420 };
@@ -66,17 +71,28 @@ export interface LumenMapInput {
   progress?: MapProgress;
   /** `/srv/lumen/.env` as it is on the server's disk now (Act 2: envelopes). */
   envFile?: string;
+  /** `/srv/lumen/compose.yaml` on the server's disk now (Act 3: the worker's envelope). */
+  composeFile?: string;
+  /** The apps' behaviors (Act 3: memory bars). Default: Lumen's. */
+  behaviors?: Behaviors;
 }
 
 const ENV_NODE = 'file:/srv/lumen/.env';
 
-/** How many times each container (by ID) was restarted in place (started again after a stop). */
+/**
+ * How many times each container (by ID) was restarted in place (started again after a stop), not
+ * counting the restarts by its policy (a start followed by `container.restarted` with `policy`).
+ */
 function restartsInPlace(events: readonly LumenEvent[]): Map<string, number> {
   const last = new Map<string, string>();
   const counts = new Map<string, number>();
   for (const e of events) {
     if (e.type === 'container.stopped' || e.type === 'container.created') last.set(e.id, e.type);
-    else if (e.type === 'container.started') {
+    else if (e.type === 'container.restarted' && e.policy) {
+      const n = counts.get(e.id) ?? 0;
+      if (n <= 1) counts.delete(e.id);
+      else counts.set(e.id, n - 1);
+    } else if (e.type === 'container.started') {
       if (last.get(e.id) === 'container.stopped') counts.set(e.id, (counts.get(e.id) ?? 0) + 1);
       last.set(e.id, e.type);
     }
@@ -90,6 +106,8 @@ function statusText(c: Container): string {
       return 'Up';
     case 'exited':
       return `Exited (${c.state.exitCode})`;
+    case 'restarting':
+      return `Restarting (${c.state.exitCode})`;
     default:
       return c.state.status[0]?.toUpperCase() + c.state.status.slice(1);
   }
@@ -122,7 +140,15 @@ function hostPorts(c: Container): string {
   return c.config.ports.map((p) => `:${p.hostPort}→${p.containerPort}`).join(' ');
 }
 
-export function lumenMap({ world, events, layers, progress, envFile }: LumenMapInput): MapModel {
+export function lumenMap({
+  world,
+  events,
+  layers,
+  progress,
+  envFile,
+  composeFile,
+  behaviors = lumenBehaviors,
+}: LumenMapInput): MapModel {
   const all = layers.has('all');
   const found = new Set<string>();
   for (const e of events) if (e.type === 'entity.discovered') found.add(`${e.kind}:${e.id}`);
@@ -207,19 +233,23 @@ export function lumenMap({ world, events, layers, progress, envFile }: LumenMapI
   const requests = events.filter(
     (e): e is Extract<LumenEvent, { type: 'http.request' }> => e.type === 'http.request',
   );
-  let entryRequests: typeof requests = [];
+  /** The Browser's page loads (the outer request of each), by host port. */
+  const outerByPort = new Map<number, number>();
+  let lastOuterPort: number | undefined;
   for (const c of containers) {
     if (c.state.status !== 'running') continue;
     for (const p of c.config.ports) {
       if (!seen('port', String(p.hostPort))) continue;
-      nodes.push({
-        id: portId(p.hostPort),
-        kind: 'port',
-        label: `prod-01 :${p.hostPort}`,
-        detail: `${p.hostIp}:${p.hostPort} → ${c.name}:${p.containerPort}`,
-        x: PORT_X,
-        y: ROW.containers,
-      });
+      if (!nodes.some((n) => n.id === portId(p.hostPort))) {
+        nodes.push({
+          id: portId(p.hostPort),
+          kind: 'port',
+          label: `prod-01 :${p.hostPort}`,
+          detail: `${p.hostIp}:${p.hostPort} → ${c.name}:${p.containerPort}`,
+          x: PORT_X,
+          y: ROW.containers + 90 * nodes.filter((n) => n.kind === 'port').length,
+        });
+      }
       edges.push({
         id: `port-${p.hostPort}`,
         from: portId(p.hostPort),
@@ -228,24 +258,33 @@ export function lumenMap({ world, events, layers, progress, envFile }: LumenMapI
       });
       // Requests that came in through the published port (the outer request of a page load).
       const incoming = requests.filter((r) => r.to === c.name && r.from === r.to);
-      if (incoming.length && !nodes.some((n) => n.id === CLIENT)) {
-        entryRequests = incoming;
-        nodes.push({
-          id: CLIENT,
-          kind: 'client',
-          label: 'Tu notebook',
-          detail: 'Navegador → lumen.example',
-          x: PORT_X,
-          y: ROW.images,
-        });
-        edges.push({
-          id: 'client',
-          from: CLIENT,
-          to: portId(p.hostPort),
-          kind: 'traffic',
-          route: 'down',
-        });
-      }
+      if (incoming.length) outerByPort.set(p.hostPort, incoming.length);
+    }
+  }
+  const lastOuter = [...requests].reverse().find((r) => r.from === r.to);
+  if (lastOuter) {
+    const owner = containers.find((c) => c.name === lastOuter.to);
+    lastOuterPort = owner?.config.ports.find((p) => outerByPort.has(p.hostPort))?.hostPort;
+  }
+  /** The store's port keeps the edge id `client` (Acts 1 and 2); any other is `client:<port>`. */
+  const clientEdge = (port: number) => (port === 80 ? 'client' : `client:${port}`);
+  if (outerByPort.size) {
+    nodes.push({
+      id: CLIENT,
+      kind: 'client',
+      label: 'Tu notebook',
+      detail: 'Navegador → lumen.example',
+      x: PORT_X,
+      y: ROW.images,
+    });
+    for (const port of outerByPort.keys()) {
+      edges.push({
+        id: clientEdge(port),
+        from: CLIENT,
+        to: portId(port),
+        kind: 'traffic',
+        route: 'down',
+      });
     }
   }
   // Container-to-container requests (web → api) once both are on the map.
@@ -259,12 +298,11 @@ export function lumenMap({ world, events, layers, progress, envFile }: LumenMapI
   }
 
   let traffic: MapModel['traffic'];
-  if (entryRequests.length) {
+  if (outerByPort.size) {
     // The last page load: up to the last three requests (page, catalog, and the api behind it).
     const last = requests.slice(-3);
-    const path = ['client'];
-    const entry = edges.find((e) => e.id.startsWith('port-'));
-    if (entry) path.push(entry.id);
+    const port = lastOuterPort ?? [...outerByPort.keys()][0] ?? 80;
+    const path = [clientEdge(port), `port-${port}`];
     for (const r of last) {
       const id = `http:${r.from}->${r.to}`;
       if (edges.some((e) => e.id === id) && !path.includes(id)) path.push(id);
@@ -280,7 +318,8 @@ export function lumenMap({ world, events, layers, progress, envFile }: LumenMapI
             tone: (outer.status >= 500 ? 'error' : 'ok') as MapTone,
           }
         : undefined;
-    traffic = { seq: entryRequests.length, edges: path, ...(flash ? { flash } : {}) };
+    const seq = [...outerByPort.values()].reduce((a, b) => a + b, 0);
+    traffic = { seq, edges: path, ...(flash ? { flash } : {}) };
   }
 
   // --- Who talks to the database (M1.6): DB_HOST names another container on the network ---
@@ -426,7 +465,19 @@ export function lumenMap({ world, events, layers, progress, envFile }: LumenMapI
     }
   }
 
+  if (layers.has('act3') || layers.has('resources')) {
+    act3Pieces(
+      { world, events, progress, behaviors, all: layers.has('resources') },
+      nodes,
+      edges,
+      frames,
+    );
+  }
+
   const cards = progress && envFile !== undefined ? envelopes(world, progress, envFile) : [];
+  const worker =
+    progress && composeFile !== undefined ? act3Envelope(world, progress, composeFile) : null;
+  if (worker) cards.push(worker);
   return {
     nodes,
     edges,

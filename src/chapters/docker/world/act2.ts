@@ -18,6 +18,7 @@ import {
   workerStartLogs,
 } from '../apps/startup';
 import { DEPLOY, IMAGES, at, composeContainer, lumenNetwork, lumenVolume } from './base';
+import { PROD01_HOST, REGISTRY } from './registry';
 import { FRIDAY, baseContainers } from './act1';
 import { act2EnvFile, envFile } from './files';
 
@@ -102,6 +103,8 @@ export function act2World(): DockerWorld {
   return {
     now: ACT2_START,
     images: IMAGES,
+    registry: REGISTRY,
+    host: PROD01_HOST,
     containers,
     networks: [lumenNetwork()],
     volumes: [lumenVolume()],

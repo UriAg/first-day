@@ -31,8 +31,6 @@ export const MIGRATIONS = 'lumen-migrations';
 
 const HOME = '/home/dev';
 
-type Lifecycle = Extract<LumenEvent, { type: 'container.started' }>;
-
 // --- Containers across the act -----------------------------------------------------------------
 
 /** Index in `ctx.events` where the current mission's events start. */
@@ -52,11 +50,39 @@ export function idAt(ctx: LumenCtx, name: string, upTo: number): string | undefi
 export const idAtMissionStart = (ctx: LumenCtx, name: string): string | undefined =>
   idAt(ctx, name, missionStart(ctx));
 
-/** A start of the container the name had when the mission started: same ID, started again. */
-const restartOf = (e: LumenEvent, id: string | undefined): e is Lifecycle =>
-  id !== undefined &&
-  (e.type === 'container.restarted' || e.type === 'container.started') &&
-  e.id === id;
+/**
+ * The start at `index` is the restart policy's own (the daemon started the container again after
+ * its process died), not the user's: it is followed by `container.restarted` with `policy`. For
+ * the act's last event (a reaction looking at it) the next one is not there yet: a policy start
+ * keeps `RestartCount` above 0, and every start by the user resets it.
+ */
+export function isPolicyStart(ctx: LumenCtx, index: number): boolean {
+  const e = ctx.events[index];
+  if (e?.type === 'container.restarted') return e.policy;
+  if (e?.type !== 'container.started') return false;
+  const next = ctx.events[index + 1];
+  if (next !== undefined) {
+    return next.type === 'container.restarted' && next.policy && next.id === e.id;
+  }
+  const now = ctx.world.containers.find((c) => c.id === e.id);
+  return now !== undefined && now.state.restartCount > 0;
+}
+
+/**
+ * A start of the container the name had when the mission started, by the user: same ID, started
+ * again. Restarts by the restart policy do not count (script: Act 3 conventions, "Restarted by
+ * policy").
+ */
+const restartAt = (ctx: LumenCtx, index: number, id: string | undefined): boolean => {
+  const e = ctx.events[index];
+  return (
+    id !== undefined &&
+    e !== undefined &&
+    (e.type === 'container.restarted' || e.type === 'container.started') &&
+    e.id === id &&
+    !isPolicyStart(ctx, index)
+  );
+};
 
 /**
  * Index (in `ctx.events`) of the first restart in place of `name` in this mission: `docker
@@ -64,16 +90,25 @@ const restartOf = (e: LumenEvent, id: string | undefined): e is Lifecycle =>
  */
 export function firstRestartInPlace(ctx: LumenCtx, name: string): number {
   const id = idAtMissionStart(ctx, name);
-  const at = ctx.missionEvents.findIndex((e) => restartOf(e, id));
-  return at === -1 ? -1 : missionStart(ctx) + at;
+  for (let i = missionStart(ctx); i < ctx.events.length; i++) {
+    if (restartAt(ctx, i, id)) return i;
+  }
+  return -1;
 }
 
 export const restartedInPlace = (ctx: LumenCtx, name: string): boolean =>
   firstRestartInPlace(ctx, name) !== -1;
 
-/** This event restarts in place the container `name` had when the mission started. */
+/**
+ * This event (the act's last, as reactions see it) restarts in place the container `name` had
+ * when the mission started.
+ */
 export const isRestartInPlace = (e: LumenEvent, ctx: LumenCtx, name: string): boolean =>
-  restartOf(e, idAtMissionStart(ctx, name));
+  ctx.events.at(-1) === e
+    ? restartAt(ctx, ctx.events.length - 1, idAtMissionStart(ctx, name))
+    : (e.type === 'container.restarted' || e.type === 'container.started') &&
+      e.id === idAtMissionStart(ctx, name) &&
+      !(e.type === 'container.restarted' && e.policy);
 
 /**
  * "Recreated with the change": the service's container is running, carries project `lumen`'s
