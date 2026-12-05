@@ -17,6 +17,7 @@ import {
 } from '../../../simulators/docker';
 import { lumenBehaviors } from '../apps/lumen';
 import { ACT1_START, act1World } from '../world/act1';
+import { reach, sh as sh2 } from './harness';
 import { baseDirs, baseFiles, baseMeta } from '../world/files';
 
 function start(): Machine {
@@ -384,9 +385,12 @@ describe('Act 1 is read-only', () => {
     );
   });
 
-  it('write commands answer honestly that they come later', () => {
-    const step = path(['docker restart lumen-api']);
-    expect(step.exit).not.toBe(0);
-    expect(step.stderr).toMatch(/^simulador: .*todavía no está disponible/);
+  it("write commands never run: the engine's read-only guard stops the whole line", () => {
+    const play = sh2(reach('M1.1'), 'docker ps && docker restart lumen-api');
+    expect(play.output).toBe(
+      'simulador: en el Acto 1 este comando está deshabilitado: no se ejecutó.\n',
+    );
+    expect(play.exitCode).toBe(1);
+    expect(play.ws.remote.world).toEqual(reach('M1.1').ws.remote.world);
   });
 });

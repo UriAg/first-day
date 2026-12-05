@@ -1,6 +1,8 @@
 /**
- * Scenario harness: a real workstation (the notebook, `ssh` to prod-01 with the Act 1 world)
- * driven together with the mission engine, as the desktop does it.
+ * Scenario harness: a real workstation (the notebook, `ssh` to prod-01 with an act's world)
+ * driven together with the mission engine, as the desktop does it: guards before a line runs,
+ * the line's events, then what the Terminal showed; the world effects of the transcript applied
+ * to the server's files; the clock ticking every second; purchases from the Browser's store.
  */
 import {
   answer,
@@ -10,23 +12,29 @@ import {
   guard,
   observe,
   pendingQuestion,
+  startAct,
   type EngineState,
 } from '../../../engine';
 import { createMachine, worldRequest, type DockerWorld } from '../../../simulators/docker';
 import { createFS, createShell } from '../../../simulators/shell';
 import {
+  advance,
   createWorkstation,
   interrupt,
   isStreaming,
+  poll,
   run,
   type Workstation,
 } from '../../../simulators/ssh';
+import type { OutputChunk } from '../../../simulators/shell';
 import { lumenBehaviors } from '../apps/lumen';
 import type { DesktopEvent, LumenEvent } from '../events';
 import { dockerChapter } from '../index';
 import { WIKI_ONBOARDING_URL } from '../wiki';
 import { act1World } from '../world/act1';
-import { baseDirs, baseFiles, baseMeta } from '../world/files';
+import { act2World } from '../world/act2';
+import { applyEffect } from '../world/effects';
+import { serverFiles } from '../world/files';
 import {
   LAST_LOGIN,
   NOTEBOOK_ADDRESS,
@@ -45,18 +53,38 @@ export interface Play {
   /** What the last line printed (or the guard's notice). */
   output: string;
   exitCode: number;
+  /** The last transcript entry whose world effect was applied to the server's files. */
+  appliedSeq?: number;
 }
 
-export function workstation(world: DockerWorld = act1World()): Workstation {
+export function workstation(world: DockerWorld = act1World(), actId = 'act1'): Workstation {
   const shell = (host: string, files: Record<string, string>, dirs: string[], meta = {}) =>
     createShell({ user: 'dev', host, home: '/home/dev', fs: createFS(files, dirs, meta) });
+  const server = serverFiles(actId);
   return createWorkstation(
     shell(NOTEBOOK_HOST, notebookFiles, notebookDirs, notebookMeta),
-    createMachine(shell('prod-01', baseFiles, baseDirs, baseMeta), world, lumenBehaviors),
+    createMachine(shell('prod-01', server.files, server.dirs, server.meta), world, lumenBehaviors),
     PROD_01,
     LAST_LOGIN,
     NOTEBOOK_ADDRESS,
   );
+}
+
+/**
+ * The transcript's world effects not applied yet go to the server's files, at the server's time
+ * (Lucía edits `.env` when a trigger fires, before her first line).
+ */
+function withEffects(play: Play): Play {
+  let ws = play.ws;
+  let applied = play.appliedSeq ?? 0;
+  for (const entry of play.state.transcript) {
+    if (entry.kind !== 'effect' || entry.seq <= applied) continue;
+    const host = ws.remote.host;
+    const fs = applyEffect(host.fs, entry.effect, ws.remote.world.now);
+    ws = { ...ws, remote: { ...ws.remote, host: { ...host, fs } } };
+    applied = entry.seq;
+  }
+  return applied === (play.appliedSeq ?? 0) ? play : { ...play, ws, appliedSeq: applied };
 }
 
 export const start = (): Play => ({
@@ -65,6 +93,37 @@ export const start = (): Play => ({
   output: '',
   exitCode: 0,
 });
+
+/** Act 2 from its snapshot, as a user who jumps straight to it (the Terminal on the notebook). */
+export const startAct2 = (): Play =>
+  withEffects({
+    ws: workstation(act2World(), 'act2'),
+    state: startAct(dockerChapter, createEngine(dockerChapter), 2),
+    output: '',
+    exitCode: 0,
+  });
+
+/** What the Terminal showed: the desktop reports it after the line (or a stream's new lines). */
+const showed = (play: Play, line: string | null, output: OutputChunk[]): Play =>
+  output.length === 0
+    ? play
+    : {
+        ...play,
+        state: observe(dockerChapter, play.state, play.ws.remote.world, [
+          {
+            type: 'terminal.output',
+            line,
+            chunks: output.map((c) => ({ stream: c.stream, text: c.text })),
+          },
+        ]),
+      };
+
+/** A `logs -f` holding the Terminal prints what arrived since. */
+function pollStream(play: Play): Play {
+  if (!isStreaming(play.ws)) return play;
+  const result = poll(play.ws);
+  return withEffects(showed({ ...play, ws: result.workstation }, null, result.output));
+}
 
 /** A line typed in the Terminal: the guards first, as the desktop does, then the simulator. */
 export function sh(play: Play, line: string): Play {
@@ -80,19 +139,58 @@ export function sh(play: Play, line: string): Play {
   // A `logs -f` holds this Terminal: the user presses Ctrl+C before typing.
   const ws = isStreaming(play.ws) ? interrupt(play.ws) : play.ws;
   const result = run(ws, line);
-  return {
+  const ran: Play = {
+    ...play,
     ws: result.workstation,
     state: observe(dockerChapter, play.state, result.workstation.remote.world, result.events),
     output: result.output.map((c) => c.text).join(''),
     exitCode: result.exitCode,
   };
+  return withEffects(showed(ran, line, result.output));
+}
+
+/**
+ * Time goes by: the server's clock advances second by second, as the desktop's clock ticks, and
+ * the engine checks its conditions on each tick.
+ */
+export function wait(play: Play, ms: number): Play {
+  let next = play;
+  for (let left = ms; left > 0; left -= 1_000) {
+    const step = Math.min(1_000, left);
+    const advanced = advance(next.ws, step).workstation;
+    next = {
+      ...next,
+      ws: advanced,
+      state: observe(dockerChapter, next.state, advanced.remote.world, []),
+    };
+    next = pollStream(withEffects(next));
+  }
+  return next;
+}
+
+/** «Comprar» in the Browser's store: `POST /api/checkout` through lumen-web. */
+export function buy(play: Play): Play {
+  const result = worldRequest(play.ws.remote.world, lumenBehaviors, 80, {
+    method: 'POST',
+    path: '/api/checkout',
+    client: { address: NOTEBOOK_ADDRESS, agent: 'Mozilla/5.0 (X11; Ubuntu; Linux x86_64)' },
+  });
+  const ws = { ...play.ws, remote: { ...play.ws.remote, world: result.world } };
+  let next: Play = {
+    ...play,
+    ws,
+    state: observe(dockerChapter, play.state, result.world, result.events),
+  };
+  next = desk(next, { type: 'store.checkout', status: result.response?.status ?? null });
+  return pollStream(next);
 }
 
 /** Events from the desktop (Charla read, the Wiki, a Primer Día tab…). */
-export const desk = (play: Play, ...events: (DesktopEvent | LumenEvent)[]): Play => ({
-  ...play,
-  state: observe(dockerChapter, play.state, play.ws.remote.world, events),
-});
+export const desk = (play: Play, ...events: (DesktopEvent | LumenEvent)[]): Play =>
+  withEffects({
+    ...play,
+    state: observe(dockerChapter, play.state, play.ws.remote.world, events),
+  });
 
 /** The Browser loads a page of the store (it reaches lumen-web, which proxies /api/ to api). */
 export function browse(play: Play, ...paths: string[]): Play {
@@ -106,12 +204,18 @@ export function browse(play: Play, ...paths: string[]): Play {
     const ws = { ...next.ws, remote: { ...next.ws.remote, world: result.world } };
     next = { ...next, ws, state: observe(dockerChapter, next.state, result.world, result.events) };
   }
-  return desk(next, { type: 'browser.visit', url: 'https://lumen.example' });
+  return pollStream(desk(next, { type: 'browser.visit', url: 'https://lumen.example' }));
 }
 
 /** A second Terminal window: its own notebook shell and ssh session, the same prod-01. */
 export function otherTerminal(play: Play, ...lines: string[]): Play {
-  let other: Play = { ...play, ws: workstation(play.ws.remote.world) };
+  // A new window: the server's files as they are now (Lucía's edits included).
+  const fresh = workstation(play.ws.remote.world);
+  const ws = {
+    ...fresh,
+    remote: { ...fresh.remote, host: { ...fresh.remote.host, fs: play.ws.remote.host.fs } },
+  };
+  let other: Play = { ...play, ws };
   for (const line of lines) other = sh(other, line);
   return {
     ...other,
@@ -119,10 +223,11 @@ export function otherTerminal(play: Play, ...lines: string[]): Play {
   };
 }
 
-export const reply = (play: Play, questionId: string, optionId: string): Play => ({
-  ...play,
-  state: answer(dockerChapter, play.state, play.ws.remote.world, questionId, optionId),
-});
+export const reply = (play: Play, questionId: string, optionId: string): Play =>
+  withEffects({
+    ...play,
+    state: answer(dockerChapter, play.state, play.ws.remote.world, questionId, optionId),
+  });
 
 /** Lines of the chat since `since` (a transcript length). */
 export const saidSince = (play: Play, since: number): string[] =>
@@ -142,13 +247,17 @@ export type Action =
   | { answer: [string, string] }
   | { desk: DesktopEvent }
   | { browse: string[] }
-  | { other: string[] };
+  | { other: string[] }
+  | { wait: number }
+  | 'buy';
 
 export function act(play: Play, action: Action): Play {
+  if (action === 'buy') return buy(play);
   if (typeof action === 'string') return sh(play, action);
   if ('answer' in action) return reply(play, ...action.answer);
   if ('desk' in action) return desk(play, action.desk);
   if ('browse' in action) return browse(play, ...action.browse);
+  if ('wait' in action) return wait(play, action.wait);
   return otherTerminal(play, ...action.other);
 }
 
@@ -211,6 +320,48 @@ export function reach(id: string, paths: Record<string, Action[]> = {}): Play {
   for (const mission of ORDER) {
     if (mission === id) break;
     play = playAll(play, paths[mission] ?? EXPECTED[mission] ?? []);
+  }
+  if (missionId(play) !== id) throw new Error(`expected to be at ${id}, at ${missionId(play)}`);
+  return play;
+}
+
+// --- Act 2 ------------------------------------------------------------------------------------
+
+/** The expected path of each Act 2 mission, as the script gives it. */
+export const EXPECTED2: Record<string, Action[]> = {
+  'M2.1': [
+    'ssh prod-01',
+    'buy',
+    'docker logs lumen-api --since 10m',
+    { answer: ['m21-found', 'missing-key'] },
+  ],
+  'M2.2': [
+    'docker exec lumen-api printenv | grep PAYMENT',
+    { answer: ['m22-has-key', 'empty'] },
+    'cd /srv/lumen',
+    'cat compose.yaml',
+    'cat .env',
+    { answer: ['m22-source', 'env-empty'] },
+  ],
+  // Branch B, the correct path (`cd /srv/lumen` already done), and its follow-up question.
+  'M2.3': ['docker compose up -d', { answer: ['m23-restart', 'same-container'] }],
+  'M2.4': [
+    { wait: 5_000 },
+    'buy',
+    'docker logs lumen-api --tail 5',
+    { answer: ['m24-paid', 'bought'] },
+  ],
+  'M2.challenge': [{ answer: ['ch-predict', 'worker'] }, 'docker compose up -d'],
+};
+
+const ORDER2 = Object.keys(EXPECTED2);
+
+/** Act 2 positioned at the start of a mission, the previous ones by their expected paths. */
+export function reach2(id: string, paths: Record<string, Action[]> = {}): Play {
+  let play = startAct2();
+  for (const mission of ORDER2) {
+    if (mission === id) break;
+    play = playAll(play, paths[mission] ?? EXPECTED2[mission] ?? []);
   }
   if (missionId(play) !== id) throw new Error(`expected to be at ${id}, at ${missionId(play)}`);
   return play;

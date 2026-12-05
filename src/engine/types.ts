@@ -23,6 +23,13 @@ export interface Ctx<W, E extends EngineEvent> {
   missionEvents: readonly E[];
   /** Answers given in the act: question id → option id. */
   answers: Readonly<Record<string, string>>;
+  /**
+   * Reactions that already fired in the act, by key: the reaction's id, or `mission:id` for those
+   * that fire once per mission. A reaction with no lines works as a marker of something seen.
+   */
+  fired: readonly string[];
+  /** The current mission's id, if a mission is open. */
+  mission?: string;
 }
 
 export type Condition<W, E extends EngineEvent> = (ctx: Ctx<W, E>) => boolean;
@@ -33,12 +40,19 @@ export interface ChatMessage {
   text: string;
 }
 
-export interface Option {
+/**
+ * What a character says: fixed lines, or lines that depend on what happened (a closing line that
+ * changes with the path the user took). Reactions also get the event that fired them.
+ */
+export type Say<W, E extends EngineEvent> =
+  ChatMessage[] | ((ctx: Ctx<W, E>, event?: E) => ChatMessage[]);
+
+export interface Option<W = unknown, E extends EngineEvent = EngineEvent> {
   id: string;
   text: string;
   correct?: boolean;
   /** What the character answers to this option. */
-  reply: ChatMessage[];
+  reply: Say<W, E>;
 }
 
 /** A question answered with options (never free text). */
@@ -46,7 +60,7 @@ export interface Question<W, E extends EngineEvent> {
   id: string;
   /** The message that asks it. */
   ask: ChatMessage[];
-  options: Option[];
+  options: Option<W, E>[];
   /** The options only appear once this holds (for example, after a listing ran). */
   gate?: Condition<W, E>;
   /** What the reply area says while the gate is closed. The interface has a default. */
@@ -57,16 +71,28 @@ export interface Question<W, E extends EngineEvent> {
    * once.
    */
   askWhenOpen?: boolean;
+  /**
+   * The question is not needed when this holds as it comes up (another path made it moot): it is
+   * not asked and counts as done. Checked while it is the current question.
+   */
+  skip?: Condition<W, E>;
 }
 
 /** Tiered help: conceptual → command → explained solution. */
 export type Hints = readonly string[];
 
-/** Answers to something the user did, without stopping it. */
+/**
+ * Answers to something the user did, without stopping it. Either to an event (`when`), or to a
+ * state of things (`holds`), checked after every command and every clock tick: with `for`, only
+ * once it has held that long without interruption (a nudge after a silence).
+ */
 export interface Reaction<W, E extends EngineEvent> {
   id: string;
-  when: (event: E, ctx: Ctx<W, E>) => boolean;
-  say: ChatMessage[];
+  when?: (event: E, ctx: Ctx<W, E>) => boolean;
+  holds?: Condition<W, E>;
+  /** With `holds`: milliseconds of the chapter's clock it must hold in a row. */
+  for?: number;
+  say: Say<W, E>;
   /** How often it may fire: once per act (default), once per mission, or every time. */
   once?: 'act' | 'mission' | false;
   /** Manual entries it unlocks (for example, on the first connection to the server). */
@@ -110,7 +136,13 @@ export interface Mission<W, E extends EngineEvent> {
   reactions?: Reaction<W, E>[];
   guards?: Guard<W, E>[];
   /** What the character says when the mission closes. */
-  closing: ChatMessage[];
+  closing: Say<W, E>;
+  /**
+   * Changes to the world when the mission opens, before its trigger (a character edits a file).
+   * Ids the chapter knows how to apply; the engine records them in the transcript, in order, and
+   * the caller, who owns the world, applies them.
+   */
+  effects?: string[];
   /** Manual entries unlocked when the mission closes. */
   manual?: string[];
   /** Map layers revealed when the mission closes. The chapter's map decides what each one draws. */
@@ -124,6 +156,10 @@ export interface Act<W, E extends EngineEvent> {
   initialState: () => W;
   /** "Al día siguiente…": messages before the first mission. */
   transition: ChatMessage[];
+  /** What the guide shows as the act starts, outside the story ("Al día siguiente"). */
+  intro?: string;
+  /** What the act assumes the user knows, shown when they jump straight to it. */
+  assumes?: string;
   missions: Mission<W, E>[];
   /** Unguided challenge, last. */
   challenge?: Mission<W, E>;
@@ -136,6 +172,8 @@ export interface Act<W, E extends EngineEvent> {
   manual?: string[];
   /** Map layers revealed when the act closes ("the map is complete"). */
   mapReveal?: string[];
+  /** Map layers already revealed when the act starts (what the previous acts discovered). */
+  mapStart?: string[];
   /**
    * When it closes, the next act starts at once and keeps the world (the Prologue flows into
    * Act 1 on the same morning). Otherwise the user decides when to go on.
@@ -147,6 +185,8 @@ export interface Act<W, E extends EngineEvent> {
 export interface Chapter<W, E extends EngineEvent> {
   slug: string;
   title: string;
+  /** The world's simulated time, in ms, for reactions that wait (`Reaction.for`). */
+  clock?: (world: W) => number;
   /** Prologue first, then the acts. */
   acts: Act<W, E>[];
 }

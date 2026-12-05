@@ -798,7 +798,9 @@ describe('Act 1 challenge — El reporte para Lucía', () => {
       'Y encontraste dos cosas para arreglar en la wiki: una versión vieja y la ruta que faltaba. Anotalas, que después la actualizamos.',
       'El resto del día tenés las charlas de onboarding con RR. HH. 🙃 Mañana arrancás en serio.',
     ]);
-    expect(play.state.finished).toBe(true);
+    // Act 2 comes next: the act closes and waits for the user to go on.
+    expect(play.state.actDone).toBe(true);
+    expect(play.state.finished).toBe(false);
   });
 
   it('its only help is the conceptual hint of each question', () => {
@@ -812,14 +814,14 @@ describe('Act 1 challenge — El reporte para Lucía', () => {
 // --- Full playthrough ---------------------------------------------------------------------------
 
 describe('Full playthrough: Prologue to the end of Act 1', () => {
-  it('every expected path, in order, finishes the chapter with every Prologue and Act 1 Manual entry', () => {
+  it('every expected path, in order, closes Act 1 with every Prologue and Act 1 Manual entry', () => {
     let play = start();
     for (const [id, actions] of Object.entries(EXPECTED)) {
       expect(missionId(play)).toBe(id);
       play = playAll(play, actions);
       expect(play.state.completed).toContain(id);
     }
-    expect(play.state.finished).toBe(true);
+    expect(play.state.actDone).toBe(true);
     expect([...play.state.manual].sort()).toEqual(
       MANUAL.filter((e) => e.act <= 1)
         .map((e) => e.id)

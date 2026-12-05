@@ -11,6 +11,7 @@ import {
   pendingQuestion,
   requestHint,
   restartAct,
+  revealed,
   shownHints,
   type EngineState,
 } from './engine';
@@ -366,5 +367,145 @@ describe('progress', () => {
   it('a saved act that no longer exists is not restored', () => {
     const saved = { ...inAct1(), act: 7 };
     expect(restoreEngine(chapter, saved)).toBeNull();
+  });
+});
+
+// --- Features for branching and timed missions -----------------------------------------------
+
+interface Clocked {
+  now: number;
+  fixed: boolean;
+}
+
+const clocked = (now: number, fixed = false): Clocked => ({ now, fixed });
+const typedOk = (line: string): ToyEvent => ({ type: 'typed', line });
+const saidT = (s: EngineState<Clocked, ToyEvent>) =>
+  s.transcript.flatMap((e) => (e.kind === 'message' ? [e.text] : []));
+
+const timed: Chapter<Clocked, ToyEvent> = {
+  slug: 'timed',
+  title: 'Timed',
+  clock: (w) => w.now,
+  acts: [
+    {
+      id: 'act',
+      title: 'Acto',
+      initialState: () => clocked(0),
+      transition: [],
+      mapStart: ['earlier'],
+      missions: [
+        {
+          id: 'A',
+          title: 'Arreglalo',
+          type: 'repair',
+          effects: ['edit-file'],
+          trigger: [lu('ya edité el archivo')],
+          goal: 'arreglar',
+          complete: world((w) => w.fixed),
+          questions: [
+            {
+              id: 'q-follow',
+              ask: [lu('¿hubiera andado con restart?')],
+              askWhenOpen: true,
+              gate: world((w) => w.fixed),
+              // Taking the trap first makes the follow-up moot.
+              skip: happened((e) => e.type === 'typed' && e.line === 'restart', 'mission'),
+              options: [
+                {
+                  id: 'no',
+                  text: 'no',
+                  correct: true,
+                  reply: (ctx) => [lu(`no (${ctx.events.length} eventos)`)],
+                },
+              ],
+            },
+          ],
+          hints: ['h'],
+          reactions: [
+            {
+              id: 'silence',
+              holds: happened((e) => e.type === 'typed' && e.line === 'restart', 'mission'),
+              for: 45_000,
+              say: [lu('¿y? ¿ya anda?')],
+            },
+            {
+              id: 'seen',
+              when: (e) => e.type === 'typed' && e.line === 'look',
+              say: [],
+            },
+          ],
+          closing: (ctx) =>
+            ctx.fired.includes('seen') ? [lu('listo, y lo viste')] : [lu('listo, sin mirar')],
+        },
+      ],
+      closing: [],
+      estimatedMinutes: 1,
+    },
+  ],
+};
+
+describe('branches, state reactions and world effects', () => {
+  it('a mission records its world effects before its trigger', () => {
+    const s = createEngine(timed);
+    const kinds = s.transcript.map((e) => (e.kind === 'effect' ? `effect:${e.effect}` : e.kind));
+    expect(kinds).toEqual(['effect:edit-file', 'message']);
+  });
+
+  it('a state reaction with `for` fires once it held that long in a row', () => {
+    let s = observe(timed, createEngine(timed), clocked(1_000), [typedOk('restart')]);
+    s = observe(timed, s, clocked(30_000), []);
+    expect(saidT(s)).not.toContain('¿y? ¿ya anda?');
+    s = observe(timed, s, clocked(46_000), []);
+    expect(saidT(s)).toContain('¿y? ¿ya anda?');
+    s = observe(timed, s, clocked(99_000), []);
+    expect(saidT(s).filter((t) => t === '¿y? ¿ya anda?')).toHaveLength(1);
+  });
+
+  it('a moot question is skipped and never asked; closings can depend on what happened', () => {
+    let s = observe(timed, createEngine(timed), clocked(1_000), [typedOk('restart')]);
+    expect(pendingQuestion(timed, s, clocked(1_000))).toBeUndefined();
+    s = observe(timed, s, clocked(2_000, true), []);
+    expect(s.completed).toEqual(['A']);
+    expect(saidT(s)).not.toContain('¿hubiera andado con restart?');
+    expect(saidT(s).at(-1)).toBe('listo, sin mirar');
+  });
+
+  it('otherwise the follow-up is asked when its gate opens; replies can be computed', () => {
+    let s = observe(timed, createEngine(timed), clocked(1_000), [typedOk('look')]);
+    expect(pendingQuestion(timed, s, clocked(1_000))).toMatchObject({ open: false, asked: false });
+    s = observe(timed, s, clocked(2_000, true), []);
+    expect(saidT(s).at(-1)).toBe('¿hubiera andado con restart?');
+    expect(pendingQuestion(timed, s, clocked(2_000, true))?.asked).toBe(true);
+    s = answer(timed, s, clocked(2_000, true), 'q-follow', 'no');
+    expect(saidT(s).slice(-2)).toEqual(['no (1 eventos)', 'listo, y lo viste']);
+  });
+
+  it('an act can start with map layers already revealed', () => {
+    expect([...revealed(timed, createEngine(timed))]).toEqual(['earlier']);
+  });
+
+  it("the mission's guards are checked before the act's", () => {
+    const both: Chapter<Toy, ToyEvent> = {
+      ...chapter,
+      acts: chapter.acts.map((a) =>
+        a.id !== 'act1'
+          ? a
+          : {
+              ...a,
+              missions: a.missions.map((m) =>
+                m.id === 'M1.1'
+                  ? {
+                      ...m,
+                      guards: [{ id: 'rm-here', matches: (l) => l === 'rm', say: [lu('acá no')] }],
+                    }
+                  : m,
+              ),
+            },
+      ),
+    };
+    let s = createEngine(both);
+    s = observe(both, s, { count: 0 }, [{ type: 'opened', app: 'terminal' }, typed('help')]);
+    s = nextAct(both, s);
+    expect(guard(both, s, { count: 5 }, 'rm')?.id).toBe('rm-here');
   });
 });

@@ -3,7 +3,15 @@
  * component only lays it out and animates it; it knows nothing about Docker or Lumen.
  */
 
-export type MapNodeKind = 'client' | 'port' | 'container' | 'image' | 'network' | 'volume';
+export type MapNodeKind =
+  | 'client'
+  | 'port'
+  | 'container'
+  | 'image'
+  | 'network'
+  | 'volume'
+  /** A file of the host that configures boxes (a Compose project's `.env`). */
+  | 'file';
 
 /** How a box reads at a glance. */
 export type MapTone = 'ok' | 'muted' | 'warn' | 'error';
@@ -37,8 +45,11 @@ export interface MapEdge {
   from: string;
   to: string;
   label?: string;
-  /** `image`: the image a container was created from; `link`: one talks to the other. */
-  kind: 'image' | 'link' | 'volume' | 'traffic';
+  /**
+   * `image`: the image a container was created from; `link`: one talks to the other; `config`: a
+   * file gives a box part of its configuration (drawn dashed).
+   */
+  kind: 'image' | 'link' | 'volume' | 'traffic' | 'config';
   /** Which sides it leaves and enters by; each kind has its own default. */
   route?: 'down' | 'side' | 'under';
 }
@@ -93,7 +104,14 @@ export interface MapModel {
   frames: MapFrame[];
   /** Picking one of its items highlights its boxes. */
   legend?: MapLegend;
-  /** Edges of the last request, animated once per `seq`. */
-  traffic?: { seq: number; edges: string[] };
+  /**
+   * Edges of the last request, animated once per `seq`. `flash` marks one hop with the outcome
+   * (a red "500" on the hop that failed, a green "201" on a purchase that went through).
+   */
+  traffic?: {
+    seq: number;
+    edges: string[];
+    flash?: { edge: string; label: string; tone: MapTone };
+  };
   envelopes?: MapEnvelope[];
 }

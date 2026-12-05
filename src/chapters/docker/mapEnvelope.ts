@@ -1,0 +1,182 @@
+/**
+ * Act 2's "frozen envelope" on the Map: a card next to a container's box that compares the
+ * variables the container got from `.env` when it was created with what `.env` says now.
+ * Source of truth: chapters/docker/script.md, "The frozen envelope (Map)".
+ *
+ * Everything is derived from the act's history (events, reactions fired, answers, where each
+ * mission started), the world and the `.env` on disk, so the Map never needs its own state.
+ */
+import type { EngineState, MapEnvelope, MapEnvelopeRow } from '../../engine';
+import { humanDuration, parseDotenv, type DockerWorld } from '../../simulators/docker';
+import { envLookAt, type LumenCtx } from './acts/incident';
+import type { LumenEvent } from './events';
+import { composeYaml } from './world/files';
+
+/** What the Map needs from the engine's state. */
+export type MapProgress = Pick<
+  EngineState<DockerWorld, LumenEvent>,
+  'initial' | 'events' | 'fired' | 'answers' | 'completed' | 'transcript'
+> &
+  Partial<Pick<EngineState<DockerWorld, LumenEvent>, 'missionId' | 'starts'>>;
+
+interface EnvelopeDef {
+  container: string;
+  service: string;
+  /** The mission where it can open (M2.3 for the API, the challenge for the worker). */
+  mission: string;
+  /** The challenge is unguided: no captions and no strip. */
+  guided: boolean;
+}
+
+const ENVELOPES: EnvelopeDef[] = [
+  { container: 'lumen-api', service: 'api', mission: 'M2.3', guided: true },
+  { container: 'lumen-worker', service: 'worker', mission: 'M2.challenge', guided: false },
+];
+
+const COLUMNS: [string, string] = ['En el contenedor (al crearlo)', 'En el `.env` (ahora)'];
+const FROZEN =
+  'El sobre se cerró al crear el contenedor. Lo que cambia en el `.env` le llega solo a un contenedor nuevo.';
+const FRESH = 'Contenedor nuevo, sobre nuevo: al día.';
+const NOTICE = (name: string) => `Mirá el sobre de \`${name}\` en el Mapa.`;
+
+/** M2.3's reaction that is also the envelope's "evidence after a restart" (branch A). */
+const STILL_EMPTY = 'm23-still-empty';
+
+/** The variables a service takes from `.env` (`${…}` in its `environment:`), in file order. */
+export function envVariables(service: string): string[] {
+  const block = new RegExp(`^ {2}${service}:\\n((?: {4}.*\\n|\\n)*)`, 'm').exec(composeYaml)?.[1];
+  const environment = /^ {4}environment:\n((?: {6}.*\n)*)/m.exec(block ?? '')?.[1] ?? '';
+  return [...environment.matchAll(/\$\{([A-Z_]+)\}/g)].map((m) => m[1] ?? '');
+}
+
+/** Secrets are masked like the Wiki asks: `••••` and the last four characters. */
+export const mask = (value: string): string =>
+  value === '' ? '(vacía)' : `••••${value.slice(-4)}`;
+
+const ENGLISH_TO_SPANISH: [RegExp, string][] = [
+  [/^Less than a second$/, 'menos de un segundo'],
+  [/^1 second$/, '1 segundo'],
+  [/^(\d+) seconds$/, '$1 segundos'],
+  [/^About a minute$/, 'un minuto'],
+  [/^(\d+) minutes$/, '$1 minutos'],
+  [/^About an hour$/, 'una hora'],
+  [/^(\d+) hours$/, '$1 horas'],
+  [/^(\d+) days$/, '$1 días'],
+  [/^(\d+) weeks$/, '$1 semanas'],
+  [/^(\d+) months$/, '$1 meses'],
+  [/^(\d+) years$/, '$1 años'],
+];
+
+/** "hace 14 horas": the same rounding as `docker ps`'s CREATED, in Spanish. */
+export function ago(ms: number): string {
+  const english = humanDuration(ms);
+  for (const [pattern, spanish] of ENGLISH_TO_SPANISH) {
+    if (pattern.test(english)) return `hace ${english.replace(pattern, spanish)}`;
+  }
+  return `hace ${english}`;
+}
+
+const valueIn = (env: readonly string[], key: string): string => {
+  const pair = env.find((e) => e.startsWith(`${key}=`));
+  return pair ? pair.slice(key.length + 1) : '';
+};
+
+function rows(
+  keys: string[],
+  env: readonly string[],
+  file: Record<string, string>,
+): MapEnvelopeRow[] {
+  return keys.map((key) => {
+    const left = valueIn(env, key);
+    const right = file[key] ?? '';
+    return { name: key, left: mask(left), right: mask(right), differs: left !== right };
+  });
+}
+
+const title = (name: string, created: number, now: number) =>
+  `Sobre de \`${name}\` · cerrado al crearlo, ${ago(now - created)}`;
+
+/** The events of a mission of the act: from its start to the next mission's start. */
+function missionRange(progress: MapProgress, mission: string): [number, number] | null {
+  const starts = progress.starts ?? {};
+  const from = starts[mission];
+  if (from === undefined) return null;
+  const later = Object.values(starts).filter((i) => i > from);
+  return [from, later.length ? Math.min(...later) : progress.events.length];
+}
+
+/**
+ * The envelopes to draw now. `envFile`: the content of `/srv/lumen/.env` on the server's disk.
+ */
+export function envelopes(
+  world: DockerWorld,
+  progress: MapProgress,
+  envFile: string,
+): MapEnvelope[] {
+  const file = parseDotenv(envFile);
+  const out: MapEnvelope[] = [];
+  for (const def of ENVELOPES) {
+    const range = missionRange(progress, def.mission);
+    if (!range) continue;
+    const container = world.containers.find((c) => c.name === def.container);
+    if (!container) continue;
+    const [from, to] = range;
+    const ctx: LumenCtx = {
+      world,
+      initial: progress.initial,
+      events: progress.events,
+      missionEvents: progress.events.slice(from),
+      answers: progress.answers,
+      fired: progress.fired,
+    };
+    const inMission = progress.events.slice(from, to);
+    const recreatedAt = inMission.findIndex(
+      (e) => e.type === 'container.created' && e.name === def.container,
+    );
+    const recreated = recreatedAt !== -1;
+    const beforeRecreation = recreated ? from + recreatedAt : to;
+    // Opening rules: 1. evidence after a restart in place (M2.3 only); 2. a look at its
+    // environment while it still has the old values; 3. its recreation.
+    let lookedAtEnv = false;
+    for (let i = from; i < beforeRecreation && !lookedAtEnv; i++) {
+      lookedAtEnv = envLookAt(ctx, i, def.container) !== null;
+    }
+    const evidence = def.guided && progress.fired.includes(STILL_EMPTY);
+    if (!evidence && !lookedAtEnv && !recreated) continue;
+
+    const closed = progress.completed.includes(def.mission);
+    const keys = envVariables(def.service);
+    const strips =
+      (def.guided && evidence ? 1 : 0) +
+      (def.guided && progress.answers['m23-restart'] === 'same-container' ? 1 : 0);
+    const explained = strips > 0 || closed;
+    const caption = !def.guided
+      ? undefined
+      : recreated
+        ? explained
+          ? `${FRESH} ${FROZEN}`
+          : FRESH
+        : explained
+          ? FROZEN
+          : undefined;
+    const old = progress.initial.containers.find((c) => c.name === def.container);
+    out.push({
+      node: def.container,
+      title: title(def.container, container.created, world.now),
+      columns: COLUMNS,
+      rows: rows(keys, container.config.env, file),
+      ...(caption ? { caption } : {}),
+      open: !closed,
+      ...(recreated && old
+        ? {
+            ghost: {
+              title: title(def.container, old.created, world.now),
+              rows: rows(keys, old.config.env, file),
+            },
+          }
+        : {}),
+      ...(strips > 0 ? { pulse: strips, notice: NOTICE(def.container) } : {}),
+    });
+  }
+  return out;
+}

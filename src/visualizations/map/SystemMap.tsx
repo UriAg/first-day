@@ -46,6 +46,7 @@ const DEFAULT_ROUTE: Record<MapEdge['kind'], keyof typeof ROUTES> = {
   volume: 'down',
   traffic: 'side',
   link: 'under',
+  config: 'down',
 };
 /** Delay between the hops of one request, so the packet travels in order. */
 const HOP_SECONDS = 0.45;
@@ -65,6 +66,7 @@ const KIND_LABEL: Record<MapNode['kind'], string> = {
   image: 'Imagen',
   network: 'Red',
   volume: 'Volumen',
+  file: 'Archivo',
 };
 
 function BoxNode({ data }: NodeProps<Node<BoxData>>) {

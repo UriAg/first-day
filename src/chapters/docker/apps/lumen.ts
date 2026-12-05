@@ -1,7 +1,10 @@
 /**
- * Behaviors of Lumen's apps (technical design §2.2), "all healthy" version for Act 1.
- * Log formats copy the real tools: NestJS's ConsoleLogger, nginx's combined access log.
- * Source of truth: chapters/docker/script.md, "World details for Act 1".
+ * Behaviors of Lumen's apps (technical design §2.2): what each one writes when it starts, how it
+ * answers HTTP and what it does as time goes by. Log formats copy the real tools (see format.ts).
+ * Source of truth: chapters/docker/script.md, "World details for Act 1" and "for Act 2".
+ *
+ * The API reads `PAYMENT_API_KEY` from its container's environment, which is fixed when the
+ * container is created: with the key empty, every checkout fails (Act 2).
  */
 import type {
   AppBehavior,
@@ -9,63 +12,23 @@ import type {
   Behaviors,
   HttpRequest,
   HttpResponse,
+  LogLine,
 } from '../../../simulators/docker';
+import { accessLine, nestLine } from './format';
+import {
+  API_LOGS_AFTER,
+  API_READY_AFTER,
+  MIGRATIONS_EXIT_AFTER,
+  apiStartLogs,
+  migrationLogs,
+  mysqlStartLogs,
+  nginxStartLogs,
+  redisStartLogs,
+  workerStartLogs,
+} from './startup';
 import { noise, orderNumber, visits, type Visit } from './traffic';
 
-// --- Log line formats ---
-
-const pad = (n: number, width = 2) => String(n).padStart(width, '0');
-
-/** NestJS ConsoleLogger timestamp (en-US locale): `12/05/2025, 6:20:14 PM`. */
-function nestDate(time: number): string {
-  const d = new Date(time);
-  const hour = d.getUTCHours() % 12 || 12;
-  const ampm = d.getUTCHours() < 12 ? 'AM' : 'PM';
-  return `${pad(d.getUTCMonth() + 1)}/${pad(d.getUTCDate())}/${d.getUTCFullYear()}, ${hour}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())} ${ampm}`;
-}
-
-/**
- * ANSI colors of Nest's ConsoleLogger (cli-colors.util): the level paints the pid, the level and
- * the message; the context is always yellow. Nest 10 colors unless NO_COLOR is set, even without a
- * TTY, so the escape codes are in the container's real logs and `docker logs` shows them.
- */
-const ESC = '\x1b';
-const paint = (code: number, text: string) => `${ESC}[${code}m${text}${ESC}[39m`;
-const LEVEL_COLOR = { LOG: 32, WARN: 33, ERROR: 31 } as const;
-
-/** `[Nest] 1  - 12/05/2025, 6:20:14 PM     LOG [Context] message`, with Nest's colors. */
-export function nestLine(
-  time: number,
-  context: string,
-  message: string,
-  level: 'LOG' | 'WARN' | 'ERROR' = 'LOG',
-): string {
-  const color = LEVEL_COLOR[level];
-  return (
-    paint(color, '[Nest] 1  - ') +
-    `${nestDate(time)} ` +
-    paint(color, level.padStart(7)) +
-    ' ' +
-    paint(33, `[${context}] `) +
-    paint(color, message)
-  );
-}
-
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-/** nginx combined log format. */
-export function accessLine(
-  time: number,
-  client: string,
-  req: string,
-  status: number,
-  bytes: number,
-  agent: string,
-): string {
-  const d = new Date(time);
-  const stamp = `${pad(d.getUTCDate())}/${MONTHS[d.getUTCMonth()] ?? ''}/${d.getUTCFullYear()}:${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())} +0000`;
-  return `${client} - - [${stamp}] "${req} HTTP/1.1" ${status} ${bytes} "-" "${agent}"`;
-}
+export { accessLine, nestLine };
 
 // --- API (NestJS) ---
 
@@ -88,14 +51,36 @@ function json(status: number, body: unknown): HttpResponse {
   };
 }
 
-/** What the API answers, and what it logs, for a request. */
+/** The payment provider's key the API was given, from its container's environment. */
+export function paymentKeyOf(env: readonly string[]): string {
+  const pair = env.find((e) => e.startsWith('PAYMENT_API_KEY='));
+  return pair ? pair.slice('PAYMENT_API_KEY='.length) : '';
+}
+
+/** NestJS's default body for an unhandled error (52 bytes, as nginx logs it). */
+const INTERNAL_ERROR = { statusCode: 500, message: 'Internal server error' };
+
+interface ApiLog {
+  stream: 'stdout' | 'stderr';
+  text: string;
+}
+
+/**
+ * What the API answers, and what it logs, for a request. Without a payment key the checkout fails
+ * inside: the error goes to stderr (Nest's ConsoleLogger writes the `error` level there) and the
+ * request line, as always, to stdout.
+ */
 function apiHandle(
   method: string,
   path: string,
   time: number,
-): { response: HttpResponse; logs: string[] } {
+  hasPaymentKey: boolean,
+): { response: HttpResponse; logs: ApiLog[] } {
   const ms = 4 + Math.floor(noise(time) * 30);
-  const log = (status: number) => nestLine(time, 'HTTP', `${method} ${path} ${status} ${ms}ms`);
+  const log = (status: number): ApiLog => ({
+    stream: 'stdout',
+    text: nestLine(time, 'HTTP', `${method} ${path} ${status} ${ms}ms`),
+  });
   if (method === 'GET' && path === '/products') {
     return { response: json(200, PRODUCTS), logs: [log(200)] };
   }
@@ -110,10 +95,25 @@ function apiHandle(
     return { response: json(200, found), logs: [log(200)] };
   }
   if (method === 'POST' && path === '/checkout') {
+    if (!hasPaymentKey) {
+      return {
+        response: json(500, INTERNAL_ERROR),
+        logs: [
+          {
+            stream: 'stderr',
+            text: nestLine(time, 'CheckoutService', 'PAYMENT_API_KEY is not set', 'ERROR'),
+          },
+          log(500),
+        ],
+      };
+    }
     const order = orderNumber(time);
     return {
       response: json(201, { order, status: 'paid' }),
-      logs: [nestLine(time, 'CheckoutService', `Order ${order} paid`), log(201)],
+      logs: [
+        { stream: 'stdout', text: nestLine(time, 'CheckoutService', `Order ${order} paid`) },
+        log(201),
+      ],
     };
   }
   return {
@@ -126,13 +126,25 @@ function apiHandle(
   };
 }
 
+/** Writes start-up lines given with their own times. */
+const logAll = (ctx: AppContext, lines: LogLine[]) => {
+  for (const line of lines) ctx.log(line.text, line.stream, line.time);
+};
+
 const api: AppBehavior = {
   listens: [3000],
+  // NestJS's shutdown hooks: it exits cleanly on SIGTERM, well before Docker's timeout.
+  stop: { after: 400, exitCode: 0 },
+  onStart(ctx) {
+    logAll(ctx, apiStartLogs(ctx.world.now + API_LOGS_AFTER));
+    return { readyAfter: API_READY_AFTER };
+  },
   onHttp(ctx, req) {
     // The healthcheck endpoint does not log (otherwise it would write every 30 seconds).
     if (req.path === '/health') return json(200, { status: 'ok' });
-    const result = apiHandle(req.method, req.path, ctx.world.now);
-    for (const line of result.logs) ctx.log(line);
+    const hasKey = paymentKeyOf(ctx.container.config.env) !== '';
+    const result = apiHandle(req.method, req.path, ctx.world.now, hasKey);
+    for (const line of result.logs) ctx.log(line.text, line.stream);
     return result.response;
   },
 };
@@ -145,16 +157,20 @@ const INDEX_HTML =
 const NOT_FOUND_HTML =
   '<html>\r\n<head><title>404 Not Found</title></head>\r\n<body>\r\n<center><h1>404 Not Found</h1></center>\r\n<hr><center>nginx/1.27.3</center>\r\n</body>\r\n</html>\r\n';
 
+const BAD_GATEWAY_HTML =
+  '<html>\r\n<head><title>502 Bad Gateway</title></head>\r\n<body>\r\n<center><h1>502 Bad Gateway</h1></center>\r\n<hr><center>nginx/1.27.3</center>\r\n</body>\r\n</html>\r\n';
+
 function webHandle(
   ctx: AppContext,
   req: { method: string; path: string; client: string; agent: string; time: number },
 ): HttpResponse {
   let response: HttpResponse;
   if (req.path.startsWith('/api/')) {
-    // location /api/ { proxy_pass http://api:3000/; }: nginx strips the /api prefix.
+    // `location /api/`: nginx strips the /api prefix and resolves `api` with Docker's DNS on each
+    // request (default.conf's `resolver`), so a recreated API is found at its new address.
     response = ctx.request('api', 3000, { method: req.method, path: req.path.slice(4) }) ?? {
       status: 502,
-      body: '<html>\r\n<head><title>502 Bad Gateway</title></head>\r\n<body>\r\n<center><h1>502 Bad Gateway</h1></center>\r\n<hr><center>nginx/1.27.3</center>\r\n</body>\r\n</html>\r\n',
+      body: BAD_GATEWAY_HTML,
     };
   } else if (req.path === '/' || req.path === '/index.html') {
     response = { status: 200, headers: { 'Content-Type': 'text/html' }, body: INDEX_HTML };
@@ -179,6 +195,10 @@ function webHandle(
 
 const web: AppBehavior = {
   listens: [80],
+  onStart(ctx) {
+    logAll(ctx, nginxStartLogs(ctx.world.now));
+    return undefined;
+  },
   onHttp(ctx, req: HttpRequest) {
     const from = ctx.world.containers.find((c) => c.name === req.from);
     const client =
@@ -219,28 +239,68 @@ export function workerLines(from: number, to: number): { time: number; text: str
 }
 
 const worker: AppBehavior = {
+  onStart(ctx) {
+    logAll(ctx, workerStartLogs(ctx.world.now));
+    return undefined;
+  },
   onTick(ctx, from, to) {
     for (const line of workerLines(from, to)) ctx.log(line.text, 'stdout', line.time);
   },
 };
 
-export const lumenBehaviors: Behaviors = { api, web, worker };
+// --- migrations, redis and db: their start-up (the job also ends) ---
 
-/** The store's history before the act starts, for the snapshot (same source as the live logs). */
+const migrations: AppBehavior = {
+  onStart(ctx) {
+    logAll(ctx, migrationLogs(ctx.world.now));
+    return { exit: { after: MIGRATIONS_EXIT_AFTER, code: 0 } };
+  },
+};
+
+const redis: AppBehavior = {
+  onStart(ctx) {
+    logAll(ctx, redisStartLogs(ctx.world.now));
+    return undefined;
+  },
+};
+
+const db: AppBehavior = {
+  onStart(ctx) {
+    logAll(ctx, mysqlStartLogs(ctx.world.now));
+    return undefined;
+  },
+};
+
+export const lumenBehaviors: Behaviors = { api, web, worker, migrations, redis, db };
+
+/** The API as a visit found it: with or without the payment key, or not answering (nginx: 502). */
+export type ApiAt = (time: number) => 'paid' | 'no-key' | 'down';
+
+/**
+ * The store's history before the act starts, for the snapshot (same source as the live logs).
+ * `api` says how the API was at each moment (default: up, with its key).
+ */
 export function historicTraffic(
   from: number,
   to: number,
-): { web: { time: number; text: string }[]; api: { time: number; text: string }[] } {
+  api: ApiAt = () => 'paid',
+): { web: { time: number; text: string }[]; api: LogLine[] } {
   const webLines: { time: number; text: string }[] = [];
-  const apiLines: { time: number; text: string }[] = [];
+  const apiLines: LogLine[] = [];
   for (const visit of visits(from, to)) {
     let status = 200;
     let bytes = new TextEncoder().encode(INDEX_HTML).length;
     if (visit.path.startsWith('/api/')) {
-      const result = apiHandle(visit.method, visit.path.slice(4), visit.time);
-      for (const text of result.logs) apiLines.push({ time: visit.time, text });
-      status = result.response.status;
-      bytes = new TextEncoder().encode(result.response.body).length;
+      const state = api(visit.time);
+      if (state === 'down') {
+        status = 502;
+        bytes = new TextEncoder().encode(BAD_GATEWAY_HTML).length;
+      } else {
+        const result = apiHandle(visit.method, visit.path.slice(4), visit.time, state === 'paid');
+        for (const line of result.logs) apiLines.push({ time: visit.time, ...line });
+        status = result.response.status;
+        bytes = new TextEncoder().encode(result.response.body).length;
+      }
     }
     webLines.push({
       time: visit.time,
