@@ -812,7 +812,7 @@ describe('Act 1 challenge — El reporte para Lucía', () => {
 // --- Full playthrough ---------------------------------------------------------------------------
 
 describe('Full playthrough: Prologue to the end of Act 1', () => {
-  it('every expected path, in order, finishes the chapter with every Manual entry', () => {
+  it('every expected path, in order, finishes the chapter with every Prologue and Act 1 Manual entry', () => {
     let play = start();
     for (const [id, actions] of Object.entries(EXPECTED)) {
       expect(missionId(play)).toBe(id);
@@ -820,7 +820,11 @@ describe('Full playthrough: Prologue to the end of Act 1', () => {
       expect(play.state.completed).toContain(id);
     }
     expect(play.state.finished).toBe(true);
-    expect([...play.state.manual].sort()).toEqual(MANUAL.map((e) => e.id).sort());
+    expect([...play.state.manual].sort()).toEqual(
+      MANUAL.filter((e) => e.act <= 1)
+        .map((e) => e.id)
+        .sort(),
+    );
     // Act 1 was read-only and the world only changed by its own logs.
     expect(play.ws.remote.world.containers.map((c) => c.state.status)).toEqual(
       reach('M1.1').ws.remote.world.containers.map((c) => c.state.status),
