@@ -4,7 +4,7 @@
  * What is saved is the engine state without the world: on return, the world is rebuilt from the
  * act's snapshot (plus a replay of the act's lines, which the caller saves in `replay`).
  */
-import type { EngineState } from './engine';
+import { missionsOf, type EngineState } from './engine';
 import type { Chapter, EngineEvent } from './types';
 
 export const PROGRESS_VERSION = 1;
@@ -96,7 +96,6 @@ export function restoreEngine<W, E extends EngineEvent>(
 ): EngineState<W, E> | null {
   const act = chapter.acts[saved.act];
   if (!act) return null;
-  const missions = act.challenge ? act.missions.length + 1 : act.missions.length;
-  if (saved.mission > missions) return null;
+  if (saved.mission > missionsOf(act).length) return null;
   return { ...saved, initial: act.initialState() };
 }

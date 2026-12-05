@@ -720,7 +720,7 @@ describe('Act 2 challenge — La otra key', () => {
     const r = after(reach2('M2.challenge'), ['docker compose up -d']);
     expect(r.said).toEqual([APPLIED_BEFORE]);
     expect(pending(r.play)?.question.id).toBe('ch-recreated');
-    expect(pending(r.play)?.question.options.at(-1)?.text).toBe('Ninguno');
+    expect(pending(r.play)?.options.at(-1)?.text).toBe('Ninguno');
     expect(completed(r.play, 'M2.challenge')).toBe(false);
     const done = reply(r.play, 'ch-recreated', 'worker');
     expect(completed(done, 'M2.challenge')).toBe(true);

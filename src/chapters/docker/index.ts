@@ -6,8 +6,10 @@ import type { Chapter } from '../../engine';
 import type { DockerWorld } from '../../simulators/docker';
 import { act1 } from './acts/act1';
 import { act2 } from './acts/act2';
+import { act3 } from './acts/act3';
 import { prologue } from './acts/prologue';
 import type { LumenEvent } from './events';
+import { dockerPlayground } from './playground';
 
 export const DOCKER_CHAPTER = 'docker';
 
@@ -16,15 +18,46 @@ export const dockerChapter: Chapter<DockerWorld, LumenEvent> = {
   title: 'Docker',
   // Reactions that wait (M2.3's nudges, the store being down) count the server's simulated time.
   clock: (world) => world.now,
-  acts: [prologue, act1, act2],
+  acts: [prologue, act1, act2, act3],
+  playground: dockerPlayground,
 };
 
 export { MANUAL, manualEntry, type ManualEntry } from './manual';
-export { WIKI_ONBOARDING_URL, WIKI_PAGES } from './wiki';
-export { lucia, type DesktopEvent, type LumenEvent } from './events';
+export {
+  WIKI_EFFECTS,
+  WIKI_ONBOARDING_URL,
+  WIKI_PAGES,
+  editedAgo,
+  isWikiEffect,
+  wikiEditLine,
+  wikiSource,
+  type WikiEdit,
+} from './wiki';
+export {
+  BROWSER_AGENT,
+  BROWSER_ERRORS,
+  PROD01_NAME,
+  browseServer,
+  isServerUrl,
+  parseUrl,
+  type ServerPage,
+} from './browser';
+export {
+  PLAYGROUND_IDEAS,
+  PLAYGROUND_INTRO,
+  PLAYGROUND_RUN_ATTACHED,
+  dockerPlayground,
+} from './playground';
+export {
+  lucia,
+  type BrowserOutcome,
+  type DesktopEvent,
+  type LumenEvent,
+  type ServedBy,
+} from './events';
 export { lumenMap, type LumenMapInput } from './map';
 export { serverFiles } from './world/files';
-export { ENV_PATH, WORLD_EFFECTS, applyEffect, readFile } from './world/effects';
+export { COMPOSE_PATH, ENV_PATH, WORLD_EFFECTS, applyEffect, readFile } from './world/effects';
 
 /** The act that comes next in the script but is not implemented yet. */
-export const NEXT_ACT_SOON = 'Acto 3 — Una noche movida';
+export const NEXT_ACT_SOON = 'Acto 4 — Deploy de la v2';

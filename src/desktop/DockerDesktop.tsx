@@ -10,7 +10,7 @@ import {
 } from '../chapters/docker';
 import { lumenBehaviors } from '../chapters/docker/apps/lumen';
 import { baseDirs, baseFiles, baseMeta, serverFiles } from '../chapters/docker/world/files';
-import { applyEffect, ENV_PATH, readFile } from '../chapters/docker/world/effects';
+import { applyEffect, COMPOSE_PATH, ENV_PATH, readFile } from '../chapters/docker/world/effects';
 import { createFS, type VirtualFS } from '../simulators/shell';
 import { loadServer, saveServer } from './serverState';
 import {
@@ -95,10 +95,14 @@ const STEP_APP: Record<string, string> = {
 /** "dev@prod-01:~$ " → "dev@prod-01: ~", like the title of a real terminal emulator. */
 const titleFromPrompt = (prompt: string) => prompt.replace(/\$ $/, '').replace(':', ': ');
 
-/** `/srv/lumen/.env` as it is on the server's disk, for the Map's envelopes. */
-function envFileOf(files: VirtualFS): { envFile?: string } {
-  const content = readFile(files, ENV_PATH);
-  return content === undefined ? {} : { envFile: content };
+/** `/srv/lumen/.env` and `compose.yaml` as they are on the server's disk, for the Map's envelopes. */
+function envFileOf(files: VirtualFS): { envFile?: string; composeFile?: string } {
+  const env = readFile(files, ENV_PATH);
+  const compose = readFile(files, COMPOSE_PATH);
+  return {
+    ...(env === undefined ? {} : { envFile: env }),
+    ...(compose === undefined ? {} : { composeFile: compose }),
+  };
 }
 
 /** The server's disk at the start of an act. */
@@ -287,12 +291,12 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
     // An act that starts later than the previous one ended (Act 2: the next morning) moves
     // the clock to its own start; otherwise the server would wait for the clock to get there.
     clock.advanceTo(server.world.now);
-    server.tick(clock.now());
+    report(server.tick(clock.now()));
     let ticks = 0;
     const timer = setInterval(() => {
-      server.tick(clock.now());
-      // Conditions are checked on every tick too, for changes that happen on their own.
-      report([]);
+      // Conditions are checked on every tick too, for changes that happen on their own (with the
+      // events of what happened meanwhile: an OOM kill, a restart by the policy).
+      report(server.tick(clock.now()));
       if (++ticks % 5 === 0) save();
     }, 1_000);
     window.addEventListener('pagehide', save);
@@ -424,7 +428,7 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
     () =>
       pending && pending.asked && caughtUp
         ? {
-            options: pending.question.options.map((o) => ({ id: o.id, text: o.text })),
+            options: pending.options.map((o) => ({ id: o.id, text: o.text })),
             open: pending.open,
             tried: pending.tried,
             disabledText: pending.question.disabledText,
@@ -729,7 +733,7 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
                 ...(steps ? { steps } : {}),
               }
             }
-            hints={shownHints(dockerChapter, state)}
+            hints={shownHints(dockerChapter, state, world)}
             moreHints={
               mission !== undefined && (state.hints[mission.id] ?? 0) < mission.hints.length
             }
@@ -758,6 +762,7 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
     ],
     [
       server,
+      world,
       terminalEvents,
       terminalOutput,
       stop,

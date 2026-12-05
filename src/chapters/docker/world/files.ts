@@ -140,12 +140,62 @@ export const act2Meta: Record<string, NodeMeta> = {
   '/srv/lumen/.env': { owner: 'dev', group: 'dev', mode: '600', mtime: ACT2_ENV_MTIME },
 };
 
+// --- Act 3 and the Playground ---
+
+/** `/srv/lumen/.env` after Tuesday's two edits (script: "World details for Act 3"). */
+export const act3EnvFile = envFile
+  .replace(/^PAYMENT_API_KEY=.*$/m, 'PAYMENT_API_KEY=demo-pay-7e4f9a2c')
+  .replace(/^SMTP_PASSWORD=.*$/m, 'SMTP_PASSWORD=demo-smtp-3c6b1e');
+
+/** Tuesday 09:40:05: Lucía's edit of `.env` in Act 2's challenge. */
+export const ACT3_ENV_MTIME = Date.UTC(2025, 11, 9, 9, 40, 5);
+
+// script gap: Act 3 gives compose.yaml "the deploy's date (Friday)" as its mtime, while Acts 1 and
+// 2 leave the shell's default (Dec 3); the exact time is not given. A minute before the deploy's
+// `up -d` (18:20:11).
+const ACT3_COMPOSE_MTIME = Date.UTC(2025, 11, 5, 18, 19, 12);
+
+/** Wednesday 09:10: Lucía's `mem_limit: 512m` in the Playground's canonical M3.4. */
+export const PLAYGROUND_COMPOSE_MTIME = Date.UTC(2025, 11, 10, 9, 10);
+
+export const act3Files: Record<string, string> = { ...baseFiles, '/srv/lumen/.env': act3EnvFile };
+
+export const act3Meta: Record<string, NodeMeta> = {
+  ...baseMeta,
+  '/srv/lumen/.env': { owner: 'dev', group: 'dev', mode: '600', mtime: ACT3_ENV_MTIME },
+  '/srv/lumen/compose.yaml': { owner: 'dev', group: 'dev', mode: '644', mtime: ACT3_COMPOSE_MTIME },
+};
+
+/** The worker's limit as Lucía leaves it in M3.4. */
+export const raiseWorkerMemory = (content: string): string =>
+  content.replace(/^ {4}mem_limit: 256m$/m, '    mem_limit: 512m');
+
+export const playgroundFiles: Record<string, string> = {
+  ...act3Files,
+  '/srv/lumen/compose.yaml': raiseWorkerMemory(composeYaml),
+};
+
+export const playgroundMeta: Record<string, NodeMeta> = {
+  ...act3Meta,
+  '/srv/lumen/compose.yaml': {
+    owner: 'dev',
+    group: 'dev',
+    mode: '644',
+    mtime: PLAYGROUND_COMPOSE_MTIME,
+  },
+};
+
+/** The Playground's server files (its own id, like an act's). */
+export const PLAYGROUND_ID = 'playground';
+
 /** The server's files each act starts with, by act id. */
 export const ACT_FILES: Record<
   string,
   { files: Record<string, string>; dirs: string[]; meta: Record<string, NodeMeta> }
 > = {
   act2: { files: act2Files, dirs: baseDirs, meta: act2Meta },
+  act3: { files: act3Files, dirs: baseDirs, meta: act3Meta },
+  [PLAYGROUND_ID]: { files: playgroundFiles, dirs: baseDirs, meta: playgroundMeta },
 };
 
 /** The server's files for an act (the Prologue and Act 1 share the base). */

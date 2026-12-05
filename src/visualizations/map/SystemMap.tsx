@@ -35,7 +35,7 @@ const BOX_HANDLES: NodeHandle[] = [
   { id: 'r', type: 'source', position: Position.Right, x: BOX.width, y: BOX.height / 2 },
   { id: 'ts', type: 'source', position: Position.Top, x: BOX.width / 2, y: 0 },
 ];
-const FRAME_PADDING = { network: 22, project: 52 };
+const FRAME_PADDING = { network: 22, project: 52, host: 80 };
 /** Which sides an edge leaves and enters by. */
 const ROUTES = {
   down: { sourceHandle: 'b', targetHandle: 't' },
@@ -59,7 +59,7 @@ type EnvelopeData = { envelope: MapEnvelope; open: boolean; toggle: (node: strin
 
 /** Where an envelope sits: to the right of its box, a little higher. */
 const ENVELOPE = { dx: BOX.width + 14, dy: -18, width: 270 };
-type FrameData = { label: string; kind: 'network' | 'project' };
+type FrameData = { label: string; kind: 'network' | 'project' | 'host' };
 type TrafficData = {
   kind: MapEdge['kind'];
   label?: string;
@@ -77,6 +77,7 @@ const KIND_LABEL: Record<MapNode['kind'], string> = {
   network: 'Red',
   volume: 'Volumen',
   file: 'Archivo',
+  external: 'Servicio externo',
 };
 
 function BoxNode({ data }: NodeProps<Node<BoxData>>) {

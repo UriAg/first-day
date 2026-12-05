@@ -77,6 +77,15 @@ export const NOTEBOOK_ADDRESS = '10.8.0.23';
 /** The user's own last session on Monday, when a later act starts the next day. */
 const MONDAY_LOGIN = { time: Date.UTC(2025, 11, 8, 17, 46, 12), from: NOTEBOOK_ADDRESS };
 
-/** What `ssh prod-01` shows as the last login when an act starts. */
-export const lastLoginOf = (actId: string) =>
-  actId === 'prologue' || actId === 'act1' ? LAST_LOGIN : MONDAY_LOGIN;
+// script gap: the script does not pin the user's own sessions on Tuesday (Act 2) and Wednesday
+// (Act 3). A few seconds into each act's start, from the notebook.
+const TUESDAY_LOGIN = { time: Date.UTC(2025, 11, 9, 9, 20, 31), from: NOTEBOOK_ADDRESS };
+const WEDNESDAY_LOGIN = { time: Date.UTC(2025, 11, 10, 9, 0, 31), from: NOTEBOOK_ADDRESS };
+
+/** What `ssh prod-01` shows as the last login when an act (or the Playground) starts. */
+export const lastLoginOf = (actId: string) => {
+  if (actId === 'prologue' || actId === 'act1') return LAST_LOGIN;
+  if (actId === 'act3') return TUESDAY_LOGIN;
+  if (actId === 'playground') return WEDNESDAY_LOGIN;
+  return MONDAY_LOGIN;
+};

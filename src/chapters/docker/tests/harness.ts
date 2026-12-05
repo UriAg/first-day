@@ -15,10 +15,14 @@ import {
   startAct,
   type EngineState,
 } from '../../../engine';
-import { createMachine, worldRequest, type DockerWorld } from '../../../simulators/docker';
+import {
+  advance as advanceMachine,
+  createMachine,
+  worldRequest,
+  type DockerWorld,
+} from '../../../simulators/docker';
 import { createFS, createShell } from '../../../simulators/shell';
 import {
-  advance,
   createWorkstation,
   interrupt,
   isStreaming,
@@ -33,6 +37,8 @@ import { dockerChapter } from '../index';
 import { WIKI_ONBOARDING_URL } from '../wiki';
 import { act1World } from '../world/act1';
 import { act2World } from '../world/act2';
+import { act3World } from '../world/act3';
+import { browseServer } from '../browser';
 import { applyEffect } from '../world/effects';
 import { serverFiles } from '../world/files';
 import {
@@ -151,21 +157,40 @@ export function sh(play: Play, line: string): Play {
 
 /**
  * Time goes by: the server's clock advances second by second, as the desktop's clock ticks, and
- * the engine checks its conditions on each tick.
+ * the engine checks its conditions on each tick, with what happened on its own meanwhile (an OOM
+ * kill, a restart by the policy).
  */
 export function wait(play: Play, ms: number): Play {
   let next = play;
   for (let left = ms; left > 0; left -= 1_000) {
     const step = Math.min(1_000, left);
-    const advanced = advance(next.ws, step).workstation;
+    const result = advanceMachine(next.ws.remote, step);
+    const advanced = { ...next.ws, remote: result.machine };
     next = {
       ...next,
       ws: advanced,
-      state: observe(dockerChapter, next.state, advanced.remote.world, []),
+      state: observe(dockerChapter, next.state, advanced.remote.world, result.events),
     };
     next = pollStream(withEffects(next));
   }
   return next;
+}
+
+/**
+ * The Browser loads a prod-01 address (M3.5): the page's requests reach the server, then the
+ * desktop reports the visit with its outcome.
+ */
+export function visit(play: Play, url: string): Play {
+  const result = browseServer(play.ws.remote.world, url, lumenBehaviors);
+  if (!result) throw new Error(`not a prod-01 address: ${url}`);
+  const ws = { ...play.ws, remote: { ...play.ws.remote, world: result.world } };
+  let next: Play = {
+    ...play,
+    ws,
+    state: observe(dockerChapter, play.state, result.world, result.events),
+  };
+  next = desk(next, result.visit);
+  return pollStream(next);
 }
 
 /** «Comprar» in the Browser's store: `POST /api/checkout` through lumen-web. */
@@ -249,6 +274,7 @@ export type Action =
   | { browse: string[] }
   | { other: string[] }
   | { wait: number }
+  | { visit: string }
   | 'buy';
 
 export function act(play: Play, action: Action): Play {
@@ -258,6 +284,7 @@ export function act(play: Play, action: Action): Play {
   if ('desk' in action) return desk(play, action.desk);
   if ('browse' in action) return browse(play, ...action.browse);
   if ('wait' in action) return wait(play, action.wait);
+  if ('visit' in action) return visit(play, action.visit);
   return otherTerminal(play, ...action.other);
 }
 
@@ -365,4 +392,93 @@ export function reach2(id: string, paths: Record<string, Action[]> = {}): Play {
   }
   if (missionId(play) !== id) throw new Error(`expected to be at ${id}, at ${missionId(play)}`);
   return play;
+}
+
+// --- Act 3 ------------------------------------------------------------------------------------
+
+/** Act 3 from its snapshot, as a user who jumps straight to it (the Terminal on the notebook). */
+export const startAct3 = (): Play =>
+  withEffects({
+    ws: workstation(act3World(), 'act3'),
+    state: startAct(dockerChapter, createEngine(dockerChapter), 3),
+    output: '',
+    exitCode: 0,
+  });
+
+/** The expected path of each Act 3 mission, as the script gives it. */
+export const EXPECTED3: Record<string, Action[]> = {
+  'M3.1': [
+    'ssh prod-01',
+    'docker ps',
+    { answer: ['m31-found', 'loop'] },
+    "docker inspect -f '{{.RestartCount}}' lumen-worker",
+    { answer: ['m31-count', 'over-500'] },
+  ],
+  'M3.2': [
+    'docker logs lumen-worker --tail 30',
+    "docker inspect -f '{{.State.OOMKilled}}' lumen-worker",
+    { answer: ['m32-cause', 'oom'] },
+    { answer: ['m32-why', 'sigkill'] },
+  ],
+  'M3.3': ['docker update --restart=no lumen-worker'],
+  'M3.4': [
+    'cd /srv/lumen',
+    'cat compose.yaml',
+    'docker compose up -d worker',
+    { wait: 60_000 },
+    'docker logs lumen-worker',
+    { answer: ['m34-mails', 'sending'] },
+    'docker stats --no-stream',
+    { answer: ['m34-fits', 'fits'] },
+  ],
+  // Branch A, the intuitive path, and the cleanup.
+  'M3.5': [
+    'docker run -d --name status -p 80:80 nginx',
+    'docker ps',
+    { answer: ['m35-who', 'lumen-web'] },
+    'docker rm status',
+    'docker run -d --name status -p 8080:80 nginx',
+    { visit: 'http://prod-01.lumen.example:8080' },
+    'docker rm -f status',
+  ],
+  'M3.challenge': [
+    'docker ps',
+    { answer: ['h-restarting', 'none'] },
+    'docker stats --no-stream',
+    { answer: ['h-memory', 'lumen-db'] },
+    { answer: ['h-ports', 'only-80'] },
+  ],
+  'M3.wiki': [
+    { answer: ['w3-runbook', 'compose-up'] },
+    { answer: ['w4-restarting', 'look-then-cut'] },
+  ],
+};
+
+const ORDER3 = Object.keys(EXPECTED3);
+
+/**
+ * Act 3 positioned at the start of a mission, the previous ones by their expected paths (or by
+ * the paths given). Also the way to dump a save to playtest Act 3 in the browser.
+ */
+export function reach3(id: string, paths: Record<string, Action[]> = {}): Play {
+  let play = startAct3();
+  for (const mission of ORDER3) {
+    if (mission === id) break;
+    play = playAll(play, paths[mission] ?? EXPECTED3[mission] ?? []);
+  }
+  if (missionId(play) !== id) throw new Error(`expected to be at ${id}, at ${missionId(play)}`);
+  return play;
+}
+
+/**
+ * A save of the play for the browser (`localStorage['primer-dia.progress']`), as the desktop
+ * writes it: the engine state without the act's snapshot, and the simulated time.
+ */
+export function progressSave(play: Play): string {
+  const engine: Partial<State> = { ...play.state };
+  delete engine.initial;
+  return JSON.stringify({
+    version: 1,
+    chapters: { docker: { engine, replay: [], now: play.ws.remote.world.now } },
+  });
 }
