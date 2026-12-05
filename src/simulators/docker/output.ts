@@ -2,7 +2,10 @@
 import type { ExternalContext, OutputChunk, ShellState } from '../shell';
 import type { Behaviors, DockerWorld, EntityKind, SimEvent } from './types';
 
-/** A `logs -f` that keeps printing as simulated time advances. */
+/**
+ * Output that keeps coming as simulated time advances: a `logs -f`, a `docker run` without `-d`
+ * (attached to its container) or a `docker compose up` without `-d` (attached to the project).
+ */
 export interface LogStream {
   /** The containers followed (one for `docker logs`, several for `docker compose logs`). */
   sources: {
@@ -13,6 +16,18 @@ export interface LogStream {
     prefix: string;
   }[];
   timestamps: boolean;
+  /**
+   * `docker run` without `-d`: the terminal is attached to this container. Ctrl+C sends SIGINT to
+   * its process, and the command ends when the container stops.
+   */
+  attached?: string;
+  /**
+   * `docker compose up` without `-d`: Ctrl+C stops the project's containers (Compose's
+   * "Gracefully stopping..."). A source that exits prints `<name> exited with code N`.
+   */
+  compose?: { project: string; tty: boolean; columns: number };
+  /** Printed at the next poll, which ends the stream (what a Ctrl+C produced). */
+  closing?: { stream: 'stdout' | 'stderr'; text: string }[];
 }
 
 /** An interactive shell inside a container (`docker exec -it c sh`). */

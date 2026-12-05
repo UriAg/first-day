@@ -1,11 +1,18 @@
 /**
  * Simulated time passing on the server: apps write their periodic logs (`onTick`), jobs end when
- * their app said they would, and the daemon runs each container's healthcheck on its interval.
- * The interval is split at those moments, so an app that ticks sees the world as it is then.
+ * their app said they would, the kernel kills a process that reaches its memory ceiling, the
+ * restart manager starts again the containers it scheduled, and the daemon runs each container's
+ * healthcheck on its interval. The interval is split at those moments, so an app that ticks sees
+ * the world as it is then.
+ *
+ * Everything that happens by itself is an instant computed from the world (no per-millisecond
+ * steps): a whole night of a container dying in a loop costs a few operations per run.
  */
-import { exitContainer } from './daemon';
-import { appendLogs, httpRequest } from './exec';
-import type { AppContext, Behaviors, Container, DockerWorld } from './types';
+import { bindContext } from './context';
+import { exitContainer, scheduledRestart } from './daemon';
+import { httpRequest } from './exec';
+import { nextOom } from './memory';
+import type { Behaviors, Container, DockerWorld, SimEvent } from './types';
 
 const NANOS_PER_MS = 1e6;
 
@@ -25,8 +32,14 @@ function nextEvent(world: DockerWorld, from: number, to: number): number | undef
     if (t !== undefined && t > from && t <= to && (next === undefined || t < next)) next = t;
   };
   for (const c of world.containers) {
+    if (c.state.status === 'restarting') {
+      // A restart already due (a snapshot taken at that instant) happens at once.
+      consider(Math.max(c.state.restartAt ?? to + 1, from + 1));
+      continue;
+    }
     if (c.state.status !== 'running') continue;
     consider(c.process?.exit?.at);
+    consider(nextOom(world, c, from));
     consider(nextProbe(c, from));
   }
   return next;
@@ -46,13 +59,8 @@ function probeUrl(test: string[]): { host: string; port: number; path: string } 
 function probe(world: DockerWorld, behaviors: Behaviors, c: Container): boolean {
   const behavior = c.behavior ? behaviors[c.behavior] : undefined;
   if (behavior?.onHealthcheck) {
-    const ctx: AppContext = {
-      world,
-      container: c,
-      log: () => undefined,
-      request: () => null,
-    };
-    return behavior.onHealthcheck(ctx);
+    // A probe only reads: whatever the app would change is dropped.
+    return behavior.onHealthcheck(bindContext({ world }, behaviors, c, () => world.now).ctx);
   }
   const url = probeUrl(c.config.healthcheck?.test ?? []);
   // A test the simulator cannot run is taken as passing (see simplifications.md).
@@ -64,15 +72,38 @@ function probe(world: DockerWorld, behaviors: Behaviors, c: Container): boolean 
   return result.response !== null && result.response.status < 400;
 }
 
-/** Applies what happens at `time`: jobs that end and healthcheck probes. */
-function happenAt(world: DockerWorld, behaviors: Behaviors, time: number): DockerWorld {
+/**
+ * Applies what happens at `time`: scheduled restarts, processes that end (their own exit or the
+ * kernel's OOM kill) and healthcheck probes.
+ */
+function happenAt(
+  world: DockerWorld,
+  behaviors: Behaviors,
+  time: number,
+  events: SimEvent[],
+): DockerWorld {
   let current = world;
+  const apply = (applied: { world: DockerWorld; events: SimEvent[] }) => {
+    current = applied.world;
+    events.push(...applied.events);
+  };
   for (const c of world.containers) {
     const live = current.containers.find((x) => x.id === c.id);
-    if (!live || live.state.status !== 'running') continue;
+    if (!live) continue;
+    if (live.state.status === 'restarting') {
+      if ((live.state.restartAt ?? Infinity) <= time) {
+        apply(scheduledRestart(current, behaviors, live.id));
+      }
+      continue;
+    }
+    if (live.state.status !== 'running') continue;
+    if (nextOom(current, live, time - 1) === time) {
+      // SIGKILL from the kernel: 128 + 9.
+      apply(exitContainer(current, live.id, 137, true));
+      continue;
+    }
     if (live.process?.exit?.at === time) {
-      // TODO(B6): restart policies (always, unless-stopped, on-failure) act on this exit.
-      current = exitContainer(current, live.id, live.process.exit.code).world;
+      apply(exitContainer(current, live.id, live.process.exit.code));
       continue;
     }
     if (nextProbe(live, time - 1) === time) {
@@ -96,45 +127,40 @@ function happenAt(world: DockerWorld, behaviors: Behaviors, time: number): Docke
 /** Apps' periodic work from `world.now` to `to`. */
 function tick(world: DockerWorld, behaviors: Behaviors, to: number): DockerWorld {
   const from = world.now;
-  let current: DockerWorld = { ...world, now: to };
-  for (const id of current.containers.map((c) => c.id)) {
-    const container = current.containers.find((c) => c.id === id);
+  const cell = { world: { ...world, now: to } };
+  for (const id of cell.world.containers.map((c) => c.id)) {
+    const container = cell.world.containers.find((c) => c.id === id);
     const behavior = container?.behavior ? behaviors[container.behavior] : undefined;
     if (!container || !behavior?.onTick || container.state.status !== 'running') continue;
-    const pending: Parameters<typeof appendLogs>[1] = [];
-    const ctx: AppContext = {
-      get world() {
-        return current;
-      },
-      container,
-      log(text, stream = 'stdout', time = to) {
-        pending.push({ id: container.id, line: { time, stream, text } });
-      },
-      request(host, port, req) {
-        current = appendLogs(current, pending.splice(0));
-        const result = httpRequest(current, behaviors, container, host, port, req);
-        current = result.world;
-        return result.response;
-      },
-    };
-    behavior.onTick(ctx, from, to);
-    current = appendLogs(current, pending);
+    // The apps' own traffic (the store's customers) is not reported as events.
+    const bound = bindContext(cell, behaviors, container, () => to);
+    behavior.onTick(bound.ctx, from, to);
+    bound.flush();
   }
-  return current;
+  return cell.world;
 }
 
-/** Advances simulated time by `ms`. */
-export function advanceWorld(world: DockerWorld, behaviors: Behaviors, ms: number): DockerWorld {
-  if (ms <= 0) return world;
+/** Advances simulated time by `ms`, with what happened by itself on the way. */
+export function advanceWorldEvents(
+  world: DockerWorld,
+  behaviors: Behaviors,
+  ms: number,
+): { world: DockerWorld; events: SimEvent[] } {
+  const events: SimEvent[] = [];
+  if (ms <= 0) return { world, events };
   const target = world.now + ms;
   let current = world;
   for (;;) {
     const next = nextEvent(current, current.now, target);
-    if (next === undefined) return tick(current, behaviors, target);
-    current = happenAt(tick(current, behaviors, next), behaviors, next);
-    if (next === target) return current;
+    if (next === undefined) return { world: tick(current, behaviors, target), events };
+    current = happenAt(tick(current, behaviors, next), behaviors, next, events);
+    if (next === target) return { world: current, events };
   }
 }
+
+/** Advances simulated time by `ms`. */
+export const advanceWorld = (world: DockerWorld, behaviors: Behaviors, ms: number): DockerWorld =>
+  advanceWorldEvents(world, behaviors, ms).world;
 
 /** Advances the world to the absolute time `t` (no-op if it is already there). */
 export const advanceTo = (world: DockerWorld, behaviors: Behaviors, t: number): DockerWorld =>

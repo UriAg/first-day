@@ -123,8 +123,8 @@ export const start: DockerCommand = lifecycle({
     }
     tl.startContainer(c.id, done);
   },
-  // TODO(reference): capture `docker start` of a container whose port is taken.
-  summary: (failed) => `Error: failed to start containers: ${failed.join(', ')}\n`,
+  // Engine 29 prints it without `Error:` (act3-24).
+  summary: (failed) => `failed to start containers: ${failed.join(', ')}\n`,
 });
 
 export const rm: DockerCommand = lifecycle({
@@ -143,13 +143,32 @@ export const rm: DockerCommand = lifecycle({
     const running = c.state.status === 'running' || c.state.status === 'restarting';
     if (running && !flagBool(flags, 'force')) {
       done(
-        `cannot remove container "${c.name}": container is running: stop the container before removing or force remove`,
+        `cannot remove container "${c.name}": container is ${c.state.status}: stop the container before removing or force remove`,
       );
       return;
     }
     // -f kills it (SIGKILL, no grace period) and removes it.
     if (running) tl.kill(c.id);
     tl.remove(c.id);
+    done();
+  },
+});
+
+export const kill: DockerCommand = lifecycle({
+  usage: 'docker kill [OPTIONS] CONTAINER [CONTAINER...]',
+  spec: { path: 'docker kill', flags: [], unsupported: ['signal'] },
+  step: () => (tl, c, _ref, done) => {
+    // A restarting container has no process: the pending restart is cancelled (act3-15).
+    if (c.state.status === 'restarting') {
+      tl.stop(c.id, () => done());
+      return;
+    }
+    if (c.state.status !== 'running') {
+      // TODO(reference): capture `docker kill` of a stopped container on Engine 29.
+      done(`cannot kill container: ${c.name}: container ${c.id} is not running`);
+      return;
+    }
+    tl.kill(c.id);
     done();
   },
 });

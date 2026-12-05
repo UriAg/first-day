@@ -926,12 +926,3 @@ exports[`golden outputs > docker ps 1`] = `
 ",
 }
 `;
-
-exports[`golden outputs > docker run demo-app:v2 1`] = `
-{
-  "exit": 2,
-  "stderr": "simulador: docker run sin -d (pegado a la terminal) todavía no está disponible en este escenario. Probá con docker run -d
-",
-  "stdout": "",
-}
-`;

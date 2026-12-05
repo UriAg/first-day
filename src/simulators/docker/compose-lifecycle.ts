@@ -26,10 +26,11 @@ import {
   type ServiceModel,
 } from './compose-project';
 import { newContainer } from './daemon';
-import type { CommandEnv, DockerCommand, Out } from './output';
+import type { OutputChunk } from '../shell';
+import { Out, type CommandEnv, type DockerCommand } from './output';
 import { writeProgress, type ProgressEvent } from './progress';
 import { Timeline } from './timeline';
-import type { Container, DockerWorld } from './types';
+import type { Behaviors, Container, DockerWorld, SimEvent } from './types';
 
 /** How long Compose's own steps take (implementation data, fitted to reference/outputs). */
 const TIMING = {
@@ -278,10 +279,10 @@ export function composeUp(options: ComposeOptions): DockerCommand {
   return (args, env, out) => {
     const flags = parse('up', UP_SPEC, args, env, out);
     if (typeof flags === 'number') return flags;
-    if (!flagBool(flags, 'detach')) {
+    if (!flagBool(flags, 'detach') && !env.context.stdoutIsTTY) {
       out.err(
         simulatorMessage(
-          'docker compose up sin -d (pegado a la terminal, mostrando los logs) todavía no está disponible en este escenario. Usá docker compose up -d',
+          'docker compose up sin -d dentro de un pipe todavía no está disponible en este escenario. Usá docker compose up -d',
         ),
       );
       return 2;
@@ -315,6 +316,7 @@ function up(
   const timeout = Number.parseInt(flagValue(flags, 'timeout') ?? '10', 10) || 10;
 
   const tl = new Timeline(out.world, env.behaviors);
+  const printedBefore = new Map(out.world.containers.map((c) => [c.id, c.logs.length]));
   const events: ProgressEvent[] = [];
   const event = (resource: string, status: string, done: boolean) =>
     events.push({ at: tl.now, resource, status, done });
@@ -499,7 +501,74 @@ function up(
     out.write('stderr', errors.join(''), tl.now);
     return 1;
   }
+  if (!flagBool(flags, 'detach')) attach(tl, project, targets, printedBefore, env, options, out);
   return 0;
+}
+
+/**
+ * `up` without `-d`: Compose stays attached to the services' output, each line after the
+ * container's name (as `compose logs`), until Ctrl+C (`stopAttached`).
+ * TODO(reference): capture an attached `docker compose up` on Compose v5.
+ */
+function attach(
+  tl: Timeline,
+  project: ComposeProject,
+  targets: Set<string>,
+  printedBefore: Map<string, number>,
+  env: CommandEnv,
+  options: ComposeOptions,
+  out: Out,
+): void {
+  const members = tl.world.containers
+    .filter((c) => projectOf(c) === project.name && targets.has(serviceOf(c)))
+    .filter((c) => c.state.status === 'running' || c.state.status === 'restarting')
+    .sort((a, b) => (a.name < b.name ? -1 : 1));
+  if (members.length === 0) return;
+  out.write('stdout', `Attaching to ${members.map((c) => c.name).join(', ')}\n`, tl.now);
+  const width = Math.max(...members.map((c) => c.name.length));
+  const prefix = (c: Container) => `${c.name.padEnd(width + 1)} | `;
+  for (const c of members) {
+    for (const line of c.logs.slice(printedBefore.get(c.id) ?? 0)) {
+      out.write(line.stream, `${prefix(c)}${line.text}\n`, tl.now);
+    }
+  }
+  const mode = options.progress ?? 'auto';
+  out.stream = {
+    sources: members.map((c) => ({ containerId: c.id, printed: c.logs.length, prefix: prefix(c) })),
+    timestamps: false,
+    compose: {
+      project: project.name,
+      tty: mode === 'tty' || (mode === 'auto' && env.tty && env.context.stderrIsTTY),
+      columns: Number(env.shell.env.COLUMNS) || 80,
+    },
+  };
+}
+
+/**
+ * Ctrl+C on an attached `docker compose up`: Compose stops the project's containers, dependents
+ * first, and prints its progress. TODO(reference): the exact lines, not captured.
+ */
+export function stopAttached(
+  world: DockerWorld,
+  behaviors: Behaviors,
+  compose: { project: string; tty: boolean; columns: number },
+): { world: DockerWorld; output: OutputChunk[]; events: SimEvent[] } {
+  const out = new Out(world);
+  out.write('stdout', 'Gracefully stopping... (press Ctrl+C again to force)\n', world.now);
+  const tl = new Timeline(world, behaviors);
+  const events: ProgressEvent[] = [];
+  const containers = world.containers
+    .filter((c) => projectOf(c) === compose.project)
+    .sort((a, b) => (a.name < b.name ? -1 : 1));
+  stopInReverseOrder(tl, containers, events, 10, () => undefined);
+  tl.run();
+  const sorted = events.map((e, i) => ({ e, i })).sort((a, b) => a.e.at - b.e.at || a.i - b.i);
+  writeProgress(
+    out,
+    sorted.map((x) => x.e),
+    { tty: compose.tty, title: 'stop', start: tl.start, end: tl.now, columns: compose.columns },
+  );
+  return { world: tl.world, output: out.chunks, events: tl.events };
 }
 
 // --- restart, stop, start, down: they work from the containers' labels ---
@@ -629,7 +698,7 @@ function stopInReverseOrder(
     stopped.when(dependents, () =>
       tl.at(tl.now, () => {
         const live = tl.find(c.id);
-        if (!live || live.state.status !== 'running') {
+        if (!live || (live.state.status !== 'running' && live.state.status !== 'restarting')) {
           each(c);
           stopped.mark(c.id);
           return;

@@ -4,6 +4,7 @@
  * docs/architecture/simplifications.md).
  */
 import { hexId, rfc3339Nano, shortId } from './format';
+import { memorySwapOf } from './memory';
 import { GoStringer, goMap, goNilFields } from './template';
 import type { Container, DockerWorld, Image, Network } from './types';
 
@@ -89,7 +90,7 @@ export function inspectContainer(
     State: goNilFields(
       {
         Status: state.status,
-        Running: running,
+        Running: running || state.status === 'restarting',
         Paused: state.status === 'paused',
         Restarting: state.status === 'restarting',
         OOMKilled: state.oomKilled,
@@ -130,7 +131,7 @@ export function inspectContainer(
         Name: config.restartPolicy.name,
         MaximumRetryCount: config.restartPolicy.maximumRetryCount,
       },
-      AutoRemove: false,
+      AutoRemove: config.autoRemove ?? false,
       VolumeDriver: '',
       VolumesFrom: null,
       Privileged: false,
@@ -139,8 +140,7 @@ export function inspectContainer(
       ShmSize: 67108864,
       Runtime: 'runc',
       Memory: config.memoryLimit,
-      // With only --memory / mem_limit the daemon reports twice the memory (reference/outputs).
-      MemorySwap: config.memoryLimit ? config.memoryLimit * 2 : 0,
+      MemorySwap: memorySwapOf(container),
       NanoCpus: 0,
       CpuShares: 0,
     },
