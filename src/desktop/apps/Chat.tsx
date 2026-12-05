@@ -57,10 +57,31 @@ export function Chat({ me, conversations, onOpenLink }: ChatProps) {
 
   // Scrolls only the message list: scrollIntoView would also scroll the window and the desktop.
   const lastCount = active?.messages.length ?? 0;
+  // Reading at the bottom: the list stays pinned there when it changes size (the answers open
+  // below it and take room, the window is resized).
+  const atBottom = useRef(true);
   useEffect(() => {
     const list = listRef.current;
-    if (list) list.scrollTop = list.scrollHeight;
+    if (!list) return;
+    atBottom.current = true;
+    list.scrollTop = list.scrollHeight;
   }, [lastCount, active?.typing, active?.id, active?.question?.open]);
+  useEffect(() => {
+    const list = listRef.current;
+    if (!list || typeof ResizeObserver === 'undefined') return;
+    const onScroll = () => {
+      atBottom.current = list.scrollHeight - list.scrollTop - list.clientHeight < 8;
+    };
+    const resize = new ResizeObserver(() => {
+      if (atBottom.current) list.scrollTop = list.scrollHeight;
+    });
+    resize.observe(list);
+    list.addEventListener('scroll', onScroll);
+    return () => {
+      resize.disconnect();
+      list.removeEventListener('scroll', onScroll);
+    };
+  }, [active?.id]);
 
   return (
     <div className="chat">

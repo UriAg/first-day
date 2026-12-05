@@ -145,7 +145,7 @@ export function Guide({
               <>
                 <p className="guide__mission-id">{mission.id}</p>
                 <h2>{mission.title}</h2>
-                <p>{mission.goal}</p>
+                <p>{inline(mission.goal)}</p>
                 {mission.steps?.every((st) => st.done) && <p>¡Listo! Ya conocés tu escritorio.</p>}
                 {mission.steps && (
                   <ul className="guide__steps" aria-label="Pasos">

@@ -51,7 +51,7 @@ export interface MapEdge {
    */
   kind: 'image' | 'link' | 'volume' | 'traffic' | 'config';
   /** Which sides it leaves and enters by; each kind has its own default. */
-  route?: 'down' | 'side' | 'under';
+  route?: 'down' | 'side' | 'under' | 'up';
 }
 
 /** A labeled frame drawn around some nodes (a Compose project). */

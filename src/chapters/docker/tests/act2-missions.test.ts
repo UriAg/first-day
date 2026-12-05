@@ -376,6 +376,15 @@ describe('M2.2 — Confirmá la hipótesis', () => {
     });
   }
 
+  it('a cd earlier on the same line counts for the relative paths after it', () => {
+    const play = playAll(reach2('M2.2'), [
+      'docker exec lumen-api printenv',
+      { answer: ['m22-has-key', 'empty'] },
+      'cd /srv/lumen; grep PAYMENT .env && grep -n -B2 PAYMENT compose.yaml',
+    ]);
+    expect(pending(play)?.open).toBe(true);
+  });
+
   it('alternative source: grep on .env with the compose.yaml read', () => {
     const play = playAll(reach2('M2.2'), [
       'docker exec lumen-api printenv',

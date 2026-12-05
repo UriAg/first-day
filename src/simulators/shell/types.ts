@@ -48,6 +48,8 @@ export interface ShellState {
    * Ubuntu's command-not-found handler, installed on servers, prints `x: command not found`.
    */
   notFound?: 'bash' | 'command-not-found';
+  /** Exit code of the last command, read by `$?` (0 when nothing ran yet). */
+  lastExit?: number;
 }
 
 /** An output chunk, in the order it was produced. */

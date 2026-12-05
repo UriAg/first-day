@@ -38,7 +38,9 @@ export function expandWord(word: Word, state: ShellState): ExpandResult {
       started = true;
       continue;
     }
-    const value = state.env[segment.name] ?? '';
+    // `$?`: the exit code of the last command (a number, so it never splits).
+    const value =
+      segment.name === '?' ? String(state.lastExit ?? 0) : (state.env[segment.name] ?? '');
     if (segment.quoted) {
       current += value;
       started = true;

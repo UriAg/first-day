@@ -253,12 +253,20 @@ export function readsFile(e: LumenEvent, path: string): boolean {
   if (e.place === 'container') return false;
   const remote = e.place === 'notebook';
   if (remote && !e.line.trim().startsWith('ssh ')) return false;
-  const cwd = remote ? HOME : e.cwd;
-  return rawWords(e.line).some(
-    (words) =>
+  // The line's cwd is where it started: a `cd` earlier on the line (`cd /srv/lumen; cat .env`)
+  // moves the commands after it.
+  let cwd = remote ? HOME : e.cwd;
+  return rawWords(e.line).some((words) => {
+    if (words[0] === 'cd') {
+      const to = words[1];
+      if (to !== '-') cwd = to === undefined ? HOME : normalizePath(to, cwd, HOME);
+      return false;
+    }
+    return (
       ['cat', 'grep', 'head', 'tail'].includes(words[0] ?? '') &&
-      words.slice(1).some((a) => !a.startsWith('-') && normalizePath(a, cwd, HOME) === path),
-  );
+      words.slice(1).some((a) => !a.startsWith('-') && normalizePath(a, cwd, HOME) === path)
+    );
+  });
 }
 
 export const COMPOSE_FILE = `${PROJECT_DIR}/compose.yaml`;

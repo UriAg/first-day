@@ -253,7 +253,7 @@ const HELP_LINES: [string, string][] = [
   ['pwd', 'mostrar el directorio actual'],
   ['ls [-alh1rtS] [ruta...]', 'listar archivos (-a ocultos, -l detalle)'],
   ['cat [-n] [archivo...]', 'mostrar el contenido de archivos'],
-  ['grep [-ivnc] patrón [archivo...]', 'buscar las líneas con un patrón'],
+  ['grep [-ivncABC] patrón [archivo...]', 'buscar las líneas con un patrón'],
   ['head [-n N] [archivo...]', 'primeras líneas (10 por defecto)'],
   ['tail [-n N] [archivo...]', 'últimas líneas (10 por defecto)'],
   ['echo [texto...]', 'imprimir texto (expande $VARIABLES)'],

@@ -14,7 +14,7 @@ import { applyEffect, ENV_PATH, readFile } from '../chapters/docker/world/effect
 import { createFS, type VirtualFS } from '../simulators/shell';
 import { loadServer, saveServer } from './serverState';
 import {
-  LAST_LOGIN,
+  lastLoginOf,
   NOTEBOOK_ADDRESS,
   NOTEBOOK_HOST,
   PROD_01,
@@ -65,7 +65,7 @@ const BANNER = 'Entorno simulado de Primer Día. Escribí `help` para ver los co
 const SESSION = {
   local: { host: NOTEBOOK_HOST, files: notebookFiles, dirs: notebookDirs, meta: notebookMeta },
   remote: { host: 'prod-01', files: baseFiles, dirs: baseDirs, meta: baseMeta },
-  ssh: { server: PROD_01, lastLogin: LAST_LOGIN, address: NOTEBOOK_ADDRESS },
+  ssh: { server: PROD_01, address: NOTEBOOK_ADDRESS },
 };
 
 const CHAT_ID = 'charla';
@@ -142,6 +142,8 @@ interface TerminalAppProps extends AppContext {
   onEvents: (events: WorkstationEvent[]) => void;
   onOutput: (line: string | null, chunks: { stream: 'stdout' | 'stderr'; text: string }[]) => void;
   stop: (line: string) => string | null;
+  /** Id of the current act: the last login `ssh` shows depends on it. */
+  actId: string;
 }
 
 const FOLLOW_NOTICE = 'docker.follow';
@@ -158,8 +160,16 @@ function TerminalApp({
   onEvents,
   onOutput,
   stop,
+  actId,
 }: TerminalAppProps) {
-  const session = useShellSession({ server, ...SESSION, onEvents, onOutput, stop });
+  const session = useShellSession({
+    server,
+    ...SESSION,
+    ssh: { ...SESSION.ssh, lastLogin: lastLoginOf(actId) },
+    onEvents,
+    onOutput,
+    stop,
+  });
   const { prompt, run: runLine, busy, interrupt: stopStream, pollOutput, complete, eof } = session;
   // The first follow stream of the chapter gets a Primer Día strip over the window (script, M1.5).
   const [followNotice, setFollowNotice] = useState(false);
@@ -273,6 +283,9 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
         files: server.files,
         effectSeq: server.effectSeq,
       });
+    // An act that starts later than the previous one ended (Act 2: the next morning) moves
+    // the clock to its own start; otherwise the server would wait for the clock to get there.
+    clock.advanceTo(server.world.now);
     server.tick(clock.now());
     let ticks = 0;
     const timer = setInterval(() => {
@@ -621,9 +634,10 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
     const following = dockerChapter.acts[state.act + 1];
     return {
       title: name ? `${number} completo · ${name}` : `${number} completo`,
+      // Only this act's lessons: an act also opens the earlier acts' entries at its start.
       learned: actManual(act).flatMap((id) => {
         const entry = state.manual.includes(id) ? manualEntry(id) : undefined;
-        return entry ? [entry] : [];
+        return entry && entry.act === state.act ? [entry] : [];
       }),
       next: following ? { label: following.title, onNext: next } : { label: NEXT_ACT_SOON },
     };
@@ -647,6 +661,7 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
             onEvents={terminalEvents}
             onOutput={terminalOutput}
             stop={stop}
+            actId={act.id}
           />
         ),
       },

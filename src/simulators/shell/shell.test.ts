@@ -174,6 +174,14 @@ describe('external commands', () => {
     expect(r.stdout).toBe('fake x stdin="hola\\n"\n');
   });
 
+  it('$? is the exit code of the last command, on the same line or the next one', () => {
+    expect(execute('fake fail; echo $?', base, { fake }).stdout).toBe('3\n');
+    expect(execute('echo "${?}"', base).stdout).toBe('0\n');
+    const after = execute('fake fail', base, { fake }).state;
+    expect(execute('echo $?', after).stdout).toBe('3\n');
+    expect(execute('echo $? $?', execute('echo ok', after).state).stdout).toBe('0 0\n');
+  });
+
   it('their output can be filtered with grep and their error stops an &&', () => {
     expect(execute('fake logs | grep -c logs', base, { fake }).stdout).toBe('1\n');
     const r = execute('fake fail && echo no', base, { fake });

@@ -265,7 +265,9 @@ export function Desktop({
           ))}
         </ol>
 
-        {stacking(state).map((w) => {
+        {/* In opening order, stacked by z-index: moving a window's node to raise it would
+            reset its scroll (the chat would jump to the top). */}
+        {state.windows.map((w) => {
           const app = byId.get(w.appId);
           if (!app) return null;
           const focused = state.focusedId === w.id && !w.minimized;

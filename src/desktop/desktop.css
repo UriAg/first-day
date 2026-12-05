@@ -19,6 +19,9 @@
   inset: 0;
   display: grid;
   grid-template-rows: 1fr 40px;
+  /* The area is as wide as the screen: a wide window must not stretch it (the notifications
+     are anchored to its right edge). */
+  grid-template-columns: minmax(0, 1fr);
   color: var(--text);
   font-size: 14px;
   user-select: none;

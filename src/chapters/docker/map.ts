@@ -70,14 +70,14 @@ export interface LumenMapInput {
 
 const ENV_NODE = 'file:/srv/lumen/.env';
 
-/** How many times each container was restarted in place (started again after a stop). */
+/** How many times each container (by ID) was restarted in place (started again after a stop). */
 function restartsInPlace(events: readonly LumenEvent[]): Map<string, number> {
   const last = new Map<string, string>();
   const counts = new Map<string, number>();
   for (const e of events) {
     if (e.type === 'container.stopped' || e.type === 'container.created') last.set(e.id, e.type);
     else if (e.type === 'container.started') {
-      if (last.get(e.id) === 'container.stopped') counts.set(e.name, (counts.get(e.name) ?? 0) + 1);
+      if (last.get(e.id) === 'container.stopped') counts.set(e.id, (counts.get(e.id) ?? 0) + 1);
       last.set(e.id, e.type);
     }
   }
@@ -138,7 +138,8 @@ export function lumenMap({ world, events, layers, progress, envFile }: LumenMapI
   const envFileShown = layers.has('env-file');
   let extra = Object.keys(CONTAINER_COLUMN).length;
   for (const c of containers) {
-    const restarted = restarts.get(c.name);
+    // By ID: a container recreated with the same name is a new one, not restarted.
+    const restarted = restarts.get(c.id);
     const noKey =
       envFileShown &&
       c.config.labels['com.docker.compose.service'] === 'api' &&
@@ -314,8 +315,9 @@ export function lumenMap({ world, events, layers, progress, envFile }: LumenMapI
       kind: 'file',
       label: '/srv/lumen/.env',
       ...(edits ? { pulse: { label: 'editado recién', seq: edits } } : {}),
-      x: 0.5 * COLUMN,
-      y: ROW.containers - 105,
+      // Under the API, in the volumes row: between images and containers there is no room.
+      x: COLUMN,
+      y: ROW.volumes,
     });
     if (shown.has('lumen-api')) {
       edges.push({

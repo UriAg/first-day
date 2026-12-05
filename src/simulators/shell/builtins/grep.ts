@@ -12,6 +12,7 @@ export const grep: Builtin = (args, ctx, io) => {
     {
       name: 'grep',
       flags: 'icvnyEFGHhqs',
+      withArg: 'ABC',
       known: 'ABCDEFGHILPRTUVZabcdefhilmnoqrsuvwxyz0123456789',
       usage: USAGE,
       usageExit: 2,
@@ -29,7 +30,21 @@ export const grep: Builtin = (args, ctx, io) => {
 
   let syntax: RegexSyntax = 'basic';
   let forceFilename: boolean | null = null;
-  for (const { flag } of parsed.opts) {
+  // Context: -A and -B win over -C, whatever the order (GNU grep).
+  let after: number | null = null;
+  let before: number | null = null;
+  let around = 0;
+  for (const { flag, value } of parsed.opts) {
+    if (flag === 'A' || flag === 'B' || flag === 'C') {
+      if (!/^\d+$/.test(value ?? '')) {
+        io.err(`grep: ${value ?? ''}: invalid context length argument\n`);
+        return { exitCode: 2 };
+      }
+      const n = Number(value);
+      if (flag === 'A') after = n;
+      if (flag === 'B') before = n;
+      if (flag === 'C') around = n;
+    }
     if (flag === 'E') syntax = 'extended';
     if (flag === 'F') syntax = 'fixed';
     if (flag === 'G') syntax = 'basic';
@@ -42,6 +57,9 @@ export const grep: Builtin = (args, ctx, io) => {
   const lineNumbers = has(parsed, 'n');
   const quiet = has(parsed, 'q');
   const silent = has(parsed, 's');
+  const linesAfter = after ?? around;
+  const linesBefore = before ?? around;
+  const withContext = linesAfter > 0 || linesBefore > 0;
 
   const converted = toJsSource(pattern, syntax);
   if (!converted.ok) {
@@ -64,6 +82,8 @@ export const grep: Builtin = (args, ctx, io) => {
   const withFilename = forceFilename ?? files.length > 1;
   let matchedAny = false;
   let errored = false;
+  // Groups of lines that are not next to each other are separated by `--`, across files too.
+  let printedAny = false;
 
   // `grep: X: Is a directory`, as grep 3.11 on Ubuntu 24.04 (reference/outputs).
   for (const file of files) {
@@ -86,14 +106,35 @@ export const grep: Builtin = (args, ctx, io) => {
       content = read.content;
     }
 
+    const lines = splitLines(content).map((raw) => (raw.endsWith('\n') ? raw.slice(0, -1) : raw));
+    // A selected line is printed with `:` after the name and number; a context line with `-`.
+    const print = (index: number, mark: ':' | '-') => {
+      const prefix =
+        (withFilename ? `${name}${mark}` : '') + (lineNumbers ? `${index + 1}${mark}` : '');
+      io.out(`${prefix}${lines[index] ?? ''}\n`);
+    };
     let matches = 0;
-    splitLines(content).forEach((rawLine, index) => {
-      const line = rawLine.endsWith('\n') ? rawLine.slice(0, -1) : rawLine;
-      if (regex.test(line) === invert) return;
+    let lastPrinted = -1;
+    let afterLeft = 0;
+    lines.forEach((line, index) => {
+      if (regex.test(line) === invert) {
+        if (afterLeft > 0 && !quiet && !count) {
+          print(index, '-');
+          lastPrinted = index;
+          afterLeft--;
+        }
+        return;
+      }
       matches++;
       if (quiet || count) return;
-      const prefix = (withFilename ? `${name}:` : '') + (lineNumbers ? `${index + 1}:` : '');
-      io.out(`${prefix}${line}\n`);
+      const first = Math.max(lastPrinted + 1, index - linesBefore);
+      const gap = lastPrinted === -1 || first > lastPrinted + 1;
+      if (withContext && printedAny && gap) io.out('--\n');
+      for (let i = first; i < index; i++) print(i, '-');
+      print(index, ':');
+      printedAny = true;
+      lastPrinted = index;
+      afterLeft = linesAfter;
     });
     if (count && !quiet) io.out(`${withFilename ? `${name}:` : ''}${matches}\n`);
     if (matches > 0) {

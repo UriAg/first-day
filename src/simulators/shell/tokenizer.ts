@@ -146,12 +146,24 @@ function tokenizeOrThrow(line: string): Token[] {
         i = close + 1;
         return;
       }
+      if (inner === '?') {
+        segments ??= [];
+        segments.push({ kind: 'var', name: '?', quoted });
+        i = close + 1;
+        return;
+      }
       if (inner.length === 1 && SPECIAL_PARAMS.includes(inner)) {
         fail(unsupported(MSG.special('$' + inner)));
       }
       fail(unsupported(MSG.paramOp(inner)));
     }
     if (next === '(') fail(unsupported(MSG.subshell));
+    if (next === '?') {
+      segments ??= [];
+      segments.push({ kind: 'var', name: '?', quoted });
+      i += 2;
+      return;
+    }
     if (SPECIAL_PARAMS.includes(next)) fail(unsupported(MSG.special('$' + next)));
     if (!quoted && next === "'") fail(unsupported(MSG.ansiC));
     if (!quoted && next === '"') {

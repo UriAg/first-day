@@ -3,6 +3,7 @@ import { Terminal as XTerm } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
 import { LineEditor, type Completer } from './lineEditor';
+import { endsLine } from './output';
 
 export interface TerminalRunResult {
   output: string;
@@ -138,7 +139,7 @@ export function Terminal({
             const finish = (output: string) => {
               if (output) {
                 const out = toCrlf(output);
-                term.write(out.endsWith('\r\n') ? out : out + '\r\n');
+                term.write(endsLine(out) ? out : out + '\r\n');
               }
               if (!isBusy() && !result.close) term.write(editor.render(view()));
             };

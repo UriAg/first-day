@@ -66,6 +66,11 @@ describe('Act 2 on the Map', () => {
     expect(envelope(play, 'lumen-api')).toBeUndefined();
   });
 
+  it('the new container a recreation leaves does not inherit the restart pulse', () => {
+    const play = playAll(inProject('M2.3'), ['docker restart lumen-api', 'docker compose up -d']);
+    expect(node(play, 'lumen-api')?.pulse).toBeUndefined();
+  });
+
   it('branch A: the evidence opens the envelope with its drift, the caption and the strip', () => {
     // A second later, once the API is ready again (right after the restart nginx gives 502).
     const play = playAll(inProject('M2.3'), ['docker restart lumen-api', { wait: 1_000 }, 'buy']);

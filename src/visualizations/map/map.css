@@ -458,3 +458,11 @@
     opacity: 1;
   }
 }
+
+.map-envelope code {
+  padding: 0 3px;
+  border-radius: 3px;
+  background: #f3e9d2;
+  font-family: 'Cascadia Mono', Consolas, monospace;
+  font-size: 0.95em;
+}

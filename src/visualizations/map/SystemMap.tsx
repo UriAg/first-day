@@ -16,7 +16,7 @@ import {
   type NodeProps,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { MapEdge, MapEnvelope, MapEnvelopeRow, MapModel, MapNode } from '../../engine';
 import './map.css';
 
@@ -33,6 +33,7 @@ const BOX_HANDLES: NodeHandle[] = [
   { id: 'bt', type: 'target', position: Position.Bottom, x: BOX.width / 2, y: BOX.height },
   { id: 'b', type: 'source', position: Position.Bottom, x: BOX.width / 2, y: BOX.height },
   { id: 'r', type: 'source', position: Position.Right, x: BOX.width, y: BOX.height / 2 },
+  { id: 'ts', type: 'source', position: Position.Top, x: BOX.width / 2, y: 0 },
 ];
 const FRAME_PADDING = { network: 22, project: 52 };
 /** Which sides an edge leaves and enters by. */
@@ -40,13 +41,15 @@ const ROUTES = {
   down: { sourceHandle: 'b', targetHandle: 't' },
   side: { sourceHandle: 'r', targetHandle: 'l' },
   under: { sourceHandle: 'b', targetHandle: 'bt' },
+  /** From a box below to the one above it (the `.env` under the API). */
+  up: { sourceHandle: 'ts', targetHandle: 'bt' },
 } as const;
 const DEFAULT_ROUTE: Record<MapEdge['kind'], keyof typeof ROUTES> = {
   image: 'down',
   volume: 'down',
   traffic: 'side',
   link: 'under',
-  config: 'down',
+  config: 'up',
 };
 /** Delay between the hops of one request, so the packet travels in order. */
 const HOP_SECONDS = 0.45;
@@ -111,6 +114,7 @@ function BoxNode({ data }: NodeProps<Node<BoxData>>) {
       )}
       <Handle id="b" type="source" position={Position.Bottom} isConnectable={false} />
       <Handle id="r" type="source" position={Position.Right} isConnectable={false} />
+      <Handle id="ts" type="source" position={Position.Top} isConnectable={false} />
     </div>
   );
 }
@@ -122,8 +126,8 @@ function EnvelopeRows({ rows, columns }: { rows: MapEnvelopeRow[]; columns?: [st
         <thead>
           <tr>
             <th scope="col">Variable</th>
-            <th scope="col">{columns[0]}</th>
-            <th scope="col">{columns[1]}</th>
+            <th scope="col">{withCode(columns[0])}</th>
+            <th scope="col">{withCode(columns[1])}</th>
           </tr>
         </thead>
       )}
@@ -143,6 +147,11 @@ function EnvelopeRows({ rows, columns }: { rows: MapEnvelopeRow[]; columns?: [st
   );
 }
 
+/** Map texts mark commands and names with backticks, as the rest of the course. */
+const withCode = (text: string): ReactNode[] =>
+  text.split('`').map((part, i) => (i % 2 === 1 ? <code key={i}>{part}</code> : part));
+const plain = (text: string) => text.replaceAll('`', '');
+
 /** An envelope: open, a card next to its box; folded, a ✉ button that opens it. */
 function EnvelopeNode({ data }: NodeProps<Node<EnvelopeData>>) {
   const { envelope, open, toggle } = data;
@@ -152,8 +161,8 @@ function EnvelopeNode({ data }: NodeProps<Node<EnvelopeData>>) {
         type="button"
         key={envelope.pulse}
         className="map-envelope__badge"
-        aria-label={`Abrir: ${envelope.title}`}
-        title={envelope.title}
+        aria-label={`Abrir: ${plain(envelope.title)}`}
+        title={plain(envelope.title)}
         onClick={() => toggle(envelope.node)}
       >
         ✉
@@ -164,20 +173,20 @@ function EnvelopeNode({ data }: NodeProps<Node<EnvelopeData>>) {
     <section
       key={envelope.pulse}
       className="map-envelope"
-      aria-label={envelope.title}
+      aria-label={plain(envelope.title)}
       style={{ width: ENVELOPE.width }}
     >
       <header>
-        <strong>{envelope.title}</strong>
+        <strong>{withCode(envelope.title)}</strong>
         <button type="button" aria-label="Cerrar el sobre" onClick={() => toggle(envelope.node)}>
           ×
         </button>
       </header>
       <EnvelopeRows rows={envelope.rows} columns={envelope.columns} />
-      {envelope.caption && <p className="map-envelope__caption">{envelope.caption}</p>}
+      {envelope.caption && <p className="map-envelope__caption">{withCode(envelope.caption)}</p>}
       {envelope.ghost && (
-        <div className="map-envelope__ghost" aria-label={envelope.ghost.title}>
-          <span>{envelope.ghost.title}</span>
+        <div className="map-envelope__ghost" aria-label={plain(envelope.ghost.title)}>
+          <span>{withCode(envelope.ghost.title)}</span>
           <EnvelopeRows rows={envelope.ghost.rows} />
         </div>
       )}

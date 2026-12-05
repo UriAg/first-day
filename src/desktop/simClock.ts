@@ -8,14 +8,25 @@ import { createContext, useContext, useEffect, useState } from 'react';
 export interface SimClock {
   /** Simulated now, in ms since the epoch (UTC). */
   now(): number;
+  /**
+   * Jumps forward to `time` if it is later (a new act starts the next morning). The clock
+   * never goes back.
+   */
+  advanceTo(time: number): void;
 }
 
 export function createSimClock(start: number, realNow: () => number = Date.now): SimClock {
-  const realStart = realNow();
-  return { now: () => start + (realNow() - realStart) };
+  let origin = start - realNow();
+  const now = () => origin + realNow();
+  return {
+    now,
+    advanceTo: (time) => {
+      if (time > now()) origin += time - now();
+    },
+  };
 }
 
-const realClock: SimClock = { now: () => Date.now() };
+const realClock: SimClock = { now: () => Date.now(), advanceTo: () => {} };
 
 /** Provide it with `<ClockContext value={clock}>` around a course. */
 export const ClockContext = createContext<SimClock>(realClock);

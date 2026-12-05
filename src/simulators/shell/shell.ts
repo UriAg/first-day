@@ -165,12 +165,13 @@ export function execute(
   if (!parsed.ok) {
     io.err(parsed.error.message + '\n');
     exitCode = parsed.error.exitCode;
+    current = { ...current, lastExit: exitCode };
   } else {
     for (const item of parsed.items) {
       if (item.connector === '&&' && exitCode !== 0) continue;
       const outcome = runPipeline(item.pipeline, current, externals, io);
-      current = outcome.state;
       exitCode = outcome.exitCode;
+      current = { ...outcome.state, lastExit: exitCode };
       if (outcome.clear) {
         // The screen is cleared: what was printed before is no longer visible.
         clearScreen = true;
