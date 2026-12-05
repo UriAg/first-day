@@ -215,6 +215,12 @@ export const exec: DockerCommand = (args, env, out) => {
     return 1;
   }
   out.discovered('container', container.name);
+  if (container.state.status === 'restarting') {
+    out.err(
+      `Error response from daemon: Container ${container.id} is restarting, wait until the container is running\n`,
+    );
+    return 1;
+  }
   if (container.state.status !== 'running') {
     out.err(`Error response from daemon: container ${container.id} is not running\n`);
     return 1;
@@ -571,7 +577,7 @@ export function curl(args: string[], transport: CurlTransport): CurlResult {
     return {
       world: result.world,
       stdout: parsed.options.writeOut !== undefined ? writeOut(parsed.options.writeOut, 0) : '',
-      stderr: quietErrors ? '' : `${result.error ?? ''}\r\n`,
+      stderr: quietErrors ? '' : `${result.error ?? ''}\n`,
       exitCode: code,
       events: result.events,
     };
@@ -611,6 +617,7 @@ const REASONS: Record<number, string> = {
   401: 'Unauthorized',
   403: 'Forbidden',
   404: 'Not Found',
+  405: 'Not Allowed',
   500: 'Internal Server Error',
   502: 'Bad Gateway',
   503: 'Service Unavailable',

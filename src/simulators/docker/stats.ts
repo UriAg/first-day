@@ -7,11 +7,11 @@
 import { simulatorMessage } from '../shell';
 import { flagBool, type CommandSpec } from './args';
 import { discoverContainer, parseOrFail } from './commands';
-import { bindContext } from './context';
 import { bytesSize, hexId, humanSize, shortId, tabwrite } from './format';
-import { MIB, hostOf, memoryAt } from './memory';
+import { hostOf } from './memory';
 import type { DockerCommand } from './output';
-import type { Behaviors, Container, DockerWorld, ResourceUsage } from './types';
+import type { Behaviors, Container, DockerWorld } from './types';
+import { appUsage, memoryNow } from './usage';
 import { findContainer } from './world';
 
 const STATS_SPEC: CommandSpec = {
@@ -34,12 +34,8 @@ const ZERO: StatsRow = { memory: 0, limit: 0, cpu: 0, pids: 0, net: [0, 0], bloc
 /** What a running container uses now (zeros when it has no process). */
 export function containerStats(world: DockerWorld, behaviors: Behaviors, c: Container): StatsRow {
   if (c.state.status !== 'running' && c.state.status !== 'paused') return ZERO;
-  const behavior = c.behavior ? behaviors[c.behavior] : undefined;
-  const usage: ResourceUsage = behavior?.usage
-    ? behavior.usage(bindContext({ world }, behaviors, c, () => world.now).ctx)
-    : { memory: 2 * MIB, cpu: 0, pids: 1 };
-  const plan = c.process?.memory;
-  const memory = plan ? memoryAt(plan, world.now) : usage.memory;
+  const usage = appUsage(world, behaviors, c);
+  const memory = memoryNow(world, behaviors, c);
   const limit = c.config.memoryLimit > 0 ? c.config.memoryLimit : hostOf(world).memory;
   // Network and disk since the container started: plausible, growing with time (implementation
   // data, see docs/architecture/simplifications.md).

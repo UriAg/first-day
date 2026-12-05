@@ -12,6 +12,7 @@ import { bindContext } from './context';
 import { exitContainer, scheduledRestart } from './daemon';
 import { httpRequest } from './exec';
 import { nextOom } from './memory';
+import { steadyOom } from './usage';
 import type { Behaviors, Container, DockerWorld, SimEvent } from './types';
 
 const NANOS_PER_MS = 1e6;
@@ -26,7 +27,12 @@ function nextProbe(c: Container, after: number): number | undefined {
 }
 
 /** The next moment in (from, to] when something happens by itself. */
-function nextEvent(world: DockerWorld, from: number, to: number): number | undefined {
+function nextEvent(
+  world: DockerWorld,
+  behaviors: Behaviors,
+  from: number,
+  to: number,
+): number | undefined {
   let next: number | undefined;
   const consider = (t: number | undefined) => {
     if (t !== undefined && t > from && t <= to && (next === undefined || t < next)) next = t;
@@ -40,6 +46,7 @@ function nextEvent(world: DockerWorld, from: number, to: number): number | undef
     if (c.state.status !== 'running') continue;
     consider(c.process?.exit?.at);
     consider(nextOom(world, c, from));
+    consider(steadyOom(world, behaviors, c, from));
     consider(nextProbe(c, from));
   }
   return next;
@@ -97,7 +104,10 @@ function happenAt(
       continue;
     }
     if (live.state.status !== 'running') continue;
-    if (nextOom(current, live, time - 1) === time) {
+    if (
+      nextOom(current, live, time - 1) === time ||
+      steadyOom(current, behaviors, live, time - 1) === time
+    ) {
       // SIGKILL from the kernel: 128 + 9.
       apply(exitContainer(current, live.id, 137, true));
       continue;
@@ -151,9 +161,17 @@ export function advanceWorldEvents(
   const target = world.now + ms;
   let current = world;
   for (;;) {
-    const next = nextEvent(current, current.now, target);
-    if (next === undefined) return { world: tick(current, behaviors, target), events };
-    current = happenAt(tick(current, behaviors, next), behaviors, next, events);
+    let next = nextEvent(current, behaviors, current.now, target) ?? target;
+    let ticked = tick(current, behaviors, next);
+    // What an app did on its tick (a batch it took, with its memory plan) may bring something
+    // sooner: tick again, only up to then. The tick is pure, so the shorter one is consistent.
+    for (;;) {
+      const sooner = nextEvent(ticked, behaviors, current.now, next);
+      if (sooner === undefined || sooner >= next) break;
+      next = sooner;
+      ticked = tick(current, behaviors, next);
+    }
+    current = happenAt(ticked, behaviors, next, events);
     if (next === target) return { world: current, events };
   }
 }

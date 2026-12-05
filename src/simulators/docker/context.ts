@@ -27,7 +27,10 @@ function updateProcess(
   cell.world = {
     ...cell.world,
     containers: cell.world.containers.map((c) =>
-      c.id === id && c.process ? { ...c, process: change(c.process) } : c,
+      // A running container from a snapshot may have no plan yet: its process has one now.
+      c.id === id && (c.process || c.state.status === 'running')
+        ? { ...c, process: change(c.process ?? {}) }
+        : c,
     ),
   };
 }
