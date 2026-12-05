@@ -319,3 +319,32 @@ Played in the browser by Claude, driving the real app (Terminal, Charla, Primer 
 ### Pending
 
 - Measure Act 2's length in the Milestone 2 playtest (estimated 13–19 minutes).
+
+## Milestone 2 playtest — Act 2 in the app (2026-12-05)
+
+Played in the browser by Claude, driving the real app. **Not a human playtest:** Claude knows the script, so confusion and length (E4) are still unmeasured; Uri's playthrough is the real check. Act 2 was reached from saves made with the scenario harness, and once through the real Act 1 → Act 2 transition.
+
+### Novice (branch A)
+
+- Store → «Comprar» → "No pudimos procesar tu pago" (500); `compose logs api | tail -5` shows the `ERROR` lines anyway, because they are on stderr (true to Docker).
+- M2.2: `printenv PAYMENT_API_KEY` prints an empty line; the source question waits until `compose.yaml` and `.env` are read.
+- `compose restart api` → the key still empty, "Up 49 seconds", Lucía's nudge and Primer Día's strip; the envelope shows the drift. `up -d` → recreated, Lucía explains restart vs recreate and `lumen-migrations`.
+- Store → "Pedido #…", Caro closes #1042; challenge "Solo `lumen-worker`" → `up -d` recreates only the worker; act card with the act's five lessons.
+
+### Practitioner (branch B)
+
+- Straight to `up -d`: the API is recreated, the follow-up question arrives, and the Map shows the new envelope ("al día") with the old one's ghost.
+- `cd /srv/lumen; grep PAYMENT .env`, `grep -n -B4 PAYMENT compose.yaml`, `echo $?`: all work.
+
+### Breaker
+
+- Wrong follow-up answer ("restart vuelve a leer el .env") → Lucía corrects `docker restart` vs `docker compose restart` precisely.
+- `docker compose down` → "Lucía te frenó antes de que corriera: no se ejecutó." and her message.
+- Reloads mid-act: the server (recreated containers, edited `.env`) and the clock come back.
+
+### Findings (fixed in B5)
+
+- The clock stayed on Monday after Act 1, so Act 2's world did not advance → it jumps to the act's start.
+- Charla jumped to the top when its window came to the front, and the question hid behind the answers.
+- `$?` and `grep -A` were missing (both usual); `readsFile` ignored a `cd` earlier on the line.
+- A blank line after Compose's progress; "Last login" on Friday in Act 2; raw backticks in the mission goal, the envelope and toasts; the `.env` node overlapping; a recreated container inheriting the restart pulse; toasts cut off on narrow screens; the act card listing Act 1's lessons.

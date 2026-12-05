@@ -19,12 +19,18 @@ export interface SavedServer {
   effectSeq: number;
 }
 
-export function loadServer(slug: string, act: number): SavedServer | null {
+/**
+ * The saved server of `act`, or null. `seq` is the progress's last transcript seq: a server that
+ * already applied effects past it was saved by some other progress (reset, replaced) and is
+ * ignored, so the act's edits are applied again from its snapshot.
+ */
+export function loadServer(slug: string, act: number, seq: number): SavedServer | null {
   try {
     const raw = storage()?.getItem(key(slug));
     if (!raw) return null;
     const saved = JSON.parse(raw) as { version?: number } & Partial<SavedServer>;
     if (saved.version !== VERSION || saved.act !== act || !saved.world || !saved.files) return null;
+    if ((saved.effectSeq ?? 0) > seq) return null;
     return {
       act,
       world: saved.world,

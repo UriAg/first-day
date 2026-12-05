@@ -11,6 +11,7 @@ import {
   type Size,
 } from './windows/windowManager';
 import { AppWindow, type SnapTarget } from './windows/AppWindow';
+import { inline } from './apps/markdownText';
 import './desktop.css';
 
 const PANEL_HEIGHT = 40;
@@ -345,7 +346,7 @@ function NotificationToast({
         <span>
           <span className="notification__app">{appName} · ahora</span>
           <strong>{notification.title}</strong>
-          <span>{notification.body}</span>
+          <span>{inline(notification.body)}</span>
         </span>
       </button>
       <button

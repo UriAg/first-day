@@ -206,7 +206,14 @@ mission: trigger (chat) → [command → simulator → events → reactions → 
 
 ### 3.4 Progress
 
-`localStorage`, with a versioned schema: `{ version, chapters: { [slug]: { act, mission, completed[], answers } } }`. If the version changes, it is migrated or reset with a notice. The full simulator state is **not** persisted: on return, play resumes from the start of the current mission, rebuilt from the act's snapshot plus a replay of the act's commands.
+`localStorage`, two keys, each with its own version:
+
+- **`primer-dia.progress`** (`src/engine/progress.ts`): `{ version, chapters: { [slug]: { engine, replay, now } } }`, the engine state without the snapshot and the simulated time, so the clock does not go back. If the version changes, it is reset with a notice.
+- **`primer-dia.server.<slug>`** (`src/desktop/serverState.ts`): `{ version, act, world, files, effectSeq }`, the server's Docker world and disk as they were. Saved every few seconds, on `pagehide` and when the desktop closes. On return, if it belongs to the current act, the server comes back as it was; if not (another act, another version, full storage), the act starts again from its snapshot plus the act's world effects (Lucía's edits of `.env`), which set values and can be applied twice.
+
+Decided in B5 (it replaces the replay of the act's lines): Act 2 recreates containers and changes files, and replaying lines against the act's snapshot would need the same clock and the same order of everything that happened on its own. The world is about 600 KB of JSON, well within `localStorage`.
+
+**The clock across acts:** each act's snapshot has its own time (Act 2 starts on Tuesday at 09:20). When an act starts later than the clock, the clock jumps forward to it; it never goes back.
 
 ---
 

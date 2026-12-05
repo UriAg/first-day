@@ -261,7 +261,7 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
   // prod-01: one Docker world and one disk for the whole desktop, advanced by the simulated
   // clock. A reload comes back to the saved server of the act, or starts it from its snapshot.
   const [server] = useState(() => {
-    const saved = missions.resume ? loadServer(dockerChapter.slug, state.act) : null;
+    const saved = missions.resume ? loadServer(dockerChapter.slug, state.act, state.seq) : null;
     if (saved) return new DockerServer(saved.world, saved.files, lumenBehaviors, saved.effectSeq);
     // Without a saved server, Lucía's edits of this act are applied again (they set values, so
     // applying one twice changes nothing).
