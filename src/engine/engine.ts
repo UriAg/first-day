@@ -23,7 +23,15 @@ import type {
 export type Entry =
   | { kind: 'message'; seq: number; from: string; text: string }
   /** The user picked an option. */
-  | { kind: 'answer'; seq: number; questionId: string; optionId: string; text: string }
+  | {
+      kind: 'answer';
+      seq: number;
+      questionId: string;
+      optionId: string;
+      text: string;
+      /** Who asked: the answer goes to that person's conversation (missing in old saves). */
+      to?: string;
+    }
   /** A mission closed (outside the story: the guide shows it, the chat does not). */
   | { kind: 'mission.completed'; seq: number; missionId: string }
   | { kind: 'act.completed'; seq: number; actId: string };
@@ -349,7 +357,14 @@ export function answer<W, E extends EngineEvent>(
     seq,
     transcript: [
       ...state.transcript,
-      { kind: 'answer', seq, questionId, optionId, text: option.text },
+      {
+        kind: 'answer',
+        seq,
+        questionId,
+        optionId,
+        text: option.text,
+        ...(pending.question.ask[0] ? { to: pending.question.ask[0].from } : {}),
+      },
     ],
   };
   next = say(next, option.reply);

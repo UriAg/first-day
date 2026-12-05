@@ -60,6 +60,7 @@
 /* --- Boxes --- */
 
 .map-box {
+  position: relative;
   box-sizing: border-box;
   width: 176px;
   height: 112px;
@@ -283,4 +284,128 @@
 .map-box--highlight {
   outline: 3px solid #f2b84b;
   outline-offset: 3px;
+}
+
+/* A box pulses once with a short label ("Reiniciado: mismo ID"). */
+.map-box__pulse {
+  position: absolute;
+  left: 50%;
+  bottom: 6px;
+  transform: translateX(-50%);
+  padding: 2px 8px;
+  border-radius: 10px;
+  background: #fff4d6;
+  color: #7a5200;
+  font-size: 11px;
+  white-space: nowrap;
+  box-shadow: 0 0 0 0 rgba(245, 180, 40, 0.7);
+  animation: map-pulse 1.4s ease-out 2;
+}
+@keyframes map-pulse {
+  to {
+    box-shadow: 0 0 0 12px rgba(245, 180, 40, 0);
+  }
+}
+
+/* The envelope: what a container got when it was created, next to the file on disk now. */
+.map-envelope {
+  padding: 8px 10px;
+  border: 1px solid #d9c9a3;
+  border-radius: 8px;
+  background: #fffaf0;
+  color: #2b2b2b;
+  font-size: 11px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+  animation: map-envelope-in 220ms ease-out;
+}
+@keyframes map-envelope-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+.map-envelope header {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.map-envelope header strong {
+  flex: 1;
+  font-size: 12px;
+}
+.map-envelope header button {
+  border: 0;
+  background: none;
+  color: #6b6b6b;
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+.map-envelope__table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.map-envelope__table th,
+.map-envelope__table td {
+  padding: 3px 4px;
+  border-bottom: 1px solid #efe3c8;
+  text-align: left;
+  font-weight: normal;
+  overflow-wrap: anywhere;
+}
+.map-envelope__table thead th {
+  color: #7a6a45;
+  font-size: 10px;
+}
+.map-envelope__table tbody th {
+  font-family: 'Cascadia Mono', Consolas, monospace;
+}
+.map-envelope__row--differs th,
+.map-envelope__row--differs td {
+  background: #fde3df;
+  color: #a12c1a;
+}
+.map-envelope__caption {
+  margin: 6px 0 0;
+  color: #5a4b2a;
+  line-height: 1.35;
+}
+.map-envelope__ghost {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px dashed #d9c9a3;
+  opacity: 0.55;
+}
+.map-envelope__ghost > span {
+  display: block;
+  margin-bottom: 2px;
+  font-style: italic;
+}
+.map-envelope__badge {
+  width: 26px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid #d9c9a3;
+  border-radius: 6px;
+  background: #fffaf0;
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+  animation: map-badge-pulse 1.2s ease-out 3;
+}
+@keyframes map-badge-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(224, 128, 58, 0.8);
+  }
+  100% {
+    box-shadow: 0 0 0 10px rgba(224, 128, 58, 0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .map-box__pulse,
+  .map-envelope,
+  .map-envelope__badge {
+    animation: none;
+  }
 }

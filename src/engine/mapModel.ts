@@ -26,6 +26,8 @@ export interface MapNode {
   note?: string;
   tone?: MapTone;
   badges?: MapBadge[];
+  /** A one-off pulse with a short label ("Reiniciado: mismo ID"), replayed each time `seq` changes. */
+  pulse?: { label: string; seq: number };
   x: number;
   y: number;
 }
@@ -56,6 +58,35 @@ export interface MapLegend {
   items: { id: string; label: string; detail?: string; nodes: string[] }[];
 }
 
+/** One row of an envelope: a value on each side; `differs` paints it red. */
+export interface MapEnvelopeRow {
+  name: string;
+  left: string;
+  right: string;
+  differs: boolean;
+}
+
+/**
+ * A card attached to a box that compares two sets of values side by side (in Docker: the
+ * variables a container got when it was created against the file on disk now).
+ */
+export interface MapEnvelope {
+  /** The box it belongs to. */
+  node: string;
+  title: string;
+  columns: [string, string];
+  rows: MapEnvelopeRow[];
+  caption?: string;
+  /** Open next to the box; otherwise folded into a button on it that opens it. */
+  open: boolean;
+  /** What the previous box had: drawn translucent under the card, to compare before and after. */
+  ghost?: { title: string; rows: MapEnvelopeRow[] };
+  /** Pulses each time it changes (a signal from outside the story points at it). */
+  pulse?: number;
+  /** With a new `pulse`, the course also says this outside the map ("Mirá el sobre…"). */
+  notice?: string;
+}
+
 export interface MapModel {
   nodes: MapNode[];
   edges: MapEdge[];
@@ -64,4 +95,5 @@ export interface MapModel {
   legend?: MapLegend;
   /** Edges of the last request, animated once per `seq`. */
   traffic?: { seq: number; edges: string[] };
+  envelopes?: MapEnvelope[];
 }

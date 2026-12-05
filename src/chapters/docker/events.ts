@@ -16,6 +16,8 @@ export type DesktopEvent =
   | { type: 'wiki.read'; url: string }
   /** The Browser loaded a page (and with it, its requests to the server). */
   | { type: 'browser.visit'; url: string }
+  /** A purchase from the Browser's store: the HTTP status, or null if the site did not answer. */
+  | { type: 'store.checkout'; status: number | null }
   /** Charla is in front and every message so far has arrived. */
   | { type: 'chat.caughtUp' }
   /** A tab of Primer Día was opened. */

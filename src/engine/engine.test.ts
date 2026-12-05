@@ -250,6 +250,8 @@ describe('questions with options', () => {
     expect(pendingQuestion(chapter, s, { count: 5 })?.tried).toEqual(['four']);
     s = answer(chapter, s, { count: 5 }, 'q-count', 'five');
     expect(s.transcript.filter((e) => e.kind === 'answer').map((e) => e.text)).toEqual(['4', '5']);
+    // An answer goes to the conversation of whoever asked.
+    expect(s.transcript.filter((e) => e.kind === 'answer').map((e) => e.to)).toEqual(['lu', 'lu']);
     expect(said(s).slice(-3)).toEqual(['¡eso!', 'bien', 'llevalo a 6']);
     expect(currentMission(chapter, s)?.id).toBe('M1.2');
   });

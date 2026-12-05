@@ -257,6 +257,7 @@ export function Desktop({
               appName={byId.get(n.appId)?.name ?? ''}
               onOpen={() => {
                 open(n.appId);
+                n.onOpen?.();
                 onDismissNotification?.(n.id);
               }}
               onDismiss={() => onDismissNotification?.(n.id)}

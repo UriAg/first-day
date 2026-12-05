@@ -27,6 +27,7 @@ import {
   pendingQuestion,
   revealed,
   shownHints,
+  type MapModel,
 } from '../engine';
 import { SystemMap } from '../visualizations';
 import type { DockerWorld } from '../simulators/docker';
@@ -34,7 +35,7 @@ import { formatTime } from './clock';
 import { Browser, type Site } from './apps/Browser';
 import { Chat, type ChatConversation } from './apps/Chat';
 import { Guide, type ActCard, type TabId } from './apps/Guide';
-import { Store, type Product, type StorePage } from './apps/Store';
+import { Store, type CheckoutResult, type Product, type StorePage } from './apps/Store';
 import { Wiki } from './apps/Wiki';
 import { normalizeUrl } from './apps/url';
 import { Desktop } from './Desktop';
@@ -67,6 +68,11 @@ const CHAT_ID = 'charla';
 const BROWSER_ID = 'navegador';
 const GUIDE_ID = 'primer-dia';
 const LUCIA = LUMEN.people.lucia;
+const PEOPLE = Object.values(LUMEN.people);
+const personOf = (id: string) => PEOPLE.find((p) => p.id === id) ?? LUCIA;
+/** The conversation a message belongs to: its author's, or, for an answer, the asker's. */
+const conversationOf = (m: { from: string; to?: string }) =>
+  m.from === 'me' ? (m.to ?? LUCIA.id) : m.from;
 const STORE_URL = normalizeUrl(LUMEN.sites.store);
 /** The notebook's browser, as nginx logs it. */
 const BROWSER_AGENT =
@@ -83,6 +89,21 @@ const STEP_APP: Record<string, string> = {
 
 /** "dev@prod-01:~$ " → "dev@prod-01: ~", like the title of a real terminal emulator. */
 const titleFromPrompt = (prompt: string) => prompt.replace(/\$ $/, '').replace(':', ': ');
+
+/** The pulse of every envelope, as one comparable string (`node:pulse,…`). */
+function pulsesOf(model: MapModel): string {
+  return (model.envelopes ?? []).map((e) => `${e.node}:${e.pulse ?? 0}`).join(',');
+}
+
+/** The order number in a successful checkout's body (`{"order": 1043, …}`). */
+function orderOf(body: string): { order?: number } {
+  try {
+    const data = JSON.parse(body) as { order?: unknown };
+    return typeof data.order === 'number' ? { order: data.order } : {};
+  } catch {
+    return {};
+  }
+}
 
 function parseProducts(body: string): Product[] | null {
   try {
@@ -228,7 +249,12 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
     if (focusedRef.current === CHAT_ID || message.from === 'me') return;
     setNotifications((prev) => [
       ...prev,
-      { id: `msg-${message.seq}`, appId: CHAT_ID, title: LUCIA.name, body: message.text },
+      {
+        id: `msg-${message.seq}`,
+        appId: CHAT_ID,
+        title: personOf(message.from).name,
+        body: message.text,
+      },
     ]);
   }, []);
   const chat = useChatPlayback(state.transcript, {
@@ -387,6 +413,13 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
     [httpFromBrowser],
   );
 
+  const buy = useCallback((): CheckoutResult => {
+    const response = httpFromBrowser('POST', '/api/checkout');
+    reportOne({ type: 'store.checkout', status: response?.status ?? null });
+    if (!response) return undefined;
+    return { status: response.status, ...orderOf(response.body) };
+  }, [httpFromBrowser, reportOne]);
+
   const openLink = useCallback(
     (url: string, ctx: AppContext) => {
       setBrowserRequest((prev) => ({ url, seq: (prev?.seq ?? 0) + 1 }));
@@ -402,7 +435,7 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
         title: 'Lumen · Tienda',
         url: LUMEN.sites.store,
         color: '#e0803a',
-        render: () => <Store page={storePage} openProduct={openProduct} />,
+        render: () => <Store page={storePage} openProduct={openProduct} buy={buy} />,
       },
       ...WIKI_PAGES.map((page) => ({
         title: page.title,
@@ -418,29 +451,38 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
         ),
       })),
     ],
-    [storePage, openProduct, reportOne],
+    [storePage, openProduct, buy, reportOne],
   );
 
   // --- Apps -------------------------------------------------------------------------------------
 
   const conversations = useMemo<ChatConversation[]>(
     () => [
-      {
-        id: LUCIA.id,
-        name: LUCIA.name,
-        subtitle: LUCIA.title,
-        initials: LUCIA.initials,
-        color: LUCIA.color,
-        messages: chat.played.map((m) => ({
-          author: m.from === 'me' ? LUMEN.user : LUCIA.name,
-          time: m.time,
-          text: m.text,
-        })),
-        typing: chat.typing === LUCIA.id,
-        unread,
-        presence: 'available',
-        question,
-      },
+      // One conversation per person who wrote (Lucía from the start; Caro from Act 2).
+      ...PEOPLE.filter((p) => p.id === LUCIA.id || chat.played.some((m) => m.from === p.id)).map(
+        (person): ChatConversation => {
+          const mine = chat.played.filter((m) => conversationOf(m) === person.id);
+          const asker = pending?.question.ask[0]?.from ?? LUCIA.id;
+          return {
+            id: person.id,
+            name: person.name,
+            subtitle: person.title,
+            initials: person.initials,
+            color: person.color,
+            messages: mine.map((m) => ({
+              author: m.from === 'me' ? LUMEN.user : person.name,
+              time: m.time,
+              text: m.text,
+            })),
+            typing: chat.typing === person.id,
+            unread: chatInFront
+              ? 0
+              : chat.played.slice(readCount).filter((m) => m.from === person.id).length,
+            presence: 'available',
+            question: asker === person.id ? question : undefined,
+          };
+        },
+      ),
       {
         id: 'plataforma',
         name: 'Equipo Plataforma',
@@ -450,7 +492,7 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
         messages: [],
       },
     ],
-    [chat.played, chat.typing, unread, question],
+    [chat.played, chat.typing, chatInFront, readCount, pending, question],
   );
 
   const terminalEvents = useCallback((events: WorkstationEvent[]) => report(events), [report]);
@@ -466,6 +508,29 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
       }),
     [server, state],
   );
+
+  // An envelope that pulses with a notice: Primer Día points at the Map, outside the story.
+  const [guideFocus, setGuideFocus] = useState<{ tab: TabId; seq: number }>();
+  const [seenPulses, setSeenPulses] = useState(() => pulsesOf(mapModel));
+  const pulses = pulsesOf(mapModel);
+  if (pulses !== seenPulses) {
+    setSeenPulses(pulses);
+    for (const envelope of mapModel.envelopes ?? []) {
+      if (!envelope.notice || envelope.pulse === undefined) continue;
+      if (seenPulses.split(',').includes(`${envelope.node}:${envelope.pulse}`)) continue;
+      const notice = envelope.notice;
+      setNotifications((prev) => [
+        ...prev.filter((n) => !n.id.startsWith(`envelope-${envelope.node}-`)),
+        {
+          id: `envelope-${envelope.node}-${envelope.pulse}`,
+          appId: GUIDE_ID,
+          title: 'Primer Día',
+          body: notice,
+          onOpen: () => setGuideFocus((f) => ({ tab: 'map', seq: (f?.seq ?? 0) + 1 })),
+        },
+      ]);
+    }
+  }
 
   const actCard = useMemo((): ActCard | undefined => {
     if (!state.actDone && !state.finished) return undefined;
@@ -561,6 +626,7 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
             }}
             onStepClick={pointAt}
             onTab={onTab}
+            focus={guideFocus}
             map={
               <SystemMap
                 model={mapModel}
@@ -591,6 +657,7 @@ export function DockerDesktop({ onLogout }: { onLogout: () => void }) {
       onTab,
       mapModel,
       actCard,
+      guideFocus,
     ],
   );
 
