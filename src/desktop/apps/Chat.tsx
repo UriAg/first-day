@@ -53,11 +53,13 @@ interface ChatProps {
 export function Chat({ me, conversations, onOpenLink }: ChatProps) {
   const [activeId, setActiveId] = useState(conversations[0]?.id);
   const active = conversations.find((c) => c.id === activeId) ?? conversations[0];
-  const bottomRef = useRef<HTMLLIElement>(null);
+  const listRef = useRef<HTMLOListElement>(null);
 
+  // Scrolls only the message list: scrollIntoView would also scroll the window and the desktop.
   const lastCount = active?.messages.length ?? 0;
   useEffect(() => {
-    bottomRef.current?.scrollIntoView?.({ block: 'end' });
+    const list = listRef.current;
+    if (list) list.scrollTop = list.scrollHeight;
   }, [lastCount, active?.typing, active?.id, active?.question?.open]);
 
   return (
@@ -113,7 +115,7 @@ export function Chat({ me, conversations, onOpenLink }: ChatProps) {
               <span>{active.subtitle}</span>
             </div>
           </header>
-          <ol className="chat__messages" aria-live="polite">
+          <ol ref={listRef} className="chat__messages" aria-live="polite">
             {active.messages.map((m, i) => (
               <li key={i} className={m.author === me ? 'own' : undefined}>
                 <div className="chat__meta">
@@ -130,7 +132,6 @@ export function Chat({ me, conversations, onOpenLink }: ChatProps) {
                 <span />
               </li>
             )}
-            <li ref={bottomRef} className="chat__end" aria-hidden="true" />
           </ol>
           {active.question && !active.typing ? (
             <div className="chat__answers" role="group" aria-label="Respuestas">
