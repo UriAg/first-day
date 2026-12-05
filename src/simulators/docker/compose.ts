@@ -16,7 +16,7 @@ import {
   type ComposeOptions,
 } from './commands';
 import { exec } from './exec';
-import type { DockerCommand, Out } from './output';
+import type { CommandEnv, DockerCommand, Out } from './output';
 import type { Container } from './types';
 
 // --- Shared ---
@@ -175,8 +175,8 @@ export function composeExec(options: ComposeOptions): DockerCommand {
 
 // --- docker compose config ---
 
-type Yaml = string | number | null | Yaml[] | { [key: string]: Yaml };
-type YamlMap = { [key: string]: Yaml };
+export type Yaml = string | number | null | Yaml[] | { [key: string]: Yaml };
+export type YamlMap = { [key: string]: Yaml };
 
 interface YamlLine {
   indent: number;
@@ -309,6 +309,16 @@ export function parseYaml(text: string): Yaml {
   return parseBlock(lines, 0, lines[0]?.indent ?? 0)[0];
 }
 
+/** Variables for interpolation: the project directory's `.env`, overridden by the shell's. */
+export function projectVars(env: CommandEnv, dir: string): Record<string, string> {
+  const { shell } = env;
+  const dotenv = lookup(shell.fs, shell.cwd, `${dir === '/' ? '' : dir}/.env`, shell.user);
+  return {
+    ...(dotenv.ok && dotenv.node.kind === 'file' ? parseDotenv(dotenv.node.content) : {}),
+    ...shell.env,
+  };
+}
+
 /** `KEY=VALUE` lines of a `.env`, as Compose reads them. */
 export function parseDotenv(text: string): Record<string, string> {
   const vars: Record<string, string> = {};
@@ -343,7 +353,11 @@ function interpolate(text: string, vars: Record<string, string>, missing: Set<st
   );
 }
 
-function interpolateAll(value: Yaml, vars: Record<string, string>, missing: Set<string>): Yaml {
+export function interpolateAll(
+  value: Yaml,
+  vars: Record<string, string>,
+  missing: Set<string>,
+): Yaml {
   if (typeof value === 'string') return interpolate(value, vars, missing);
   if (Array.isArray(value)) return value.map((v) => interpolateAll(v, vars, missing));
   if (value && typeof value === 'object')
@@ -353,12 +367,12 @@ function interpolateAll(value: Yaml, vars: Record<string, string>, missing: Set<
   return value;
 }
 
-const asMap = (value: Yaml | undefined): YamlMap =>
+export const asMap = (value: Yaml | undefined): YamlMap =>
   value && typeof value === 'object' && !Array.isArray(value) ? value : {};
-const asList = (value: Yaml | undefined): Yaml[] => (Array.isArray(value) ? value : []);
+export const asList = (value: Yaml | undefined): Yaml[] => (Array.isArray(value) ? value : []);
 
 /** `256m` → bytes, as Compose writes `mem_limit`. */
-function bytes(text: string): string {
+export function bytes(text: string): string {
   const m = /^(\d+(?:\.\d+)?)\s*([bkmg]?)b?$/i.exec(text.trim());
   if (!m) return text;
   const unit =
@@ -373,7 +387,7 @@ const sorted = (map: YamlMap): YamlMap =>
  * One service in Compose's canonical form: lists of dependencies, ports and volumes become maps
  * with every default spelled out, and keys are sorted.
  */
-function normalizeService(service: YamlMap, projectDir: string): YamlMap {
+export function normalizeService(service: YamlMap, projectDir: string): YamlMap {
   const out: YamlMap = {};
   for (const [key, value] of Object.entries(service)) {
     switch (key) {
@@ -566,14 +580,8 @@ export function composeConfig(options: ComposeOptions): DockerCommand {
       out.err('no configuration file provided: not found\n');
       return 1;
     }
-    const { project, file } = resolved;
-    const dir = file.path.slice(0, file.path.lastIndexOf('/')) || '/';
-    const { shell } = env;
-    const dotenv = lookup(shell.fs, shell.cwd, `${dir}/.env`, shell.user);
-    const vars = {
-      ...(dotenv.ok && dotenv.node.kind === 'file' ? parseDotenv(dotenv.node.content) : {}),
-      ...shell.env,
-    };
+    const { project, file, dir } = resolved;
+    const vars = projectVars(env, dir);
     const missing = new Set<string>();
     const raw = asMap(interpolateAll(parseYaml(file.content), vars, missing));
     for (const name of missing)

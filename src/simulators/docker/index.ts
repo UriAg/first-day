@@ -24,10 +24,22 @@ export {
   run,
   type Machine,
   worldRequest,
+  type RunOptions,
   type RunResult,
 } from './machine';
 export { goMap } from './template';
-export { container, dockerArgs, image, type CommandEvent } from './predicates';
+export { composeService, container, dockerArgs, image, type CommandEvent } from './predicates';
+export {
+  COMPOSE_VERSION,
+  ENGINE_BUILD,
+  ENGINE_VERSION,
+  composeServices,
+  serviceConfigHash,
+  serviceContainer,
+  type ServiceModel,
+} from './compose-project';
+export { lowestFreeIp } from './daemon';
+export { parseDotenv } from './compose';
 export {
   parseFlags,
   type CommandSpec,

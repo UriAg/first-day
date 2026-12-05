@@ -54,6 +54,13 @@ export interface ShellState {
 export interface OutputChunk {
   stream: 'stdout' | 'stderr';
   text: string;
+  /**
+   * Simulated time (ms since the epoch) at which the text appears, for commands that take time
+   * (`docker compose up -d` draws its progress for seconds). Without it, the text follows the
+   * previous chunk at once. A terminal may play the chunks back at these times; showing them all
+   * at once gives the same final screen.
+   */
+  at?: number;
 }
 
 export interface ShellResult {
@@ -76,6 +83,8 @@ export interface ShellResult {
 export interface ExternalContext {
   stdinIsTTY: boolean;
   stdoutIsTTY: boolean;
+  /** false when `2>&1` sends stderr into a pipe. */
+  stderrIsTTY: boolean;
 }
 
 /**

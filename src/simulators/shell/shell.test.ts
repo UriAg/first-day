@@ -242,3 +242,69 @@ describe('virtual filesystem', () => {
     expect(lookup(base.fs, '/', '/root/secreto.txt', 'root')).toMatchObject({ ok: true });
   });
 });
+
+describe('2>&1 (the only redirection)', () => {
+  /** A program that writes one line to each stream. */
+  const both: ExternalCommand = (_args, _stdin, state, context) => ({
+    state,
+    stdout: `out tty=${context.stderrIsTTY}\n`,
+    stderr: 'err line\n',
+    exitCode: 0,
+  });
+
+  it('without it, stderr skips the pipe and goes to the terminal', () => {
+    const r = execute('both | grep line', base, { both });
+    expect(r.stdout).toBe('');
+    expect(r.stderr).toBe('err line\n');
+  });
+
+  it('with it before the pipe, stderr goes through the pipe too', () => {
+    const r = execute('both 2>&1 | grep line', base, { both });
+    expect(r.stdout).toBe('err line\n');
+    expect(r.stderr).toBe('');
+  });
+
+  it('the command knows its stderr is a pipe', () => {
+    expect(execute('both 2>&1 | grep tty', base, { both }).stdout).toBe('out tty=false\n');
+    expect(execute('both | grep tty', base, { both }).stdout).toBe('out tty=true\n');
+  });
+
+  it('without a pipe it changes nothing visible', () => {
+    const r = execute('both 2>&1', base, { both });
+    expect(r.stdout).toBe('out tty=true\nerr line\n');
+  });
+
+  it('it can go anywhere among the words, but needs a command', () => {
+    expect(execute('both 2>&1 x | grep err', base, { both }).stdout).toBe('err line\n');
+    expect(execute('2>&1', base, { both }).stderr).toMatch(
+      /^simulador: una redirección sin comando/,
+    );
+  });
+
+  it('a quoted "2>&1" is a word', () => {
+    expect(execute("echo '2>&1'", base).stdout).toBe('2>&1\n');
+  });
+
+  it('other redirections keep the honest message', () => {
+    expect(execute('ls 2>/dev/null', base).stderr).toMatch(/la única que funciona es 2>&1/);
+    expect(execute('ls 2>&2', base).stderr).toMatch(/^simulador: las redirecciones/);
+  });
+});
+
+describe('grep sees the raw text, color codes included', () => {
+  const colored: ExternalCommand = (_args, _stdin, state) => ({
+    state,
+    stdout:
+      '\x1b[31m[Nest] 1  - \x1b[39m12/09/2025, 9:24:31 AM   \x1b[31m  ERROR\x1b[39m \x1b[33m[CheckoutService] \x1b[39m\x1b[31mPAYMENT_API_KEY is not set\x1b[39m\n',
+    stderr: '',
+    exitCode: 0,
+  });
+
+  it('a pattern across a color code does not match; one inside a span does', () => {
+    expect(
+      execute("colored | grep 'ERROR \\[CheckoutService\\]'", base, { colored }).exitCode,
+    ).toBe(1);
+    expect(execute('colored | grep -c CheckoutService', base, { colored }).stdout).toBe('1\n');
+    expect(execute('colored | grep -ci error', base, { colored }).stdout).toBe('1\n');
+  });
+});

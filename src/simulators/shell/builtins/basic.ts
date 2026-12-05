@@ -286,7 +286,8 @@ export const help: Builtin = (args, ctx, io) => {
   }
   text +=
     '\nPodés encadenar comandos con | (pipe), && y ;.\n' +
-    'Todavía no hay redirecciones (>, <), comodines (*) ni subshells.\n';
+    'Con 2>&1 antes del |, los errores también pasan por el pipe.\n' +
+    'Todavía no hay otras redirecciones (>, <), comodines (*) ni subshells.\n';
   io.out(text);
   return { exitCode: 0 };
 };

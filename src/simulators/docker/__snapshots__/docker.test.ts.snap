@@ -15,7 +15,7 @@ exports[`golden outputs > docker --version 1`] = `
 {
   "exit": 0,
   "stderr": "",
-  "stdout": "Docker version 27.3.1, build ce12230
+  "stdout": "Docker version 29.10.1, build b0d7e6f
 ",
 }
 `;
@@ -32,7 +32,7 @@ exports[`golden outputs > docker compose ps 1`] = `
 exports[`golden outputs > docker compose up -d 1`] = `
 {
   "exit": 1,
-  "stderr": "simulador: 'docker compose up' todavía no está disponible en este escenario
+  "stderr": "no configuration file provided: not found
 ",
   "stdout": "",
 }
@@ -760,7 +760,7 @@ GET /items 200
 exports[`golden outputs > docker logs demo-app 2>/dev/null 1`] = `
 {
   "exit": 2,
-  "stderr": "simulador: las redirecciones (>, >>, <) todavía no están disponibles
+  "stderr": "simulador: las redirecciones (>, >>, <) todavía no están disponibles; la única que funciona es 2>&1
 ",
   "stdout": "",
 }
@@ -929,8 +929,8 @@ exports[`golden outputs > docker ps 1`] = `
 
 exports[`golden outputs > docker run demo-app:v2 1`] = `
 {
-  "exit": 1,
-  "stderr": "simulador: 'docker run' todavía no está disponible en este escenario
+  "exit": 2,
+  "stderr": "simulador: docker run sin -d (pegado a la terminal) todavía no está disponible en este escenario. Probá con docker run -d
 ",
   "stdout": "",
 }

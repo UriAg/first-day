@@ -19,10 +19,16 @@ export interface Word {
 
 export type Operator = '|' | '&&' | ';';
 
-export type Token = { type: 'word'; word: Word } | { type: 'op'; op: Operator };
+/** `2>&1`: the only redirection the simulator supports (stderr goes where stdout goes). */
+export type Token =
+  | { type: 'word'; word: Word }
+  | { type: 'op'; op: Operator }
+  | { type: 'redirect'; redirect: '2>&1' };
 
 export interface SimpleCommand {
   words: Word[];
+  /** `2>&1`: the command's stderr goes where its stdout goes (the pipe, if there is one). */
+  mergeStderr?: boolean;
 }
 
 export interface Pipeline {
@@ -53,7 +59,9 @@ function syntaxError(token: string): ParseError {
 }
 
 const MSG = {
-  redirect: 'las redirecciones (>, >>, <) todavía no están disponibles',
+  redirect:
+    'las redirecciones (>, >>, <) todavía no están disponibles; la única que funciona es 2>&1',
+  loneRedirect: 'una redirección sin comando todavía no está disponible',
   or: 'el operador || todavía no está disponible; usá && o ;',
   background: 'ejecutar en segundo plano (&) todavía no está disponible',
   subshell: 'las subshells y la sustitución de comandos todavía no están disponibles',
@@ -238,6 +246,16 @@ function tokenizeOrThrow(line: string): Token[] {
 
     if (c === '`') fail(unsupported(MSG.subshell));
     if (c === '(' || c === ')') fail(unsupported(MSG.subshell));
+    if (c === '>' && isFdTwo(segments) && line.startsWith('>&1', i)) {
+      const after = line[i + 3];
+      if (after === undefined || META.test(after)) {
+        // `2>&1`: the `2` read so far is the descriptor, not a word.
+        segments = null;
+        tokens.push({ type: 'redirect', redirect: '2>&1' });
+        i += 3;
+        continue;
+      }
+    }
     if (c === '<' || c === '>') fail(unsupported(MSG.redirect));
 
     if (c === '|') {
@@ -284,6 +302,12 @@ function tokenizeOrThrow(line: string): Token[] {
   return tokens;
 }
 
+/** The word read so far is exactly an unquoted `2` (the start of `2>&1`). */
+function isFdTwo(segments: Segment[] | null): boolean {
+  const [only, ...rest] = segments ?? [];
+  return rest.length === 0 && only?.kind === 'text' && !only.quoted && only.text === '2';
+}
+
 /**
  * Detects globs and braces in the unquoted part of a word. Quoted characters are replaced by a
  * marker, so `'*'` or `a','b` do not count.
@@ -303,9 +327,15 @@ export function parse(line: string): ParseResult {
   let connector: ListItem['connector'] = null;
   let commands: SimpleCommand[] = [];
   let words: Word[] = [];
+  let mergeStderr = false;
   let lastOp: Operator | null = null;
+  const command = (): SimpleCommand => (mergeStderr ? { words, mergeStderr } : { words });
 
   for (const token of tokenized.tokens) {
+    if (token.type === 'redirect') {
+      mergeStderr = true;
+      continue;
+    }
     if (token.type === 'word') {
       if (words.length === 0 && isAssignment(token.word)) {
         return { ok: false, error: unsupported(MSG.assignment) };
@@ -317,9 +347,14 @@ export function parse(line: string): ParseResult {
       lastOp = null;
       continue;
     }
-    if (words.length === 0) return { ok: false, error: syntaxError(token.op) };
-    commands.push({ words });
+    if (words.length === 0)
+      return {
+        ok: false,
+        error: mergeStderr ? unsupported(MSG.loneRedirect) : syntaxError(token.op),
+      };
+    commands.push(command());
     words = [];
+    mergeStderr = false;
     lastOp = token.op;
     if (token.op !== '|') {
       items.push({ connector, pipeline: { commands } });
@@ -328,8 +363,9 @@ export function parse(line: string): ParseResult {
     }
   }
 
+  if (words.length === 0 && mergeStderr) return { ok: false, error: unsupported(MSG.loneRedirect) };
   if (words.length > 0) {
-    commands.push({ words });
+    commands.push(command());
     items.push({ connector, pipeline: { commands } });
   } else if (lastOp === '|' || lastOp === '&&') {
     return { ok: false, error: unsupported(MSG.incomplete(lastOp)) };

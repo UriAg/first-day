@@ -16,11 +16,12 @@ export class Io {
     this.write('stderr', text);
   }
 
-  write(stream: OutputChunk['stream'], text: string): void {
+  /** `at`: simulated time the text appears (see `OutputChunk.at`). */
+  write(stream: OutputChunk['stream'], text: string, at?: number): void {
     if (text === '') return;
     const last = this.chunks[this.chunks.length - 1];
-    if (last?.stream === stream) last.text += text;
-    else this.chunks.push({ stream, text });
+    if (last?.stream === stream && last.at === at) last.text += text;
+    else this.chunks.push(at === undefined ? { stream, text } : { stream, text, at });
   }
 
   text(stream: OutputChunk['stream']): string {
@@ -37,6 +38,8 @@ export interface CommandContext {
   stdin: string | null;
   /** false if output goes to a pipe (for example, `ls` switches to one entry per line). */
   stdoutIsTTY: boolean;
+  /** false if stderr goes into a pipe (`2>&1 |`). */
+  stderrIsTTY: boolean;
   externals: Readonly<Record<string, ExternalCommand>>;
 }
 
