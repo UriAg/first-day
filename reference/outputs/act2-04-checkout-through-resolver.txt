@@ -1,0 +1,5 @@
+$ for i in 1 2 3; do curl -s -o /dev/null -w '%{http_code}\n' -X POST localhost/api/checkout; sleep 2; done
+201
+201
+201
+[exit 0]

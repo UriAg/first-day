@@ -1,0 +1,26 @@
+# Recreating lumen-api with `docker compose up -d` after a .env change (stack already running).
+# nginx uses a static `proxy_pass http://api:3000/api/;` (resolved when nginx starts).
+$ docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' lumen-api
+172.18.0.4
+$ docker compose up -d
+ Container lumen-db Running 
+ Container lumen-web Running 
+ Container lumen-worker Running 
+ Container lumen-redis Running 
+ Container lumen-api Recreate 
+ Container lumen-api Recreated 
+ Container lumen-api Starting 
+ Container lumen-migrations Starting 
+ Container lumen-api Started 
+ Container lumen-migrations Started 
+$ docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' lumen-api
+172.18.0.4
+$ curl -s -o /dev/null -w '%{http_code}\n' -X POST localhost/api/checkout   (x4, 3 s apart)
+201
+201
+201
+201
+# Docker hands a starting container the lowest free address of the network. Here the freed
+# .4 was the lowest, so the new container got it back and the static nginx kept working.
+# When a lower address is free (e.g. one a finished container released), the IP changes and a
+# static proxy_pass keeps the old one: that is why web/default.conf now uses Docker's resolver.

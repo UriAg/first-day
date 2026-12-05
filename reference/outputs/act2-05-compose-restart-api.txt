@@ -1,0 +1,4 @@
+$ docker compose restart api
+ Container lumen-api Restarting 
+ Container lumen-api Started 
+[exit 0]

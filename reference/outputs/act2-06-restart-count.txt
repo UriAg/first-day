@@ -1,0 +1,3 @@
+$ docker inspect -f '{{.RestartCount}} {{.State.Health.Status}}' lumen-api
+0 starting
+[exit 0]

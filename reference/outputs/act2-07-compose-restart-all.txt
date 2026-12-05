@@ -1,0 +1,14 @@
+$ docker compose restart
+ Container lumen-api Restarting 
+ Container lumen-redis Restarting 
+ Container lumen-web Restarting 
+ Container lumen-worker Restarting 
+ Container lumen-db Restarting 
+ Container lumen-migrations Restarting 
+ Container lumen-migrations Started 
+ Container lumen-worker Started 
+ Container lumen-redis Started 
+ Container lumen-web Started 
+ Container lumen-db Started 
+ Container lumen-api Started 
+[exit 0]

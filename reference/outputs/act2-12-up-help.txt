@@ -1,0 +1,10 @@
+$ docker compose up --help | head -8
+Usage:  docker compose up [OPTIONS] [SERVICE...]
+
+Create and start containers
+
+Options:
+      --abort-on-container-exit      Stops all containers if any
+                                     container was stopped. Incompatible
+                                     with -d
+[exit 0]
