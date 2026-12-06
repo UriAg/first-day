@@ -401,3 +401,8 @@ export function flatten(fs: VirtualFS): {
 
 // prod-01's files at Act 6's start, for whoever builds its disk from files (the desktop).
 registerServerFiles('act6', () => flatten(act6Prod().host.fs));
+
+/** staging-01 in an act, as the notebook first reaches it (none before Act 6). */
+export function stagingFor(actId: string): RemoteHost | undefined {
+  return actId === 'act6' ? stagingHost() : undefined;
+}

@@ -14,7 +14,9 @@ import {
   type LumenEvent,
 } from '../chapters/docker';
 import { lumenBuildHooks } from '../chapters/docker/apps/build';
-import { lumenBehaviors } from '../chapters/docker/apps/lumen';
+import { lumenBehaviors, stagingBehaviors } from '../chapters/docker/apps/lumen';
+import { lumenView, type LumenServers } from '../chapters/docker/acts/servers';
+import { applyStagingEffect, isStagingEffect, stagingFor } from '../chapters/docker/world/act6';
 import { baseDirs, baseFiles, baseMeta, serverFiles } from '../chapters/docker/world/files';
 import {
   applyEffect,
@@ -33,6 +35,7 @@ import {
   PROD_01,
   notebookDirs,
   notebookFiles,
+  notebookFilesWithStaging,
   notebookMeta,
 } from '../chapters/docker/world/notebook';
 import {
@@ -74,8 +77,8 @@ import { markNoticeSeen, noticeSeen, storage } from './storage';
 import { Terminal } from './terminal/Terminal';
 import type { AppContext, AppDefinition, DesktopNotification } from './types';
 import { useChatPlayback, useMissions, type PlayedMessage } from './useMissions';
-import { useShellSession } from './useShellSession';
-import type { WorkstationEvent } from '../simulators/ssh';
+import { useShellSession, withServers, type OtherServer } from './useShellSession';
+import type { Workstation, WorkstationEvent } from '../simulators/ssh';
 
 /*
  * The Docker chapter desktop: the notebook Lumen gives the user. What the characters say and
@@ -134,6 +137,44 @@ function filesOf(actId: string): VirtualFS {
   return createFS(files, dirs, meta);
 }
 
+/**
+ * staging-01 in an act (Act 6 on), from its saved state after a reload or from the act's
+ * snapshot. null: the act has no second server.
+ */
+function stagingServer(actId: string, slug: string, act: number, seq: number, start: number) {
+  const host = stagingFor(actId);
+  if (!host) return null;
+  const saved = loadServer(slug, act, seq);
+  const docker = saved
+    ? new DockerServer(saved.world, saved.files, stagingBehaviors, saved.effectSeq, lumenBuildHooks)
+    : new DockerServer(
+        host.machine.world,
+        host.machine.host.fs,
+        stagingBehaviors,
+        start,
+        lumenBuildHooks,
+      );
+  return { host, docker };
+}
+
+/** staging-01's story effects (Caro's orders, Nico's wipe), newer than the last one applied. */
+function applyStagingEffects(staging: OtherServer, transcript: readonly Entry[]): void {
+  const { host, docker } = staging;
+  for (const entry of transcript) {
+    if (entry.kind !== 'effect' || entry.seq <= docker.effectSeq) continue;
+    docker.effectSeq = entry.seq;
+    if (!isStagingEffect(entry.effect)) continue;
+    const machine = {
+      ...host.machine,
+      world: docker.world,
+      host: { ...host.machine.host, fs: docker.files },
+    };
+    const next = applyStagingEffect(machine, entry.effect);
+    docker.replaceWorld(next.world);
+    docker.replaceFiles(next.host.fs);
+  }
+}
+
 /** Seq of the last act close in the transcript: effects after it belong to the current act. */
 function lastActStart(transcript: readonly Entry[]): number {
   let seq = 0;
@@ -174,6 +215,9 @@ interface TerminalAppProps extends AppContext {
   onInterrupted: () => void;
   /** Id of the current act: the last login `ssh` shows depends on it. */
   actId: string;
+  /** The other servers the notebook reaches (staging-01 from Act 6). */
+  others: () => OtherServer[];
+  onWorkstation: (ws: Workstation) => void;
 }
 
 const FOLLOW_NOTICE = 'docker.follow';
@@ -192,14 +236,22 @@ function TerminalApp({
   stop,
   onInterrupted,
   actId,
+  others,
+  onWorkstation,
 }: TerminalAppProps) {
   const session = useShellSession({
     server,
     ...SESSION,
+    // From Act 6 the notebook's `~/.ssh/config` has the `staging-01` alias too.
+    local: stagingFor(actId)
+      ? { ...SESSION.local, files: notebookFilesWithStaging }
+      : SESSION.local,
     ssh: { ...SESSION.ssh, lastLogin: lastLoginOf(actId) },
     onEvents,
     onOutput,
     stop,
+    others,
+    onWorkstation,
   });
   const { prompt, run: runLine, busy, interrupt: stopStream, pollOutput, complete, eof } = session;
   // The first follow stream of the chapter gets a Primer Día strip over the window (script, M1.5).
@@ -295,7 +347,7 @@ export function DockerDesktop({
 
   const missions = useMissions(dockerChapter, {
     // Read only from callbacks, after `server` exists.
-    world: (): DockerWorld => server.world,
+    world: (): DockerWorld => engineView(),
     now: () => clock.now(),
     storage: storage(),
   });
@@ -347,10 +399,53 @@ export function DockerDesktop({
     );
   });
 
+  // staging-01 (Act 6 on): a second server with its own world and disk, saved apart.
+  const stagingSlug = `${serverSlug}-staging`;
+  const [staging, setStaging] = useState<OtherServer | null>(() =>
+    playground
+      ? null
+      : stagingServer(
+          currentAct(dockerChapter, state).id,
+          stagingSlug,
+          state.act,
+          missions.resume ? state.seq : -1,
+          lastActStart(state.transcript),
+        ),
+  );
+  const stagingRef = useRef(staging);
+  useEffect(() => {
+    stagingRef.current = staging;
+  }, [staging]);
+  const others = useCallback(() => (stagingRef.current ? [stagingRef.current] : []), []);
+
+  // What the engine sees: both servers and where the last Terminal used is (script, section 9).
+  // Callbacks read the ref (the latest at once); rendering reads the state.
+  const lastWorkstation = useRef<Workstation | null>(null);
+  const [terminalWs, setTerminalWs] = useState<Workstation | null>(null);
+  const onWorkstation = useCallback((ws: Workstation) => {
+    lastWorkstation.current = ws;
+    setTerminalWs(ws);
+  }, []);
+  const viewOf = useCallback(
+    (ws: Workstation | null, second: OtherServer | null): DockerWorld => {
+      if (ws) return lumenView(withServers(ws, server, second ? [second] : []));
+      const lumen: LumenServers = {
+        prod: { world: server.world, fs: server.files },
+        ...(second ? { staging: { world: second.docker.world, fs: second.docker.files } } : {}),
+        terminal: { cwd: '/home/dev' },
+      };
+      return { ...server.world, lumen } as DockerWorld;
+    },
+    [server],
+  );
+  const engineView = (): DockerWorld => viewOf(lastWorkstation.current, stagingRef.current);
+
   // World effects (Lucía edits `.env`): applied to the server's disk as the transcript gets them.
   useEffect(() => {
-    if (!playground) server.applyEffects(state.transcript, applyEffect, applyWorldEffect);
-  }, [server, state.transcript, playground]);
+    if (playground) return;
+    server.applyEffects(state.transcript, applyEffect, applyWorldEffect);
+    if (staging) applyStagingEffects(staging, state.transcript);
+  }, [server, staging, state.transcript, playground]);
 
   // When each effect happened, for the Wiki's "Última edición" (kept across reloads).
   const [effectTimes, setEffectTimes] = useState<EffectTimes>(() =>
@@ -387,22 +482,33 @@ export function DockerDesktop({
   );
 
   useEffect(() => {
-    const save = () =>
+    const save = () => {
       saveServer(serverSlug, {
         act: playground ? 0 : state.act,
         world: server.world,
         files: server.files,
         effectSeq: server.effectSeq,
       });
+      if (staging) {
+        saveServer(stagingSlug, {
+          act: state.act,
+          world: staging.docker.world,
+          files: staging.docker.files,
+          effectSeq: staging.docker.effectSeq,
+        });
+      }
+    };
+    // Every server goes on with the same clock; their events reach the missions together.
+    const tick = () => [...server.tick(clock.now()), ...(staging?.docker.tick(clock.now()) ?? [])];
     // An act that starts later than the previous one ended (Act 2: the next morning) moves
     // the clock to its own start; otherwise the server would wait for the clock to get there.
     clock.advanceTo(server.world.now);
-    report(server.tick(clock.now()));
+    report(tick());
     let ticks = 0;
     const timer = setInterval(() => {
       // Conditions are checked on every tick too, for changes that happen on their own (with the
       // events of what happened meanwhile: an OOM kill, a restart by the policy).
-      report(server.tick(clock.now()));
+      report(tick());
       if (++ticks % 5 === 0) save();
     }, 1_000);
     window.addEventListener('pagehide', save);
@@ -411,7 +517,7 @@ export function DockerDesktop({
       window.removeEventListener('pagehide', save);
       save();
     };
-  }, [server, clock, report, state.act, serverSlug, playground]);
+  }, [server, staging, clock, report, state.act, serverSlug, stagingSlug, playground]);
 
   const reportOne = useCallback((event: LumenEvent) => report([event]), [report]);
   const interrupted = useCallback(() => report([{ type: 'terminal.interrupted' }]), [report]);
@@ -445,6 +551,7 @@ export function DockerDesktop({
     if (state.act > serverAct && !previous?.flowsIntoNext) {
       const act = currentAct(dockerChapter, state);
       server.reset(act.initialState(), filesOf(act.id), lastActStart(state.transcript));
+      setStaging(stagingServer(act.id, stagingSlug, state.act, -1, lastActStart(state.transcript)));
       if (act.intro) {
         const body = `${act.intro} · ${act.title}`;
         setNotifications((prev) => [
@@ -553,7 +660,8 @@ export function DockerDesktop({
 
   // --- Mission state for the UI --------------------------------------------------------------
 
-  const world = server.world;
+  // Both servers and the Terminal, as the engine sees them (questions open on staging-01 too).
+  const world = playground ? server.world : viewOf(terminalWs, staging);
   const act = currentAct(dockerChapter, state);
   const mission = playground ? undefined : currentMission(dockerChapter, state);
   const ctx = context(state, world);
@@ -849,6 +957,8 @@ export function DockerDesktop({
             stop={stop}
             onInterrupted={interrupted}
             actId={playground ? dockerPlayground.id : act.id}
+            others={others}
+            onWorkstation={onWorkstation}
           />
         ),
       },
@@ -920,6 +1030,7 @@ export function DockerDesktop({
             onRestartAct={() => {
               restart();
               server.reset(act.initialState(), filesOf(act.id), state.seq);
+              setStaging(stagingServer(act.id, stagingSlug, state.act, -1, state.seq));
             }}
             onStepClick={pointAt}
             onTab={onTab}
@@ -948,6 +1059,10 @@ export function DockerDesktop({
     ],
     [
       server,
+      others,
+      onWorkstation,
+      stagingSlug,
+      setStaging,
       world,
       terminalEvents,
       terminalOutput,
