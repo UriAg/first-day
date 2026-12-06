@@ -1,0 +1,3 @@
+$ echo N | docker image prune -a
+WARNING! This will remove all images without at least one container associated to them.
+Are you sure you want to continue? [y/N] [exit 0]

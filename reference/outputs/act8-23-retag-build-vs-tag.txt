@@ -1,0 +1,40 @@
+# Engine 29.10.1, containerd image store (Docker-in-Docker). Where untagged images come from.
+
+$ docker build -q .            # no -t
+$ docker images -a
+IMAGE           ID             DISK USAGE   CONTENT SIZE   EXTRA
+alpine:3.20     d9e853e87e55       12.2MB         3.71MB   U
+lumen-api:old   46f4a61c0328       18.1MB         6.64MB
+mysql:8.0       7dcddc01f13b        1.1GB          249MB
+redis:7.2       8ee762cfc4d7        169MB         45.6MB
+<untagged>      4a4ac8f5b7e1       18.1MB         6.64MB
+# A build without -t: listed by `-a` and by `--filter dangling=true`.
+
+$ docker build -q -t t:x .     # first build
+sha256:80ad9a8421356c428d52dbada041b24e45d3d31a0e1702e3e74623a2db90bcd6
+$ docker build -q -t t:x .     # second build, same tag, different content
+sha256:c7176d9677635b64fd59607c01e3a84e39f609be3c4281d994be14fdbc8edbe2
+$ docker images --filter dangling=true
+IMAGE        ID             DISK USAGE   CONTENT SIZE   EXTRA
+<untagged>   4a4ac8f5b7e1       18.1MB         6.64MB
+# A build with -t over an existing tag does NOT leave the previous image untagged: 80ad9a84… is
+# gone (same result when a running container still used the previous image: `docker ps` then
+# shows that container's IMAGE as the short ID). The same holds with the verbose build output
+# (`naming to docker.io/library/t:y` … `unpacking to docker.io/library/t:y`).
+
+$ docker tag alpine:3.20 t:x   # moving a tag with `docker tag`
+$ docker images --filter dangling=true
+IMAGE        ID             DISK USAGE   CONTENT SIZE   EXTRA
+<untagged>   c7176d967763       18.1MB         6.64MB
+<untagged>   4a4ac8f5b7e1       18.1MB         6.64MB
+# `docker tag` moving the only tag leaves the previous image as <untagged>.
+
+$ docker image prune           # answered y
+WARNING! This will remove all dangling images.
+Are you sure you want to continue? [y/N] Deleted Images:
+untagged: sha256:4ba11a7d03a62fc0e78bd2ec87e27235ea3281f102b13326e0405db8b8f0e8ab
+deleted: sha256:4ba11a7d03a62fc0e78bd2ec87e27235ea3281f102b13326e0405db8b8f0e8ab
+deleted: sha256:f074998e67719861218b7302a21af10116a179dac59f888f2cbbf8cc6735ebe7
+
+Total reclaimed space: 2.661kB
+# Per pruned image: an `untagged:` line and `deleted:` lines (the image and its manifest).

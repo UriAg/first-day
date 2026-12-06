@@ -1,0 +1,2 @@
+$ docker stop -t 1 noisy >/dev/null; docker logs --tail 2 noisy
+[exit 0]

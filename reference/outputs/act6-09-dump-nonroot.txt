@@ -1,0 +1,6 @@
+$ docker exec lumen-db sh -c 'exec mysqldump --single-transaction -ulumen -p"$MYSQL_PASSWORD" --databases lumen' > /w/dump-nonroot.sql; echo exit-of-pipeline; ls -l /w/dump-nonroot.sql
+mysqldump: [Warning] Using a password on the command line interface can be insecure.
+mysqldump: Error: 'Access denied; you need (at least one of) the PROCESS privilege(s) for this operation' when trying to dump tablespaces
+exit-of-pipeline
+-rw-r--r--    1 root     root          2847 Dec  6 16:54 /w/dump-nonroot.sql
+[exit 0]

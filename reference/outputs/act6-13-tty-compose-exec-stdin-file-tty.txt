@@ -1,0 +1,3 @@
+$ docker compose exec db mysql -uroot -pdemo-root-pass < /w/dump-good.sql   (in a terminal)
+cannot attach stdin to a TTY-enabled container because stdin is not a terminal
+[exit 0]

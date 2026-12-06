@@ -1,0 +1,5 @@
+$ docker exec lumen-db mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" --databases lumen > /w/dump-empty.sql; echo "exit $?"; ls -l /w/dump-empty.sql
+Enter password: mysqldump: Got error: 1045: Access denied for user 'root'@'localhost' (using password: NO) when trying to connect
+exit 2
+-rw-r--r--    1 root     root             0 Dec  6 16:54 /w/dump-empty.sql
+[exit 0]

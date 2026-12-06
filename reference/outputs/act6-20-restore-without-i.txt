@@ -1,0 +1,5 @@
+$ docker exec restore-test mysql -uroot -pdemo-test < /w/dump-good.sql; docker exec restore-test mysql -uroot -pdemo-test -e "SELECT COUNT(*) FROM lumen.orders"
+mysql: [Warning] Using a password on the command line interface can be insecure.
+mysql: [Warning] Using a password on the command line interface can be insecure.
+ERROR 1049 (42000) at line 1: Unknown database 'lumen'
+[exit 1]

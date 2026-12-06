@@ -1,0 +1,3 @@
+$ docker inspect lumen-redis --format "{{json .Mounts}}"
+[{"Type":"volume","Name":"5970b717a548e576caeb4a3c96d346baf0cff5d19fc304f203ebd238a19802bd","Source":"/var/lib/docker/volumes/5970b717a548e576caeb4a3c96d346baf0cff5d19fc304f203ebd238a19802bd/_data","Destination":"/data","Driver":"local","Mode":"","RW":true,"Propagation":""}]
+[exit 0]

@@ -1,0 +1,5 @@
+$ ls -l $(docker inspect lumen-api --format "{{.LogPath}}"); ls -ld /var/lib/docker /var/lib/docker/containers
+-rw-r-----    1 root     root        125324 Dec  6 16:56 /var/lib/docker/containers/486b851951718f32ed9a01485ced1d130e7b56bbdb0ef92f7404ee2f5f12581b/486b851951718f32ed9a01485ced1d130e7b56bbdb0ef92f7404ee2f5f12581b-json.log
+drwx--x---   13 root     root          4096 Dec  6 16:54 /var/lib/docker
+drwx--x---    3 root     root          4096 Dec  6 16:56 /var/lib/docker/containers
+[exit 0]

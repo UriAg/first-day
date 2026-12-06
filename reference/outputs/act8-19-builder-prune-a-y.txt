@@ -1,0 +1,11 @@
+$ docker builder prune -a -f
+ID						RECLAIMABLE	SIZE		LAST ACCESSED
+spnprc3sockace4ort2b6847f*              	true 		8.192kB   	21 seconds ago
+iwaq9saozjnx86dfin7ivi5lj*              	true 	8.192kB   	21 seconds ago
+0p92e1dtiderijkzhzshbyzon               	true 	8.294kB   	21 seconds ago
+dzqr2eg8yflgfgi4zhx7mtg3d               	true 	8.293kB   	21 seconds ago
+bd6oaj8t4mgo1a5a1ns696210*              	true 	4.096kB   	21 seconds ago
+pv8q0tfjwe7nu3vpfzfliutus               	true 	6.012MB   	21 seconds ago
+n9dsv6ydj29pa8rde6ii6gtnu               	true 	3.63MB    	21 seconds ago
+Total:	9.679MB
+[exit 0]

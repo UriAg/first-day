@@ -1,0 +1,6 @@
+$ docker compose ps --orphans=false
+NAME           IMAGE         COMMAND         SERVICE   CREATED         STATUS                           PORTS
+lumen-api      alpine:3.20   "sleep 36000"   api       2 seconds ago   Up 1 second (health: starting)   
+lumen-db       alpine:3.20   "sleep 36000"   db        2 seconds ago   Up 1 second                      
+lumen-worker   alpine:3.20   "sleep 36000"   worker    2 seconds ago   Up 1 second                      
+[exit 0]

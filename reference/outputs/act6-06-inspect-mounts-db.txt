@@ -1,0 +1,3 @@
+$ docker inspect lumen-db --format "{{json .Mounts}}"
+[{"Type":"bind","Source":"/w/staging/seed","Destination":"/docker-entrypoint-initdb.d","Mode":"ro","RW":false,"Propagation":"rprivate"},{"Type":"volume","Name":"lumen_db-data","Source":"/var/lib/docker/volumes/lumen_db-data/_data","Destination":"/var/lib/mysql","Driver":"local","Mode":"rw","RW":true,"Propagation":""}]
+[exit 0]

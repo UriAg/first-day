@@ -1,0 +1,31 @@
+$ docker system df -v
+Images space usage:
+
+REPOSITORY   TAG       IMAGE ID       CREATED                  SIZE      SHARED SIZE   UNIQUE SIZE   CONTAINERS
+lumen-api    old       c5a802a80e66   Less than a second ago   18.1MB    12.1MB        6.02MB        0
+redis        7.2       8ee762cfc4d7   12 days ago              169MB     0B            168.8MB       0
+mysql        8.0       7dcddc01f13b   7 months ago             1.1GB     0B            1.101GB       0
+alpine       3.20      d9e853e87e55   7 months ago             12.2MB    12.1MB        81.46kB       1
+
+Containers space usage:
+
+CONTAINER ID   IMAGE         COMMAND                  LOCAL VOLUMES   SIZE      CREATED         STATUS         NAMES
+486b85195171   alpine:3.20   "sh -c 'while true; …"   0               4.1kB     8 seconds ago   Up 8 seconds   lumen-api
+
+Local Volumes space usage:
+
+VOLUME NAME                                                        LINKS     SIZE
+ea9140ecc7785024aa2932796ddc19e3eec863692435e9ecf6e18f85fcbd8e8f   0         0B
+restore-data                                                       0         210.5MB
+
+Build cache usage: 9.679MB
+
+CACHE ID       CACHE TYPE     SIZE      CREATED                  LAST USED                USAGE     SHARED
+0p92e1dtider   regular        8.29kB    1 second ago             Less than a second ago   1         false
+n9dsv6ydj29p   regular        3.63MB    1 second ago             Less than a second ago   1         true
+dzqr2eg8yflg   regular        8.29kB    Less than a second ago   Less than a second ago   1         true
+bd6oaj8t4mgo   source.local   4.1kB     2 seconds ago            Less than a second ago   2         false
+pv8q0tfjwe7n   regular        6.01MB    1 second ago             Less than a second ago   2         true
+iwaq9saozjnx   source.local   8.19kB    1 second ago             Less than a second ago   2         false
+spnprc3socka   source.local   8.19kB    2 seconds ago            Less than a second ago   2         false
+[exit 0]

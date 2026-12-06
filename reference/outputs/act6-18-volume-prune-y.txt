@@ -1,0 +1,6 @@
+$ docker volume prune -f
+Deleted Volumes:
+be2d3f6375986b591c4346cf94e1bce3c839c2a86e6e9151dc22786b608bc9e6
+
+Total reclaimed space: 0B
+[exit 0]

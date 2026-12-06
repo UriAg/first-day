@@ -1,0 +1,2 @@
+$ docker cp lumen-db:/tmp/inside.sql /w/inside.sql
+[exit 0]

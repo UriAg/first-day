@@ -1,0 +1,4 @@
+$ docker start lumen-web
+Error response from daemon: No such container: lumen-web
+failed to start containers: lumen-web
+[exit 1]

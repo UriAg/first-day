@@ -1,0 +1,7 @@
+$ docker network inspect lumen_default --format "{{range .Containers}}{{.Name}} {{.IPv4Address}}{{println}}{{end}}"
+lumen-db 172.19.0.2/16
+lumen-recos-1 172.19.0.5/16
+lumen-api 172.19.0.4/16
+lumen-worker 172.19.0.3/16
+
+[exit 0]

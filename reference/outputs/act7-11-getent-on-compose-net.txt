@@ -1,0 +1,5 @@
+$ docker exec lumen-api getent hosts lumen-recos-1 recos db
+172.19.0.5        lumen-recos-1  lumen-recos-1
+172.19.0.5        recos  recos
+172.19.0.2        db  db
+[exit 0]

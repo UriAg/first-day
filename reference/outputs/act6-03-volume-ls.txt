@@ -1,0 +1,5 @@
+$ docker volume ls
+DRIVER    VOLUME NAME
+local     5970b717a548e576caeb4a3c96d346baf0cff5d19fc304f203ebd238a19802bd
+local     lumen_db-data
+[exit 0]

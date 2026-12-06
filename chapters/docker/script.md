@@ -1,8 +1,8 @@
 # Chapter 1 — Docker: "Primer día en Lumen"
 
-> Chapter script. **Version 0.9 — iteration 8 (Acts 4 and 5 executable detail)** (see the [iteration log](iterations.md)).
+> Chapter script. **Version 0.10 — iteration 9 (Acts 6, 7 and 8 executable detail)** (see the [iteration log](iterations.md)).
 > Follows the [chapter template](../../docs/content/chapter-template.md) and the [teaching principles](../../docs/content/teaching-principles.md).
-> MVP = Acts 1 to 3. Acts 4 and 5 are written in executable detail (sections 5 and 6); Acts 6 to 8 are sketched for the following deliveries (section 8).
+> MVP = Acts 1 to 3. Acts 4 and 5 are written in executable detail in sections 5 and 6, and Acts 6, 7 and 8 in sections 9, 10 and 11 (after the command list, section 7, and the field notes, section 8, so the numbers the code cites do not move).
 > Basis: [research](research.md) + real production experience as reinforcement.
 > The prose is in English. What the user sees (chat messages, UI, Wiki) is quoted in Spanish, as it appears on the website.
 
@@ -41,14 +41,14 @@ How it works:
 
 Started with Docker Compose from `/srv/lumen` (project `lumen`). Services have an explicit `container_name`, a common practice on real servers that also simplifies the names:
 
-| Service      | Container          | Image               | What it does                                           | Ports           | Notes                                                            |
-| ------------ | ------------------ | ------------------- | ------------------------------------------------------ | --------------- | ---------------------------------------------------------------- |
-| `web`        | `lumen-web`        | `lumen-web:4f2a91c` | nginx serving the front end (Vue) and proxying the API | `80:80`         | `restart: unless-stopped`; no healthcheck                        |
-| `api`        | `lumen-api`        | `lumen-api:4f2a91c` | Backend (NestJS)                                       | internal `3000` | `restart: unless-stopped`; healthcheck `/health` (the only one)  |
-| `worker`     | `lumen-worker`     | `lumen-api:4f2a91c` | Processes queues: emails and invoices                  | —               | `restart: unless-stopped`; no healthcheck; `mem_limit: 256m`     |
-| `redis`      | `lumen-redis`      | `redis:7.2`         | Queues                                                 | —               | `restart: unless-stopped`; no healthcheck                        |
-| `db`         | `lumen-db`         | `mysql:8.0`         | Database                                               | —               | `restart: unless-stopped`; no healthcheck; volume `lumen_dbdata` |
-| `migrations` | `lumen-migrations` | `lumen-api:4f2a91c` | Runs migrations and exits                              | —               | `restart: "no"`; no healthcheck; `Exited (0)`: normal            |
+| Service      | Container          | Image               | What it does                                           | Ports           | Notes                                                                         |
+| ------------ | ------------------ | ------------------- | ------------------------------------------------------ | --------------- | ----------------------------------------------------------------------------- |
+| `web`        | `lumen-web`        | `lumen-web:4f2a91c` | nginx serving the front end (Vue) and proxying the API | `80:80`         | `restart: unless-stopped`; no healthcheck                                     |
+| `api`        | `lumen-api`        | `lumen-api:4f2a91c` | Backend (NestJS)                                       | internal `3000` | `restart: unless-stopped`; healthcheck `/health` (the only one)               |
+| `worker`     | `lumen-worker`     | `lumen-api:4f2a91c` | Processes queues: emails and invoices                  | —               | `restart: unless-stopped`; no healthcheck; `mem_limit: 256m`                  |
+| `redis`      | `lumen-redis`      | `redis:7.2`         | Queues                                                 | —               | `restart: unless-stopped`; no healthcheck; anonymous volume at `/data` (D134) |
+| `db`         | `lumen-db`         | `mysql:8.0`         | Database                                               | —               | `restart: unless-stopped`; no healthcheck; volume `lumen_dbdata`              |
+| `migrations` | `lumen-migrations` | `lumen-api:4f2a91c` | Runs migrations and exits                              | —               | `restart: "no"`; no healthcheck; `Exited (0)`: normal                         |
 
 - Network: `lumen_default`, created implicitly by Compose. Seeded for the Act 7 incident.
 - Files: `/srv/lumen/compose.yaml` and `/srv/lumen/.env`.
@@ -1379,7 +1379,7 @@ Act 2's conventions apply unless stated here: where a command counts (aliases, I
 - **Worker applied.** `lumen-worker` is running (not `restarting`), carries the Compose labels of project `lumen` and service `worker`, its ID differs from the one it had at the M3.4 trigger, and its `HostConfig.Memory` is `536870912` (512 MiB). Any Compose route counts: `up -d`, `up -d worker`, `--force-recreate`, `rm -f` + `up -d`. A `docker update --memory` on the old container does not.
 - **Questions checked against live state.** Some correct options are computed when the user answers, from what the user saw (the last relevant output on screen) or from the world: stated per question.
 - **Values seen.** Gates that need a value (`RestartCount`, `OOMKilled`, `llen`, a `stats` row) read it from the command's output on screen, as M2.1 reads the error line; a pipe or a `-f` template counts if the value was printed.
-- **`redis-cli` counts** through `docker exec lumen-redis redis-cli …`, `docker compose exec redis redis-cli …` (Compose's `exec` allocates a TTY by default, so it prints `(integer) N`), or inside `docker exec -it lumen-redis sh`.
+- **`redis-cli` counts** through `docker exec lumen-redis redis-cli …`, `docker compose exec redis redis-cli …` (Compose's `exec` allocates a TTY unless stdout is not a terminal, so it prints `(integer) N` on screen and the bare value when piped, as in `… | grep`; D161), or inside `docker exec -it lumen-redis sh`.
 
 **Guards** (same mechanics as Act 2: the whole line does not run, the Terminal prints `simulador: Lucía te frenó antes de que corriera: no se ejecutó.`, exit code 1, and Lucía's message goes to Charla; global Compose options skipped; the first match answers):
 
@@ -1574,7 +1574,7 @@ Act 2's conventions apply unless stated here: where a command counts (aliases, I
   - `docker compose up -d worker` in the Terminal (TTY): Compose's live progress with two lines, `lumen-redis` (its dependency) `Running` and `lumen-worker` through `Recreate` → `Starting` → `✔ … Started`; the header reads `[+] up 1/2` while the worker is in progress and `[+] up 2/2` at the end (act3-20). Without a TTY, the plain lines ` Container lumen-redis Running`, ` Container lumen-worker Recreate`, `Recreated`, `Starting`, `Started` (act3-19, reference 48). A worker that was `Exited` needs no stop, so its `Recreate` is shorter; one still in its scheduled run is stopped first (SIGTERM, ~300 ms). After `rm -f`, `Creating` → `Created` → `Starting` → `Started` (reference act2-11's shape).
   - `docker compose up -d`: `lumen-redis`, `lumen-db`, `lumen-web` and `lumen-api` `Running`, `lumen-worker` recreated, `lumen-migrations` `Starting` → `Started`; `[+] up 6/6`.
   - After the recreation: a new CONTAINER ID; `docker inspect -f '{{.HostConfig.Memory}} {{.HostConfig.MemorySwap}}' lumen-worker` → `536870912 1073741824` (act3-19: with only a memory limit set, the daemon allows swap up to twice that); `{{.HostConfig.RestartPolicy.Name}}` → `unless-stopped` (even after `update --restart=no` on the old one); `{{.RestartCount}}` → `0`; the logs start with the new start-up (the night's runs left with the old container).
-  - `docker exec lumen-redis redis-cli llen queue:emails` (no TTY) prints the bare number, `289`; with `-t` or `-it` (or inside `docker exec -it lumen-redis sh`, or through `docker compose exec redis …`), `(integer) 289` (act3-31, act3-32).
+  - `docker exec lumen-redis redis-cli llen queue:emails` (no TTY) prints the bare number, `289`; with `-t` or `-it` (or inside `docker exec -it lumen-redis sh`, or through `docker compose exec redis …` printing to the screen), `(integer) 289` (act3-31, act3-32). `docker compose exec redis redis-cli llen queue:emails | grep …`: no TTY (stdout is a pipe), so the bare `289` (D161).
   - `docker stats --no-stream` after the batch (rows in `docker ps` order, newest first; NET I/O and BLOCK I/O are implementation data):
 
     ```
@@ -1804,6 +1804,7 @@ Lucía asks the user to fix the Wiki: the reward is knowing more than the docume
 The bounded playground of principle 17. **Outside the story:** Primer Día runs it; characters are silent.
 
 - **How you get there:** the act card's _"Ir al Playground"_, or the Docker course in the catalog (a _"Playground"_ button once Act 3 is complete).
+- **Three milestones** (iteration 9, D126): this section describes the first Playground, Act 3's end. Completing Act 5 moves the Playground to **Act 5's canonical end** (section 6, "The Playground after Act 5") and completing Act 8 to **Act 8's** (section 11, "The Playground after Act 8"). The button always opens the furthest milestone completed; the rules below (no missions, no guards, "Reiniciar el servidor", the Map fully revealed, every Manual entry unlocked so far) apply to all three. A saved Playground server from an earlier milestone is kept until the user resets it, with a Primer Día strip on entering: _"Hay un Playground más nuevo: «Reiniciar el servidor» te lleva al final del Acto <n>."_
 - **Initial state: the canonical end of Act 3**, not the user's own end state. It is deterministic (the same for every user, testable) and never broken. Pinned snapshot, Wednesday **09:30:00** (the clock then runs in real time):
   - **`compose.yaml`:** `mem_limit: 512m` in `worker`, nothing else changed; its mtime is **Wednesday 09:10** (Lucía's edit; `ls -l` shows it). `.env` as Act 2 left it.
   - **`lumen-worker`:** recreated with **`docker compose up -d worker`** at **09:12:00** (the canonical path: only the worker was touched). New ID, 512 MiB (`536870912 1073741824`), `unless-stopped`, `RestartCount` 0, `Up 18 minutes`. Its logs hold only this container's life: the start-up at 09:12:00, `Processing invoice batch (5000 items)...` at 09:12:01, `Invoice batch done: 5000 invoices` at 09:12:41, the backlog's `Sent 25 order confirmation emails` lines every 5 s from 09:12:46 (the last with the remainder) and then the 15-minute cycle (09:15, 09:30). The night's runs are gone with the old container.
@@ -1990,7 +1991,7 @@ Same server as the Playground's snapshot (Act 3's canonical end), plus what the 
 - **How Lumen builds (decided in this iteration).** Lumen has **no registry**. Images are built on prod-01 from a clone of Lumen's **monorepo** (`api/` and `web/`; that is why `lumen-api` and `lumen-web` share the commit SHA `4f2a91c`) at `/srv/build/lumen`, owner `dev`. The build cache of prod-01 therefore holds the layers of every previous build. Section 0's line about the images was reworded accordingly. Moving an image to another machine is done with `docker save | ssh … docker load` (told, never simulated). The v1 images were built on **Friday 5 December, 18:05** (the last deploy).
 - **Containers at 09:30** (the Playground's, a day later; Docker's own duration wording): `lumen-api` `Up 2 days (healthy)` (Tuesday 09:31; Docker rounds to the nearest hour, and 48 hours or more reads "N days"), `lumen-worker` `Up 24 hours` (Wednesday 09:12, 512 MiB), `lumen-web` `Up 5 days` (Friday's deploy), `lumen-redis` and `lumen-db` `Up 3 weeks`, `lumen-migrations` `Exited (0) 2 days ago` (on `lumen-api:4f2a91c`). `RestartCount` 0 everywhere. No container from `docker run`.
 - **Images at 09:30:** Act 1's (`lumen-api` and `lumen-web` with `4f2a91c` and `latest` on the same ID, plus `9c1d2e0`), `redis:7.2`, `mysql:8.0`. No `nginx` (the Playground's snapshot). `node:20-alpine` is **not** listed by `docker images`, before or after a build: BuildKit resolves it on every build (`load metadata for docker.io/library/node:20-alpine`) and keeps it in its own cache (captured: act4-05).
-- **Every build makes a new image.** Even a build where every step is `CACHED` produces a new image ID (the build records a provenance attestation with its own timestamp; act4-09 and reference README). The engine therefore follows images by **origin** (context folder and commit), never by ID: a tag pointed at a new build leaves the previous image untagged if nothing else points to it.
+- **Every build makes a new image.** Even a build where every step is `CACHED` produces a new image ID (the build records a provenance attestation with its own timestamp; act4-09 and reference README). The engine therefore follows images by **origin** (context folder and commit), never by ID. **A build with `-t` over an existing tag removes the previous image** if that tag was its only name: it is not left untagged, even when a container still uses it (`docker ps` then shows that container's IMAGE as the short ID). Only a build without `-t`, or a `docker tag` that moves an image's only tag, leaves an `<untagged>` image (act8-23, round 2 of iteration 9, D165; this corrects the B8 simulator, which left the old build untagged).
 - **`/srv/lumen/compose.yaml`** = the Playground's file (worker `mem_limit: 512m`) with the three `lumen-api` image lines changed; modified **Wednesday 17:40**:
 
   ```yaml
@@ -2034,6 +2035,20 @@ Same server as the Playground's snapshot (Act 3's canonical end), plus what the 
   ```
 
   Commits pushed during the day (world effects at the stated moments; the clone gets them only with `git pull`): **`c5a09f3`** `api: .dockerignore y build multi-stage` (Nico, end of M4.2) and **`d2f6b18`** `api: instalar con el lockfile (npm ci)` (Nico, end of M5.3, Act 5). Commit messages are in Spanish because Lumen's team writes them so (in-world text).
+
+  **Authors and dates** (D153; what `git log -N` and `git show --stat` print; git's default date format, UTC, `+0000`). The API commits are Nico's; the two that touch the front are Lucía's (Lumen has no front-end developer in the story, and the tech lead doing small front changes is credible in a team this size). No other author appears.
+
+  | Commit    | Author                        | Date (`Date:` line)              |
+  | --------- | ----------------------------- | -------------------------------- |
+  | `9c1d2e0` | `Lucía <lucia@lumen.example>` | `Fri Nov 21 11:40:18 2025 +0000` |
+  | `7d10b3e` | `Nico <nico@lumen.example>`   | `Tue Dec 2 16:05:44 2025 +0000`  |
+  | `4f2a91c` | `Lucía <lucia@lumen.example>` | `Fri Dec 5 17:48:02 2025 +0000`  |
+  | `e03c7a2` | `Nico <nico@lumen.example>`   | `Wed Dec 10 18:22:37 2025 +0000` |
+  | `b81e4d7` | `Nico <nico@lumen.example>`   | `Wed Dec 10 19:10:42 2025 +0000` |
+  | `c5a09f3` | `Nico <nico@lumen.example>`   | the push's moment minus 2 min    |
+  | `d2f6b18` | `Nico <nico@lumen.example>`   | the push's moment minus 2 min    |
+
+  The last two are pushed during the act, so their dates are live (in a jump to Act 5, `c5a09f3` is `Thu Dec 11 09:58:10 2025 +0000`, consistent with B's build at 10:04; in a jump to Act 6 or later, `d2f6b18` is `Thu Dec 11 15:06:31 2025 +0000`). Later acts add their own commits (sections 10 and 11), all Nico's.
 
 - **`/srv/build/lumen/api/` at `b81e4d7`** (`ls -la`): `.env` (**Lucía's leftover**, see below), `.env.example`, `.gitignore`, `Dockerfile`, `README.md`, `package.json`, `package-lock.json`, `src/`, `test/`, `tsconfig.json`. No `node_modules` and no `dist` (prod-01 has no Node: everything Node runs inside the build). Files touched by this morning's pull have mtime Thursday 08:52 (`Dockerfile`, `src/`, `test/`); `package.json` and `package-lock.json`, the pull of 18 November (11:29); the others, the pull of Friday's deploy (Friday 18:05).
   - **`api/.gitignore`:** `node_modules`, `dist`, `.env` (one per line). So `git status` says `nothing to commit, working tree clean` while `.env` sits in the folder: git ignores it, the build does not.
@@ -2108,6 +2123,23 @@ Same server as the Playground's snapshot (Act 3's canonical end), plus what the 
 
     **C** (`d2f6b18`): B with the build stage's two install lines changed to `COPY package.json package-lock.json ./` and `RUN npm ci`.
 
+    **The front's Dockerfile** (`web/Dockerfile`, unchanged since before Act 1; confirmed in iteration 9, D152: it is the two-stage build onto nginx the B8 code already uses). Nobody needs it in a mission; it exists so `cat` and a build from `web/` are honest. It already copies the lockfile and uses `npm ci` (nobody points it out in Act 5; it is there for whoever compares):
+
+    ```dockerfile
+    FROM node:20-alpine AS build
+    WORKDIR /app
+    COPY package.json package-lock.json ./
+    RUN npm ci
+    COPY . .
+    RUN npm run build
+
+    FROM nginx:1.27-alpine
+    COPY default.conf /etc/nginx/conf.d/default.conf
+    COPY --from=build /app/dist /usr/share/nginx/html
+    ```
+
+    `web/` also has a `.dockerignore` (`node_modules`, `dist`, one per line), `default.conf` (the file of section 3), `package.json`, `package-lock.json`, `index.html`, `src/` and `vite.config.ts`. The final image is Alpine with nginx, working directory `/`, user `root`, as Act 1 says; `nginx:1.27-alpine` is resolved by BuildKit and, like `node:20-alpine`, never listed by `docker images`. If the B8 code's file differs in a detail, this text wins.
+
 - **The build cache on prod-01** (what makes `CACHED` appear; BuildKit's real rule: a step is reused when the same instruction, with the same inputs, sits on the same parent):
   - From the v1 builds: `RUN apk add --no-cache curl` on `node:20-alpine`, `WORKDIR /app`, `COPY package.json ./` and **`RUN npm install`**, all created on **Tuesday 18 November, 11:31** (the build after `package.json` last changed; every later build reused them). That install resolved `dbpool-lite` 2.3.1, the newest then. So v1, and A built normally, carry 2.3.1. In `docker history` those rows say `3 weeks ago` all day Thursday (Docker's wording for 21 to 27 days).
   - **A** reuses steps 2–5 (same instructions, same `package.json`, same parent chain as v1) and runs `COPY . .` and `npm run build`.
@@ -2124,7 +2156,8 @@ Same server as the Playground's snapshot (Act 3's canonical end), plus what the 
   - **C (`d2f6b18`)** and **A**: work like v1 (A is never deployed). `/health` 200, `healthy` at the first check, 30 s after start (the deploy command takes about 34 s, act4-27).
   - **The store with B:** the catalog request fails, and the Browser shows the store's error state: _"No pudimos cargar los productos. Probá de nuevo en unos minutos."_ (and checkout fails with Act 2's 500 message).
 - **Who edits files.** As in Acts 2 and 3: Lucía edits `/srv/lumen/.env`; Nico changes the repo (Dockerfile, `.dockerignore`) and pushes; the user pulls, builds, deploys and checks. The shell still has no editor.
-- **Nothing is rotated in the simulation.** The database password rotation Lucía decides on in M4.2 is done "esta noche", outside the acts; `.env` keeps `demo-db-lumen-2024` during Acts 4 and 5.
+- **Nothing is rotated in the simulation.** The database password rotation Lucía decides on in M4.2 is done "esta noche", outside the acts; `.env` keeps `demo-db-lumen-2024` during Acts 4 and 5. (Section 9 says what that night did to the world.)
+- **The Wiki** (D127). Act 4 starts with W1–W4 applied, as the MVP close left it, whether the user played Act 3 or jumped: the Wiki is world state, and the snapshot is canonical. The header reads _"Última edición: hace 1 día"_ (live from Wednesday's close at 09:32). The same rule holds for every later act: each starts with the Wiki edits of every act before it (Act 6: W1–W8; Act 7: W1–W11; Act 8: W1–W12), the header counting from the last of them.
 
 #### The Map in Act 4
 
@@ -2133,7 +2166,7 @@ Act 3's Map (project frame, boxes, `.env` node, host sockets) plus these pieces.
 - **The build bench.** A frame outside the project, _"/srv/build/lumen/api"_, with a `Dockerfile` node. Revealed on the first `cd` into the clone, `ls` of it or build from it. When a listing of the folder shows `.env`, the bench gets a **greyed** `.env` node labelled _"ignorado por git"_ (git does not see it; the build does). Once the clone has `.dockerignore` (after the challenge's pull), a `.dockerignore` node appears next to it, and the `.env` node is crossed out _"no entra: `.dockerignore`"_, **when the user discovers it**: an `ls -la` or `cat .dockerignore` in `api/`, or a build whose `load .dockerignore` line transfers more than `2B`. Not right after the pull.
 - **Layer stacks.** Each image built in the act (and any image the user runs `docker history` on) gets a stack of bars, one per layer, labelled with its instruction. Bars reused from the cache are gray with _"caché · hace 3 semanas"_ (the layer's age); new ones are green with _"nueva"_. Revealed for a built image at the end of its build; for any other image, on its `docker history`. Multi-stage images (B, C) show the build stage as a faded stack beside the final one, with arrows on the three `COPY --from` bars: only those cross.
 - **The leaked file.** When the user sees `.env` inside A (an `ls` of `/app` that lists it, or a `cat /app/.env`), a red chip _"`.env` · contraseñas"_ appears on A's image node. It **pins to A's `COPY . .` bar** once A's stack is on the Map with its instructions (after a `docker history` of A; the build's own stack is enough if the user built A in this session), and never moves to another bar, whatever the user tries: the layer cannot change. Values are never shown on the Map (masked, as in Act 2).
-- **Tags as pointers.** Tag chips on image nodes (Act 1's "same ID" arrows). Moving a tag (`build -t …:latest`, `build -t lumen-api`, `docker tag`) animates the chip from one image to another; an image left with no tag keeps its node, labelled _"sin nombre"_. A dashed ghost node _"staging-01"_ appears at the edge with an arrow from A when Lucía says she shipped it (told, not simulated); it turns gray when she says she deleted it there.
+- **Tags as pointers.** Tag chips on image nodes (Act 1's "same ID" arrows). Moving a tag (`build -t …:latest`, `build -t lumen-api`, `docker tag`) animates the chip from one image to another. When the chip leaves an image that has no other tag: after a `build -t`, the old node fades out (the image is removed, D165); after a `docker tag`, it stays, labelled _"sin nombre"_. A build without `-t` adds a _"sin nombre"_ node. A dashed ghost node _"staging-01"_ appears at the edge with an arrow from A when Lucía says she shipped it (told, not simulated); it turns gray when she says she deleted it there.
 
 #### Act 4 conventions (engine)
 
@@ -2231,7 +2264,7 @@ Act 3's conventions apply unless stated here: where a command counts (aliases, I
   - `docker images` (Engine 29's default view, as act4-05) gains `lumen-api:b81e4d7` with its own ID, no `U` (no container uses it). `docker images lumen-api` (and `docker image ls lumen-api`, `--filter reference='lumen-api:*'`) lists only that repository, **in the same view** (act4-08).
   - `docker build -t lumen-api .` → the same build, `naming to docker.io/library/lumen-api:latest`; `latest` now on A's ID (reaction). `docker tag lumen-api:4f2a91c lumen-api:latest` prints nothing, exit 0.
   - A build without `-t` ends with `naming to moby-dangling@sha256:<64-hex>` / `unpacking to moby-dangling@sha256:<64-hex>` (act4-06); the image is listed only by `docker images -a` (and `--filter dangling=true`), as `<untagged>` (act4-07, act4-08).
-- **Question** (Lucía) _"¡Bien! Una pregunta de las de Lucía: ¿por qué el commit y no `latest`?"_ — options offered once the validation's image exists (and `latest` is back on the v1, if it moved: until then, disabled text _"Primero devolvé `latest` a la v1."_). Option lengths are balanced on purpose (D121).
+- **Question** (Lucía) _"¡Bien! Una pregunta de las de Lucía: ¿por qué el commit y no `latest`?"_ — options offered once the validation's image exists (and `latest` is back on the v1, if it moved: until then, disabled text _"Primero devolvé `latest` a la v1."_). While no image _built from `b81e4d7`_ carries a commit tag, the disabled text is _"Vas a poder responder cuando tengas la imagen construida, con su commit como tag."_ (D151); if both conditions are missing, this one shows. Option lengths are balanced on purpose (D121).
 
   | Option                                                  | Lucía's reply                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
   | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -2246,9 +2279,9 @@ Act 3's conventions apply unless stated here: where a command counts (aliases, I
   2. _"`cd /srv/build/lumen/api` y `git log --oneline -1`: el primer código es el commit. Después, `docker build -t lumen-api:` seguido del commit, un espacio y un punto (el punto es la carpeta actual: lo que el build puede usar)."_
   3. _"El commit es `b81e4d7`. `docker build -t lumen-api:b81e4d7 .` desde `/srv/build/lumen/api` sigue el Dockerfile paso por paso; los que no cambiaron desde la última build dicen `CACHED`. `docker images lumen-api` muestra la nueva al lado de `4f2a91c`. Respuesta: «Porque el commit no cambia; `latest`, sí»."_
 - **Reactions:**
-  - **Another tag:** a build _from `b81e4d7`_ tagged only with something else (`v2`, `nueva`…). Lucía: _"Anda, pero `v2` no le dice a nadie qué commit es. La convención es el commit corto."_ Once.
+  - **Another tag:** a build _from `b81e4d7`_ tagged only with something else (`v2`, `nueva`…). Lucía: _"Anda, pero `<tag>` no le dice a nadie qué commit es. La convención es el commit corto."_, where `<tag>` is the tag the user wrote, in backticks (`lumen-api:v2` → _"Anda, pero `v2` no le dice…"_; with several, the first one). Once. (Settled in iteration 9, D151: the line named `v2` as an example.)
   - **Full SHA:** tagged with the 40-hex SHA. Lucía: _"Vale, pero la convención es el corto: `b81e4d7`. Es el que vas a ver en `git log` y en la wiki."_ Once; it counts.
-  - **Built twice:** a second build of `b81e4d7` with the same tag. Nothing to say in M4.1 (the tag moves to the new image, the old one stays `<untagged>`); the Map labels the old node _"sin nombre"_.
+  - **Built twice:** a second build of `b81e4d7` with the same tag. Nothing to say in M4.1: the tag moves to the new image and the old one is **removed** (it had no other tag), so nothing is left `<untagged>`; the Map fades the old node out (act8-23, D165).
   - Act-wide: `latest` moved, no tag, literal placeholder, build from the wrong folder, guard 5.
 - **Manual:** `docker-build` — _"`docker build`: de un Dockerfile a una imagen"_ · `tags-sha-vs-latest` — _"Tags: el commit y `latest`"_.
 
@@ -2348,7 +2381,7 @@ Act 3's conventions apply unless stated here: where a command counts (aliases, I
   | **No: hay que rotar lo que tenía el `.env`** ✅                | _"Eso. Un secreto que viajó en una imagen se da por filtrado: no sabés quién la copió. La contraseña de la base la cambio yo esta noche. La key de pagos que tiene es la vieja, la que dimos de baja el lunes: esa ya no sirve para nada 😅"_ |
   | Sí: desde afuera de la imagen nadie ve el `.env`               | _"Lo acabás de ver vos con un `docker run` 😉 Cualquiera que tenga la imagen puede."_                                                                                                                                                         |
 
-- **Cleanup step.** After question 2, Lucía: _"La de staging la borro yo. Borrá vos la de acá: `b81e4d7` no tiene que quedar en ningún lado."_ (Map: the staging ghost turns gray.) The mission completes when no image built from `b81e4d7` remains. If one remains untagged (a build without `-t`, or a rebuild that moved the tag), Lucía, once: _"Queda otra de esa misma build, sin nombre: `docker images -a` la muestra."_ **If they were already removed**, she says instead _"Y veo que la de acá ya la borraste 👌"_ and the mission completes. If `rmi` fails because a stopped container uses it, the "container left over" reaction applies.
+- **Cleanup step.** After question 2, Lucía: _"La de staging la borro yo. Borrá vos la de acá: `b81e4d7` no tiene que quedar en ningún lado."_ (Map: the staging ghost turns gray.) The mission completes when no image built from `b81e4d7` remains. If one remains untagged (a build without `-t`, or a rebuild that moved the tag), Lucía, once: _"Queda otra de esa misma build, sin nombre: `docker images -a` la muestra."_ **If they were already removed**, the whole line is replaced (one message, not two) by _"La de staging la borro yo. Y la de acá veo que ya la borraste 👌"_, and the mission completes (D151). If `rmi` fails because a stopped container uses it, the "container left over" reaction applies.
 - **Closing:** Lucía: _"Listo. Dos cosas para la wiki: el `.gitignore` no cuida las imágenes, y lo que entra en una capa no sale más."_ Then Nico pushes `c5a09f3` (world effect) and the act's challenge starts.
 - **Hints:**
   1. _"`COPY . .` copia la carpeta entera que le diste al build. Mirá qué hay en esa carpeta, y después mirá adentro de la imagen: no es lo mismo que lo que ve git."_
@@ -2437,6 +2470,8 @@ Act 3's conventions apply unless stated here: where a command counts (aliases, I
   | **`c5a09f3`** ✅ | —                                   |
   | `4f2a91c`        | _"Esa es la que ya corre."_         |
 
+  **The clone not at `c5a09f3`** (D151). In Act 4 the correct option is always `c5a09f3`: the gate needs an image built from `c5a09f3`, so the clone was at that commit, and it cannot move away from it in this act (`git checkout` is not simulated, and the next commit, `d2f6b18`, is pushed in Act 5). The engine still computes the correct option from `HEAD`, as stated; if `HEAD` ever differed from the commit of the newest image the user looked inside, picking that image's commit gets _"¿Esa es la que construiste recién? Fijate en qué commit está el clon."_ and the question stays open.
+
 - **Reactions** (short, no commands): **built without pulling** (a build while `HEAD` is still `b81e4d7`; guard 6 does not apply, nothing is deployed): _"¿Trajiste el cambio de Nico?"_ Once. **Tagged and not looked at** (an image from `c5a09f3` tagged, 60 s without a look inside): _"¿Y por dentro? 😉"_ Once. Act-wide ones (`latest` moved, literal placeholder, guards 5 and 7).
 
 **Act close: what Nico changed**
@@ -2446,7 +2481,11 @@ The challenge is recall; the new idea of the morning's end, how to keep things o
 - **Chat:**
   1. Nico: _"¿Viste el arreglo? Dos cambios: un `.dockerignore`, y el Dockerfile en dos etapas 🤓"_
   2. Lucía: _"Mirá qué cambió Nico: el `.dockerignore` y el Dockerfile nuevo están en la misma carpeta."_
-- **Question** (Lucía) _"¿Cuál de los dos cambios hace que el `.env` ya no entre?"_ — options offered once the user read the new `.dockerignore` or the new `Dockerfile` after the pull (`cat`, `grep`). Disabled text: _"Vas a poder responder cuando hayas mirado qué cambió Nico."_ Not part of the challenge: the usual three hints apply (1: _"Uno decide qué ve el build; el otro, qué se lleva la imagen final."_; 2: _"`cat .dockerignore` y `cat Dockerfile` en `/srv/build/lumen/api`."_; 3: the answer).
+- **Guide text** (Primer Día, Misión tab; D151): _"Mirá qué cambió Nico y contale a Lucía cuál de los dos cambios deja afuera el `.env`."_
+- **Question** (Lucía) _"¿Cuál de los dos cambios hace que el `.env` ya no entre?"_ — options offered once the user read the new `.dockerignore` or the new `Dockerfile` after the pull (`cat`, `grep`). Disabled text: _"Vas a poder responder cuando hayas mirado qué cambió Nico."_ Not part of the challenge: the usual three hints apply:
+  1. _"Uno decide qué ve el build; el otro, qué se lleva la imagen final."_
+  2. _"`cat .dockerignore` y `cat Dockerfile` en `/srv/build/lumen/api`."_
+  3. _"`cat .dockerignore` muestra `.env` en la lista: el build ya no recibe ese archivo, así que `COPY . .` no lo encuentra. `cat Dockerfile` muestra dos `FROM`: la imagen final arranca de una base limpia y se lleva solo `package.json`, `node_modules` y `dist` con `COPY --from=build`, así que aunque algo se colara en la primera etapa, no viaja. Cada cambio deja afuera el `.env` por su lado. Respuesta: «Los dos, cada uno por su lado»."_ (D151: it was only "the answer".)
 
   | Option                                                   | Lucía's reply                                                                                                                                                                                                                                                    |
   | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -2456,7 +2495,7 @@ The challenge is recall; the new idea of the morning's end, how to keep things o
   | Ninguno: ahora lo saca el `.gitignore`                   | _"El `.gitignore` es para git, ¿te acordás? `docker build` no lo lee."_                                                                                                                                                                                          |
 
 - **Then** (Lucía): _"Y mi `.env` de agosto, borrado de la carpeta. No va más 😅"_ (world effect: `/srv/build/lumen/api/.env` is deleted; the bench's greyed node disappears). Then: _"Buen trabajo. Después del almuerzo, el deploy."_
-- **Primer Día** (outside the story) shows the act card: _"Acto 4 completo · La imagen de la v2"_, the list _"Lo que aprendiste"_ with the act's Manual entries, and buttons _"Repasar el Manual"_, _"Ir al Playground"_ (still Act 3's end; pending, see D118) and _"Seguir: Acto 5 — Deploy con red"_ (shown as _"Próximamente"_ until Act 5 is implemented).
+- **Primer Día** (outside the story) shows the act card: _"Acto 4 completo · La imagen de la v2"_, the list _"Lo que aprendiste"_ with the act's Manual entries, and buttons _"Repasar el Manual"_, _"Ir al Playground"_ (it opens the Playground of the furthest milestone completed, D126: Act 3's end here) and _"Seguir: Acto 5 — Deploy con red"_ (shown as _"Próximamente"_ until Act 5 is implemented).
 
 **Unlocked concepts (Act 4):** `docker-build`, `tags-sha-vs-latest`, `image-layers`, `leaked-secrets`, `keep-out`.
 **Estimated length** (novice, from the teaching review's walk-through, re-cut): intro 1 min; M4.1 about 6 (reading the Dockerfile with the Manual, the build, the question); M4.2 about 7 (`ls -la`, `history`, the look inside, two questions, `rmi`); challenge about 5 (pull, build of about 35 s, look inside, tag); close about 2. **Total 19 to 21 minutes.**
@@ -2488,7 +2527,7 @@ Full text as the Manual shows it (Spanish, the course's voice, outside the story
 >
 > **Cómo leer la salida.** Docker construye con BuildKit: cada paso del Dockerfile es una línea `[n/N]`. Un paso que dice **`CACHED`** no se ejecutó: Docker ya tenía su resultado de una build anterior y lo reusó. Lo reusa si el paso es el mismo, con los mismos archivos, **y** todo lo de arriba también salió de la caché: si un paso cambia, ese y todos los que siguen se ejecutan de nuevo. Por eso una build en la que solo cambió el código tarda segundos: lo pesado (instalar dependencias) sale de la caché. Si en un blog ves `Step 1/8 :` y `Using cache`, es el builder viejo; el de ahora se ve así.
 >
-> Cada build da una imagen **nueva**, con su propio ID, aunque todos los pasos digan `CACHED`. Si le ponés un tag que ya existía, el tag pasa a la nueva y la anterior queda sin nombre.
+> Cada build da una imagen **nueva**, con su propio ID, aunque todos los pasos digan `CACHED`. Si le ponés un tag que ya existía, el tag pasa a la nueva; si la anterior no tenía otro tag, Docker la borra. Quedan imágenes sin nombre (`<untagged>`) cuando construís sin `-t`, o cuando movés con `docker tag` el único tag que tenía una.
 >
 > El paso a paso también se puede pedir en texto plano, sin la vista animada: `--progress=plain`. Y `--no-cache` construye todo de cero, sin reusar nada.
 >
@@ -2567,9 +2606,10 @@ Everything in "World details for Act 4" (section 5) holds, with these difference
 - **Build cache.** The v1 layers (18 November) and B's (10:04: its build stage with the fresh `npm install`).
 - **Containers** (Docker's wording at 14:00): `lumen-api` `Up 2 days (healthy)` (Tuesday 09:31), `lumen-worker` `Up 29 hours`, `lumen-web` `Up 5 days`, `lumen-redis` and `lumen-db` `Up 3 weeks`, `lumen-migrations` `Exited (0) 2 days ago`, on `lumen-api:4f2a91c`.
 - **`.env`.** Still `API_TAG=4f2a91c`: Lucía writes the new tag at M5.1's start.
-- **Charla.** Empty, as when jumping into any act. **Jump variants**, applied when a conversation is empty at its first message: Nico's first message opens with _"¡Hola! Soy Nico, del equipo de la API 👋"_; Caro's first line gets _"Soy Caro, de Soporte."_ in front; Lucía's M5.1 line 1 becomes _"¡Buenas! Antes de deployar, te cuento lo que preparé ayer."_
+- **Charla.** Empty, as when jumping into any act. **Jump variants**, applied when a conversation is empty at its first message: Nico's first message opens with _"¡Hola! Soy Nico, del equipo de la API 👋"_; Caro's first message gets _"¡Hola! Soy Caro, de Soporte."_ prepended **in the same bubble**, followed by one space, before its first word (in Act 5 that is the catalog reaction, _"¡Hola! Soy Caro, de Soporte. ¡La tienda no muestra productos! 😱 …"_, or, if that reaction never fired, the challenge's question 2, _"¡Hola! Soy Caro, de Soporte. Me dijo Lucía que salió la v2 🎉 …"_; the prefix is part of the question bubble, above its options) (D151); Lucía's M5.1 line 1 becomes _"¡Buenas! Antes de deployar, te cuento lo que preparé ayer."_ The same rule (a prefix in the first bubble of an empty conversation) applies to every later act's jump variants.
 - **Map.** Act 4's pieces revealed for what exists: the bench (with `.dockerignore`), B's stack, the tag chips. A's node and the staging ghost are gone.
 - **Manual.** Every entry up to Act 4.
+- **Wiki.** W1–W4 applied (D127); the `latest` convention still says what Act 4 found (W5 fixes it at this act's close).
 
 #### The Map in Act 5
 
@@ -2823,7 +2863,7 @@ Act 4's conventions, guards 1 to 6 and act-wide reactions apply, with these chan
 
 **Act close: the Wiki update**
 
-Same mechanics as the MVP close (section 4): Lucía applies the data fixes herself; the user writes two runbook rows with options; each correct answer edits the Wiki (highlight for 5 s if open; "Última edición: hace unos segundos").
+Same mechanics as the MVP close (section 4): Lucía applies the data fixes herself; the user writes two runbook rows with options; each correct answer edits the Wiki (highlight for 5 s if open; "Última edición: hace unos segundos"). **Guide text** (Primer Día, Misión tab; D151): _"Ayudala a Lucía a sumar a la wiki lo que aprendiste hoy."_ **Where the rows go** (D151): each new runbook row is appended as **the table's last row**, in the order answered: W7 after W4's row, W8 after W7's.
 
 - **Chat:**
   1. _"Antes de cerrar, la wiki: hoy aprendimos cosas que no estaban. Y alguna que estaba mal: lo de `latest` lo escribí yo 🙈"_
@@ -2854,10 +2894,20 @@ Same mechanics as the MVP close (section 4): Lucía applies the data fixes herse
 - **Closing lines** (Lucía):
   1. _"Primer deploy, y no fue de los fáciles 😅 Encontraste un secreto en una imagen, volviste atrás sin drama y entendiste por qué una build que «andaba» no andaba."_
   2. _"Esta noche roto la contraseña de la base. Vos, a descansar 🙂"_
-- **Primer Día** (outside the story) shows the act card: _"Acto 5 completo · Deploy con red"_, the list _"Lo que aprendiste"_ with the act's Manual entries, and buttons _"Repasar el Manual"_, _"Ir al Playground"_ (still Act 3's end; pending, D118) and _"Seguir: Acto 6 — ¿Dónde están los pedidos?"_ (shown as _"Próximamente"_).
+- **Primer Día** (outside the story) shows the act card: _"Acto 5 completo · Deploy con red"_, the list _"Lo que aprendiste"_ with the act's Manual entries, and buttons _"Repasar el Manual"_, _"Ir al Playground"_ (from now on the Playground starts at Act 5's end, D126) and _"Seguir: Acto 6 — ¿Dónde están los pedidos?"_ (shown as _"Próximamente"_ until Act 6 is implemented).
 
 **Unlocked concepts (Act 5):** `compose-wait`, `rollback-by-tag`, `compose-interpolation`, `build-cache-lockfile`.
 **Estimated length** (novice): intro and Lucía's `API_TAG` lines 1 min; M5.1 about 5 (the ~95 s wait, filled by Lucía's line and Caro's complaint; the question; the logs); M5.2 about 4 (rollback of ~34 s, `config`, two questions, check); M5.3 about 5 (`npm ls` twice, two `history`, the Dockerfile, two questions); challenge about 5 (pull, build of ~30 s, two looks inside, tag, deploy of ~34 s, purchase, Caro); Wiki close 2. **Total 20 to 22 minutes.** Trims if the playtest runs long: M5.3's question 2 can become Nico's line; W8 can be applied by Lucía.
+
+### The Playground after Act 5
+
+The second milestone of D126 (D162). Same rules as the first (section 4, "Playground"): no missions, hints, reactions or guards; the Map fully revealed (Acts 4 and 5's pieces included: the build bench, layer stacks, tag chips, the version envelope, health dots); every Manual entry from the Prologue to Act 5; "Reiniciar el servidor" and "Salir del Playground".
+
+- **Initial state:** Act 5's canonical end (above, "End-of-act state"), pinned at **Thursday 11 December, 15:30:00** (after the challenge's build of `d2f6b18` at 15:06:31 and its deploy, so every timestamp the user can see is in the past; the clock then runs in real time). Only the notebook and prod-01: staging-01 does not exist yet (it is set up on Thursday night, Act 6). `lumen-api` and `lumen-worker` on `d2f6b18` (`Up 21 minutes (healthy)` and `Up 21 minutes`); `lumen-migrations` `Exited (0)` on `4f2a91c` since Tuesday; the clone at `d2f6b18` with no `api/.env`; images `4f2a91c` (and `latest`), `9c1d2e0`, `c5a09f3`, `d2f6b18`, and BuildKit's cache from the day's builds; `.env` `API_TAG=d2f6b18`; the Wiki W1–W8. Nobody runs anything on its own; the store's traffic continues.
+- **Primer Día strip:** _"Playground: prod-01 como quedó al final del Acto 5, con la v2 andando. Probá lo que quieras: acá nada llega a los clientes. «Reiniciar el servidor» lo deja como al final del Acto 5."_
+- **Ideas strip:** _"Ideas para probar: deployá la `c5a09f3` con `--wait` y mirá cómo queda `unhealthy`; después volvé · `docker build --no-cache` y compará el tiempo · `docker history lumen-api:d2f6b18` · `docker run --rm lumen-api:c5a09f3 npm ls dbpool-lite`"_.
+- **What the ideas do in the world:** `API_TAG=c5a09f3 docker compose up -d --wait api worker` replays M5.1's ~95 s wait and the `unhealthy` exit, and the store's catalog error until the user rolls back (nobody complains: Caro is silent in the Playground); `--no-cache` runs every step (about 45 s, the challenge's figure in Act 8); the rest are Act 4 and 5's outputs.
+- **Reset confirmation:** _"¿Volver al estado del final del Acto 5? Se pierde lo que hiciste en el Playground."_
 
 #### Technical notes (Acts 4 and 5)
 
@@ -2922,7 +2972,7 @@ D99 to D115 were written for the single act; where round 2 changed them, the cha
 - **D115** Outputs come from the act4 captures (Engine 29.10, Compose v5.8.1); the few not captured are marked ⚠️ in the capture plan's status table.
 - **D116** _Split into two acts._ The single act ran 33 to 44 minutes for a novice in the teaching review's walk-through (rubric E4 caps an act at 25). Act 4 "La imagen de la v2" (M4.1, M4.2, challenge: build Nico's fix, prove it clean, give the tag; close: what the fix does) and Act 5 "Deploy con red" (deploy, rollback, cache and lockfile, challenge, Wiki), about 20 minutes each. Act 5 is the same Thursday after lunch (14:00), starting from Act 4's canonical end. _Why:_ the content was right and the length was not; the cut falls where the story already pauses (the image is ready, the deploy is "a la tarde"), and the outline's acts become 6 to 8.
 - **D117** _`keep-secrets-out` split in two._ `leaked-secrets` (M4.2: how it gets in, how to see it, rotation) and `keep-out` (Act 4's close: `.dockerignore`, multi-stage, runtime secrets, `--secret`). The fix is taught at the close, with a gated question, after the user built it in the challenge. _Why:_ teaching `.dockerignore` and multi-stage where the user builds them (reviewer proposal 1); the challenge stays recall, and the new idea comes right after, on the user's own build.
-- **D118** _Playground unchanged:_ it still starts from Act 3's end; both acts' cards keep the button. _Why:_ the coordinator's call; logged as pending.
+- **D118** _Playground unchanged:_ it still starts from Act 3's end; both acts' cards keep the button. _Why:_ the coordinator's call; logged as pending. (Superseded in iteration 9 by D126.)
 - **D119** _Concept before the command._ `API_TAG` and `${API_TAG:-latest}` are explained by Lucía at M5.1's start, before the first deploy, and the Map reveals the `.env` → image link (never the value). The rollback's one-off override comes with a story reason (Lucía is on the phone and cannot touch `.env`) and the precedence rule, before the command. _Why:_ reviewer proposal 2; the user should never type a mechanism nobody has named; the value stays hidden so M5.2's prediction question is not answered by the Map.
 - **D120** _Lumen's deploy command is `docker compose up -d --wait api worker`._ Plain `--wait` is accepted with a teaching reaction: the deploy happens, but Compose fails the wait on `lumen-migrations` exiting 0 (act4-26, act4-43). `lumen-migrations` stays on its old image through the day; the end-of-act state says so. _Why:_ captured behavior on Compose v5.8.1; naming the services is what a team with a one-off job really does, and the reason is a concept, not trivia.
 - **D121** _Confirmation questions became state steps:_ "¿Qué se metió?" (M4.2), "¿Qué dice la API?" (M5.1) and "¿Qué tienen distinto?" (M5.3) are now validated by what the user put on screen, followed by a character's line. Options were rebalanced so the correct one is not systematically the longest. _Why:_ reviewer proposal 5; a question whose answer is the output just read tests reading, not understanding, and lengthy correct options were a tell.
@@ -3009,7 +3059,7 @@ Full text as the Manual shows it (Spanish, the course's voice, outside the story
 
 ---
 
-## 7. Commands the simulator must support (Acts 1 to 5)
+## 7. Commands the simulator must support (Acts 1 to 8)
 
 - **docker:** `ps` (`-a`, `--format`, `--filter`), `images`, `inspect` (`-f`/`--format`, `json`), `logs` (`--tail`, `--since`, `-f`), `exec` (`-it`, `-u`; inside: `sh`, `printenv [VAR]`, `env`, `curl`, `ls`, `cat`, `grep`, `redis-cli llen`), `restart`, `stop`, `start`, `rm` (`-f`), `run` (`-d`, `--name`, `-p`), `stats --no-stream`, `update --restart`
 - **docker aliases (decided in iteration 5):** `container ls|ps|list` = `ps`; `image ls|list` = `images`; `container inspect|logs|exec|restart|stop|start|rm` = the short form. A container is accepted by name, full ID or unique ID prefix.
@@ -3071,7 +3121,7 @@ Full text as the Manual shows it (Spanish, the course's voice, outside the story
   - The recreated container takes **everything** from the file, including `restart: unless-stopped` and `mem_limit` (`536870912`, `MemorySwap` `1073741824`), whatever `update` did to the old one.
   - `config` shows `mem_limit: "536870912"` after Lucía's edit.
   - `stop worker` on a `Restarting` container: ` Container lumen-worker Stopping`, ` Container lumen-worker Stopped`, exit 0, `Exited (137)` (act3-16).
-  - `exec redis redis-cli …` (TTY by default).
+  - `exec redis redis-cli …`: a TTY unless stdout is not a terminal (`docker compose exec redis redis-cli llen queue:emails | grep …` gets the bare value; D161, from `cmd/compose/exec.go`). `-T` still disables it explicitly (needed for redirected stdin).
 - **Shell:** `dmesg` on prod-01 → `dmesg: read kernel buffer failed: Operation not permitted`, exit 1 (⚠️ on Ubuntu 24.04). `curl` on the prod-01 host (`-s`, `-i`, `-I`, `-o /dev/null -w '%{http_code}'`): `http://localhost:<port>` and `127.0.0.1` reach whatever is published on that host port, `0.0.0.0` and `127.0.0.1` bindings alike (the page of act3-27 for `status`); nothing published: `curl: (7) Failed to connect to localhost port <port> after 0 ms: Couldn't connect to server`, exit 7 (⚠️ wording of the curl in Ubuntu 24.04; act3-34's `Could not connect to server` is a newer curl); a published port with nothing listening inside: refused too (act3-34).
 - **Apps (chapter):** the worker's invoice batch (memory curve, `Processing invoice batch (5000 items)...`, `Invoice batch done: 5000 invoices`), its email backlog (`Sent 25 order confirmation emails` every 5 s until `queue:emails` is empty, then the 15-minute cycle), the API pushing one item to `queue:emails` per paid order, and the per-container memory, CPU and PIDS values of "World details for Act 3".
 - **World effects from the engine:** the M3.4 trigger edits `/srv/lumen/compose.yaml` (`mem_limit: 256m` → `512m`, modification time); the MVP close edits the Wiki page (W1 and W2 at Lucía's message, W3 and W4 at the user's answers; four blocks and its "Última edición").
@@ -3089,17 +3139,17 @@ Full text as the Manual shows it (Spanish, the course's voice, outside the story
   - `ls -la` shows dotfiles (already); `ls` without `-a` hides them; `cat`, `grep` (with `-A`) on the clone's files.
   - A word in angle brackets (`<commit>`) is an input redirection from a file of that name: `bash: commit: No such file or directory`, exit 1, nothing runs. At the end of a line (`git log <commit>`): ``bash: syntax error near unexpected token `newline'``, exit 2.
 - **git** (only in the clone; elsewhere `fatal: not a git repository (or any of the parent directories): .git`, exit 128): `git log --oneline [-n N | -N]` (decorations as in section 5), `git log -N` (full format: `commit <40-hex>`, `Author: …`, `Date: …`, message; authors fictional: Lucía and Nico with `@lumen.example` addresses), `git rev-parse [--short] HEAD`, `git status` (clean; ignored files not shown), `git pull` (fast-forward to what `origin` has at that moment, with the diffstats of section 5 and section 6's challenge; `Already up to date.` otherwise; `From git.lumen.example:lumen/lumen` and the ref line on stderr), `git show --stat [HEAD]`. Any other git subcommand: outside the story, `simulador: git <subcomando> todavía no está disponible.`, exit 1. On the notebook there is no clone, so the same `fatal`.
-- **docker build** (`docker buildx build` and `docker image build` as aliases): context argument required (missing: `ERROR: docker: 'docker buildx build' requires 1 argument`, a blank line, `Usage:  docker buildx build [OPTIONS] PATH | URL | -`, a blank line, `Run 'docker buildx build --help' for more information`, exit 1, act4-24); no `Dockerfile` in the context: the plain lines `#0 building with …`, `#1 [internal] load build definition from Dockerfile`, `#1 transferring dockerfile: 2B done`, `#1 DONE 0.0s`, then `ERROR: failed to build: failed to solve: failed to read dockerfile: open Dockerfile: no such file or directory`, exit 1 (act4-23). Flags: `-t`/`--tag` (repeatable; `repo` alone means `repo:latest`), `-f`/`--file <Dockerfile>` (`-f /srv/build/lumen/api/Dockerfile` is only valid with the `api/` folder as context; with another context the `COPY package.json` step fails with `ERROR: failed to build: failed to solve: failed to compute cache key: … "/package.json": not found`, exit 1, ⚠️ not captured), `--no-cache`, `--pull` (no new base during the day: same result), `--progress=plain|tty|auto|quiet` (`quiet`, also `-q`: only `sha256:<64-hex>` on stdout, act4-06). BuildKit TTY view in the Terminal (live redraw, 80 columns, blue for finished lines; final frames of sections 5 and 6) and the plain output without a TTY (act4-03's layout); all on stderr. The cache rule of the technical notes (same instruction and inputs on a cached parent), per-stage labels for multi-stage with the shared `FROM` once, `.dockerignore` applied to the context (`transferring context: 2B` without one, `68B` with Lumen's). **Every build is a new image ID**; a build that moves an existing tag leaves the previous image untagged if nothing else points to it; without `-t`, `naming to moby-dangling@sha256:…` (act4-06). Each built image records its origin (context folder, commit) for the engine. `RUN npm run build`'s output lines in plain mode (`> lumen-api@1.0.0 build`, `> tsc -p tsconfig.json`).
+- **docker build** (`docker buildx build` and `docker image build` as aliases): context argument required (missing: `ERROR: docker: 'docker buildx build' requires 1 argument`, a blank line, `Usage:  docker buildx build [OPTIONS] PATH | URL | -`, a blank line, `Run 'docker buildx build --help' for more information`, exit 1, act4-24); no `Dockerfile` in the context: the plain lines `#0 building with …`, `#1 [internal] load build definition from Dockerfile`, `#1 transferring dockerfile: 2B done`, `#1 DONE 0.0s`, then `ERROR: failed to build: failed to solve: failed to read dockerfile: open Dockerfile: no such file or directory`, exit 1 (act4-23). Flags: `-t`/`--tag` (repeatable; `repo` alone means `repo:latest`), `-f`/`--file <Dockerfile>` (`-f /srv/build/lumen/api/Dockerfile` is only valid with the `api/` folder as context; with another context the `COPY package.json` step fails with `ERROR: failed to build: failed to solve: failed to compute cache key: … "/package.json": not found`, exit 1, ⚠️ not captured), `--no-cache`, `--pull` (no new base during the day: same result), `--progress=plain|tty|auto|quiet` (`quiet`, also `-q`: only `sha256:<64-hex>` on stdout, act4-06). BuildKit TTY view in the Terminal (live redraw, 80 columns, blue for finished lines; final frames of sections 5 and 6) and the plain output without a TTY (act4-03's layout); all on stderr. The cache rule of the technical notes (same instruction and inputs on a cached parent), per-stage labels for multi-stage with the shared `FROM` once, `.dockerignore` applied to the context (`transferring context: 2B` without one, `68B` with Lumen's). **Every build is a new image ID**; a build with `-t` over an existing tag **removes** the previous image if that tag was its only name (not untagged; a container still using it keeps running and `docker ps` shows its IMAGE as the short ID; act8-23, D165: **fix in the B8 simulator**, which left it untagged); without `-t`, `naming to moby-dangling@sha256:…` (act4-06) and the image is `<untagged>`. Each built image records its origin (context folder, commit) for the engine. `RUN npm run build`'s output lines in plain mode (`> lumen-api@1.0.0 build`, `> tsc -p tsconfig.json`).
 - **docker history** `<image>` (alias `docker image history`; `--no-trunc`, `-H` default): columns `IMAGE CREATED CREATED BY SIZE COMMENT`, `<missing>` for non-top rows, `# buildkit` suffix on `RUN`/`COPY` rows, `EXPOSE 3000/tcp`, cached rows with their original age and config rows with the age of the row below, multi-stage images showing only the final stage with `COPY /app/… ./…` rows, the base's rows as captured (act4-10, act4-12, act4-18).
 - **docker images / image ls:** the new images in Engine 29's view; `docker images <repo>`, `--filter reference=…` keep the same view (act4-08); untagged images only with `-a` or `--filter dangling=true`, as `<untagged>` (act4-07); `U` only for images used by a container. `node:20-alpine` is never listed.
-- **docker tag** `<src> <target>` (alias `docker image tag`): no output, exit 0; moves or creates the tag.
+- **docker tag** `<src> <target>` (alias `docker image tag`): no output, exit 0; moves or creates the tag. Moving an image's only tag leaves that image `<untagged>` (act8-23).
 - **docker exec** inside a running `lumen-api` container: `npm ls [pkg]` (same format as in `docker run`; the M5.3 reaction for the running v1).
 - **docker rmi / image rm** of images built during the day: `Untagged: …` / `Deleted: sha256:…` (act4-20); only `Untagged:` when another tag remains; by ID for an untagged one; the conflict error when a container (even stopped) uses it; guard 3 for rollback images, guard 8 (Act 5) for `c5a09f3`.
 - **docker run** with a `lumen-api` image: a command after the image overrides `CMD` and runs through node's `docker-entrypoint.sh` (executables run as is, act4-13); `--rm`; `--entrypoint <cmd>` (act4-15); `-it … sh`. Inside the images: `ls` (BusyBox format), `cat`, `sh`, `npm ls [pkg]` (npm's ASCII tree and a trailing blank line, act4-21), `node -v` (`v20.x`, implementation data). Without a command: the API starts outside `lumen_default` and logs `getaddrinfo ENOTFOUND db` every 5 s (attached without `-d`, `Ctrl+C` stops it; `-d` runs it in the background).
 - **docker push:** act4-25's lines, collapsed to one `<12-hex>: Waiting` per layer, then `push access denied, repository does not exist or may require authorization: server message: insufficient_scope: authorization failed`, exit 1.
 - **Not simulated (honest messages, exit 1):** `docker save`, `docker load`, `docker builder prune` (guard 3 in the acts; in the Playground, `todavía no está disponible`), `docker buildx` subcommands other than `build`, `docker build --secret` (`todavía no está disponible`; the Manual mentions it).
 - **World effects from the engine:** Nico's push of `c5a09f3` (end of M4.2); Lucía's deletion of `api/.env` (Act 4's close).
-- **Map:** the build bench (with the greyed, then crossed-out, `.env` node), layer stacks (cached/new, multi-stage), the leaked-file chip (pinned once the stack is there), tag chips and their moves, untagged nodes, the staging ghost.
+- **Map:** the build bench (with the greyed, then crossed-out, `.env` node), layer stacks (cached/new, multi-stage), the leaked-file chip (pinned once the stack is there), tag chips and their moves, untagged nodes (builds without `-t`, `docker tag` moves) and fading nodes (an image whose only tag a `build -t` took), the staging ghost.
 - **Engine, Act 4:** a third person in Charla (Nico); guards 5 (by origin), 6 (by origin) and 7 (no deploy in the morning); "built from `<sha>`" and "looked inside" as state conditions over every image of that origin; state steps that replace questions (M4.2); a Manual entry available from a character's line, before its mission closes (`docker-build`); a question after the act's challenge that unlocks the close's entry (`keep-out`).
 
 **Added for Act 5 (iteration 8).** Details and outputs in section 6 (the snapshot, the missions' terminal outputs, technical notes and capture plan).
@@ -3117,33 +3167,1561 @@ Full text as the Manual shows it (Spanish, the course's voice, outside the story
 - **Map:** the `API_TAG` link (no value), health dots and the `--wait` hourglass (failed, cut), the version envelope (`API_TAG`: running vs what `up -d` would deploy), the transient override chip, dependency chips.
 - **Engine, Act 5:** guard 7 in its Act 5 form and guard 8; "API deployed with `<tag>`" (API **and** worker) and "what Compose would deploy" as state conditions; gates that exclude commands run with a shell override or export in effect (M5.2); a mission branch triggered by state before its question (M5.1's early rollback, with a character's quoted evidence); state steps that replace questions (M5.1, M5.3); a question whose correct option is computed from the clone's `HEAD`; a challenge gate made of several state conditions (looked inside, saw a dependency's version); reactions on shell-session state (`export`).
 
+**Added for Act 6 (iteration 9).** Details and outputs in section 9 (snapshot, missions, technical notes, capture plan C6). Items marked ⚠️ there are implemented as written and adjusted when the C6 captures land.
+
+- **World: a second host, `staging-01`** (D129): its own Docker daemon (containers, images, volumes, networks, files), Ubuntu welcome, prompt `dev@staging-01:~$`; reached with `ssh staging-01` (interactive or one-shot) from the notebook only (from prod-01: the resolve error, exit 255). Its `/srv/lumen` (compose with the seed bind, `.env`, `seed/01-catalogo.sql`), `/srv/backups`, images. The Terminal, the engine and the Map all know which host a command ran on. `ssh` to any other name: `ssh: Could not resolve hostname <name>: Temporary failure in name resolution`, exit 255.
+- **Daemon: volumes.**
+  - Named volumes (Compose's `<project>_<key>` with Compose labels; `docker run -v <name>:<path>` creates one without labels) and **anonymous volumes** (64-hex names) created for every image `VOLUME` path with no mount: `mysql:8.0` (`/var/lib/mysql`), `redis:7.2` (`/data`) (D134). `CreatedAt`, `Driver` `local`, `Mountpoint` `/var/lib/docker/volumes/<name>/_data`, `Labels`, `Options` `null`, `Scope` `local`; anonymous ones carry `com.docker.volume.anonymous` (captured, act6-05).
+  - Bind mounts (`Type` `bind`, `Source` a host path, `:ro` → `RW` false).
+  - Lifecycle exactly as `volume-lifecycle` (section 9): `compose down` keeps volumes; `down -v` removes the project's named volumes declared in the file and its containers' anonymous ones; Compose recreation carries anonymous volumes to the new container; `docker rm` keeps volumes, `rm -v` / `run --rm` remove the container's anonymous ones; a container's data in a volume survives its removal.
+  - Each volume has a size (for `system df`) and **contents** the apps read: MySQL's data directory (initialized or empty) and Redis's last save.
+- **docker:**
+  - `volume ls` (`-q`, `-f dangling=true`), `volume inspect <v…>` (JSON array, section 9), `volume rm <v…>` (prints each name; in use: `Error response from daemon: remove <v>: volume is in use - [<full container id>]`, exit 1, captured; missing: `Error response from daemon: get <v>: no such volume`, exit 1, ⚠️ not captured), `volume prune [-a] [-f]` (prompt `WARNING! This will remove anonymous local volumes not used by at least one container.`, with `-a` `… all local volumes …`, then `Are you sure you want to continue? [y/N] `; D148's prompt mechanics; `N`: nothing more, exit 0; anonymous unused only, `-a` all unused; `Deleted Volumes:`, the names, a blank line, `Total reclaimed space: …`; guard 3's rule for `-a`; all captured, C6-13), `volume create` (`todavía no está disponible`).
+  - `inspect` fields: `.Mounts` (section 9's format), `.Config.Volumes` of images.
+  - `run -e VAR=value` (repeatable), `-v <name>:<path>`, `-v <host path>:<path>[:ro]`; `run` of `mysql:8.0`: MySQL's init (about 15 s, the log lines of section 9), the uninitialized-password failure (`Exited (1)`); an unknown image name: `Unable to find image '<img>' locally`, `docker: Error response from daemon: pull access denied for <repo>, repository does not exist or may require 'docker login'`, a blank line, `Run 'docker run --help' for more information`, exit 125 (captured, C6-15). The simulated registry also has `alpine` (`latest` and `3.20`, act3-21-style pull lines; used in Act 7).
+  - `exec -i` (stdin attached: the host's redirected input or pipe reaches the process); `exec -it` with redirected stdin: `cannot attach stdin to a TTY-enabled container because stdin is not a terminal`, exit 1 (captured, C6-11); `exec -t` with redirected stdout: stderr merged into stdout, CRLF line endings (captured); `exec` without `-i` and a redirected stdin: the process reads nothing (C6-10).
+  - `cp <container>:<path> <host path>` (container to host only; exit 0; without a TTY nothing is printed, captured; in the Terminal `Successfully copied <size> to <dest>`, ⚠️ C6-12). Host to container: `todavía no está disponible`.
+  - `rm -v`, `rm -fv`.
+- **Inside the `mysql:8.0` containers** (D137): `sh -c '…'` with `$VAR` expansion from the container's environment and `exec`; `mysqldump` with `-u`, `-p<pass>`/`-p"$VAR"` (empty `-p`: `Enter password: mysqldump: Got error: 1045: Access denied for user 'root'@'localhost' (using password: NO) when trying to connect` on one line, exit 2, C6-03; a non-root user: the `PROCESS` tablespaces line on stderr, the dump completes), `--single-transaction`, `--databases <db…>`, `--all-databases`, `--no-data` (schema only), writing a dump with the header and footer of section 9 and the password warning on stderr; `mysql` with `-u`/`-p`, an optional database argument, reading SQL from stdin (a dump: restores it; a tainted dump: `ERROR 1064 (42000) at line 3: …`, C6-05), and `-e "<query>"` for `SELECT COUNT(*) FROM [lumen.]orders|products|customers`, `SHOW DATABASES`, `SHOW TABLES` (batch format without a TTY, MySQL's boxed table with `-it`, C6-06; a missing database: `ERROR 1049 (42000) at line 1: Unknown database '<db>'`, exit 1, C6-10); any other query: `simulador: esa consulta todavía no está disponible: probá con SELECT COUNT(*) …`, exit 1. Before the server is ready: `ERROR 2002 (HY000): …`. Interactive `mysql` (no `-e`, no input): the honest simulator message of section 9. `ls`, `rm`, `cat` inside (`/tmp`, `/var/lib/mysql`).
+- **Shell** (D136): redirections `>`, `>>`, `<`, `2>`, `2>&1`, `2>/dev/null`, `&>` on simple commands and at a pipeline's ends; the target file is created (or truncated) before the command runs, as bash does (so a failed dump leaves a 0-byte file); `>` onto a directory: `bash: <path>: Is a directory`, exit 1; a non-writable path: `bash: <path>: Permission denied`, exit 1. `head [-n N | -N]`, `tail [-n N | -N]`, `wc [-l]`, `ls -lh` (human sizes as GNU's `ls`: `46M`), `du -h [-s]`, `df -h [path]`, `date [+%F]` (so `lumen-$(date +%F).sql` works), `rm <file>` (own files only), `cat file | <cmd>` pipes into `docker exec -i`. `gzip`/`gunzip`/`scp`/`rsync`: `todavía no está disponible`.
+- **docker compose:** `exec` allocates a TTY **unless stdout is not a terminal** (D161, `cmd/compose/exec.go`; captured, C6-04: `compose exec db … > file` gives a clean dump); `-T` disables it explicitly and is needed for redirected **stdin** (`compose exec db mysql … < file` typed in a terminal without `-T` gets C6-11's refusal). `down -v` (only as a world effect on staging; guard 1 for the user): `Container … Removed` lines, then `Volume lumen_dbdata Removing`/`Removed` interleaved with `Network lumen_default Removing`/`Removed`, and the anonymous volumes of the project's containers removed too (captured, C6-17).
+- **Apps (chapter):** MySQL's tables as counts that grow with the store's traffic (prod) or with Caro's orders (staging); a database initialized from the seed; the migrations' retry lines while the database initializes (`Waiting for database (n/30)`); the API reconnecting on its own.
+- **Browser:** `https://staging.lumen.example` (the store with a _"STAGING"_ ribbon, backed by staging-01's containers; error state while its database initializes).
+- **World effects from the engine:** Caro's 12 orders, Nico's staging wipe (a `down -v` + `up -d` on staging-01, with its lines in staging's container logs), the Act 6 Wiki edits (W9–W11).
+- **Map:** the host switch and staging-01's frame; the storage shelf (cylinders, bind folders, dashed mount edges, writable slabs); volume age badges; the ghost volume; the host's file strip with dump nodes; the restore test's box, arrow and count chips.
+- **Engine, Act 6:** host-scoped state conditions and gates; dumps as world objects with source, snapshot, location and validity; "restored into `<container>`"; gates that read counts from output; a world effect triggered by a state condition with a delay (Nico's wipe 20 s after a valid backup); guards 5 and 6; a mission completion with a cleanup condition over containers **and** volumes (M6.3).
+
+**Added for Act 7 (iteration 9).** Details in section 10 (snapshot, missions, technical notes, capture plan C7; captured in round 2, Compose 5.8.0).
+
+- **World:** the monorepo's root `compose.yaml` and `recos/` folder; images `lumen-api:7b3e5a0`, `lumen-recos:7b3e5a0`, `lumen-recos:dev` and two untagged `lumen-api` images (Nico's builds without `-t`, D165); the stray `lumen-recos-1` (project `lumen`, `working_dir` `/srv/build/lumen`); commits `a41c6d2`, `7b3e5a0` and, during the act, `5f0d9e3` (authors and dates in section 10, D153).
+- **Daemon: networks.** User-defined bridge networks with an IPAM subnet, endpoints per container (IP, MAC, endpoint ID), Compose's aliases (service name and container name); the embedded DNS answering on those networks; the default `bridge` without name resolution (names there go to the host's resolvers: `NXDOMAIN`). `docker network ls`, `docker network inspect <net>` (JSON, `-f` templates over `.Containers`), `docker network rm` (with endpoints: `Error response from daemon: error while removing network: network <net> has active endpoints (name:"<c>" id:"<12-hex>", …)` listing every endpoint, then `exit status 1`, exit 1, C7-07 captured; unused: prints the name), container IPs assigned per network from state (lowest free address after the gateway; never fixed in the content), `connect`/`disconnect` (guard 3 in the acts; in the Playground, real), `prune` (guard 3), `create` (`todavía no está disponible`). `run --network <net>`.
+- **docker compose:**
+  - **Project name** by precedence `-p` > `COMPOSE_PROJECT_NAME` > `name:` > the file's folder name (lowercased, invalid characters stripped); every Compose command scopes by it.
+  - **Orphans:** containers of the project whose service is not in the file. The warning on `up`, first, before any container line, listing the orphans in the daemon's list order, no brackets: plain `time="<RFC3339>" level=warning msg="Found orphan containers (<a>, <b>) for this project. If you removed or renamed this service in your compose file, you can run this command with the --remove-orphans flag to clean it up."`; in a terminal `WARN[0000] Found orphan containers (…) for this project. …` with `WARN` in yellow (C7-02 captured). `--remove-orphans` (guard 7 in Act 7; real in the Playground).
+  - **`ps` lists orphans by default** (`--orphans=false` hides them): from either folder of a shared project it lists the whole project (C7-03 captured).
+  - **`down` on a network still in use:** removes the file's containers, then ` Network <net> Removing` and ` Network <net> Resource is still in use`, exit 0; orphans are left running (C7-01 captured, D158). With nothing of the project to remove: **no output**, exit 0, plain and TTY (C7-11 captured).
+  - `up -d <services>` creating missing dependencies (C7-12 captured; in the `--wait` phase every waited container, healthcheck or not, prints `Waiting` → `Healthy`); adopting a same-project, same-service container from another folder by its labels and recreating it: `Container <old> Recreate`/`Recreated` under the old name, then `Starting`/`Started` under the new one (C7-05 captured); `ls` with several config files per project (`NAME`/`STATUS`/`CONFIG FILES` padded to 20, files comma-joined in no fixed order, C7-04 captured); `config --services`.
+  - Adding `name:` equal to the current project name recreates nothing (`Running` lines, C7-06 captured).
+- **docker:** `start` of a missing container: `Error response from daemon: No such container: <name>` then `failed to start containers: <name>`, exit 1; `restart`: only the daemon line, exit 1 (C7-13 captured). `exec` of a missing binary: `OCI runtime exec failed: exec failed: unable to start container process: exec: "<bin>": executable file not found in $PATH`, exit 127 (C7-10).
+- **Inside containers:** `getent hosts <name>` (musl: `<ip>        <name>  <name>`; nothing and exit 2 when unresolved, captured), BusyBox `nslookup <name>` (on user networks: `Server:		127.0.0.11`, `Address:	127.0.0.11:53`, blank, `Non-authoritative answer:`, blank, `Non-authoritative answer:`, `Name:	<name>`, `Address: <ip>`, blank, exit 0; on `bridge`: the host's resolver and `** server can't find <name>: NXDOMAIN` twice, exit 1; captured), `wget -qO- <url>` (refused: `wget: can't connect to remote host: Connection refused`, exit 1, captured), `curl` in the API images (`-s`, `-f`, `-i`) to any container on the same network by name or IP (refused: `curl: (7) Failed to connect to <host>:<port> after 0 ms: Could not connect to server`, exit 7); `printenv [VAR]`.
+- **Shell:** `docker-compose` → `docker-compose: command not found`, exit 127.
+- **Apps (chapter):** recos (`/health`, `/recs?product=<id>`, its catalog refresh and its `ENOTFOUND api` warning when the API is missing); the API v2.1 (`7b3e5a0`): product pages call `RECOS_URL`, `ECONNREFUSED 127.0.0.1:4000` and 500 with `localhost`, four recommendations when reachable; the worker unchanged; the migrations on `7b3e5a0` (`No pending migrations`); Redis losing its queue when its container is new (a new anonymous volume).
+- **Browser:** product pages (`https://lumen.example/productos/<id>`), with the recommendations block (_"Te puede interesar"_) and the product error state (_"No pudimos cargar este producto. Probá de nuevo en unos minutos."_); the store unreachable while `lumen-web` does not exist (Act 3's refused-connection page).
+- **World effects from the engine:** Lucía's `.env` edits (M7.1's rollback, the challenge), Nico's push of `5f0d9e3`, Lucía's `name: lumen` and the challenge's `compose.yaml` edit, W12.
+- **Map:** ghost outlines for services without containers; the network band and plugs; the stray box outside the frame and its project chip; the `RECOS_URL` envelope row and the `localhost` loop; DNS arrows; the orphan cylinder.
+- **Engine, Act 7:** guards spoken by Nico (D157), including guard 2 (the monorepo still on project `lumen` once prod has `recos`); "project of a container" and its origin from labels; "store up"; "product page with recommendations"; guard 1 scoped by project and folder, guards 6 and 7; gates on resolution from inside a container; the challenge's recall question gated on what the user inspected during the challenge (D156); a world effect at a mission's state (Lucía's `.env` edit when the rollback lands).
+
+**Added for Act 8 (iteration 9).** Details in section 11 (snapshot, missions, technical notes, capture plan C8). All C8 captures run on native Linux (D145).
+
+- **World:** prod-01's disk as **one byte count in state** (20,894,705,664 bytes; the breakdown of section 11, D159) that every write and removal updates: container logs, images, build cache, volumes, files; rendered in powers of 1024 by `df`/`du`/`ls -h` (GNU rounding up) and in powers of 1000 by Docker. Saved with the act, resumed on reload, advancing only while the act is open. The API's debug log growing at 107,000 B/s while unrotated; the running-out effects at 100 MiB and at 0 (MySQL waiting with its `Disk is full` line and a recheck every 60 s, checkouts hanging until the API's 10 s timeout, D160). `/var/lib/docker` (mode 710 root) with `containers/<id>/<id>-json.log`, `volumes/<name>/_data`; `/var/lib/containerd` (size only); `/etc/docker/` without `daemon.json`. Commit `3d8f0a6`; the two untagged `lumen-api` images; build cache entries.
+- **Daemon: logging.** Per container `HostConfig.LogConfig` (`json-file`, options) fixed at creation; `LogPath`; rotation at `max-size` keeping `max-file` files (`<id>-json.log`, `.1`, `.2`); the log file removed with its container; `rm` of the file while open frees nothing until the container stops or is removed (the file keeps its size in `df`), and `docker logs` fails meanwhile (`error from daemon in stream: Error grabbing logs: open <path>: no such file or directory`, blank line, exit 1); `truncate -s 0` frees at once and `docker logs` keeps working (C8-08 captured).
+- **docker:**
+  - `system df` and `system df -v` (section 11's formats, captured: C8-02/03); logs never counted; the `Build Cache` row without percentage.
+  - `image prune [-a] [-f] [--filter until=<d>]`, `builder prune [-a] [-f]`, `system prune [-a] [--volumes] [-f]`, `container prune [-f]`: the captured prompts (section 11's conventions; `builder prune`'s on one line), D148's confirmation mechanics, `N` prints nothing more; outputs on `y`: `image prune` → `Deleted Images:`, `untagged: sha256:…` / `deleted: sha256:…` lines, blank, `Total reclaimed space: …` (nothing dangling: only `Total reclaimed space: 0B`); `builder prune` → the tab-separated `ID RECLAIMABLE SIZE LAST ACCESSED` table and `Total:	<size>` (captured, C8-11/12/13); guard 6.
+  - `images --filter dangling=true` (the `<untagged>` rows), `rmi` by ID; `rmi` of an image in use: `Error response from daemon: conflict: unable to delete <ref> (must be forced) - container <12-hex> is using its referenced image <12-hex>`, exit 1 (captured).
+  - **Fix from Act 4 (D165):** `build -t` over an existing tag removes the previous image when that tag was its only name; it is not left `<untagged>`.
+  - `build` running out of space (the `no space left on device` error, ⚠️ C8-09); `npm ci`'s summary line in plain progress (⚠️ C8-14).
+  - `inspect` `.LogPath`, `.HostConfig.LogConfig`.
+- **docker compose:** the `logging:` key (driver and options) in the config hash, `config` showing it.
+- **Shell:** `sudo` (D146) with `du`, `ls`, `cat`, `head`, `tail`, `truncate`, `rm`, `sh -c '…'`, and `sudo docker`; root shells answer "todavía no está disponible"; on hosts without sudo: `dev is not in the sudoers file.  This incident will be reported.`, exit 1 (⚠️ C8-05). Unmatched globs stay literal (bash's default); globs in unreadable folders are not expanded. `du -h -d N`, `du -sh`, `du -x` (without it, `du` under `/var/lib/docker` also counts the running containers' overlay mounts), `df -h` with the disk's live numbers (plus the tmpfs, `/boot`, per-container `overlay` and `shm` lines, ⚠️ C8-01), `truncate -s 0 <file>`, `systemctl` (`restart docker` guarded; anything else `todavía no está disponible`).
+- **Apps (chapter):** the API's debug log lines (`DEBUG [RecosClient] …`, `DEBUG [Database] …`); at a full disk, MySQL's `Disk is full writing …` line and blocked writes, the checkout hanging until the API's 10 s timeout and then Act 2's error (⚠️ the MySQL line, C8-10).
+- **World effects from the engine:** Lucía's `compose.yaml` edit (M8.2); W13–W15.
+- **Map:** the disk meter with its segments and the hatched "sin explicar"; log gauges and rotation badges; the envelope's `LOG_LEVEL` and `logging` rows; the build-cache block; rollback pins; the orphan cylinder's removal.
+- **Engine, Act 8:** "freed space" over the byte model, "rotation in effect", the keep set; guard 3 as an explicit list and guard 6 (at the prompt's confirmation, checked first for prunes) and 7 (D155); a mission condition counted from the act's start (M8.3's `builder prune`); a question whose correct option text is computed from the images present (the challenge); the Playground's third milestone (both hosts, Act 8's end, D126).
+
 ---
 
-## 8. Outline of the following acts _(post-MVP, one delivery per block)_
+## 8. The later acts and the field notes
 
-Acts 4 and 5 (the single "Deploy de la v2" of the first outline) are written in executable detail in sections 5 and 6. The outline's later acts were renumbered 6 to 8 when it was split (D116).
+Acts 4 and 5 (the single "Deploy de la v2" of the first outline) are written in executable detail in sections 5 and 6. The outline's later acts, renumbered 6 to 8 when it was split (D116), are written in executable detail since iteration 9: **Act 6 in section 9, Act 7 in section 10, Act 8 in section 11.** This section keeps its number (and section 7 its own) so the numbers the code cites do not move.
 
-### Act 6 — "¿Dónde están los pedidos?"
-
-- Someone ran `docker compose down -v` on staging and the data was lost.
-- Writable layer vs volume vs bind mount.
-- Backup and restore: `docker exec lumen-db mysqldump`.
-
-### Act 7 — "El deploy que tiró prod"
-
-- A new service configured with `localhost` instead of the service name. User networks and DNS.
-- **Project and network name from the folder:** another project in a folder with the same name shares the implicit network. `down` fails with `network has active endpoints`, the deploy script aborts halfway and prod goes down.
-- Fix: explicit network, deploy without `down` and rollback by tag.
-
-### Act 8 — "No space left on device"
-
-- `docker system df`: images, build cache, orphaned volumes and logs.
-- Clean up **without deleting the rollback images**.
-- Log rotation.
+| Act | Title                       | Day (December 2025) | Incident                                                                                               | Section |
+| --- | --------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------ | ------- |
+| 6   | "¿Dónde están los pedidos?" | Friday 12, 09:30    | `docker compose down -v` on staging wiped Soporte's test orders                                        | 9       |
+| 7   | "El deploy que tiró prod"   | Monday 15, 09:40    | A `down` before a deploy left the store down; a project from a same-named folder shared prod's network | 10      |
+| 8   | "No space left on device"   | Wednesday 17, 09:30 | An unrotated debug log filled prod-01's disk; the v2.2 build fails                                     | 11      |
 
 ### Field notes (side tips, not missions)
 
-- `docker-compose` (v1, with a hyphen) versus `docker compose` (v2, plugin): how to know what the server supports.
-- `permission denied ... docker.sock`: the user is not in the `docker` group.
-- `docker exec -u 0` to get in as root.
-- `pull access denied` / `manifest unknown`: misspelled tag or missing `docker login`.
+Where each one landed in iteration 9 (D150):
+
+- `docker-compose` (v1, with a hyphen) versus `docker compose` (v2 and later, a plugin): an Act 7 reaction (prod-01 has no v1: `docker-compose: command not found`) and a paragraph of the `compose-project-name` entry (v1 named the default network the same way, but separated container names with `_`).
+- `permission denied ... docker.sock`: stays a note. `dev` is in the `docker` group on both servers (Act 1's world); teaching it would need a broken account, and Act 8's `sudo` already shows what root-only means.
+- `docker exec -u 0` to get in as root: stays a note (Act 1's world already shows the `/app #` prompt it gives). No mission needs root inside a container.
+- `pull access denied` / `manifest unknown`: a reaction in M6.3 (a misspelled `mysql` image in the restore test) and Act 4's `docker push` reaction.
+
+---
+
+## 9. ACT 6 — "¿Dónde están los pedidos?" _(post-MVP)_
+
+> **Act objective:** know where a container's data lives, what removes it, and have a backup of the production database that has been proven to come back.
+> **Afterwards, the user knows:** the three places a container writes (the writable layer, a volume, a bind mount) and how to see which one is which (`docker volume ls`/`inspect`, `.Mounts`); that the `mysql` and `redis` images declare volumes, so Docker creates anonymous ones when nobody names them; exactly what `down`, `down -v`, `rm`, `rm -v`, `volume rm` and `volume prune` (with and without `-a`) remove; that MySQL's init scripts run only on an empty data directory; how to dump the database with `docker exec lumen-db … mysqldump` to a file on the server (why `sh -c` with single quotes, why no `-t`); how to restore it into a throwaway container (`-i`, wait for "ready", count) and clean up after it; and that a backup is a snapshot and a volume is not a backup.
+
+**Initial state:** the Act 6 snapshot (below). **Transition:** _"Al día siguiente"_ (Primer Día's intro card): Friday morning. What happened in between (Lucía's password rotation on Thursday night, staging's set-up and Nico's morning wipe) is told by the characters and visible in the world. Nothing the user did in Act 5 carries over: the snapshot assumes Act 5's canonical end (section 6, "End-of-act state") plus the night's rotation.
+**Assumes** (shown by Primer Día when the user jumps straight to Act 6): _"Este acto asume que ya sabés moverte por `prod-01` (`ssh`, `cd`, `ls -la`, `cat`), usar `docker ps`, `logs`, `exec`, `inspect` (con `-f`) y `docker run`, que la configuración vive en el `compose.yaml` y el `.env` de `/srv/lumen` y se aplica con `docker compose up -d` (que recrea lo que cambió), y que `docker compose down` baja y borra los contenedores del proyecto. Que una imagen tiene capas que no se editan, y que la API ya corre la v2 (`d2f6b18`)."_ Every Manual entry up to Act 5 is available from the start of Act 6.
+
+#### Act 6 premise (Primer Día's intro card)
+
+_"Viernes. En staging desaparecieron los pedidos de prueba de Soporte. Antes de culpar a nadie: ¿dónde viven los datos en Docker, qué los borra, y qué pasaría si le tocara a prod?"_
+
+#### The Act 6 snapshot (what the simulator shows)
+
+Act 5's canonical end (section 6) holds, with what the story adds: **on Thursday night Lucía rotated the database password** (the decision of M4.2) and **on Thursday afternoon Nico set up staging again; this morning he wiped it.** Two servers now matter: prod-01 and **staging-01** (D129).
+
+- **Time.** UTC everywhere. Act 6 starts on **Friday 12 December at 09:30:00**; the clock advances in real time.
+- **Thursday night on prod-01 (the rotation, told by Lucía, D128).** At 22:40 Lucía changed the password of MySQL's `lumen` user inside the database (`ALTER USER`, told, never simulated: `MYSQL_PASSWORD` only takes effect when the data directory is initialized, so changing `.env` alone would have locked the API out), wrote `DB_PASSWORD=demo-db-lumen-7c1f` in `.env` (mtime **Thursday 22:41**), and ran a plain `docker compose up -d` at **22:41:30**. `DB_PASSWORD` is in `db`, `api`, `worker` and `migrations` (section 3), so Compose recreated those four; `migrations` also moved from `4f2a91c` to `d2f6b18` (its resolved image had changed since Tuesday) and exited 0. `redis` and `web` were not touched. The API was unreachable for about 30 s at night (the store showed its error state; nobody noticed).
+- **prod-01's containers at 09:30** (Docker's wording): `lumen-db`, `lumen-api` (`Up 11 hours (healthy)`) and `lumen-worker` `Up 11 hours`, on their Thursday 22:41:31 containers (new IDs); `lumen-migrations` `Exited (0) 11 hours ago` on `lumen-api:d2f6b18`; `lumen-web` `Up 6 days`; `lumen-redis` `Up 3 weeks` (created Monday 17 November). API and worker on `lumen-api:d2f6b18`.
+- **prod-01's `.env`** (mode 600, owner `dev`, mtime Thursday 22:41): Act 5's file with `DB_PASSWORD=demo-db-lumen-7c1f` and `API_TAG=d2f6b18`. `DB_ROOT_PASSWORD` is still `demo-root-lumen-2024` (root's password was not rotated: it never left the server).
+- **prod-01's volumes** (`docker volume ls`): `lumen_dbdata` (named; created **2025-03-04T14:22:09Z**, the day Lumen first went up on prod-01; Compose labels of project `lumen`, volume `dbdata`) and **one anonymous volume** (64-hex name), redis's `/data`, created with `lumen-redis` on 17 November (D134: `redis:7.2` declares `VOLUME /data`, Lumen's `compose.yaml` mounts nothing there). `lumen-db`'s `.Mounts`: only `lumen_dbdata` at `/var/lib/mysql`. Compose kept it across Thursday's recreation, as always.
+- **prod-01's data.** `lumen.orders` has **18342** rows at 09:30 and grows by one about every 2 minutes with the store's deterministic traffic (the same purchases that feed `queue:emails` since Act 3). `lumen.products` has 312 rows. No personal data is ever shown (counts only).
+- **`/srv/backups` on prod-01:** an **empty** folder, `drwxr-xr-x dev dev`, mtime **4 March** (Lucía made it the day prod went up, "para los backups", and nobody used it). It is not in the Wiki. prod-01's disk is about half used (`df -h /`: 20G, 9.8G used, 52%), so the act's files fit easily.
+- **staging-01 (new host, D129).** A second Ubuntu 24.04 server with the same Docker Engine 29.10.1 and Compose v5.8.1, `dev` in its `docker` group. The notebook's `~/.ssh/config` has had the alias `staging-01` (→ `staging-01.lumen.example`) since Act 4's day, like `prod-01`'s; `ssh staging-01` shows the same Ubuntu welcome and the prompt `dev@staging-01:~$`. From prod-01, `ssh staging-01` answers `ssh: Could not resolve hostname staging-01: Temporary failure in name resolution`, exit 255 (the alias lives on the notebook; ⚠️ verify the wording, C6-14). Each Terminal is on one host at a time; the prompt tells which.
+- **staging-01's `/srv/lumen`:** the same `compose.yaml` as prod (Act 5's end) with **one more line** under `db`, Nico's, for the test catalog (D130):
+
+  ```yaml
+  db:
+    image: mysql:8.0
+    container_name: lumen-db
+    # …
+    volumes:
+      - dbdata:/var/lib/mysql
+      - ./seed:/docker-entrypoint-initdb.d:ro
+  ```
+
+  `.env` (mode 600): `DB_PASSWORD=demo-db-staging`, `DB_ROOT_PASSWORD=demo-root-staging`, `PAYMENT_API_KEY=demo-pay-sandbox-5d2e`, `SMTP_PASSWORD=demo-smtp-staging`, `API_TAG=d2f6b18`, with the header comment `# Configuración de STAGING de Lumen.` `seed/01-catalogo.sql` (mode 644, mtime Thursday 16:12): the schema at the migrations' current version and **48 test products**, no orders and no customers. Images on staging-01: `lumen-api:d2f6b18`, `lumen-web:4f2a91c`, `mysql:8.0`, `redis:7.2` (Nico moved the app images on Thursday with `docker save | ssh … docker load`, told). `/srv/backups` exists there too, empty. Staging's store is `https://staging.lumen.example` (the same store with a _"STAGING"_ ribbon).
+
+- **What happened on staging-01.** Thursday 16:20, Nico ran `docker compose up -d` there (the first set-up since Act 4's cleanup): a new `lumen_dbdata`, MySQL's init, the seed. From 16:40 to 18:10 Caro's team placed **30 test orders** in the staging store (to try the coupons). **Friday 08:50:40**, Nico ran `docker compose down -v` (to "probar las migraciones desde cero"), and at **08:51:02** `docker compose up -d`: containers, network, `lumen_dbdata` and redis's anonymous volume were removed; a new `lumen_dbdata` was created empty, MySQL initialized it and ran the seed (48 products, **0 orders**). `lumen-migrations` waited for the database (its retry lines, `Waiting for database (n/30)`, every 2 s) and printed `No pending migrations`, exit 0, at 08:51:21; the API reconnected on its own.
+- **staging-01 at 09:30:** every container `Up 38 minutes` (started 08:51:03; Docker truncates to whole minutes) (`lumen-migrations` `Exited (0) 38 minutes ago`); volumes `lumen_dbdata` created **2025-12-12T08:51:02Z** and a new anonymous one for redis; `lumen-db`'s `.Mounts`: the bind `/srv/lumen/seed` → `/docker-entrypoint-initdb.d` (`"RW":false`) and the volume `lumen_dbdata` → `/var/lib/mysql`; `docker logs lumen-db` holds MySQL's whole init sequence of 08:51 (below), because the container is new.
+- **Charla.** Empty, as when jumping into any act. Jump variants (D151's rule): Caro's first message gets _"¡Hola! Soy Caro, de Soporte."_ in the same bubble; Nico's opens with _"¡Hola! Soy Nico, del equipo de la API 👋"_; Lucía's M6.1 line 1 becomes _"¡Buenas! Te pongo al día de anoche."_
+- **Map.** Act 5's pieces for what exists, plus Act 6's (below) as discovered.
+- **Manual.** Every entry up to Act 5.
+- **Wiki** (D127). W1–W8 applied; the header reads _"Última edición: hace 1 día"_.
+
+#### The Map in Act 6
+
+Act 5's Map plus these pieces. Each appears when the user discovers it with a command, never before.
+
+- **Two servers.** The Map's top bar gets a host switch, _"prod-01 · staging-01"_, revealed on the first `ssh staging-01`. Each host has its own frame with its own project frame; the Map follows the host of the focused Terminal (the switch can override it). staging-01's boxes are revealed by the same discoveries as Act 1's (a `docker ps` there, and so on).
+- **The storage shelf.** Below each project frame, a strip _"Disco del servidor"_ holds what outlives containers: **volume cylinders** (a named one labelled with its name, `lumen_dbdata`; an anonymous one labelled _"anónimo · a3f9…"_, its first four hex digits) and **bind folders** (a folder icon with the host path, `/srv/lumen/seed`). Dashed edges join a container box to what it mounts, labelled with the path inside (`/var/lib/mysql`, `/docker-entrypoint-initdb.d · solo lectura`). Revealed per container on its `.Mounts` (an `inspect` that prints them), and per volume on `docker volume ls` (cylinder without edge) or `docker volume inspect`. Every container box gets a thin bottom slab, _"capa de escritura"_, from the first `volume-lifecycle`-related discovery on (the first `.Mounts` read): it is always there, and it is the only storage that goes when the box goes.
+- **Volume age.** A `docker volume inspect` adds a small badge to its cylinder with its age in Docker's words (_"creado hace 38 minutos"_, _"creado hace 9 meses"_). That is the discovery M6.1's question 1 is gated on, so the badge answers nothing early.
+- **The ghost volume.** After M6.1's question 1, staging's shelf gets a dashed, crossed-out cylinder next to the new one: _"`lumen_dbdata` de ayer · borrado por `down -v`"_, with Caro's _"30 pedidos"_ chip greyed on it.
+- **Files on the server.** Outside the Docker area of the host frame, a strip _"Archivos del servidor"_: the `/srv/backups` folder (revealed on an `ls` of it), and each dump the user writes there as a file node with its size, joined to `lumen-db` by an arrow _"mysqldump"_. A dump written **inside** a container appears instead as a red chip on that box's writable slab, _"backup · se va con el contenedor"_ (D131). An empty or broken dump is a grey file node with _"vacío"_ or _"tiene un warning en la línea 1"_.
+- **The restore test.** `restore-test` appears as a standalone box outside the project frame (Act 3's convention for `docker run`), with its own cylinder; a restore draws an arrow from the dump's file node to it, _"restaurado"_, and the box gets a counter chip when the user counts the orders inside (_"pedidos: 18347"_, the value printed). Cleanup removes them.
+- **The challenge:** no captions; the pieces update as usual.
+
+#### Act 6 conventions (engine)
+
+Act 5's conventions apply unless stated here (where a command counts, gated questions and their default disabled text, Manual unlocks, mutations allowed, "values seen", world effects, no clock times in dialogue: "anoche", "hoy temprano", "ayer a la tarde" are fine). Acts 4 and 5's guards 5 to 8 and their deploy conditions do not apply: nothing is built or deployed today.
+
+- **Two hosts.** Every state condition says on which host it is checked. Commands count on the host where they ran (the Terminal's current SSH connection, or the host of a one-shot `ssh <host> <command>`).
+- **Shell redirections (D136).** Since this act, the shell supports `>` and `>>` to a file, `<` from a file, and `2>` / `2>&1` / `2>/dev/null` in any position on a simple command or a pipeline's ends (section 7). A redirection writes on the host where the shell runs, never inside a container unless it is inside the `sh -c '…'` string that runs there.
+- **A dump** is a file the simulator recognizes as written by `mysqldump`, with a source (host, container, database), a moment (its snapshot of the tables: what the counts were when it ran), a size and a **validity**: `valid` (starts with `-- MySQL dump`, ends with `-- Dump completed on …`), `empty` (0 bytes: the dump failed), or `tainted` (a valid dump with the client's password warning merged into it, written through a TTY, see M6.2). It lives where it was written: on a host's filesystem or in a container's writable layer.
+- **A backup of `<host>`'s database** (state condition): a `valid` dump of database `lumen` from that host's `lumen-db`, in a file on that host's filesystem (any path; Lucía asks for `/srv/backups`).
+- **Restored into `<container>`**: a `valid` dump fed to `mysql` inside that container through stdin (`docker exec -i …  < file`, or `cat file | docker exec -i …`); its tables then hold the dump's counts.
+- **World effects:** Caro's 12 orders on staging (challenge start); Nico's second wipe of staging (challenge, after the user's backup); the Act 6 Wiki edits (W9–W11).
+
+**Guards** (same mechanics as Acts 2 to 5: the whole line does not run, `simulador: Lucía te frenó antes de que corriera: no se ejecutó.`, exit 1, Lucía's message in Charla; global Compose options skipped; first match answers). They apply on **both** hosts unless stated.
+
+1. **`docker compose down`** (any flags). On prod-01, Act 2's text. On staging-01: _"¡Pará! En staging ya hubo un `down` de más hoy 😅 Para aplicar algo, `up -d`."_ (Nico's wipes are world effects, not the user's.)
+2. **`docker compose up` without `-d`/`--detach`.** Act 2's text.
+3. **Data and things outside the incident.** Act 2's list (stop, kill, pause or rm of `lumen-db`/`lumen-redis` and the Compose forms; `docker network rm`; `docker rmi`/`image rm` of any `lumen-*`, `mysql` or `redis` image, with Act 4's line for the rollback tags; `docker builder prune`; `docker system prune`; `docker image prune`) and, for volumes, this act's rule (D133): **`docker volume prune -a`/`--all`** is stopped on prod-01, Lucía: _"Hoy no borraría la base, porque `lumen-db` la está usando. Pero el día que la base esté parada, `-a` se lleva su volumen. En prod, `-a` no."_ (on staging-01 the same line with _"en un server"_). Plain `docker volume prune` (anonymous only) **runs**: its prompt and result are honest (it removes only anonymous volumes no container uses, which on prod-01 at 09:30 is none). `docker volume rm` **runs** too: on a volume in use it fails with Docker's own error (a teaching moment, reaction below); on `restore_test` and the restore test's anonymous volume it is part of M6.3's cleanup.
+4. **The store** (prod-01 only). Act 3's guard 4, with its text.
+5. **Restoring into prod** (new): on prod-01, any line that feeds a file or a pipe into `mysql` inside `lumen-db` (`docker exec -i lumen-db … mysql … < file`, `cat file | docker exec -i lumen-db …`, `docker compose exec -T db mysql … < file`). Lucía: _"¡No! Eso pisa la base de prod con el backup: todo lo que se compró después, perdido. La prueba se hace en un contenedor aparte."_ On staging-01 restoring is allowed (the challenge needs it).
+6. **Overwriting a project file** (new, D136): a redirection (`>` or `>>`) whose target is `.env` or `compose.yaml` in `/srv/lumen` (either host), or anything under `/srv/lumen/seed`. Real shells would truncate the file; Lucía: _"¡Epa! Eso pisa el archivo. El `.env` y el `compose.yaml` los toco yo 🙂"_ For a dump redirected into `seed/` (either host, typically staging-01 in the challenge), her line is instead: _"¡Ojo! Lo que hay en `seed` se carga solo cada vez que la base arranca vacía: un backup ahí se mezcla con el catálogo de prueba en el próximo `down -v`, sin que nadie lo decida. Los backups van en `/srv/backups`."_ (The editors keep Act 2's reaction; this guard covers what redirections made possible.)
+
+**Act-wide reactions**
+
+- **Docker on the notebook:** as in Act 1.
+- **The wrong host** (M6.1 only): before the user has run anything on staging-01, a read of prod-01's volumes, `lumen-db`'s mounts or logs, or the orders count on prod-01. Lucía: _"Eso es prod 🙂 Lo de Caro es en staging: `ssh staging-01` desde tu notebook."_ Once.
+- **SSH from prod-01 to staging-01:** the resolve error above. Lucía: _"Desde prod-01 no se llega: el alias está en tu notebook. Salí con `exit` y entrá desde ahí."_ Once per act.
+- **Literal password:** a command on either host whose text holds the value of `DB_ROOT_PASSWORD` or `DB_PASSWORD` of that host (`-pdemo-root-lumen-2024`, `-p'demo-…'`). It runs. Lucía: _"Anda, pero esa contraseña ahora quedó en el historial de tu shell. Con `$MYSQL_ROOT_PASSWORD` adentro de un `sh -c '…'`, tu shell nunca la ve: la completa el contenedor, que ya la tiene."_ Once per act. (Technical honesty: `sh -c` keeps the value out of the host shell's history and out of the `docker exec` command line on the host; the `mysqldump -p…` process inside the container still carries it in its arguments, which is what MySQL's warning is about. The `backup-mysqldump` entry says so.) (The restore test's throwaway password, `prueba` or whatever the user chose, does not count.)
+- **A volume in use:** `docker volume rm lumen_dbdata` (or redis's) fails with `Error response from daemon: remove lumen_dbdata: volume is in use - [<64-hex>]` (the full ID of the container using it), exit 1 (captured, C6-08). Lucía: _"Por suerte no te deja: la base lo está usando 😅 Ojo que si `lumen-db` estuviera parado, sí te dejaba."_ Once per act.
+- **Editing a file:** Act 4's reaction (editors), extended to `staging-01`'s `/srv/lumen`: _"Los archivos de staging los maneja Nico 🙂"_.
+- **Interactive `mysql`:** `docker exec -it lumen-db mysql …` without `-e` (or `mysql` with no input): outside the story, `simulador: el cliente interactivo de mysql todavía no está disponible: probá con -e "SELECT …"` (D137), exit 1. No character line.
+- **The store is down:** Act 2's (Caro); with guard 4 it should not fire.
+
+### M6.1 — "¿Dónde están los pedidos?"
+
+- **Type:** diagnose + answer.
+- **Trigger:** Act 6's start: Lucía tells the night's rotation; Caro reports the missing orders.
+- **Goal:** find out, from staging-01's state, what removed the test orders and why the products survived.
+- **Guide text** (Primer Día, Misión tab): _"Averiguá en staging qué se llevó los pedidos de Caro, y por qué los productos sí están."_
+- **New concepts:** where a container's data lives (writable layer, volume, bind mount; anonymous volumes), introduced by Lucía's line before any command; `docker volume ls` and `docker volume inspect`; `.Mounts`; MySQL's init (it runs `/docker-entrypoint-initdb.d` only on an empty data directory); what `down -v` removes.
+- **Expected path:** `ssh staging-01` → `docker ps` (everything `Up 38 minutes`) → `docker volume ls` → `docker volume inspect lumen_dbdata` (`CreatedAt` this morning) → question 1 → `docker inspect -f '{{json .Mounts}}' lumen-db` (the seed folder) → question 2.
+- **Alternative paths:** `docker logs lumen-db 2>&1 | head -20` (without `2>&1`, `head` gets only the container's stdout: the entrypoint's notes, not the server's lines) or `docker logs lumen-db 2>&1 | grep Entrypoint` (the init lines, with the time; either opens question 1 too); `docker compose ps` in `/srv/lumen`; `cat compose.yaml` and `ls seed` (open question 2); `grep -A4 volumes compose.yaml`; `docker inspect lumen-db` (whole) with `Mounts` on screen; the orders count with `mysql -e` (0, confirms Caro).
+- **Validation:** questions 1 and 2 answered (both gated on staging-01's state seen).
+- **Map:** staging-01's frame and boxes; its shelf (cylinders, the seed folder, the dashed mount edges); the age badge; the ghost volume after question 1.
+- **Manual:** `volumes-and-data` · `volume-lifecycle`.
+
+**Executable detail**
+
+- **Chat:**
+  1. Lucía: _"¡Buen día! Te pongo al día de anoche: roté la contraseña de la base, como dijimos ayer. La cambié adentro de MySQL, después en el `.env`, y un `up -d` recreó todo lo que la usa. Anduvo 👌"_
+  2. Caro: _"Chicos, ¿alguien tocó staging? Ayer a la tarde cargamos 30 pedidos de prueba para probar los cupones y hoy no hay ninguno 😟 Los productos sí están."_
+  3. Lucía: _"Uh. Staging está en otro server, `staging-01`: entrás como a prod, con `ssh staging-01` desde tu notebook. Mismo `compose.yaml` que prod, con alguna cosita de Nico."_
+  4. Lucía: _"Antes de que entres, algo que te va a servir: un contenedor puede escribir en tres lugares. En su **capa de escritura**, que se va con el contenedor. En un **volumen**, que maneja Docker y sobrevive al contenedor. O en una **carpeta del server** montada adentro. La base escribe en un volumen: `docker volume ls` los lista."_
+- **Terminal outputs (staging-01):**
+  - `docker ps`: the five running containers (`lumen-migrations` exited, so only `docker ps -a` lists it, `Exited (0) 38 minutes ago`), all `Up 38 minutes` (at 09:30:00; the minutes go up with the clock), `lumen-api` `(healthy)`; ports as on prod.
+  - `docker volume ls`:
+
+    ```
+    DRIVER    VOLUME NAME
+    local     a3f9c1e07b2d48e6915fd0c37a8b41e2c6d9057f3e18ab24c7d6e05f9a1b3c84
+    local     lumen_dbdata
+    ```
+
+    (Anonymous volumes are listed by their 64-hex name; Docker sorts by name. The hex is implementation data, fixed per world.)
+
+  - `docker volume inspect lumen_dbdata` (label set captured, C6-07: `config-hash`, `project`, `version`, `volume`; the capture ran Compose 5.8.0, the world says 5.8.1):
+
+    ```
+    [
+        {
+            "CreatedAt": "2025-12-12T08:51:02Z",
+            "Driver": "local",
+            "Labels": {
+                "com.docker.compose.config-hash": "<64-hex>",
+                "com.docker.compose.project": "lumen",
+                "com.docker.compose.version": "5.8.1",
+                "com.docker.compose.volume": "dbdata"
+            },
+            "Mountpoint": "/var/lib/docker/volumes/lumen_dbdata/_data",
+            "Name": "lumen_dbdata",
+            "Options": null,
+            "Scope": "local"
+        }
+    ]
+    ```
+
+  - `docker inspect -f '{{json .Mounts}}' lumen-db` (one line; captured, C6-07: the bind first, then the volume): `[{"Type":"bind","Source":"/srv/lumen/seed","Destination":"/docker-entrypoint-initdb.d","Mode":"ro","RW":false,"Propagation":"rprivate"},{"Type":"volume","Name":"lumen_dbdata","Source":"/var/lib/docker/volumes/lumen_dbdata/_data","Destination":"/var/lib/mysql","Driver":"local","Mode":"rw","RW":true,"Propagation":""}]`. On `lumen-redis`: one `volume` mount, `Name` the 64-hex, `Destination` `/data`, `Mode` `""`. `docker volume inspect` of an anonymous volume shows `"Labels": {"com.docker.volume.anonymous": ""}` (captured).
+  - `docker logs lumen-db` (head; MySQL writes its entrypoint notes to stdout and the server's lines to stderr, both shown; captured on 8.0.46, `reference/outputs/act6-02`, C6-01: the `…` stand for the server's lines there, which the simulator copies, including `Temporary server started.` and the temporary server's `ready for connections` with `port: 0`):
+
+    ```
+    2025-12-12 08:51:03+00:00 [Note] [Entrypoint]: Entrypoint script for MySQL Server 8.0.46-1.el9 started.
+    2025-12-12 08:51:03+00:00 [Note] [Entrypoint]: Switching to dedicated user 'mysql'
+    2025-12-12 08:51:03+00:00 [Note] [Entrypoint]: Entrypoint script for MySQL Server 8.0.46-1.el9 started.
+    2025-12-12 08:51:03+00:00 [Note] [Entrypoint]: Initializing database files
+    …
+    2025-12-12 08:51:12+00:00 [Note] [Entrypoint]: Database files initialized
+    2025-12-12 08:51:12+00:00 [Note] [Entrypoint]: Starting temporary server
+    …
+    2025-12-12 08:51:15+00:00 [Note] [Entrypoint]: Creating database lumen
+    2025-12-12 08:51:15+00:00 [Note] [Entrypoint]: Creating user lumen
+    2025-12-12 08:51:15+00:00 [Note] [Entrypoint]: Giving user lumen access to schema lumen
+
+    2025-12-12 08:51:15+00:00 [Note] [Entrypoint]: /usr/local/bin/docker-entrypoint.sh: running /docker-entrypoint-initdb.d/01-catalogo.sql
+
+    2025-12-12 08:51:16+00:00 [Note] [Entrypoint]: Stopping temporary server
+    2025-12-12 08:51:18+00:00 [Note] [Entrypoint]: Temporary server stopped
+
+    2025-12-12 08:51:18+00:00 [Note] [Entrypoint]: MySQL init process done. Ready for start up.
+    …
+    2025-12-12T08:51:19.402113Z 0 [System] [MY-010931] [Server] /usr/sbin/mysqld: ready for connections. Version: '8.0.46'  socket: '/var/run/mysqld/mysqld.sock'  port: 3306  MySQL Community Server - GPL.
+    ```
+
+    On prod-01, `docker logs lumen-db` starts at Thursday 22:41:31 with the two `Entrypoint script … started` lines and `Switching to dedicated user 'mysql'`, then the server's start-up and `ready for connections`: **no** `Initializing database files` (the data directory was not empty). That contrast is what the `volume-lifecycle` entry points at.
+
+  - `ls -l seed` in `/srv/lumen`: `-rw-r--r-- 1 dev dev 41237 Dec 11 16:12 01-catalogo.sql`. `head` of it: a comment `-- Catálogo de prueba para staging (Nico)`, then `CREATE TABLE` statements.
+  - The count (optional): `docker exec lumen-db sh -c 'exec mysql -uroot -p"$MYSQL_ROOT_PASSWORD" -e "SELECT COUNT(*) FROM lumen.orders"'` → on stderr `mysql: [Warning] Using a password on the command line interface can be insecure.`, on stdout `COUNT(*)` and `0` (batch format without a TTY; with `-it`, MySQL's boxed table; captured, C6-06).
+- **Question 1** (Lucía) _"¿Qué se llevó los pedidos?"_ — options offered once the user, **on staging-01**, saw `lumen_dbdata`'s `CreatedAt` (a `volume inspect` that printed it) **or** the `Initializing database files` line of `lumen-db`'s logs.
+- **Disabled text:** _"Vas a poder responder cuando sepas desde cuándo existe el volumen de la base de staging."_
+
+  | Option                                                              | Lucía's reply                                                                                                                                                                                   |
+  | ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | Recrearon `lumen-db`, y los pedidos estaban en su capa de escritura | _"Si estuvieran en la capa, sí. Pero la base escribe en el volumen, y Compose lo conserva cuando recrea: a prod le pasó anoche y no perdió nada. Mirá cuándo se creó el volumen."_              |
+  | Un `docker compose down`: baja todo, base incluida                  | _"`down` borra los contenedores y la red, pero los volúmenes los deja. Con un `down` solo, el `up` siguiente hubiera encontrado los pedidos ahí."_                                              |
+  | **Borraron el volumen, y el `up` creó uno nuevo, vacío** ✅         | _"Eso: el volumen es de hoy temprano, y MySQL arrancó de cero. La forma típica de borrarlo es `docker compose down -v`: la `-v` no es «verbose», es «volúmenes». Y no pregunta."_ → Nico's line |
+  | MySQL se corrompió al arrancar y vació las tablas                   | _"Los logs muestran un arranque de cero, no un error: `Initializing database files`. MySQL no vacía tablas solo. Mirá cuándo se creó el volumen."_                                              |
+
+- **After question 1:** Nico (his conversation): _"Uh… fui yo 🙈 Hoy temprano hice `down -v` en staging para probar las migraciones desde cero. No sabía que Caro tenía pedidos ahí, perdón."_ Lucía: _"Staging es para eso, tranqui. Lo que me preocupa es otra cosa, ahora te cuento."_ Caro: _"Bueno, los cargamos de nuevo más tarde 😅"_ (Map: the ghost volume.)
+- **Question 2** (Lucía) _"¿Y por qué volvieron los productos, si el volumen es nuevo?"_ — options offered once the user, on staging-01, saw the seed: `lumen-db`'s `.Mounts` (any inspect that printed them), **or** the `volumes:` lines of staging's `compose.yaml` (`cat`, `grep`), **or** the log line `running /docker-entrypoint-initdb.d/01-catalogo.sql`.
+- **Disabled text:** _"Vas a poder responder cuando hayas mirado qué más tiene montado la base de staging."_
+
+  | Option                                                                           | Lucía's reply                                                                                                                                                                                                                                                                                               |
+  | -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | Vienen en la imagen de MySQL                                                     | _"La imagen de MySQL no sabe nada de Lumen 🙂 Mirá qué más tiene montado `lumen-db`."_                                                                                                                                                                                                                      |
+  | `down -v` borra pedidos, pero no las tablas de productos                         | _"`down -v` borra el volumen entero: todo lo que había adentro. Lo que volvió, volvió de otro lado."_                                                                                                                                                                                                       |
+  | **Los carga un archivo del server, montado en la base, cuando arranca vacía** ✅ | _"Exacto. `./seed` es una carpeta de staging montada adentro (un bind mount): `down -v` no la toca, porque no es un volumen de Docker. Y MySQL corre lo que hay en `/docker-entrypoint-initdb.d` solo cuando su directorio de datos está vacío: o sea, hoy. En prod no hay seed, y no lo queremos."_ → M6.2 |
+  | Nico los cargó de nuevo a mano                                                   | Nico: _"Ni sabía que había que hacerlo 😅"_ Lucía: _"Mirá qué tiene montado la base."_                                                                                                                                                                                                                      |
+
+- **Hints:**
+  1. _"Si los pedidos no están, o se borraron de la base o la base es otra. Los datos de la base viven en un volumen: ¿es el mismo de ayer?"_
+  2. _"En staging-01: `docker volume ls` y `docker volume inspect lumen_dbdata` (mirá `CreatedAt`). Para ver qué tiene montado la base: `docker inspect -f '{{json .Mounts}}' lumen-db`."_
+  3. _"El volumen `lumen_dbdata` de staging se creó hoy temprano, y los logs de `lumen-db` muestran a MySQL inicializando de cero: alguien borró el volumen (eso hace `docker compose down -v`) y el `up` creó uno vacío. Los productos volvieron porque `lumen-db` también monta la carpeta `./seed` del server en `/docker-entrypoint-initdb.d`, y MySQL corre esos archivos cuando arranca con la base vacía. Respuestas: «Borraron el volumen, y el `up` creó uno nuevo, vacío» y «Los carga un archivo del server, montado en la base, cuando arranca vacía»."_
+- **Reactions:** **`volume inspect` of the anonymous one:** the user inspected redis's anonymous volume on staging. Lucía: _"Ese es el de redis: su imagen pide un volumen en `/data`, y como nuestro `compose.yaml` no le da uno con nombre, Docker le crea uno anónimo. También es de hoy: `down -v` borra los anónimos del proyecto."_ Once. Act-wide ones (wrong host, SSH from prod-01).
+- **Manual:** `volumes-and-data` — _"¿Dónde quedan los datos? Capa, volumen y bind mount"_ · `volume-lifecycle` — _"Qué borra cada comando"_.
+
+### M6.2 — "¿Y si le pasaba a prod?"
+
+- **Type:** intervene + answer.
+- **Trigger:** M6.1's question 2: Lucía's worry.
+- **Goal:** the first backup of production's database, in a file on prod-01, outside Docker, and not broken.
+- **Guide text** (Primer Día, Misión tab): _"Hacé un backup de la base de prod en `/srv/backups`, y fijate que no esté vacío."_
+- **New concepts:** `mysqldump` through `docker exec` (the dump is printed by the container, the file is written by the host's shell) and `sh -c '…'` so the password variable expands **inside** the container (both in Lucía's lines); checking a dump (`ls -lh`, `head`, `tail`). **Reaction or Manual only** (teaching review, proposal 6): why not `-t` (the tainted-dump reaction and `backup-mysqldump`), `--single-transaction` (the Manual and hint 2's command; no line explains it in the chat), and the writable layer (the inside-the-container reaction and the question's distractors).
+- **Expected path:** `ssh prod-01` → `ls -la /srv/backups` (empty) → `docker exec lumen-db sh -c 'exec mysqldump --single-transaction -uroot -p"$MYSQL_ROOT_PASSWORD" --databases lumen' > /srv/backups/lumen-2025-12-12.sql` (the warning shows in the Terminal, not in the file) → `ls -lh /srv/backups` → `head -5` / `tail -1` of the file → question.
+- **Alternative paths:** any file name and any path on prod-01's filesystem the user can write (`~`, `/tmp` **of the host**; Lucía's closing line asks to keep it in `/srv/backups` and the Wiki says so; any valid file counts); `--all-databases` instead of `--databases lumen` (valid, bigger: it includes `mysql`'s system tables); without `--single-transaction` (valid; the Manual says why to use it); `docker compose exec -T db sh -c '…' > file` from `/srv/lumen`; dumping inside the container and then `docker cp lumen-db:/tmp/<file> /srv/backups/` (valid once the copy exists on the host; the reaction about the leftover file still fires); `| gzip > file.sql.gz` is not supported (honest message, section 7).
+- **Trap (emerges, not forced; D131):** the natural first try for someone who thinks "the database is in the container" is to dump **inside** it: `docker exec lumen-db sh -c 'mysqldump … > /tmp/backup.sql'` (the redirection inside the quotes runs in the container). It works, and the file is in `lumen-db`'s **writable layer**: anything that recreates the container (Thursday's `up -d`, any password rotation) removes it, and if the volume goes, the container goes with it. The question's distractors carry the same idea for users who never try it.
+- **Validation:** a **backup of prod-01's database** exists (a `valid` dump on prod-01's filesystem) **and** the user looked at it (an `ls -l`/`ls -lh` that listed it with its size, or a `head`/`tail`/`wc`/`du` of it) **and** the question answered.
+- **Map:** `/srv/backups` on prod-01's file strip (empty, then with the dump's node and its _"mysqldump"_ arrow); a dump inside the container as the red chip on the writable slab.
+- **Manual:** `backup-mysqldump`.
+
+**Executable detail**
+
+- **Chat:**
+  1. Lucía: _"Lo de staging se arregla cargando de nuevo. Pero pensá si le pasaba a prod: ¿tenemos un backup de la base?"_
+  2. Lucía: _"Creo que había una carpeta para eso: `/srv/backups`. Fijate qué hay."_
+  3. (When the user listed `/srv/backups` on prod-01, or after 90 s) Lucía: _"Vacía 😬 Nunca hicimos uno. Hagamos el primero ya."_
+  4. Lucía: _"MySQL trae `mysqldump`, que escribe toda la base como un archivo de SQL: lo que hace falta para crearla de nuevo. Lo corrés adentro del contenedor con `docker exec`, y lo que imprime lo guardás en un archivo del server con `>`."_
+  5. Lucía: _"Dos cosas. La contraseña de root ya está adentro del contenedor, en `MYSQL_ROOT_PASSWORD`: no la escribas en la terminal. Y el backup tiene que quedar **afuera** de lo que protege."_
+- **Terminal outputs (prod-01):**
+  - `ls -la /srv/backups`: `total 8`, `.` (`drwxr-xr-x 2 dev dev 4096 Mar  4  2025 .`) and `..`; nothing else.
+  - **The dump**, `docker exec lumen-db sh -c 'exec mysqldump --single-transaction -uroot -p"$MYSQL_ROOT_PASSWORD" --databases lumen' > /srv/backups/lumen-2025-12-12.sql`: about 4 s; on the Terminal (stderr) `mysqldump: [Warning] Using a password on the command line interface can be insecure.`; exit 0; the file gets the dump. `ls -lh /srv/backups` → `-rw-rw-r-- 1 dev dev 46M Dec 12 09:41 lumen-2025-12-12.sql` (the time is the run's; `dev`'s umask is 002).
+  - `head -5` of the dump (captured on 8.0.46, C6-02):
+
+    ```
+    -- MySQL dump 10.13  Distrib 8.0.46, for Linux (x86_64)
+    --
+    -- Host: localhost    Database: lumen
+    -- ------------------------------------------------------
+    -- Server version	8.0.46
+    ```
+
+    `tail -1` → `-- Dump completed on 2025-12-12  9:41:07` (act6-08's line, `-- Dump completed on 2026-12-06 16:54:24`, shows the shape; mysqldump pads the hour to two characters with a space, so 09:41 gives two spaces, ⚠️ the single-digit hour was not captured, C6-02). `grep -c "INSERT INTO \`orders\`"`and similar are supported as plain`grep`on the file.`wc -l` gives a plausible line count (implementation data).
+
+  - **Inside the container** (the trap): `docker exec lumen-db sh -c 'mysqldump … > /tmp/backup.sql'` → the warning on the Terminal, exit 0, no file on the host. `docker exec lumen-db ls -lh /tmp` shows it (`-rw-r--r-- 1 root root 46M …`). `docker cp lumen-db:/tmp/backup.sql /srv/backups/` → exit 0; without a TTY it prints nothing (captured, C6-12); in the Terminal (a TTY) the simulator prints `Successfully copied 48.2MB to /srv/backups/` (⚠️ the TTY line is still unconfirmed, C6-12).
+  - **Variable expanded by the host** (no `sh -c`): `docker exec lumen-db mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" --databases lumen > /srv/backups/x.sql` → the host has no such variable, so `mysqldump` gets `-p` with nothing: it asks for a password, reads none (no `-i`), and fails. On the Terminal, on one line (captured, C6-03): `Enter password: mysqldump: Got error: 1045: Access denied for user 'root'@'localhost' (using password: NO) when trying to connect`; exit 2; **the file is created anyway, 0 bytes** (the shell opened it before running the command).
+  - **With `-t`** (`docker exec -it lumen-db sh -c 'exec mysqldump …' > file`; `docker compose exec db …` does **not** do this: Compose allocates no TTY when stdout is not a terminal, so its dump is clean, D161): the TTY merges the container's stderr into stdout, so the **warning becomes the file's first line**, and every line ends in `\r\n`. `head -1` of the file shows `mysqldump: [Warning] Using a password on the command line interface can be insecure.` The file is `tainted` (Act 6 conventions): a restore of it fails with `ERROR 1064 (42000) at line 3: You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the right syntax to use near 'mysqldump: [Warning] Using a password on the command line interface can be insec' at line 1`, exit 1 (captured, C6-05: the client counts the statement from line 3, the warning's text is reported at its own line 1).
+  - **Wrong password variable** (`$MYSQL_PASSWORD` with `-uroot`): `Access denied for user 'root'@'localhost' (using password: YES)`, exit 2, a 0-byte file. With `-ulumen -p"$MYSQL_PASSWORD"`: the container's `MYSQL_PASSWORD` is the **new** one since Thursday (it was recreated with it), so the dump works, as user `lumen` (accepted: it is a valid dump of `lumen`). On stderr, besides the password warning, `mysqldump: Error: 'Access denied; you need (at least one of) the PROCESS privilege(s) for this operation' when trying to dump tablespaces`; the dump continues, completes with the same size, and exits 0 (captured, C6-02).
+- **Dump reactions** (each once per act, by state):
+  - **Inside the container:** a dump exists only in `lumen-db`'s writable layer 15 s after it was written. Lucía: _"Ese archivo quedó adentro del contenedor, en su capa de escritura. El `up -d` de anoche lo hubiera borrado al recrear la base. Sacalo al server."_ If later copied out with `docker cp`, and the copy in `/tmp` remains: _"Y el de adentro, borralo: ocupa 46 MB en la capa del contenedor. Regla 4 😉"_ (`docker exec lumen-db rm /tmp/<file>` clears it.)
+  - **Empty file:** a 0-byte dump on the host after the user listed it, or 10 s after the command. Lucía: _"Pesa 0 bytes: el archivo lo creó tu shell, pero el dump falló. Fijate el error: `$MYSQL_ROOT_PASSWORD` sin `sh -c '…'` la busca en **tu** shell, donde no existe. Con comillas simples adentro de `sh -c`, se lee adentro del contenedor. Y sin `-t`, así el aviso no entra al archivo."_
+  - **Tainted:** a dump whose first line is the warning, after the user looked at it (`head`) or 10 s later. Lucía: _"Mirá la primera línea 😬 Con `-t`, Docker junta los errores con la salida, y el warning quedó adentro del backup. Así no se restaura. Sin `-t`, el warning va a la pantalla y el archivo queda limpio."_ (Only `docker exec -t`/`-it` produces it; `docker compose exec` with stdout redirected has no TTY, D161.)
+  - Act-wide: literal password.
+- **Question** (Lucía) _"¿Por qué el backup va en `/srv/backups` y no adentro del contenedor, al lado de los datos?"_ — options offered once the validation's first two parts hold (a valid backup on prod-01's filesystem, looked at).
+- **Disabled text:** _"Vas a poder responder cuando haya un backup de prod en el server y lo hayas mirado."_
+
+  | Option                                                                      | Lucía's reply                                                                                                                                                          |
+  | --------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | Para que `mysqldump` corra más rápido                                       | _"Tarda lo mismo: lo que cambia es dónde termina el archivo."_                                                                                                         |
+  | **Para que no se pierda con lo que protege: el contenedor o el volumen** ✅ | _"Eso. En la capa se va con el próximo `up -d` que recree la base; en `/var/lib/mysql`, con el volumen. Un backup que muere con los datos no es un backup."_ → closing |
+  | Porque adentro del contenedor no hay lugar                                  | _"Lugar hay: la capa de escritura crece lo que haga falta. El problema es que se va con el contenedor."_                                                               |
+  | Porque en `/var/lib/mysql` MySQL lo borraría al arrancar                    | _"MySQL no lo borraría. Pero `/var/lib/mysql` es el volumen: un `down -v` como el de hoy se lo lleva junto con la base."_                                              |
+
+- **Closing:** Lucía: _"Primer backup de Lumen 🎉 Y que viva en `/srv/backups`, con la fecha en el nombre."_ Then: _"Ahora, lo más importante: un backup que nunca restauraste es una esperanza, no un backup."_ → M6.3.
+- **Hints:**
+  1. _"`mysqldump` imprime la base entera; lo que imprime tiene que terminar en un archivo del server, no del contenedor. Y la contraseña no la escribas: el contenedor ya la tiene en una variable."_ (Teaching review, proposal 4: the concept, without the shell mechanics that hint 2 gives.)
+  2. _"En prod-01: `docker exec lumen-db sh -c 'exec mysqldump --single-transaction -uroot -p"$MYSQL_ROOT_PASSWORD" --databases lumen' > /srv/backups/lumen-2025-12-12.sql`. Sin `-t`. Después, `ls -lh /srv/backups` y `head -5` del archivo."_
+  3. _"`docker exec lumen-db sh -c '…mysqldump…'` corre el dump adentro: las comillas simples hacen que `$MYSQL_ROOT_PASSWORD` se lea adentro del contenedor, donde existe. El `>` afuera de las comillas lo ejecuta tu shell, así que el archivo queda en `/srv/backups` del server. Sin `-t`, el warning de la contraseña sale por pantalla y no entra al archivo. Con `ls -lh` ves que pesa unos 46 MB, y `head` empieza con `-- MySQL dump`. Respuesta: «Para que no se pierda con lo que protege: el contenedor o el volumen»."_
+- **Manual:** `backup-mysqldump` — _"Backup de MySQL: `mysqldump` desde afuera"_.
+
+### M6.3 — "Probá que vuelve"
+
+- **Type:** intervene + answer + clean up.
+- **Trigger:** M6.2's closing.
+- **Goal:** restore the backup into a throwaway MySQL on prod-01, see the orders inside, understand what a backup holds, and leave nothing behind.
+- **Guide text** (Primer Día, Misión tab): _"Restaurá el backup en un MySQL aparte, contá los pedidos y después limpiá."_
+- **New concepts:** restoring with `docker exec -i … < file` (`-i` passes the host's stdin; `-it` with redirected input fails); waiting for MySQL's "ready for connections"; a backup is a snapshot; `docker volume rm` and what `docker volume prune` does since Engine 23 (anonymous only); the anonymous volume a `docker run` of `mysql` leaves when nobody names one.
+- **Expected path:** `docker run -d --name restore-test -e MYSQL_ROOT_PASSWORD=prueba -v restore_test:/var/lib/mysql mysql:8.0` → `docker logs -f restore-test` (or `docker logs` again) until the second `ready for connections` → `docker exec -i restore-test sh -c 'exec mysql -uroot -p"$MYSQL_ROOT_PASSWORD"' < /srv/backups/lumen-2025-12-12.sql` → `docker exec restore-test sh -c 'exec mysql -uroot -p"$MYSQL_ROOT_PASSWORD" -e "SELECT COUNT(*) FROM lumen.orders"'` → the same count on `lumen-db` (higher) → question → `docker rm -f restore-test` → `docker volume rm restore_test` → `docker volume ls`.
+- **Alternative paths:** another name or password; `-e MYSQL_ROOT_PASSWORD=…` with the literal password in the `mysql` commands (`-pprueba`: fine on a throwaway, no reaction); no `-v` (Docker creates an **anonymous** volume, see the cleanup); `cat file | docker exec -i …`; the count with `mysql … lumen -e "SELECT COUNT(*) FROM orders"`; `docker stop` + `docker rm`; `docker rm -fv restore-test` (removes the anonymous volume with it, not a named one); `docker volume prune` for the anonymous one (honest prompt).
+- **Validation:** the backup _restored into_ a container that is not `lumen-db` (any name) **and** the user saw a count of `lumen.orders` from that container **and** the question answered **and** the cleanup: no container from the restore test exists and no volume it created remains (named or anonymous).
+- **Map:** the `restore-test` box and its cylinder; the _"restaurado"_ arrow; the orders chips (on `restore-test` and, if counted, on `lumen-db`); the box and cylinder fading on cleanup.
+- **Manual:** `restore-test`.
+
+**Executable detail**
+
+- **Chat:**
+  1. Lucía: _"Levantá un MySQL aparte con `docker run`, acá en prod-01: mismo `mysql:8.0`, con otro nombre. Un MySQL nuevo necesita una contraseña de root para arrancar (`-e MYSQL_ROOT_PASSWORD=…`, una de prueba), y dale su propio volumen con nombre (`-v <nombre>:/var/lib/mysql`), así después sabés qué borrar. Le cargás el backup y contás los pedidos."_ (Teaching review, proposal 5: the two options a novice cannot guess are named, with their reason, before the command. The `<nombre>` is inside Lucía's prose, not a command to copy; the literal-placeholder reaction still catches it if typed.)
+  2. Lucía: _"Para cargarlo, el archivo tiene que llegarle al `mysql` de adentro por la entrada estándar. `docker exec` no se la pasa salvo que se lo pidas con `-i`."_
+  3. Lucía: _"Ojo: MySQL tarda unos segundos en arrancar de cero. Sus logs te dicen cuándo está listo."_
+- **Terminal outputs (prod-01):**
+  - `docker run -d --name restore-test -e MYSQL_ROOT_PASSWORD=prueba -v restore_test:/var/lib/mysql mysql:8.0` → the container's 64-hex ID, exit 0 (`mysql:8.0` is local: no pull). `docker volume ls` now lists `restore_test` (created by `run`, no Compose labels).
+  - `docker logs restore-test`: the init sequence of M6.1 (`Initializing database files`, the temporary server, `ready for connections` with `port: 0` for the temporary one, `MySQL init process done. Ready for start up.`) then the final `ready for connections. Version: '8.0.46' … port: 3306`, about **15 s** after the start (act6-02's shape, C6-01). No `Creating database` lines (no `MYSQL_DATABASE`).
+  - **Too early:** a `mysql` exec before the final ready → `ERROR 2002 (HY000): Can't connect to local MySQL server through socket '/var/run/mysqld/mysqld.sock' (2)`, exit 1 (captured, C6-09). (Simplification: the simulator does not model the temporary server accepting connections during the init.)
+  - **The restore**, `docker exec -i restore-test sh -c 'exec mysql -uroot -p"$MYSQL_ROOT_PASSWORD"' < /srv/backups/lumen-2025-12-12.sql`: about 20 s; stderr `mysql: [Warning] Using a password on the command line interface can be insecure.`; exit 0. The dump's `CREATE DATABASE IF NOT EXISTS` creates `lumen`.
+  - **Without `-i`:** the same command returns at once: the warning, exit 0, and nothing restored (the container's stdin is not attached, so `mysql` reads nothing; captured, C6-10). The count then fails: `ERROR 1049 (42000) at line 1: Unknown database 'lumen'`, exit 1 (captured, C6-10).
+  - **With `-it` and `<`:** `cannot attach stdin to a TTY-enabled container because stdin is not a terminal`, exit 1, nothing runs (captured, C6-11; the same text for `docker compose exec` with `< file` typed in a terminal, since Compose then allocates a TTY: stdout is the terminal). `-t` without `-i` and a redirected stdin is not this case: it runs with stdin not attached.
+  - **A tainted dump:** M6.2's `ERROR 1064 (42000) at line 3: …`, exit 1; nothing restored (MySQL stops at the first error).
+  - **The count** on `restore-test` → `COUNT(*)` / `18347` (the dump's snapshot: the count when the user ran it; 18347 for a dump at 09:41). The same query on `lumen-db` → the live count, higher by the orders since the dump.
+  - **Cleanup:** `docker rm -f restore-test` → `restore-test`. `docker volume rm restore_test` → `restore_test`. Before removing the container: `Error response from daemon: remove restore_test: volume is in use - [<64-hex>]`, exit 1 (captured, C6-08: the full container ID in the brackets). `docker volume prune` → `WARNING! This will remove anonymous local volumes not used by at least one container.` / `Are you sure you want to continue? [y/N] ` (captured, C6-13; with `-a` the first line says `all local volumes` instead of `anonymous local volumes`), then on `y`: `Deleted Volumes:`, the names removed (none when only named volumes are unused: `restore_test` is named, not touched), a blank line and `Total reclaimed space: 0B` (captured shape; the simulator prints the real size when an anonymous volume with data goes, e.g. `211.4MB` when the test ran without `-v`). On `N` or Enter: nothing more is printed, exit 0 (captured; the same for every prune prompt).
+  - **Misspelled image** (`mysql:8`, `mysql:latest` are real tags and get act3-21-style pull lines from the simulated registry, D150; a clearly wrong one, `myslq:8.0`): `Unable to find image 'myslq:8.0' locally`, then `docker: Error response from daemon: pull access denied for myslq, repository does not exist or may require 'docker login'`, a blank line and `Run 'docker run --help' for more information`, exit 125 (captured, act6, C6-15: the older wording holds on 29.10.1 with the containerd store).
+  - **No root password variable** (`docker run -d --name restore-test mysql:8.0`): it starts and dies; `docker ps -a` shows `Exited (1)`; its logs: `[ERROR] [Entrypoint]: Database is uninitialized and password option is not specified` and the three options `You need to specify one of the following as an environment variable:` / `- MYSQL_ROOT_PASSWORD` / `- MYSQL_ALLOW_EMPTY_PASSWORD` / `- MYSQL_RANDOM_ROOT_PASSWORD` (captured, C6-16). Docker already created its anonymous volume.
+- **Restore reactions** (once each, by state):
+  - **No `-i`:** the restore command ran without `-i` and the container has no `lumen` database 5 s later. Lucía: _"Volvió enseguida y sin errores, pero no cargó nada: sin `-i`, el `<` le llega a `docker exec` y no al `mysql` de adentro."_
+  - **Uninitialized MySQL:** the restore container exited 1 with the password error. Lucía: _"Mirá sus logs: MySQL no arranca de cero sin una contraseña de root."_ (And the cleanup will have its anonymous volume to remove.)
+  - **Misspelled image:** Lucía: _"Fijate el nombre de la imagen: `pull access denied` casi siempre es un nombre mal escrito (o un registry privado sin `docker login`)."_
+  - **Restoring into prod:** guard 5.
+- **Question** (Lucía) _"Prod tiene más pedidos que la restaurada. ¿Qué pedidos tiene el backup?"_ — options offered once the user saw the count from the restore container **and** from `lumen-db` (both printed in this mission). If only the restore count was seen, after 60 s Lucía: _"¿Y cuántos tiene prod ahora?"_ (once).
+- **Disabled text:** _"Vas a poder responder cuando hayas contado los pedidos en la restaurada y en prod."_
+
+  | Option                                                     | Lucía's reply                                                                                                                                          |
+  | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+  | Todos: el backup se va actualizando solo                   | _"Ojalá 😅 Es un archivo: lo que se escribió cuando corrió `mysqldump`, y nada más."_                                                                  |
+  | **Los que había cuando hice el backup** ✅                 | _"Eso: un backup es una foto. Lo que entró después no está. Por eso se hacen seguido: cuánto podés perder es lo que pasa entre uno y otro."_ → cleanup |
+  | Faltan algunos: el restore no terminó                      | _"Terminó: salió con 0. La diferencia son los pedidos que entraron después."_                                                                          |
+  | Los mismos que prod: la diferencia es de la base de prueba | _"La de prueba tiene exactamente lo que dice el archivo. La diferencia está en el tiempo."_                                                            |
+
+- **Cleanup** (after the question): Lucía: _"Anduvo 🙌 Ahora, regla 4: que no quede nada de la prueba. Ni el contenedor ni su volumen."_ The mission completes when no restore container and no volume created by one remain.
+  - **Volume left:** the container is gone and its volume is not, 30 s later. If named: _"Quedó su volumen: `docker volume ls`. Con un nombre, se borra por su nombre."_ If anonymous (no `-v` at `run`): _"Quedó un volumen anónimo: MySQL pide uno en `/var/lib/mysql`, y como no le diste un nombre, Docker creó uno. `docker rm` no lo borra solo (salvo con `-v`)."_ Once.
+  - **`volume prune` that kept the named one:** _"`volume prune` solo borra los anónimos: hace unos años borraba todos los que nadie usaba, y más de uno perdió una base parada así. Para uno con nombre, `docker volume rm`."_ Once.
+  - **Closing** (once clean): _"Impecable. Ahora sabemos que el backup vuelve."_
+- **Hints:**
+  1. _"Para probar un backup, cargalo en una base que no sea la de prod, con la misma versión de MySQL. Y antes de cargar, esperá a que esté lista."_
+  2. _"`docker run -d --name restore-test -e MYSQL_ROOT_PASSWORD=prueba -v restore_test:/var/lib/mysql mysql:8.0`; mirá `docker logs restore-test` hasta el último `ready for connections`. Después `docker exec -i restore-test sh -c 'exec mysql -uroot -p"$MYSQL_ROOT_PASSWORD"' < /srv/backups/lumen-2025-12-12.sql` y contá con `-e "SELECT COUNT(*) FROM lumen.orders"`."_ (The hint uses the file the user wrote, so no placeholder in angle brackets is ever shown. **Fallback** if no valid dump of prod-01 exists on its filesystem any more, the user having deleted it: hint 2 reads instead _"Primero necesitás el backup: el de recién ya no está en `/srv/backups`. Hacelo de nuevo como en la misión anterior, y después: `docker run -d --name restore-test -e MYSQL_ROOT_PASSWORD=prueba -v restore_test:/var/lib/mysql mysql:8.0`…"_ with the rest unchanged and the file name `lumen-2025-12-12.sql`. The mission does not regress: a new valid dump is all M6.3 needs.)
+  3. _"Con el MySQL de prueba listo, `docker exec -i` le pasa el archivo al `mysql` de adentro (sin `-i` no le llega nada; con `-t` Docker se niega). El conteo da los pedidos del momento del backup: prod tiene más, los que entraron después. Respuesta: «Los que había cuando hice el backup». Al final, `docker rm -f restore-test` y `docker volume rm restore_test`."_
+- **Manual:** `restore-test` — _"Un backup que nunca restauraste…"_
+
+### Act 6 challenge — "Los pedidos de Caro" _(unguided)_
+
+- **Type:** challenge.
+- **Trigger:** M6.3's closing; Caro has reloaded her test orders, and Nico wants to wipe staging again.
+- **Goal:** protect Caro's orders across Nico's wipe and bring them back, on staging-01, without command help.
+- **Guide text** (Primer Día, Misión tab): _"Que los pedidos de Caro sobrevivan a lo de Nico."_
+- **World effects:** at the trigger, staging's `lumen.orders` gets **12** rows (Caro's reload). After the user has a **backup of staging-01's database** that holds those 12 orders (a `valid` dump on staging-01's filesystem), Nico waits 20 s and wipes staging (the same `down -v` + `up -d` as this morning: new containers, a new empty `lumen_dbdata`, the seed again, 48 products and 0 orders; MySQL ready about 17 s after; staging's store shows its error state meanwhile).
+- **Validation:** the backup existed before the wipe (by construction); after the wipe, the backup _restored into_ staging's new `lumen-db`; Caro's question answered.
+- **Map:** as in the act, **no captions**.
+
+**Executable detail**
+
+- **Chat:**
+  1. Caro: _"¡Ya cargamos 12 pedidos de nuevo! 🙌"_
+  2. Nico: _"Y yo necesito probar las migraciones desde cero otra vez 😬 ¿Me avisan cuándo puedo?"_
+  3. Lucía: _"Te lo dejo a vos: que Nico pueda borrar staging y que los pedidos de Caro vuelvan después. Sin ayudita 😉"_
+  4. (When the backup exists) Nico: _"¿Ya puedo? Dale, voy."_ Then, after the wipe: _"Listo, staging desde cero ✅ Te lo dejo."_
+  - **Idle nudge** (teaching review, proposal 7): if 3 minutes pass after the trigger with no backup of staging-01's database, Nico: _"¿Ya puedo? 😬"_ (once; it carries no hint, only the story's pressure).
+- **Task-level hints** (proposal 7; challenges keep a short ladder, no commands until the third):
+  1. _"Antes de que Nico borre, los pedidos tienen que quedar en algún lado que su `down -v` no toque. Después, de vuelta adentro."_
+  2. _"Es lo mismo que hiciste con prod, pero en staging-01: un backup a un archivo del server, y después del borrado, restaurarlo en la base nueva."_
+  3. _"En staging-01: `docker exec lumen-db sh -c 'exec mysqldump --single-transaction -uroot -p"$MYSQL_ROOT_PASSWORD" --databases lumen' > /srv/backups/staging.sql`. Cuando Nico termine y MySQL esté listo, `docker exec -i lumen-db sh -c 'exec mysql -uroot -p"$MYSQL_ROOT_PASSWORD"' < /srv/backups/staging.sql`, y contá los pedidos. Respuesta para Caro: «Sí: los 12, recuperados del backup»."_
+- **Restore on staging:** `docker exec -i lumen-db sh -c 'exec mysql -uroot -p"$MYSQL_ROOT_PASSWORD"' < /srv/backups/<file>` on staging-01 (guard 5 does not apply there). The dump's `DROP TABLE IF EXISTS` lines replace the seeded tables with the dumped ones (same 48 products, 12 orders). Too early (MySQL initializing): M6.3's `ERROR 2002`.
+- **Question** (Caro, in her conversation, sent when staging's `lumen.orders` has 12 rows again) _"¿Ya están mis pedidos?"_ — options offered once the user saw a count of 12 on staging's `lumen-db` after the restore. Hint: _"Caro quiere saber si están, y de dónde salieron."_
+
+  | Option                                        | Caro's reply                                                                    |
+  | --------------------------------------------- | ------------------------------------------------------------------------------- |
+  | **Sí: los 12, recuperados del backup** ✅     | _"¡Genial! 🙌 La próxima, avísenme antes de borrar y los guardo yo también 😅"_ |
+  | Sí: el `down -v` de Nico no los tocó          | _"¿Y entonces por qué no estaban hace un rato? 🤔"_                             |
+  | Sí: MySQL los recuperó solo del volumen viejo | _"¿Solo? 😮 Lucía dice que el volumen viejo ya no existe…"_                     |
+
+- **Reactions** (short, no commands): **backup inside the container** (staging's `lumen-db` holds a dump and staging-01's filesystem does not, 15 s later): Lucía: _"Ese backup se va con el `down -v` de Nico 😬"_ Once. **Backup of prod instead** (a dump of prod-01 written after the trigger, and none of staging): _"Ese es de prod 🙂 Los pedidos de Caro están en staging."_ Once. **Restored too early** (`ERROR 2002`): _"MySQL todavía está arrancando de cero."_ Once. (A prod dump cannot reach staging: there is no `scp` between hosts.) Guards and act-wide reactions.
+- **Closing** (Lucía, after Caro's reply): _"Eso es un backup que sirve: hecho, probado y restaurado 👌"_
+
+**End-of-act state** (canonical, for the act after this one): prod-01 as in the snapshot (containers untouched by the act), plus `/srv/backups/lumen-2025-12-12.sql` (valid, 46M, taken at 09:41); no restore container, no `restore_test`, no leftover anonymous volume. staging-01 after the challenge: 48 products and Caro's 12 orders restored. Wiki W1–W11.
+
+**Act close: the Wiki update**
+
+Same mechanics as Acts 3 and 5 (Lucía applies her changes herself; the user writes the runbook row with options; each correct answer edits the Wiki; highlight for 5 s; "Última edición: hace unos segundos"; new runbook rows as the table's last row, D151). **Guide text:** _"Ayudala a Lucía a sumar a la wiki lo que aprendiste hoy."_
+
+- **Chat:**
+  1. _"Antes de irnos, la wiki. Lo de la regla 3 y los backups lo escribo yo."_ (W9 and W11 applied.)
+  2. _"El runbook, vos."_
+- **W9** (Lucía) — Wiki change in "Reglas de oro", rule 3: `3. **Nunca \`docker compose down\` en prod** sin coordinarlo: baja _todo_, incluida la base.`→`3. **Nunca \`docker compose down\` en prod** sin coordinarlo: baja _todo_, incluida la base. Y **\`down -v\` en ningún server sin un backup**: \`-v\` borra los volúmenes, o sea, los datos.`
+- **W10** _"En el runbook: ¿cómo se hace un backup de la base?"_
+
+  | Option                                                                                         | Lucía's reply                                                                                              |
+  | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+  | `mysqldump` adentro del contenedor, en `/tmp`                                                  | _"Y se va con el próximo `up -d` que recree la base."_                                                     |
+  | **`docker exec … mysqldump` a un archivo en `/srv/backups`, y probarlo en un MySQL aparte** ✅ | _"Eso. Y sin `-t`."_                                                                                       |
+  | Copiar la carpeta del volumen, `/var/lib/docker/volumes/lumen_dbdata`                          | _"Con la base andando, copiar sus archivos te da un backup a medio escribir. `mysqldump` es consistente."_ |
+
+  Wiki change: a new runbook row: `| Backup de la base | En prod-01: \`docker exec lumen-db sh -c 'exec mysqldump --single-transaction -uroot -p"$MYSQL_ROOT_PASSWORD" --databases lumen' > /srv/backups/lumen-<fecha>.sql\` (sin \`-t\`). Mirá que no pese 0 (\`ls -lh\`) y que empiece con \`-- MySQL dump\`. Cada tanto, probá restaurarlo en un MySQL aparte (\`docker run\` + \`docker exec -i … < archivo\`) y borralo al terminar. |`
+
+- **W11** (Lucía) — Wiki change in "Lo que todavía no tenemos", a new first bullet: `- **Backups automáticos.** Por ahora son a mano (ver el runbook) y viven en \`/srv/backups\` de prod-01, o sea, en el mismo server: si se muere el disco, se mueren con él. Está en la lista, arriba de todo.`
+- **Closing lines** (Lucía):
+  1. _"Hoy no se rompió nada en prod, y igual fue el día más importante de la semana 😄 Ahora sabemos dónde viven los datos, qué los borra, y que el backup vuelve."_
+  2. _"El lunes sale la v2.1 con recomendaciones. Buen finde 🙂"_
+- **Primer Día** (outside the story): the act card _"Acto 6 completo · ¿Dónde están los pedidos?"_, _"Lo que aprendiste"_ with the act's Manual entries, buttons _"Repasar el Manual"_, _"Ir al Playground"_ (still Act 5's end, D126) and _"Seguir: Acto 7 — El deploy que tiró prod"_ (_"Próximamente"_ until implemented).
+
+**Unlocked concepts (Act 6):** `volumes-and-data`, `volume-lifecycle`, `backup-mysqldump`, `restore-test`.
+**Estimated length** (novice): intro and Lucía's night summary 1 min; M6.1 about 5–6 (a new host, `volume ls`/`inspect`, `.Mounts`, two questions); M6.2 about 6 (the dump's quoting is the act's hardest line for a novice; possibly one failed form and its reaction, `ls`/`head`, the question); M6.3 about 6–7 (run, ~15 s wait, restore ~20 s, two counts, the question, cleanup); challenge about 4–5 (dump on staging, the wipe ~20 s, restore, Caro); Wiki close 2. **Total 24 to 27 minutes** (teaching review, proposal 13: the earlier 22–24 underestimated M6.2 and M6.3). This is at the cap; the trims are planned, not optional, if the playtest confirms the upper end: M6.1's question 2 becomes Lucía's line (−1 min), W10 is applied by Lucía (−1 min).
+
+#### Technical notes (Act 6)
+
+- **Three storages, honestly.** A file written by a container lands in its writable layer unless the path is under a mount. `mysql:8.0` declares `VOLUME /var/lib/mysql` and `redis:7.2` declares `VOLUME /data`: without a mount there, Docker creates an **anonymous** volume, not the writable layer (research 8.2, High). Lumen's `db` has a named volume (`lumen_dbdata`, the project prefix plus the key `dbdata`); `redis` has an anonymous one (D134). The writable layer is taught through the dump-in-`/tmp` trap (D131), where it is the honest place.
+- **What removes what** (Docker and Compose references, research 8.2/8.4): `compose down` removes containers and networks, never volumes; `down -v` also removes the project's named volumes declared in the file and the anonymous volumes of its containers, never `external` ones, with no prompt; `docker rm` keeps every volume, `rm -v` (and `run --rm`) removes the container's anonymous volumes; `volume rm` refuses a volume in use (any container, even stopped); `volume prune` removes only anonymous unused volumes since API 1.42 (Engine 23), and `-a` all unused ones. Compose carries a container's anonymous volumes over when it **recreates** it (so redis keeps its queue across an `up -d`), but `down` + `up` gives the new container a new anonymous volume and orphans the old one (Act 7 lives it; Act 8 cleans it).
+- **MySQL's init** runs `/docker-entrypoint-initdb.d` only when the data directory is empty (the image's documentation). `MYSQL_PASSWORD`/`MYSQL_ROOT_PASSWORD` also take effect only then: that is why Thursday's rotation needed `ALTER USER` first (D128).
+- **Quoting and expansion:** `sh -c '… $MYSQL_ROOT_PASSWORD …'` in single quotes reaches the container unexpanded and the container's shell expands it; without `sh -c`, the host shell expands it to empty. The redirection outside the quotes is the host's (research 8.2). `exec` inside `sh -c` makes `mysqldump` replace the shell (the image page's form; signals and exit code pass straight through).
+- **`-t` merges stderr into stdout** and turns line endings into CRLF: a dump through a TTY carries the password warning and breaks the restore (`ERROR 1064 … at line 3`; captured, C6-04/05). `docker compose exec` allocates no TTY when stdout is not a terminal, so its redirected dump is clean (D161). Restoring needs `-i` (without it `mysql` reads nothing, C6-10); `-it` with redirected stdin is refused (C6-11).
+- **`--single-transaction`** gives a consistent InnoDB snapshot without locking writes; Lumen's tables are InnoDB (MySQL 8's default). The Manual says it in one line.
+- **Simplifications:** the MySQL client and `mysqldump` support only what section 7 lists (D137); dump and restore times are deterministic (about 4 s and 20 s); the dump's content is not shown beyond `head`, `tail`, `grep` and `wc` (the simulator generates plausible lines); no `scp` between hosts; no MySQL temporary-server window during init.
+
+#### Capture plan (Act 6)
+
+Run on a native Linux VM (Ubuntu 24.04, Engine 29.10.1 with the containerd image store, Compose 5.8.0 (the world says 5.8.1), `mysql:8.0` = 8.0.46, `redis:7.2`), not Docker Desktop (D145). **Captured** in round 2 of iteration 9: `reference/outputs/act6-01` to `act6-29` (the capture's volume was named `lumen_db-data`; the world keeps `lumen_dbdata`).
+
+| #     | What                                                                                 | Status                                                                                                                                                                                                              |
+| ----- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| C6-01 | `docker logs` of `mysql:8.0` on an empty volume, an existing one, root password only | Captured (act6-02): the init sequence as written, `Temporary server started.`, the temporary `port: 0` line; about 14 s                                                                                             |
+| C6-02 | `mysqldump` through `sh -c`: stderr, `head -5`, `tail -1`; non-root                  | Captured: header as written; the non-root `PROCESS` line on stderr, the dump completes (same size). `tail -1` captured with a two-digit hour (act6-08); ⚠️ a one-digit hour's padding                               |
+| C6-03 | `$X` unset on the host                                                               | Captured: `Enter password: mysqldump: Got error: 1045: …` on one line, exit 2, 0-byte file                                                                                                                          |
+| C6-04 | `exec -t … > file`; `compose exec … > file`                                          | Captured: `-t` → warning on line 1, CRLF; `compose exec` → clean (D161)                                                                                                                                             |
+| C6-05 | Restoring a tainted dump                                                             | Captured: `ERROR 1064 (42000) at line 3: …`, exit 1                                                                                                                                                                 |
+| C6-06 | `mysql -e "SELECT COUNT(*) …"` without and with a TTY                                | Captured: batch `COUNT(*)` / value; with `-it`, the boxed table                                                                                                                                                     |
+| C6-07 | `volume ls`/`inspect`, `.Mounts`                                                     | Captured: labels `config-hash`, `project`, `version`, `volume`; anonymous `com.docker.volume.anonymous: ""`; bind first; modes `ro` / `rw` / `""`                                                                   |
+| C6-08 | `volume rm` of a volume in use                                                       | Captured: `… volume is in use - [<full container id>]`, exit 1                                                                                                                                                      |
+| C6-09 | `mysql` during init                                                                  | Captured: `ERROR 2002 (HY000): …`, exit 1                                                                                                                                                                           |
+| C6-10 | `exec` without `-i` and `< dump`; then the count                                     | Captured: silent (just the warning); count → `ERROR 1049 (42000) at line 1: Unknown database 'lumen'`, exit 1                                                                                                       |
+| C6-11 | `exec -it … < dump`                                                                  | Captured: `cannot attach stdin to a TTY-enabled container because stdin is not a terminal`, exit 1 (also `compose exec … < file` in a terminal)                                                                     |
+| C6-12 | `docker cp` from a container                                                         | Captured without a TTY: prints nothing. ⚠️ The TTY `Successfully copied …` line is still unconfirmed                                                                                                                |
+| C6-13 | `volume prune` prompts and answers                                                   | Captured: prompts (anonymous / `-a` all), `N` prints nothing, `y` → `Deleted Volumes:` / names / blank / `Total reclaimed space: …`                                                                                 |
+| C6-14 | `ssh staging-01` from a host without the alias                                       | ⚠️ Not captured: resolve error wording, exit 255                                                                                                                                                                    |
+| C6-15 | `docker run -d myslq:8.0`                                                            | Captured: the older `pull access denied for myslq, repository does not exist or may require 'docker login'`, blank, `Run 'docker run --help'…`, exit 125                                                            |
+| C6-16 | `mysql:8.0` without a root password                                                  | Captured: the entrypoint error as written                                                                                                                                                                           |
+| C6-17 | `compose down -v` with a named and an anonymous volume                               | Captured: `Volume … Removing/Removed` interleaved with `Network lumen_default Removing/Removed`; the anonymous redis volume removed too; an anonymous volume of a `docker run` container removed without `-v` stays |
+
+### Manual entries — Act 6
+
+Full text as the Manual shows it (Spanish, the course's voice, outside the story).
+
+#### `volumes-and-data` — "¿Dónde quedan los datos? Capa, volumen y bind mount" _(M6.1)_
+
+> Lo que escribe un contenedor termina en uno de tres lugares:
+>
+> - **Su capa de escritura.** Cada contenedor tiene una capa propia encima de las de la imagen. Lo que se escribe ahí (un archivo en `/tmp`, un log que la app guarda en disco) **se va con el contenedor**: cuando se borra, y también cuando Compose lo **recrea** (un `up -d` después de un cambio crea un contenedor nuevo, con su capa nueva y vacía).
+> - **Un volumen.** Un espacio que maneja Docker (en Linux, en `/var/lib/docker/volumes/<nombre>/_data`) y que se monta en una ruta del contenedor. **Sobrevive al contenedor:** lo borrás, lo recreás, y el volumen sigue ahí, con lo mismo adentro. Por eso la base de Lumen escribe en `lumen_dbdata`, montado en `/var/lib/mysql`. (El nombre es el del proyecto más el del `compose.yaml`: `lumen` + `dbdata`.)
+> - **Un bind mount.** Una carpeta (o un archivo) **del server** montada adentro: `./seed:/docker-entrypoint-initdb.d:ro`. Docker no la maneja ni la borra nunca: es tuya. `:ro` la monta de solo lectura.
+>
+> **Volúmenes anónimos.** Algunas imágenes avisan que una ruta guarda datos (`VOLUME /var/lib/mysql` en la de MySQL, `VOLUME /data` en la de Redis). Si nadie monta nada ahí, Docker crea solo un volumen con un nombre de 64 caracteres: un volumen anónimo. Los datos no van a la capa: van a ese volumen, que nadie nombró. Es lo que tiene `lumen-redis`.
+>
+> **Cómo saber qué es qué:**
+>
+> - `docker volume ls`: los volúmenes del server (los anónimos, con su nombre largo).
+> - `docker volume inspect <volumen>`: cuándo se creó (`CreatedAt`), de qué proyecto es (sus labels) y dónde está en el disco.
+> - `docker inspect -f '{{json .Mounts}}' <contenedor>`: qué tiene montado el contenedor y dónde. `"Type": "volume"` o `"bind"`.
+>
+> **Un detalle de MySQL:** al arrancar con el directorio de datos **vacío**, la imagen crea la base, los usuarios con las contraseñas de las variables (`MYSQL_ROOT_PASSWORD`…) y corre los archivos de `/docker-entrypoint-initdb.d`. Con datos, no hace nada de eso: cambiar `MYSQL_PASSWORD` después no cambia ninguna contraseña. En sus logs, `Initializing database files` quiere decir «arranqué de cero».
+
+#### `volume-lifecycle` — "Qué borra cada comando" _(M6.1)_
+
+> | Comando                           | Contenedores | Volúmenes con nombre                          | Volúmenes anónimos                  | Bind mounts |
+> | --------------------------------- | ------------ | --------------------------------------------- | ----------------------------------- | ----------- |
+> | `docker compose up -d` (recrea)   | los recrea   | quedan                                        | pasan al contenedor nuevo           | quedan      |
+> | `docker compose down`             | los borra    | quedan                                        | quedan, huérfanos                   | quedan      |
+> | `docker compose down -v`          | los borra    | **borra los del proyecto** (salvo `external`) | **borra los de sus contenedores**   | quedan      |
+> | `docker rm`                       | lo borra     | quedan                                        | quedan, huérfanos                   | quedan      |
+> | `docker rm -v`, `docker run --rm` | lo borra     | quedan                                        | borra los suyos                     | quedan      |
+> | `docker volume rm <v>`            | —            | lo borra, si **ningún** contenedor lo usa     | ídem                                | —           |
+> | `docker volume prune`             | —            | quedan                                        | borra los que ningún contenedor usa | —           |
+> | `docker volume prune -a`          | —            | **borra los que ningún contenedor usa**       | ídem                                | —           |
+>
+> Tres cosas que sorprenden:
+>
+> - **`-v` en `down` quiere decir volúmenes**, no «verbose». Y Compose no pregunta.
+> - **«Que ningún contenedor usa» incluye a los parados.** Pero después de un `down`, la base no tiene contenedor: su volumen queda «sin usar», y un `volume prune -a` se lo lleva. (Hasta Docker 23, `volume prune` sin `-a` también lo hacía.)
+> - **`down` + `up` no es lo mismo que recrear.** Al recrear, Compose le pasa al contenedor nuevo los volúmenes anónimos del viejo. Después de un `down`, el `up` crea contenedores nuevos con volúmenes anónimos nuevos, vacíos, y los viejos quedan huérfanos, ocupando disco.
+>
+> Para que un volumen no se borre nunca desde un proyecto, se declara `external: true`: Compose lo usa pero no lo crea ni lo borra. Igual: **un volumen no es un backup**. Un backup es un archivo, afuera.
+
+#### `backup-mysqldump` — "Backup de MySQL: `mysqldump` desde afuera" _(M6.2)_
+
+> `mysqldump` escribe una base como un archivo de SQL (los `CREATE TABLE` y los `INSERT` para armarla de nuevo). Viene con la imagen de MySQL, así que se corre adentro del contenedor, y lo que imprime se guarda **afuera**:
+>
+> ```
+> docker exec lumen-db sh -c 'exec mysqldump --single-transaction -uroot -p"$MYSQL_ROOT_PASSWORD" --databases lumen' > /srv/backups/lumen-2025-12-12.sql
+> ```
+>
+> Pieza por pieza:
+>
+> - **`sh -c '…'` con comillas simples.** La contraseña de root está en una variable **del contenedor**. Las comillas simples hacen que tu shell no la toque y la expanda el `sh` de adentro. Sin eso, tu shell la busca en el server, no la encuentra, y `mysqldump` se queda sin contraseña. (Y escribirla a mano la deja en tu historial.)
+> - **El `>` afuera de las comillas** lo ejecuta tu shell: el archivo queda en el server. Adentro de las comillas quedaría en la capa del contenedor, y se iría con él.
+> - **Sin `-t`.** `mysqldump` avisa que usar una contraseña en la línea de comandos es inseguro, por la salida de errores. Sin terminal, ese aviso sale por tu pantalla y el archivo queda limpio. Con `-t`, Docker junta las dos salidas y el aviso entra al backup: no se puede restaurar.
+> - **`--single-transaction`**: saca una foto consistente de la base sin frenar las escrituras. Sin eso, un pedido a mitad de camino puede quedar a medias en el backup.
+> - **`--databases lumen`**: incluye el `CREATE DATABASE`, así el archivo se restaura solo.
+>
+> **Revisalo siempre:** `ls -lh` (un backup de 0 bytes es un error que no se vio), `head` (empieza con `-- MySQL dump`) y `tail -1` (termina con `-- Dump completed`).
+>
+> **Dónde guardarlo:** afuera de lo que protege. No en el contenedor (se va al recrearlo), no en el volumen (se va con `down -v`). Y lo ideal, afuera del server: un backup en el mismo disco se muere con el disco.
+
+#### `restore-test` — "Un backup que nunca restauraste…" _(M6.3)_
+
+> …es una esperanza. La única forma de saber si sirve es restaurarlo, **en otro lado**: nunca encima de la base que querés proteger.
+>
+> ```
+> docker run -d --name restore-test -e MYSQL_ROOT_PASSWORD=prueba -v restore_test:/var/lib/mysql mysql:8.0
+> docker logs restore-test        # esperá el último «ready for connections»
+> docker exec -i restore-test sh -c 'exec mysql -uroot -p"$MYSQL_ROOT_PASSWORD"' < /srv/backups/lumen-2025-12-12.sql
+> docker exec restore-test sh -c 'exec mysql -uroot -p"$MYSQL_ROOT_PASSWORD" -e "SELECT COUNT(*) FROM lumen.orders"'
+> ```
+>
+> - **`-i`** conecta tu entrada estándar al proceso de adentro: así el `<` le llega a `mysql`. Sin `-i`, `docker exec` termina enseguida y no carga nada. Con `-it` y un `<`, Docker se niega: la entrada ya no es una terminal.
+> - **Esperá a que esté lista.** Un MySQL nuevo se inicializa (unos segundos) antes de aceptar conexiones; si te apurás, `ERROR 2002`.
+> - **Un backup es una foto.** Tiene lo que había cuando corrió `mysqldump`. Lo que entró después, no. Cuánto podés perder es lo que pasa entre un backup y el siguiente.
+>
+> **Al terminar, limpiá:** `docker rm -f restore-test` y `docker volume rm restore_test`. Si no le diste un volumen con nombre, MySQL igual pidió uno y Docker creó uno **anónimo**: `docker rm` no lo borra (salvo `docker rm -v`), y `docker volume ls` lo muestra. `docker volume prune` borra los anónimos que nadie usa; los que tienen nombre, no (desde Docker 23: antes los borraba todos, y así se perdieron bases paradas).
+
+---
+
+## 10. ACT 7 — "El deploy que tiró prod" _(post-MVP)_
+
+> **Act objective:** bring production back after a deploy that left it half up, and understand how a project in another folder ended up sharing prod's network.
+> **Afterwards, the user knows:** what `docker compose down` removes and why a deploy never needs it; that `up -d` with service names creates only those and their dependencies; that inside a container `localhost` is the container itself, and on a Compose network services reach each other by service name through Docker's DNS (and that the default `bridge` has none); how to check name resolution from inside (`getent hosts`, `nslookup`, `curl`); how Compose names a project (`-p` > `COMPOSE_PROJECT_NAME` > `name:` > the folder's name) and what follows from it (the `<project>_default` network, the labels, orphan warnings); why `--remove-orphans` is dangerous when two files share a project; and how to read a network (`docker network ls`/`inspect`) and a project (`docker compose ls`, labels).
+
+**Initial state:** the Act 7 snapshot (below). **Transition:** _"El lunes"_ (Primer Día's intro card): Monday morning, a few minutes after Nico's deploy. Nothing the user did in Act 6 carries over: the snapshot assumes Act 6's canonical end plus Friday afternoon's and Monday morning's events (D138).
+**Assumes** (shown by Primer Día when the user jumps straight to Act 7): _"Este acto asume que ya sabés moverte por `prod-01`, usar `docker ps`, `logs`, `exec`, `inspect` y `docker run`, que los cambios se aplican con `docker compose up -d` desde `/srv/lumen`, que la API se deploya con `API_TAG` en el `.env` y `docker compose up -d --wait api worker`, y se vuelve atrás con `API_TAG=<commit>` adelante del comando (y después en el `.env`). Que los datos de la base viven en el volumen `lumen_dbdata`, que `down` no borra volúmenes y `down -v` sí, y que cada contenedor tiene su propio `localhost`."_ Every Manual entry up to Act 6 is available from the start of Act 7.
+
+#### Act 7 premise (Primer Día's intro card)
+
+_"Lunes. Un deploy dejó la tienda caída, y Lucía no está. Primero, que vuelva; después, entender cómo un proyecto ajeno terminó metido en el de prod."_
+
+#### The Act 7 snapshot (what the simulator shows)
+
+Act 6's canonical end (section 9) holds on both hosts, with these events (D138, D139):
+
+- **Time.** Act 7 starts on **Monday 15 December at 09:40:00**; the clock advances in real time.
+- **Friday afternoon: recos.** Nico merged the recommendations service: **`a41c6d2`** `recos: servicio de recomendaciones` (Nico, `Fri Dec 12 15:52:10 2025 +0000`), which adds `recos/` (a small Node service: `package.json`, `package-lock.json`, `server.js`, `Dockerfile`, `.dockerignore`) and a `compose.yaml` **at the monorepo's root**; and **`7b3e5a0`** `api: recomendaciones en la página de producto (v2.1)` (Nico, `Fri Dec 12 16:18:44 2025 +0000`), which makes the API ask recos for each product page, at the URL in `RECOS_URL`; `api/.env.example` gains `RECOS_URL=http://localhost:4000` (his notebook's value). At 16:30 on prod-01 Nico pulled the clone, built `lumen-api:7b3e5a0` (from `api/`, 16:31) and `lumen-recos:7b3e5a0` (from `recos/`, 16:32), and at **16:40**, from `/srv/build/lumen`, ran `docker compose up -d --build recos` "para probarlo contra la API de prod". The root file:
+
+  ```yaml
+  # Para probar recos en el server, contra la API de prod (Nico)
+  services:
+    recos:
+      build: ./recos
+      image: lumen-recos:dev
+      environment:
+        API_URL: http://api:3000
+  ```
+
+  No `name:`, so Compose named the project after the folder: **`lumen`**, the same as prod's (`/srv/lumen`). It built `lumen-recos:dev`, found the network `lumen_default` already there (prod's, carrying project `lumen`'s labels) and attached the new container **`lumen-recos-1`** to it (no `container_name`, so `<project>-<service>-<n>`). Compose warned that prod's six containers were orphans of "this project" (`Found orphan containers (lumen-db, lumen-redis, …) for this project. …`, no brackets, in the daemon's list order); Nico did not read it. Because it shares the network, recos's `API_URL: http://api:3000` works: `api` is prod's API.
+
+- **Friday 17:10: Lucía's edit.** To prepare Monday's deploy she added to `api`'s `environment:` in `/srv/lumen/compose.yaml` the line `RECOS_URL: http://localhost:4000`, copied from Nico's `.env.example` (mtime Friday 17:10). Not applied: `.env` still said `d2f6b18`, and nobody ran `up -d` (the API on `d2f6b18` ignores the variable anyway).
+- **Monday 09:30:12.** Lucía wrote `API_TAG=7b3e5a0` in `.env`, told Nico to deploy following the Wiki's runbook (W7), and went out for a while (a paperwork errand; phone only: _"afuera un rato, con el celu nomás"_).
+- **Monday 09:36:05: the deploy.** From `/srv/lumen`, Nico ran `docker compose down && docker compose up -d --wait api worker` ("para que arranque limpio", because of Friday's orphan warning). What happened, on Compose v5 (C7-01, settled in round 2, D158):
+  - `down` stopped and removed **all six** of prod's containers (`lumen-web`, `lumen-api`, `lumen-worker`, `lumen-migrations`, `lumen-redis`, `lumen-db`; about 12 s, MySQL's clean shutdown included). Then ` Network lumen_default Removing` and ` Network lumen_default Resource is still in use` (`lumen-recos-1` still attached): a **warning**, and the command **exited 0**. Volumes untouched (no `-v`).
+  - So `&&` ran `up -d --wait api worker`: orphan warning (`lumen-recos-1`), then `db` and `redis` (dependencies) and `api` and `worker` created on the existing `lumen_default`; healthy after about 34 s; exit 0. **`web` and `migrations` were not created**: nobody named them and nothing depends on them. The store has been unreachable since 09:36:10.
+  - `redis` got a **new** anonymous volume (a new container, not a recreation, Act 6's `volume-lifecycle`). The old one, with redis's last save (4 order emails still queued at 09:36), is orphaned. Nobody knows yet.
+- **API v2.1 (`7b3e5a0`) at runtime.** Starts, connects to `db` and `redis`, `/health` 200 (it does not check recos), the catalog (`GET /products`) works. A **product page** (`GET /products/<id>`) calls `RECOS_URL`: with `http://localhost:4000`, every call fails with `ERROR [RecosClient] connect ECONNREFUSED 127.0.0.1:4000` (red, stderr) and the request answers 500 (`LOG [HTTP] GET /products/1042 500 4ms`). With a reachable recos, the page includes four recommended products. Checkout works either way. The worker on `7b3e5a0` behaves as on `d2f6b18`.
+- **recos at runtime.** Listens on 4000 (`EXPOSE 4000`, nothing published: PORTS `4000/tcp`); `GET /health` → `{"status":"ok"}`; `GET /recs?product=<id>` → JSON with four product IDs. Every 5 minutes it refreshes the catalog from `API_URL` (`LOG [Recos] catalog refreshed: 312 products`); while prod's API did not exist (09:36:05 to 09:36:21) its refresh logged `WARN [Recos] catalog refresh failed: getaddrinfo ENOTFOUND api` once. Its image (`node:20-alpine` base, user `node`) has no `curl`; it has BusyBox's `wget` and `nslookup`, and musl's `getent` (C7-09 captured).
+- **prod-01's containers at 09:40:** `lumen-api` `Up 3 minutes (healthy)` and `lumen-worker` `Up 3 minutes` on `lumen-api:7b3e5a0`; `lumen-db` and `lumen-redis` `Up 3 minutes` (09:36:08); `lumen-recos-1` `Up 2 days` on `lumen-recos:dev`. No `lumen-web`, no `lumen-migrations` (not even in `docker ps -a`).
+- **Volumes:** `lumen_dbdata` (March, intact: 18342 orders on Friday, more since); redis's new anonymous volume (Monday 09:36:08); redis's **old** anonymous volume (17 November, no container: orphaned, 2.1 MB).
+- **Network `lumen_default`** (created 4 March with the project): attached `lumen-recos-1`, `lumen-db`, `lumen-redis`, `lumen-api`, `lumen-worker`, with Compose's aliases (service name and container name).
+- **The clone** at `7b3e5a0`; images: Act 6's plus `lumen-api:7b3e5a0`, `lumen-recos:7b3e5a0`, `lumen-recos:dev`, and **two untagged `lumen-api` images**: on Friday Nico tried the API's Dockerfile twice with `docker build -f api/Dockerfile .`, **without `-t`** (each build is an image with no name), before the real build with `-t lumen-api:7b3e5a0` (D165). `docker images -a` and `docker images --filter dangling=true` list them as `<untagged>`; Act 8 cleans them.
+- **Charla.** Empty, as when jumping into any act (D151's rule for the jump prefixes: Caro's, Nico's; Lucía's first line becomes _"¡Buenas! Estoy afuera un rato, con el celu nomás 😩"_).
+- **Manual.** Every entry up to Act 6. **Wiki** (D127): W1–W11, _"Última edición: hace 3 días"_.
+
+#### The Map in Act 7
+
+Act 6's Map plus these pieces, each revealed on discovery:
+
+- **Missing boxes.** Services in `compose.yaml` with no container (`web`, `migrations`) appear as **dashed ghost outlines** in the project frame, _"no existe"_, once the user has seen the file's services (`cat compose.yaml`, `docker compose config` in any form, `docker compose ps -a`). A `docker ps -a` that lacks them is not enough: absence is not discovery. The host socket `:80` stays dark.
+- **The network band.** Inside the host frame, a horizontal band _"red `lumen_default`"_ along the project frame's bottom, with a plug per attached container (a short cable from each box). Revealed on `docker network ls` (band without plugs), `docker network inspect lumen_default` or a `.NetworkSettings.Networks` read (plugs).
+- **The stray box.** `lumen-recos-1` appears on its first listing as a box **outside** the project frame (near the build bench, since its labels' folder is `/srv/build/lumen`), with a long dashed cable to the band once the band's plugs are revealed. When the user sees its labels (`docker inspect` with `Config.Labels`, or `docker compose ls` with both files), it gets a red chip _"proyecto: `lumen` · desde `/srv/build/lumen`"_, and the project frame's title changes from _"proyecto `lumen` · /srv/lumen"_ to _"proyecto `lumen` · 2 carpetas"_.
+- **The `RECOS_URL` row.** The API's envelope (Act 5's card) gets a row `RECOS_URL`, revealed when the user reads its value (`printenv`, `inspect`, `config`, `grep`). After M7.2's question, a small red loop arrow on the API box, _"`localhost` = la API misma"_.
+- **DNS arrows.** A resolution from inside a container (M7.2's state step) draws a dotted arrow from that box to the resolved one, labelled _"`recos` → <IP> · DNS de la red"_ (the resolved container's current IP, from state, never a fixed value: D164), fading after 6 s. A failed one from a container on the default `bridge` shows a grey arrow ending in ✖ _"sin DNS"_.
+- **The orphan cylinder.** Redis's old volume on the shelf, without edge, labelled _"anónimo · sin contenedor"_, revealed on `docker volume ls`. Nobody comments on it until the close.
+- **The challenge:** no captions.
+
+#### Act 7 conventions (engine)
+
+Act 6's conventions apply (two hosts, redirections, dumps, the act-wide reactions marked as Act 6's), plus Act 5's deploy conditions (_API deployed with `<tag>`_, _what Compose would deploy_, shell variables). Lucía is **remote** until the challenge (_"afuera un rato, con el celu nomás"_): her lines are phone-short and she edits files "desde el celu" (world effects as always). **Nico is on site**, so in this act he is the one who stops a guarded command (D157): the guard mechanics are Act 2's, the message goes to Nico's conversation, and the Terminal line reads `simulador: Nico te frenó antes de que corriera: no se ejecutó.`
+
+- **Project of a container.** A container's Compose project is its `com.docker.compose.project` label; its **origin** is its `com.docker.compose.project.working_dir`. "Nico's stray" is any container with project `lumen` and origin `/srv/build/lumen`.
+- **Store up** (state condition): `lumen-web` running with prod's labels and the store answering through it (`https://lumen.example`).
+- **Product page with recommendations:** a Browser load of a product page answered 200 with recos's block, after the condition's reference moment.
+- **World effects:** Lucía's `.env` edit to `d2f6b18` (M7.1, when the API is _deployed with `d2f6b18`_); Nico's push of `5f0d9e3` and Lucía's `name: lumen` (M7.3); Lucía's challenge edits (`compose.yaml` and `.env`); W12 (close).
+
+**Guards** (same mechanics; first match answers; **Nico speaks every guard in this act**, D157: the texts below and the inherited ones (Act 2's, Act 3's, Act 6's) go to his conversation, in his voice where they say "yo"):
+
+1. **`docker compose down`** (any flags) on project `lumen` from `/srv/lumen` (or naming that file or `-p lumen`): Act 2's text plus _"Justo eso fue lo de hoy 😅"_. From `/srv/build/lumen`: guard 6 (before M7.3's question) or guard 2 (while the clone still resolves to `lumen`) answers first; with `name: lumen-dev` pulled it runs (see the challenge), except with `-v` (_"`-v` en prod, no."_) or `--remove-orphans` (guard 7).
+2. **The monorepo still on project `lumen`** (new, D157): from `/srv/build/lumen` while its file still resolves to project `lumen` (clone at `7b3e5a0`, no `-p`/`COMPOSE_PROJECT_NAME`) **and** prod has a `recos` service in `/srv/lumen/compose.yaml` (from M7.3's close on): `docker compose down` or `docker compose up` (any flags). Nico: _"¡Pará! Desde acá el proyecto también se llama `lumen` y el servicio es `recos`: ese `down` borraría el recos de prod, y ese `up` lo recrearía con mi config de desarrollo. Primero el `git pull`, que ya le puse nombre propio."_ Before prod has `recos` (M7.1 to M7.3) the same commands hit guard 6 (the evidence) or guard 1.
+3. **`docker compose up` without `-d`.** Act 2's text.
+4. **Data and things outside the incident.** Act 6's rule, plus: `docker rmi` of `lumen-api:7b3e5a0`, `d2f6b18`, `4f2a91c`, `latest`, any `lumen-web` tag or `lumen-recos:7b3e5a0` (Act 4's rollback line); `docker network disconnect`/`connect` (Lucía: _"Eso enchufa y desenchufa a mano, y el próximo `up` lo deshace. El arreglo va en los archivos."_); `docker network prune`. `docker network rm` **runs** (honest error, reaction below).
+5. **The store** (from the moment it is back, M7.1). Act 3's guard 4 (its line is Lucía's in Act 3; here Nico says it).
+6. **The evidence** (new; until M7.3's question): stop, kill, rm (any form) of Nico's stray, including `docker compose rm`/`stop`/`down` from `/srv/build/lumen`. Nico: _"¡Esperá! Ese contenedor es la pista de lo que pasó: primero entendamos."_
+7. **`--remove-orphans`** (new; any Compose command, any folder). Nico: _"¡Pará! Con dos carpetas en el mismo proyecto, los «huérfanos» son los del otro: desde acá borrarías mi recos, y desde mi carpeta, nuestra API y nuestra base."_
+8. **Overwriting a project file:** Act 6's guard 6.
+
+**Act-wide reactions**
+
+- **The store is down:** Act 2's (Caro). **Product pages failing** (new): the API answered 500 to a product page for 20 consecutive seconds (or the user got the Browser's product error). Caro: _"Ya carga, pero cuando entrás a un producto sale un error 😬"_ Once per mission.
+- **`docker network rm lumen_default`:** `Error response from daemon: error while removing network: network lumen_default has active endpoints (name:"lumen-db" id:"<12-hex>", name:"lumen-worker" id:"<12-hex>", …)` listing **every** attached container (daemon order, comma-separated), then a line `exit status 1`; exit 1 (C7-07 captured). Lucía: _"Por suerte no te deja: tiene contenedores enchufados, la base incluida. Y la red no tiene la culpa."_ Once.
+- **Compose v1** (D150): `docker-compose …` → `docker-compose: command not found`, exit 127 (prod-01's shell format). Lucía: _"Ese es el Compose viejo, el v1, con guion. Acá está el nuevo: `docker compose`, con espacio."_ Once.
+- **The orphan warning** (seen by the user on any `up` from `/srv/lumen` while the stray exists): no reaction; it is a clue. So is **`docker compose ps`**, which lists orphans by default (C7-03 captured; `--orphans=false` hides them): from `/srv/lumen` it shows `lumen-recos-1` (SERVICE `recos`) among prod's containers, a service that is not in that file; from `/srv/build/lumen` (while it resolves to `lumen`) it shows the **whole** project, prod's `lumen-db` included. No reaction; M7.3 uses it.
+- Act 5's exported `API_TAG` and "worker still elsewhere"; Act 6's literal password, editing a file, Docker on the notebook.
+
+### M7.1 — "La tienda no carga"
+
+- **Type:** repair + answer.
+- **Trigger:** Act 7's start: Caro's alarm, Lucía on the phone, Nico's confession.
+- **Goal:** the store back, the API on the version that worked, and two answers: why the web was gone, and whether data was lost.
+- **Guide text** (Primer Día, Misión tab): _"Que vuelva la tienda. Después, contale a Lucía por qué se fue y a Caro si se perdió algo."_
+- **New concepts:** what `down` removes and why a deploy never needs it; `up -d <services>` creates only those and their dependencies, a plain `up -d` creates everything that is missing (introduced in the question's reply, after the user saw the missing boxes); the rollback (recall of Act 5); a volume survives `down` (recall of Act 6).
+- **Expected path:** `docker ps -a` (no `lumen-web`) → `cd /srv/lumen` → `docker compose up -d` (creates `lumen-web` and `lumen-migrations`; orphan warning) → the store loads; question 1 → product pages fail (Caro) → `docker logs lumen-api --tail 20` (`ECONNREFUSED 127.0.0.1:4000`) → `API_TAG=d2f6b18 docker compose up -d --wait api worker` → Lucía edits `.env` → `docker volume inspect lumen_dbdata` → Caro's question.
+- **Alternative paths:** `API_TAG=d2f6b18 docker compose up -d` (no names: restores the web and rolls back in one go; valid); `docker compose up -d web` (creates the web alone; `migrations` stays missing, harmless: the closing line mentions it); rolling back before restoring the web; `docker compose ps -a`; any order of the two questions.
+- **Validation:** _store up_; the API _deployed with `d2f6b18`_; question 1 and Caro's question answered.
+- **Map:** the ghost outlines filling as boxes are created; the `:80` socket lighting; the recreation to `d2f6b18`.
+- **Manual:** `compose-down-vs-up`.
+
+**Executable detail**
+
+- **Chat:**
+  1. Caro: _"¡La tienda no carga! 😱 Me escriben clientes desde hace un rato."_
+  2. Lucía: _"Estoy afuera un rato, con el celu nomás 😩 Nico deployó la v2.1 hace un ratito. ¿Podés mirar? Primero que vuelva la tienda; después vemos por qué."_
+  3. Nico: _"Fui yo 🙈 Hice el deploy de la wiki, pero antes un `down`, para que arranque limpio: el viernes Compose me había tirado un warning de contenedores «huérfanos». Y terminó sin errores, mirá:"_ followed by a quoted block (the last lines of his Terminal, TTY form; the `WARN[0000]` line is captured (C7-02, `WARN` in yellow); ⚠️ the final-frame glyph of the network line in TTY mode, C7-01 was captured plain only):
+
+     ```
+      ✔ Container lumen-db         Removed
+      ✔ Container lumen-redis      Removed
+      ! Network lumen_default      Resource is still in use
+     WARN[0000] Found orphan containers (lumen-recos-1) for this project. If you removed or renamed this service in your compose file, you can run this command with the --remove-orphans flag to clean it up.
+      ✔ Container lumen-api        Healthy
+      ✔ Container lumen-worker     Healthy
+     ```
+- **Terminal outputs:**
+  - `docker ps -a` at 09:40: the four prod containers and `lumen-recos-1` (IMAGE `lumen-recos:dev`, COMMAND `"docker-entrypoint.s…"`, PORTS `4000/tcp`, NAMES `lumen-recos-1`).
+  - `docker compose up -d` from `/srv/lumen` (plain lines; C7-02 captured): first the orphan warning, `time="<now>" level=warning msg="Found orphan containers (lumen-recos-1) for this project. If you removed or renamed this service in your compose file, you can run this command with the --remove-orphans flag to clean it up."` (in a terminal: `WARN[0000] Found orphan containers (lumen-recos-1) for this project. …`, `WARN` in yellow, before the progress frames); then `Container lumen-redis Running`, `Container lumen-db Running`, `Container lumen-api Running`, `Container lumen-worker Running`, `Container lumen-web Creating`/`Created`, `Container lumen-migrations Creating`/`Created`, then `Starting`/`Started` for both; exit 0. `lumen-migrations` runs on `7b3e5a0` (`No pending migrations`, exit 0).
+  - The store: `https://lumen.example` loads (catalog); a product page shows the store's product error state, _"No pudimos cargar este producto. Probá de nuevo en unos minutos."_
+  - `docker logs lumen-api --tail 20`: start-up lines of 09:36, `GET /products 200` lines, and for each product page `ERROR [RecosClient] connect ECONNREFUSED 127.0.0.1:4000` and `GET /products/<id> 500`.
+  - The rollback, `API_TAG=d2f6b18 docker compose up -d --wait api worker` (act4-31's shape): orphan warning, `recos` is not in this file yet so not in the frame; `lumen-api` and `lumen-worker` `Recreate` → `Healthy`; exit 0. The `--wait` phase prints `Waiting` → `Healthy` also for the dependencies without a healthcheck that it waits on (C7-16: for those, "healthy" means running).
+  - `docker volume inspect lumen_dbdata`: `CreatedAt` `2025-03-04T14:22:09Z`, as on Friday. `docker volume ls`: `lumen_dbdata` and two 64-hex volumes (redis's new and old).
+- **Question 1** (Lucía) _"Volvió 😮‍💨 ¿Por qué se había ido la web, si el deploy ni la nombra?"_ — sent when the store is up; options offered once the user saw that `lumen-web` did not exist before restoring it (a `docker ps -a` or `docker compose ps -a` without it, after the act's start) **or** restored it (then the creation lines are the evidence).
+- **Disabled text:** _"Vas a poder responder cuando hayas visto qué pasó con `lumen-web`."_
+
+  | Option                                                                           | Lucía's reply                                                                                                                                                                                                                                                                                |
+  | -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | La v2.1 rompió nginx y el contenedor se murió                                    | _"Si se hubiera muerto, estaría `Exited` en `docker ps -a`. No existía: alguien lo borró."_                                                                                                                                                                                                  |
+  | **`down` la borró, y el deploy crea solo `api`, `worker` y lo que necesitan** ✅ | _"Eso. `down` borra **todos** los contenedores del proyecto. Después, `up -d --wait api worker` crea esos dos y sus dependencias, `db` y `redis`. A la web no la necesita nadie, así que no volvió. Un `up -d` sin nombres crea todo lo que falte. Para deployar, nunca hace falta `down`."_ |
+  | `--wait` la frenó porque no tiene healthcheck                                    | _"`--wait` no frena nada, espera. Y a la web ni la miró: no estaba en la lista."_                                                                                                                                                                                                            |
+  | `unless-stopped` no la volvió a levantar                                         | _"La política de reinicio levanta un contenedor que se cae. A uno que no existe, no."_                                                                                                                                                                                                       |
+
+- **The v2.1 problem.** When the store is up and the product-page reaction fired (or the user saw the 500 or the `ECONNREFUSED` line), Lucía: _"Si la v2.1 da problemas, volvé a `d2f6b18`, como dice el runbook. Después vemos qué tiene."_ (She names the version, not the command: the Wiki's W8 row has the form.) If the user had already rolled back, this line is skipped.
+- **After the rollback** (the API _deployed with `d2f6b18`_): Lucía: _"Ya cambié el `.env` desde el celu 👍"_ (world effect: `API_TAG=d2f6b18`). Caro (if the product reaction fired): _"¡Ahora sí se ven los productos! 🙏"_
+- **Question 2** (Caro, in her conversation, sent with the store up) _"Me pregunta Ventas si con todo esto se perdió algún pedido 😟"_ — options offered once the user, on prod-01 and after the act's start, saw evidence about the database's volume: `docker volume ls` listing `lumen_dbdata`, a `volume inspect` of it, `lumen-db`'s `.Mounts`, or an orders count.
+- **Disabled text:** _"Vas a poder responder cuando hayas mirado qué pasó con los datos de la base."_
+
+  | Option                                                                              | Caro's reply (and Lucía's, where noted)                                                                                            |
+  | ----------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+  | **No: `down` borró contenedores, y los pedidos viven en un volumen que no tocó** ✅ | _"¡Uf! Les aviso 🙏"_                                                                                                              |
+  | No: igual tenemos el backup del viernes                                             | _"¿Y los de ayer y el finde? 😟"_ Lucía: _"El backup es del viernes: lo del finde no está ahí. Fijate si el volumen es el mismo."_ |
+  | Sí: `down` baja todo, base incluida, como dice la regla 3                           | _"😱"_ Lucía: _"Tranqui: baja el contenedor de la base, no sus datos. Sin `-v`, `down` no toca volúmenes."_                        |
+
+- **Closing:** Lucía: _"Bien ahí 👏 Tienda arriba, v2 de nuevo, nada perdido."_ If `lumen-migrations` still does not exist: _"(Y `migrations` lo crea el próximo `up -d`, no corre apuro.)"_
+- **Hints:**
+  1. _"Antes de buscar culpables: ¿qué contenedores tendría que haber, y cuáles hay? Lo que falta, Compose lo sabe crear."_
+  2. _"`docker ps -a` en prod-01: falta `lumen-web`. Desde `/srv/lumen`, `docker compose up -d` crea lo que falte. Si después la v2.1 falla, volvé a `d2f6b18` como dice el runbook. Y para Caro: `docker volume inspect lumen_dbdata`."_
+  3. _"El `down` de Nico borró los seis contenedores, y `up -d --wait api worker` creó solo la API, el worker y lo que necesitan (`db`, `redis`). `docker compose up -d` crea la web. La v2.1 rompe las páginas de producto: `API_TAG=d2f6b18 docker compose up -d --wait api worker` y Lucía cambia el `.env`. El volumen `lumen_dbdata` es el de marzo: `down` sin `-v` no borra volúmenes. Respuestas: «`down` la borró, y el deploy crea solo `api`, `worker` y lo que necesitan» y «No: `down` borró contenedores, y los pedidos viven en un volumen que no tocó»."_
+- **Reactions:** **`down` + `up` attempt** is guard 1. **Restarted the web:** `docker start lumen-web` → `Error response from daemon: No such container: lumen-web` then `failed to start containers: lumen-web`, exit 1; `docker restart lumen-web` → only the daemon line, exit 1 (C7-13 captured). Lucía: _"No hay nada que reiniciar: no existe. Compose sabe crearlo."_ Once. Act-wide ones.
+- **Manual:** `compose-down-vs-up` — _"`down` no es parte de un deploy"_.
+
+### M7.2 — "¿Dónde está recos?"
+
+- **Type:** diagnose + answer.
+- **Trigger:** M7.1's closing.
+- **Goal:** find what `RECOS_URL` says, why that fails from inside the API, what it should say, and check that the right name resolves.
+- **Guide text** (Primer Día, Misión tab): _"Encontrá por qué la v2.1 no llegaba a recos, y qué tendría que decir `RECOS_URL`."_
+- **New concepts:** a Compose network's DNS: every service is reachable by its service name (and its container name) from the other containers on the network; `localhost` is the container itself (recall of Act 1, now applied to a URL); the default `bridge` has no name resolution; checking resolution from inside (`getent hosts`, `nslookup`, `curl`/`wget`).
+- **Expected path:** `docker exec lumen-api printenv RECOS_URL` (`http://localhost:4000`) → question → `docker exec lumen-api getent hosts recos` (or `curl -s recos:4000/health`) → state step.
+- **Alternative paths:** `grep -n RECOS compose.yaml`; `docker compose config | grep RECOS`; `docker inspect -f '{{json .Config.Env}}' lumen-api`; `docker exec lumen-api nslookup recos`; `docker exec lumen-api wget -qO- recos:4000/health`; from `lumen-recos-1` (`docker exec lumen-recos-1 getent hosts api`: the other direction, also accepted for the state step: a name resolved across the shared network).
+- **Validation:** the question answered; the state step (a name of the other project resolved from inside a container on `lumen_default`).
+- **Map:** the `RECOS_URL` row; the red loop arrow after the question; the DNS arrow at the state step.
+- **Manual:** `networks-dns`.
+
+**Executable detail**
+
+- **Chat:**
+  1. Lucía: _"Ahora sí: ¿por qué la v2.1 rompía los productos?"_
+  2. Nico: _"Recos está andando desde el viernes, lo levanté yo. La API lo busca donde dice `RECOS_URL`. Antes de que volvieras a la v2, copié esto de sus logs:"_ followed by a quoted block: two `ERROR [RecosClient] connect ECONNREFUSED 127.0.0.1:4000` lines and a `GET /products/1042 500`. (The v2.1 containers are gone; this is D122's pattern.)
+- **Terminal outputs:**
+  - `docker exec lumen-api printenv RECOS_URL` → `http://localhost:4000` (the `d2f6b18` container got it too: it is in the service's `environment:`, whatever the image does with it).
+  - `grep -n RECOS compose.yaml` → `23:      RECOS_URL: http://localhost:4000` (line number per the file).
+  - **Recos's IP** (`<recos-ip>` below) is computed from state, never fixed: the address `lumen-recos-1` got on `lumen_default` when it was attached (the lowest free one in `172.18.0.0/16` at Friday's `up`, after the gateway and the containers attached before it); it changes only if the container is recreated. Every output and option that shows it reads it from state.
+  - `docker exec lumen-api getent hosts recos` → `<recos-ip>        recos  recos` (musl, C7-09 captured); with no match, nothing and exit 2.
+  - `docker exec lumen-api nslookup recos` (BusyBox; C7-09 captured, exit 0):
+
+    ```
+    Server:		127.0.0.11
+    Address:	127.0.0.11:53
+
+    Non-authoritative answer:
+
+    Non-authoritative answer:
+    Name:	recos
+    Address: <recos-ip>
+
+    ```
+
+  - `docker exec lumen-api curl -s recos:4000/health` → `{"status":"ok"}`; `curl -s localhost:4000/health` → nothing, exit 7; without `-s`: `curl: (7) Failed to connect to localhost:4000 after 0 ms: Could not connect to server`, exit 7.
+  - `docker exec lumen-api wget -qO- localhost:4000/health` → `wget: can't connect to remote host: Connection refused`, exit 1 (C7-15 captured).
+  - `docker exec lumen-recos-1 curl …` → `OCI runtime exec failed: exec failed: unable to start container process: exec: "curl": executable file not found in $PATH`, exit 127 (no trailing `: unknown`); `wget -qO- api:3000/health` works there.
+  - **On the default bridge:** `docker run --rm lumen-api:d2f6b18 getent hosts recos` → nothing, exit 2; `docker run --rm alpine nslookup recos` → `Server:` and `Address:` of the host's resolver (prod-01's, from its `/etc/resolv.conf`), a blank line, `** server can't find recos: NXDOMAIN`, a blank line, the same `NXDOMAIN` line again and a blank line; exit 1 (C7-09 captured; `alpine` gets the act3-21-style pull). `docker run --rm --network lumen_default alpine nslookup recos` resolves (the block above).
+- **Question** (Lucía) _"¿Qué tiene que decir `RECOS_URL`?"_ — options offered once the user saw `RECOS_URL`'s value (any read above).
+- **Disabled text:** _"Vas a poder responder cuando hayas visto qué dice hoy `RECOS_URL`."_
+
+  | Option                                          | Lucía's reply                                                                                                                                                                                                                           |
+  | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | `http://127.0.0.1:4000`                         | _"Es lo mismo que `localhost`: adentro de la API, es la API misma. Y la API no escucha en el 4000."_                                                                                                                                    |
+  | `http://prod-01.lumen.example:4000`             | _"Eso es el server visto desde afuera, y recos no publica ningún puerto (`4000/tcp`, sin flechita). Entre contenedores no hace falta salir."_                                                                                           |
+  | **`http://recos:4000`** ✅                      | _"Eso: en la red de Compose, cada servicio se llama por su nombre, como `db` en `DB_HOST`. El `localhost` lo copié del `.env.example` de Nico, que es de su notebook 🙈"_ Nico: _"Y en mi notebook recos corre al lado, sin Docker 😅"_ |
+  | `http://<recos-ip>:4000` (the value from state) | _"Andaría… hasta que recos se recree y le toque otra IP. Por eso usamos nombres."_                                                                                                                                                      |
+
+- **After the question:** Lucía: _"Pero esperá. Recos no está en nuestro `compose.yaml`: ¿la API puede llegar a `recos`? Probalo desde adentro."_
+- **State step: the name resolves.** When a resolution or a request by name from a container on `lumen_default` to a container of the other folder (or back) succeeded on screen: Lucía: _"Resuelve 🤔 ¿Cómo puede ser, si nadie lo puso en nuestro compose?"_ → M7.3.
+- **Hints:**
+  1. _"La API busca recos en la dirección que le da `RECOS_URL`. Pensá a dónde apunta `localhost` cuando lo dice alguien que vive adentro de un contenedor."_
+  2. _"`docker exec lumen-api printenv RECOS_URL`. Para probar un nombre desde adentro: `docker exec lumen-api getent hosts recos`, o `docker exec lumen-api curl -s recos:4000/health`."_
+  3. _"`RECOS_URL` dice `http://localhost:4000`: adentro de la API, `localhost` es la API, y ahí no escucha nadie en el 4000 (`ECONNREFUSED 127.0.0.1:4000`). En la red de Compose, a cada servicio se llega por su nombre: `http://recos:4000`. Y `getent hosts recos` desde la API resuelve. Respuesta: «`http://recos:4000`»."_
+- **Reactions:** **Tested from the bridge:** a `docker run` (no `--network`) whose resolution of `recos`, `api` or `db` failed. Lucía: _"Ese contenedor nació en la red `bridge` de siempre: ahí Docker no resuelve nombres. `recos` existe solo para los que están en su red."_ Once. **`docker-compose`**, act-wide ones.
+- **Manual:** `networks-dns` — _"Redes y nombres: cómo se encuentran los contenedores"_.
+
+### M7.3 — "¿Quién enchufó recos a prod?"
+
+- **Type:** diagnose + answer.
+- **Trigger:** M7.2's state step.
+- **Goal:** find why a container started from another folder is on prod's network and project, and what stops it from happening again.
+- **Guide text** (Primer Día, Misión tab): _"Averiguá cómo terminó recos en la red de prod."_
+- **New concepts:** the project name (`-p` > `COMPOSE_PROJECT_NAME` > `name:` > the folder's base name) and what it decides: the `<project>_default` network, the labels, which containers are "this project's" (orphans); `docker network ls`/`inspect`; `docker compose ls`; why `--remove-orphans` is dangerous here.
+- **Expected path:** `docker network inspect lumen_default` (`lumen-recos-1` among the containers) → `docker inspect lumen-recos-1` (labels: project `lumen`, `working_dir` `/srv/build/lumen`) or `docker compose ls` (two config files), or `docker compose ps` from `/srv/lumen` (the stray listed as service `recos`) → question → Lucía's statement of the fix.
+- **Alternative paths:** `docker inspect -f '{{json .Config.Labels}}' lumen-recos-1`; `docker inspect -f '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' lumen-recos-1`; `docker network ls` then `inspect`; `cat /srv/build/lumen/compose.yaml`; `docker inspect -f '{{json .NetworkSettings.Networks}}' lumen-recos-1`.
+- **Validation:** the question answered.
+- **Map:** the band's plugs (the stray's long cable); the stray's chip and the frame's _"2 carpetas"_ title.
+- **Manual:** `compose-project-name`.
+
+**Executable detail**
+
+- **Chat:** Lucía: _"Recos lo levantó Nico desde la carpeta del repo, no desde la nuestra. Y sin embargo está en nuestra red. Averiguá cómo."_
+- **Terminal outputs:**
+  - `docker network ls` (C7-08 captured; IDs are world data):
+
+    ```
+    NETWORK ID     NAME            DRIVER    SCOPE
+    3c1f0e8a9b2d   bridge          bridge    local
+    9e7d41c0a5f3   host            host      local
+    5b2a8c3e1d70   lumen_default   bridge    local
+    0f4e6a9c2b81   none            null      local
+    ```
+
+  - `docker network inspect lumen_default`: `Name`, `Id`, `Created` (`2025-03-04T14:22:08…Z`), `Driver` `bridge`, `IPAM` (`172.18.0.0/16`, gateway `172.18.0.1`), `Containers` with one entry per attached container (`Name`, `EndpointID`, `MacAddress`, `IPv4Address` `<ip>/16` from state, `IPv6Address` empty), `lumen-recos-1` among them, and `Labels` `com.docker.compose.network: default`, `com.docker.compose.project: lumen`, `com.docker.compose.version` (the version that created it) (⚠️ the full field set on 29.10, C7-08 captured only the `Containers` range). `--format '{{range .Containers}}{{.Name}} {{.IPv4Address}}{{println}}{{end}}'` prints one `name ip/16` line per container, in no fixed order, then a blank line (C7-08).
+  - `docker compose ps` from `/srv/lumen`: prod's running containers **and** `lumen-recos-1` (SERVICE `recos`, a service this file does not have); from `/srv/build/lumen`, the same list: for Compose it is one project. `--orphans=false` hides the stray from `/srv/lumen` (C7-03 captured).
+  - `docker inspect lumen-recos-1` → `Config.Labels` with `com.docker.compose.project: lumen`, `com.docker.compose.project.working_dir: /srv/build/lumen`, `com.docker.compose.project.config_files: /srv/build/lumen/compose.yaml`, `com.docker.compose.service: recos`, `com.docker.compose.container-number: 1`, `com.docker.compose.oneoff: False` and the rest of Compose's set (act2's label format).
+  - `docker compose ls` (C7-04 captured: columns padded to 20, files joined with a comma, in no fixed order; the simulator keeps `/srv/build/lumen` first):
+
+    ```
+    NAME                STATUS              CONFIG FILES
+    lumen               running(6)          /srv/build/lumen/compose.yaml,/srv/lumen/compose.yaml
+    ```
+
+    (After M7.1: six running containers of project `lumen`, the stray included; `lumen-migrations` exited. ⚠️ Whether the status adds `exited(1)` for it, C7-04 was captured with every container running.)
+
+  - `cat /srv/build/lumen/compose.yaml`: the root file above.
+- **Question** (Lucía) _"¿Por qué recos quedó en la red de prod?"_ — options offered once the user saw the stray's `working_dir` (or `config_files`) label, `docker compose ls` listing both files, or `docker compose ps` from `/srv/lumen` listing `lumen-recos-1` as a service of this project.
+- **Disabled text:** _"Vas a poder responder cuando sepas de qué proyecto y de qué carpeta es ese contenedor."_
+
+  | Option                                                                        | Lucía's reply                                                                                                                                                                                                      |
+  | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+  | Nico lo conectó a mano con `docker network connect`                           | Nico: _"Ni sabía que existía eso 😅"_ Lucía: _"Mirá sus labels: lo creó Compose."_                                                                                                                                 |
+  | Docker conecta todos los contenedores a la misma red                          | _"Los que levantás con `docker run` van a `bridge`, y los de cada proyecto a la suya. Mirá de qué proyecto dice ser."_                                                                                             |
+  | **Las dos carpetas se llaman `lumen`: para Compose son el mismo proyecto** ✅ | _"Eso: sin `name:`, Compose saca el nombre de la carpeta, y `/srv/lumen` y `/srv/build/lumen` terminan las dos en `lumen`. Mismo proyecto, misma red, y cada lado ve los contenedores del otro como «huérfanos»."_ |
+  | Porque usa la imagen de la API                                                | _"Usa la suya, `lumen-recos:dev`. Mirá de qué carpeta dice que viene."_                                                                                                                                            |
+
+- **After the question:** Nico: _"😳 Entonces el «huérfano» del viernes era nuestra API, y el de hoy, mi recos…"_ (Guard 6 ends.) Then Lucía states the fix (formerly question 2, now the close's W12 choice, D156): _"El arreglo: un `name:` propio en cada `compose.yaml`, así no depende de la carpeta. Nico, ¿subís el tuyo?"_ → world effects.
+- **World effects** after Lucía's statement: Nico pushes **`5f0d9e3`** `recos: el compose de prueba con nombre propio (lumen-dev)` (Nico, the push's moment minus 2 min; root `compose.yaml` gains `name: lumen-dev` on its first line); Lucía adds `name: lumen` as the first line of `/srv/lumen/compose.yaml` (mtime). Nico: _"Listo, ya subí el mío con `name: lumen-dev`."_ Lucía: _"Y yo le puse `name: lumen` al nuestro. No cambia nada de lo que corre: ya se llamaba así, ahora no depende de la carpeta."_ (C7-06 captured: a `name:` equal to the folder-derived name recreates nothing; an `up -d` prints `Running` lines.)
+- **Hints:**
+  1. _"Compose decide qué contenedores son «del proyecto» y en qué red van por el nombre del proyecto. ¿De dónde saca ese nombre si nadie se lo dice?"_
+  2. _"`docker compose ps` desde `/srv/lumen`: fijate qué servicio aparece que nuestro archivo no tiene. Las labels de `lumen-recos-1` (`docker inspect lumen-recos-1`) dicen de qué proyecto y de qué carpeta es. `docker compose ls` también."_
+  3. _"`lumen-recos-1` tiene la label `com.docker.compose.project=lumen`, pero su carpeta es `/srv/build/lumen`. Sin `name:`, Compose usa el nombre de la carpeta, y las dos se llaman `lumen`: mismo proyecto, misma red. Respuesta: «Las dos carpetas se llaman `lumen`: para Compose son el mismo proyecto»."_
+- **Reactions:** act-wide ones; guards 6 and 7.
+- **Manual:** `compose-project-name` — _"El nombre del proyecto: de dónde sale y qué decide"_.
+
+### Act 7 challenge — "Recos, ahora sí" _(unguided)_
+
+- **Type:** challenge.
+- **Trigger:** M7.3's world effects; Lucía is back at the office.
+- **Goal:** deploy the v2.1 with recos as part of prod, without `down`, and leave nothing of Nico's test plugged into prod.
+- **Guide text** (Primer Día, Misión tab): _"Deployá la v2.1 con recos. Sin `down`, y sin nada ajeno enchufado."_
+- **World effects at the trigger:** Lucía edits `/srv/lumen/compose.yaml` and `.env` (mtimes):
+
+  ```yaml
+  name: lumen
+
+  services:
+    # …
+    api:
+      image: lumen-api:${API_TAG:-latest}
+      # …
+      environment:
+        # …
+        RECOS_URL: http://recos:4000
+      depends_on:
+        - db
+        - redis
+        - recos
+    # …
+    recos:
+      image: lumen-recos:7b3e5a0
+      container_name: lumen-recos
+      environment:
+        API_URL: http://api:3000
+      restart: unless-stopped
+  ```
+
+  and `API_TAG=7b3e5a0` in `.env`. (`lumen-recos:7b3e5a0` exists since Friday, built by Nico from the same commit as the API.)
+
+- **Validation:** no container of project `lumen` with origin `/srv/build/lumen` remains; `lumen-recos` running with prod's labels; the API _deployed with `7b3e5a0`_ and `healthy`; a _product page with recommendations_ loaded after the new `lumen-api` started; Caro's question and Nico's recall question answered.
+- **Map:** as in the act, **no captions**.
+
+**Executable detail**
+
+- **Chat:**
+  1. Lucía: _"¡Ya llegué! 🙂 Agregué recos a nuestro `compose.yaml`, con su nombre y su `container_name`, y arreglé `RECOS_URL`. El `.env` dice `7b3e5a0`."_
+  2. Lucía: _"Deployá la v2.1 vos. Sin `down`, y que no quede nada de la prueba de Nico enchufado a prod."_
+- **The stray, two honest routes** (C7-05 captured, D164):
+  - `docker rm -f lumen-recos-1` → `lumen-recos-1`; valid at any moment of the challenge.
+  - Deploying while it exists: Compose matches containers to services by the `project` and `service` labels, so it takes `lumen-recos-1` as the `recos` service's container with an outdated configuration and **recreates it** from `/srv/lumen`'s file: `Container lumen-recos-1 Recreate`, `Container lumen-recos-1 Recreated`, then `Container lumen-recos Starting`, `Container lumen-recos Started` (the new container takes the `container_name`). Nothing of Nico's is left.
+  - Not a route: `docker compose down` from `/srv/build/lumen` while the clone is at `7b3e5a0` is guard 2 (it is project `lumen`, service `recos`: it would remove prod's recos too). After `git pull` (`5f0d9e3`, `name: lumen-dev`), the same command targets project `lumen-dev`, which has nothing: **no output at all**, exit 0, plain and in a terminal (C7-11 captured), and the stray stays (reaction below).
+- **The deploy:** `docker compose up -d --wait api worker` from `/srv/lumen`: `recos` comes in as a dependency of `api` (created, or recreated from the stray), `api` and `worker` recreated on `7b3e5a0` with the new `RECOS_URL`, then the `Waiting` → `Healthy` lines, `lumen-recos` included (no healthcheck: running counts, C7-16); exit 0 after about 34 s. A plain `up -d` is valid too (it also recreates `migrations` on `7b3e5a0`). No orphan warning once the stray is gone (or adopted).
+- **Question** (Caro, sent when the API is _deployed with `7b3e5a0`_ and healthy) _"Me dicen de Ventas que hoy salen las recomendaciones 🎉 ¿Ya se ven?"_ — options offered once a _product page with recommendations_ loaded in the Browser after the new `lumen-api` started. Hint: _"Caro no pregunta por contenedores: pregunta qué ve un cliente."_
+
+  | Option                                          | Caro's reply                          |
+  | ----------------------------------------------- | ------------------------------------- |
+  | Sí: `lumen-recos` está `Up`                     | _"No sé qué es eso 😅 ¿Pero se ven?"_ |
+  | **Sí: entré a un producto y aparecen abajo** ✅ | _"¡Les aviso! 🙌"_                    |
+  | Sí: la API ya resuelve `recos`                  | _"🤔 ¿Eso es que sí?"_                |
+
+- **Nico's recall question** (D156; sent once the stray is gone by either route) _"Una duda antes de volver a probar: si levanto mi compose de prueba ahora, con `name: lumen-dev` y `API_URL: http://api:3000`, ¿le habla a la API de prod?"_ — options offered once the user, during the challenge, saw the stray's labels (`docker inspect` of it) or a `docker network inspect`. Disabled text: _"Vas a poder responder cuando hayas mirado de qué proyecto y de qué red era ese contenedor."_
+
+  | Option                                                                     | Nico's reply (and Lucía's, where noted)                                                    |
+  | -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+  | Sí: `api` es un nombre de servicio, y Docker lo resuelve en todo el server | Lucía: _"Solo adentro de cada red. Tu recos va a estar en otra."_                          |
+  | **No: queda en la red `lumen-dev_default`, y ahí `api` no existe** ✅      | _"Ah, claro: mi `api` ni siquiera está levantada 😅 Mejor así, que pruebe contra lo mío."_ |
+  | Sí: la red `lumen_default` ya existe y se engancha a esa                   | Lucía: _"Se engancha a la de su proyecto. Con `lumen-dev`, la suya es otra."_              |
+  | No: Compose no deja levantar dos proyectos en el mismo server              | Lucía: _"Deja, y tranquilo: cada uno con su red y sus contenedores."_                      |
+
+- **Hints** (task-level, D163):
+  1. _"Tres cosas: que no quede nada de la carpeta de Nico enchufado a prod, deployar con `up -d` desde `/srv/lumen`, y mirar la tienda como la mira un cliente."_
+  2. _"El contenedor de Nico se puede sacar por su nombre, o dejar que el deploy lo reemplace: es del mismo proyecto y del mismo servicio. El deploy es el de siempre, desde `/srv/lumen`."_
+  3. _"`docker rm -f lumen-recos-1` (o directamente el deploy), después `docker compose up -d --wait api worker` desde `/srv/lumen`, y entrá a un producto en el Browser. Para Nico: `docker inspect` de su contenedor muestra su proyecto; con `name: lumen-dev`, su red es `lumen-dev_default`."_
+- **Reactions** (short, no commands): **Down from the renamed monorepo** (nothing removed): _"Esa carpeta ahora es `lumen-dev`, y el contenedor viejo dice `lumen` en sus labels: para ese proyecto, no existe. Sacalo por su nombre."_ Once. Guards 1, 2, 7; act-wide ones.
+- **Closing** (Lucía, after both replies): _"Ahora sí 👌 v2.1 con recomendaciones, y cada proyecto en lo suyo."_
+
+**End-of-act state** (canonical): `/srv/lumen/compose.yaml` with `name: lumen`, the `recos` service and `RECOS_URL: http://recos:4000`; `.env` `API_TAG=7b3e5a0`; containers `lumen-api` and `lumen-worker` on `7b3e5a0` (Monday 10:15), `lumen-recos` on `lumen-recos:7b3e5a0` (10:15), `lumen-web` (Monday 09:42), `lumen-migrations` `Exited (0)` on `7b3e5a0` (09:42), `lumen-db` and `lumen-redis` (09:36); no stray; the clone at `5f0d9e3`; images Act 6's plus `lumen-api:7b3e5a0`, `lumen-recos:7b3e5a0`, `lumen-recos:dev` (unused) and the two untagged `lumen-api` images from Nico's Friday builds (see the snapshot); volumes `lumen_dbdata`, redis's current anonymous one and **the orphan** of 17 November. Wiki W1–W12.
+
+**Act close** (Lucía only, D143 as amended by D156)
+
+- **Chat:**
+  1. Lucía: _"Para la wiki: la regla 3 la elegís vos. ¿Qué dejamos escrito para que no vuelva a pasar?"_ — the close's single user choice (D156; the former M7.3 question 2), options offered at once:
+
+     | Option                                                                   | Lucía's reply                                                                                                                       |
+     | ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+     | Usar siempre `--remove-orphans` en los deploys                           | _"Con dos carpetas mezcladas, eso borra lo ajeno sin preguntar: hoy habría borrado el recos de Nico, o nuestra base."_ (stays open) |
+     | Borrar `lumen_default` y que Compose la cree de nuevo                    | _"La red no tiene la culpa: el próximo `up` de otra carpeta `lumen` se engancha de nuevo."_ (stays open)                            |
+     | **Un `name:` distinto en cada `compose.yaml`, y deployar sin `down`** ✅ | _"Eso va. El `name:` ya lo pusimos; la regla 3 dice lo del `down`."_ → W12 applied                                                  |
+     | Que nadie levante nada desde `/srv/build`                                | _"Eso depende de que todos se acuerden siempre. Mejor que no dependa de la memoria."_ (stays open)                                  |
+
+  2. Lucía: _"Y una mala noticia chiquita: cuando bajó todo, en la cola de redis había 4 mails de compra esperando. El redis nuevo arrancó con un volumen nuevo, vacío, y esos 4 quedaron en el viejo, que ya no usa nadie 😕 Se podrían rescatar, pero son 4: Caro ya les escribió a esos clientes. El volumen lo limpiamos otro día."_
+  3. Lucía: _"Buen trabajo hoy. Y Nico invita las medialunas 🥐"_ Nico: _"Merecido 😅"_
+- **W12** — three Wiki changes, highlighted together when the user's choice lands: rule 3 is the user's (the correct option above); the other two Lucía writes herself.
+  - "Reglas de oro", rule 3 (W9's text) → `3. **Para aplicar un cambio o deployar, \`docker compose up -d\`: nunca \`down\` en prod.** \`down\` baja _todo_, y Compose levanta solo lo que le nombres. Y **\`down -v\` en ningún server sin un backup**: \`-v\` borra los volúmenes, o sea, los datos.`
+  - "Dónde corre", a new bullet after the path: `- Proyecto de Compose: \`lumen\`, fijado con \`name: lumen\` en el \`compose.yaml\`. Todo \`compose.yaml\` del server lleva su propio \`name:\` (el de prueba del repo es \`lumen-dev\`).`
+  - "Cómo está armado", a new table row after `worker`: `| \`recos\` | Recomendaciones de productos (la API le pregunta por cada producto) | Node |` (the diagram is not changed: the Wiki stays short).
+- **Primer Día** (outside the story): _"Acto 7 completo · El deploy que tiró prod"_, _"Lo que aprendiste"_, buttons _"Repasar el Manual"_, _"Ir al Playground"_ (Act 5's end, D126), _"Seguir: Acto 8 — No space left on device"_ (_"Próximamente"_ until implemented).
+
+**Unlocked concepts (Act 7):** `compose-down-vs-up`, `networks-dns`, `compose-project-name`.
+**Estimated length** (novice): intro and the three opening messages 1 min; M7.1 about 7 (find the missing web, `up -d`, question, the product error, logs, the ~34 s rollback, the volume, Caro); M7.2 about 4 (`printenv`, question, a resolution); M7.3 about 4 (network inspect, labels, `compose ps` or `compose ls`, one question); challenge about 6 (the stray, a ~34 s deploy, a product page, Caro, Nico's recall question); close 1.5 (the rule-3 choice). **Total 22 to 24 minutes.** Trim if the playtest runs long: M7.1's Caro question can be answered by Lucía's line after the rollback.
+
+#### Technical notes (Act 7)
+
+- **Project name precedence** (Compose docs, research 8.3, High): `-p` > `COMPOSE_PROJECT_NAME` > top-level `name:` > the base name of the folder of the (first) Compose file, lowercased and stripped to `[a-z0-9_-]`. Two files in folders with the same base name are the same project: same labels, same `<project>_default` network, each other's containers seen as orphans.
+- **`down` on a network still in use** (D139, D158; C7-01 captured): Compose v5 checks the network's endpoints before removing it and prints ` Network lumen_default Removing` then ` Network lumen_default Resource is still in use` instead of failing; the orphans stay running and the command exits 0. Compose v1 and `docker network rm` give Docker's `has active endpoints` error.
+- **`up -d <services>`** creates or recreates the named services and their `depends_on` dependencies, nothing else (act4-27/31 for the deploy command; missing dependencies created first, C7-12 captured as act7-16).
+- **`docker compose ps` and orphans** (C7-03 captured): `ps` lists orphans by default; `--orphans=false` hides them. In a shared project, both folders see the same list.
+- **Embedded DNS** (Docker networking docs, High): on user-defined networks the daemon answers at `127.0.0.11` for container names and network aliases; Compose adds the service name as an alias. The default `bridge` has no such resolution: a container there uses the host's resolvers, and `recos` is `NXDOMAIN`. Node's messages: `ECONNREFUSED 127.0.0.1:<port>` when the name is `localhost` (nobody listening in the container itself), `getaddrinfo ENOTFOUND <name>` when the name does not resolve (research 8.3, Medium for the texts).
+- **Compose adopting a container by labels** (C7-05 captured): Compose matches existing containers to services by the `project` and `service` labels, not by the config file's path; a container of the same project and service with a different configuration hash is recreated (`Recreate`/`Recreated` under the old name, `Starting`/`Started` under the new one).
+- **Simplifications:** the API's recos client fails fast (no timeout wait); the recos service's recommendations are fixed per product; DNS answers are instantaneous; `docker network` subcommands other than `ls` and `inspect` (and `rm`, `connect`, `disconnect` under the guards) answer "todavía no está disponible".
+
+#### Capture plan (Act 7)
+
+Captured in round 2 of iteration 9 (`capture-act7.sh` → `reference/outputs/act7-01…22`; Engine 29.10.1 with the containerd store, Compose 5.8.0 against the world's 5.8.1; `alpine:3.20` stand-ins with `sleep`, so the captured IMAGE/COMMAND columns are not the world's).
+
+| #     | What                                                      | Status                                                                                                                            |
+| ----- | --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| C7-01 | `down` while another folder's container is on the network | Captured (act7-01): `Network … Removing` / `Resource is still in use`, exit 0. ⚠️ The TTY final frame of that line (Nico's paste) |
+| C7-02 | The orphan warning                                        | Captured (act7-02/03): no brackets, daemon order; plain `time=… level=warning msg=…`, TTY `WARN[0000]` in yellow, first           |
+| C7-03 | `compose ps` and orphans                                  | Captured (act7-04/05/06): listed by default; `--orphans=false` hides them; same list from both folders                            |
+| C7-04 | `compose ls` with two config files                        | Captured (act7-07/22): order of the files varies. ⚠️ The status with an exited container (`exited(1)`?)                           |
+| C7-05 | Adoption of a same-project, same-service container        | Captured (act7-01): recreated; old name on `Recreate`/`Recreated`, new on `Starting`/`Started`                                    |
+| C7-06 | `name:` equal to the folder name                          | Captured (act7-19): `Running` lines, nothing recreated                                                                            |
+| C7-07 | `network rm` with endpoints                               | Captured (act7-10): every endpoint listed, then `exit status 1`, exit 1                                                           |
+| C7-08 | `network ls`, `network inspect`                           | Captured (act7-08/09) for `ls` and the `Containers` range. ⚠️ The full inspect JSON on 29.10                                      |
+| C7-09 | `getent`, `nslookup` on a Compose network and on `bridge` | Captured (act7-11…14)                                                                                                             |
+| C7-10 | `exec` of a missing binary                                | Settled by the verifier (no `: unknown`, exit 127)                                                                                |
+| C7-11 | `down` with nothing to remove                             | Captured (act7-20/21): no output, exit 0                                                                                          |
+| C7-12 | `up -d --wait api worker` with dependencies missing       | Captured (act7-16)                                                                                                                |
+| C7-13 | `start` / `restart` of a missing container                | Captured (act7-17/18)                                                                                                             |
+| C7-15 | BusyBox `wget` to a refused port                          | Captured (act7-15)                                                                                                                |
+
+### Manual entries — Act 7
+
+#### `compose-down-vs-up` — "`down` no es parte de un deploy" _(M7.1)_
+
+> `docker compose down` **frena y borra todos los contenedores del proyecto** y su red. No borra volúmenes (salvo con `-v`), así que los datos quedan; pero mientras tanto no hay nada andando: ni la tienda, ni la base, ni la cola.
+>
+> Para aplicar un cambio o deployar una versión nueva, **no hace falta**: `docker compose up -d` compara cada servicio con lo que corre y recrea solo lo que cambió. Lo demás sigue andando.
+>
+> **Cuidado al combinar.** `up -d api worker` crea o recrea solo esos servicios **y los que ellos necesitan** (`depends_on`: la base, redis). Si antes hubo un `down`, lo que nadie necesita (la web, `migrations`) no vuelve. Un `up -d` sin nombres crea todo lo que falte.
+>
+> **Dos avisos que conviene leer:**
+>
+> - `Network … Resource is still in use`: Compose no pudo borrar la red porque hay otros contenedores enchufados, que no son de este archivo. Es un warning: el comando termina «bien» (código 0), y un script sigue de largo.
+> - `Found orphan containers (…) for this project`: hay contenedores con la etiqueta de este proyecto que este archivo no nombra. A veces es un servicio que borraste; a veces, otro `compose.yaml` que cree ser este proyecto.
+>
+> Un contenedor que no existe no se reinicia (`docker restart` no lo encuentra) ni lo levanta su política de reinicio: lo crea Compose.
+
+#### `networks-dns` — "Redes y nombres: cómo se encuentran los contenedores" _(M7.2)_
+
+> Compose crea una red para cada proyecto, `<proyecto>_default`, y enchufa ahí a todos sus contenedores. En esa red, Docker tiene un **DNS propio** (en `127.0.0.11`, adentro de cada contenedor) que traduce:
+>
+> - el **nombre del servicio** (`db`, `recos`), y
+> - el **nombre del contenedor** (`lumen-db`)
+>
+> a la IP del contenedor en ese momento. Por eso la configuración usa nombres: la IP cambia cuando el contenedor se recrea; el nombre, no.
+>
+> **`localhost` adentro de un contenedor es ese contenedor.** `RECOS_URL=http://localhost:4000` en la API quiere decir «en la API, puerto 4000»: ahí no escucha nadie, y el error es `ECONNREFUSED 127.0.0.1:4000`. En tu notebook, donde todo corre junto, `localhost` anda; en contenedores, no. La dirección correcta es `http://recos:4000`.
+>
+> **Los puertos publicados son para afuera.** Entre contenedores de la misma red se usa el puerto del contenedor (`4000`), publicado o no. `-p`/`ports:` es para llegar desde el server o desde internet.
+>
+> **La red `bridge` por defecto** (la de `docker run` sin `--network`) **no resuelve nombres**: ahí `recos` no existe. Con `--network lumen_default`, sí.
+>
+> **Para probar desde adentro:** `docker exec <contenedor> getent hosts recos` (la IP, o nada), `nslookup recos`, o directamente `curl`/`wget` al nombre. Los dos errores típicos:
+>
+> | Error                             | Quiere decir                                                  |
+> | --------------------------------- | ------------------------------------------------------------- |
+> | `ECONNREFUSED 127.0.0.1:<puerto>` | Apuntaste a `localhost`: el contenedor se busca a sí mismo    |
+> | `getaddrinfo ENOTFOUND <nombre>`  | El nombre no existe en **esta** red (mal escrito, u otra red) |
+>
+> `docker network inspect <red>` muestra quiénes están enchufados.
+
+#### `compose-project-name` — "El nombre del proyecto: de dónde sale y qué decide" _(M7.3)_
+
+> Cada `compose.yaml` pertenece a un **proyecto**, y su nombre decide mucho: el nombre de la red (`<proyecto>_default`), el prefijo de los volúmenes (`<proyecto>_dbdata`), el de los contenedores sin `container_name` (`<proyecto>-<servicio>-1`) y las etiquetas con las que Compose reconoce **sus** contenedores.
+>
+> Compose elige el nombre así, el primero que encuentre:
+>
+> 1. `-p <nombre>` en el comando.
+> 2. La variable `COMPOSE_PROJECT_NAME`.
+> 3. `name:` arriba de todo en el `compose.yaml`.
+> 4. El nombre de **la carpeta** donde está el archivo.
+>
+> El cuarto es el que sorprende: `/srv/lumen/compose.yaml` y `/srv/build/lumen/compose.yaml` son, para Compose, **el mismo proyecto** `lumen`. Comparten la red, cada uno ve los contenedores del otro como «huérfanos», y un `down` de uno intenta borrar la red del otro.
+>
+> **El arreglo:** un `name:` propio en cada archivo. Así el proyecto no depende de cómo se llame la carpeta.
+>
+> **`--remove-orphans`** borra los contenedores del proyecto que el archivo no nombra. Con dos archivos mezclados, eso es borrar los del otro. Antes de usarlo, mirá quiénes son los huérfanos.
+>
+> **Para ver proyectos:** `docker compose ls` (cada proyecto con sus archivos; si un proyecto tiene dos, algo se mezcló) y las labels de un contenedor (`docker inspect`): `com.docker.compose.project` y `com.docker.compose.project.working_dir`.
+>
+> **`docker-compose` (con guion)** es la versión 1, escrita en Python y abandonada en 2023. La actual es `docker compose`, un plugin de `docker`. Leen los mismos archivos, pero la v1 nombraba los contenedores con `_` (`lumen_api_1`) y se comporta distinto en detalles como este. Si un server solo tiene la vieja, es una señal de que hace mucho que nadie lo actualiza.
+
+---
+
+## 11. ACT 8 — "No space left on device" _(post-MVP)_
+
+> **Act objective:** find what filled production's disk, free it without losing anything needed to roll back, and make sure it does not fill again.
+> **Afterwards, the user knows:** how to read disk usage from the outside in (`df -h`, `docker system df [-v]`, `du` with `sudo`) and what `docker system df` does not count (container logs); where Docker keeps each thing; that the `json-file` log driver does not rotate by default, how to set `logging` (`max-size`, `max-file`) in Compose or for the whole daemon, and that it applies only to containers created afterwards; why `rm` of an open log frees nothing and `truncate` does; dangling versus unused images and what each prune removes (`image prune`, `-a`, `builder prune`, `system prune`, `volume prune`); and a cleanup that keeps the rollback images.
+
+**Initial state:** the Act 8 snapshot (below). **Transition:** _"El miércoles"_ (Primer Día's intro card). Nothing the user did in Act 7 carries over: the snapshot assumes Act 7's canonical end plus Tuesday's and Wednesday morning's events (D144).
+**Assumes** (shown by Primer Día when the user jumps straight to Act 8): _"Este acto asume que ya sabés moverte por `prod-01`, usar `docker ps`, `docker images`, `logs`, `inspect` (con `-f`) y `docker build -t lumen-api:<commit> .` en `/srv/build/lumen/api`; que un cambio en el `compose.yaml` se aplica con `docker compose up -d` y recrea el contenedor; que la API se vuelve atrás con el tag de una imagen anterior, así que esas imágenes tienen que estar, y que la `c5a09f3` nunca anduvo; que desde el lockfile (`npm ci`) una build de cero da lo mismo; que hay volúmenes con nombre y anónimos, y un `volume prune` que borra solo los anónimos; y que el lunes, cuando se recreó redis, su volumen anónimo viejo quedó huérfano, sin contenedor."_ Every Manual entry up to Act 7 is available from the start of Act 8.
+
+#### Act 8 premise (Primer Día's intro card)
+
+_"Miércoles. El build de la v2.2 falla: no queda disco en prod-01. Encontrá qué lo llenó y limpiá sin tirar lo que necesitás para volver atrás."_
+
+#### The Act 8 snapshot (what the simulator shows)
+
+Act 7's canonical end (section 10) holds, with these events (D144):
+
+- **Time.** Act 8 starts on **Wednesday 17 December at 09:30:00**; the clock advances in real time.
+- **Tuesday 10:05: the debug level.** To see why some recos calls were slow, Lucía added `LOG_LEVEL: debug` to `api`'s `environment:` in `compose.yaml` (mtime Tuesday 10:04) and ran a plain `docker compose up -d`: only `lumen-api` was recreated (10:05:12), and the exited `lumen-migrations` was started again (a plain `up -d` starts a stopped service; `No pending migrations`, exit 0 at 10:05:14). She found the slow call within the hour and **forgot to remove it**. At debug level the API logs every request, every recos call and every SQL query: **107,000 bytes per second** (about 100 KB/s; D159), written by Docker's `json-file` driver, which by default **never rotates**.
+- **Tuesday: sudo.** Sistemas gave `dev` passwordless `sudo` on prod-01 on Tuesday (Lucía asked for it after Act 7, "para mirar lo que es de root"; D146). `/var/lib/docker` and `/var/lib/docker/containers` are `drwx--x---` root; each container's log is `-rw-r-----` root (captured, act8-05).
+- **Wednesday 09:12: the failed build.** Nico pulled the clone to **`3d8f0a6`** `api: cupones por categoría (v2.2)` (Nico, `Wed Dec 17 09:05:51 2025 +0000`; touches `api/src/` only) and ran `docker build -t lumen-api:3d8f0a6 .` in `api/`. It failed in the `npm ci` step: `ERROR: failed to build: failed to solve: … no space left on device` (⚠️ the exact chain on BuildKit with the containerd store, C8-09). Nothing was tagged.
+- **The disk at 09:30** (D159: one byte count in state, rendered per tool). prod-01's root filesystem `/dev/vda1` has **20,894,705,664 bytes** (19.46 GiB; no reserved blocks in the model, so used + free = size). At 09:30 it has **327,155,712 bytes free**. `df -h /`:
+
+  ```
+  Filesystem      Size  Used Avail Use% Mounted on
+  /dev/vda1        20G   20G  312M  99% /
+  ```
+
+  It keeps filling at the API log's pace (107,000 B/s): 100 MiB left at about 10:04:40, zero at about 10:20:57 (see "Running out" below). **Breakdown** (state, in bytes; GiB in brackets as `du`/`df` show them):
+  - the API's log **9,018,816,000** (8.40 GiB: `8.4G` in `du` and `ls -lh`; 84,288 s since Tuesday 10:05:12), growing;
+  - the other containers' logs about 62 MB (worker, web and recos 60,000,000 together; db, redis and migrations the rest);
+  - `/var/lib/containerd` 5,510,000,000 (5.13 GiB: image content 3.41 GB, the build cache 2.1 GB, as `docker system df` counts them in decimal);
+  - `/var/lib/docker/volumes` 1,310,000,000 (1.22 GiB: `lumen_dbdata` 1.3 GB, redis's two anonymous volumes 2.1 MB each);
+  - `/srv/backups` 46 MB; the clone about 180 MB;
+  - the system and everything else: the rest (about 4.2 GiB).
+
+  **Rendering.** `df -h`, `du -h`, `ls -lh` use powers of 1024 and GNU's rounding (up, one decimal under 10: `8.4G`, `312M`); `Use%` is used ÷ size, rounded up. Docker (`system df`, `images`, prune totals) uses powers of 1000 with its usual 3–4 significant digits (`9.019GB` would be the log, if Docker counted logs). **Every threshold below is in the same state bytes.**
+  **Persistence.** The free space is world state: it is saved with the act, resumed on reload, and advances only while Act 8 is open (closing the tab pauses it; the clock shown resumes where it was).
+
+- **Containers at 09:30:** `lumen-api` `Up 23 hours (healthy)` (Tuesday 10:05:12; `LOG_LEVEL=debug`); `lumen-worker` and `lumen-recos` `Up 47 hours` (Monday 10:15); `lumen-web`, `lumen-db`, `lumen-redis` `Up 2 days` (Monday 09:36–09:42: Docker rounds to 48 hours, which reads "2 days"); `lumen-migrations` `Exited (0) 23 hours ago` on `lumen-api:7b3e5a0` (Tuesday's run).
+- **Images at 09:30** (Engine 29's view; `U` for images a container uses):
+  - `lumen-api`: `9c1d2e0`, `4f2a91c` (and `latest`, same ID), `c5a09f3`, `d2f6b18`, `7b3e5a0` (`U`), plus **two untagged** images (`docker images -a` and `--filter dangling=true` show them as `<untagged>`): Nico's Friday builds without `-t` (Act 7's snapshot, D165), 412.3 MB together in Docker's count.
+  - `lumen-web`: `9c1d2e0`, `4f2a91c` (`U`) (and `latest` on `4f2a91c`).
+  - `lumen-recos`: `dev` (unused since Act 7), `7b3e5a0` (`U`).
+  - `mysql:8.0` (`U`), `redis:7.2` (`U`).
+  - 13 images in `docker system df`'s count (tags on the same ID counted once), 5 in use.
+- **Build cache:** about 2.1 GB (every build since November: the v1 layers, A, B, C, recos, the 7b3e5a0 rebuilds, and the failed v2.2's partial steps).
+- **Volumes:** `lumen_dbdata`, redis's current anonymous volume (Monday 09:36) and **the orphan** (redis's old one, 17 November, no container: Monday's 4 emails in its `dump.rdb`).
+- **`/etc/docker/daemon.json`:** does not exist (Docker's defaults: `json-file`, no rotation).
+- **Charla.** Empty (jump prefixes per D151's rule; Lucía's first line becomes _"¡Buenas! Llegaste justo: no queda disco en prod."_).
+- **Manual.** Every entry up to Act 7. **Wiki** (D127): W1–W12, _"Última edición: hace 2 días"_.
+
+**Running out** (D159, D160). The free space falls by 107,000 B/s while the API's log grows unrotated. At **100 MiB free** (104,857,600 bytes; `df -h` shows `100M`; about 35 minutes into the act), Lucía: _"Nos quedan 100 MB 😬 Lo que crece es lo que hay que frenar."_ (once). At **0** before the log is stopped (M8.2's recreation, a truncate, or a stopped API):
+
+- the API's log stops growing (Docker cannot write; the lines are lost);
+- **MySQL waits instead of failing**: a write that needs disk (the binlog of every order) blocks, and `docker logs lumen-db` shows `[ERROR] [MY-000035] [Server] Disk is full writing './binlog.000004' (OS errno 28 - No space left on device). Waiting for someone to free space... Retry in 60 secs. Message reprinted in 600 secs` (⚠️ the exact prefix, error code and suffix on 8.0.46, C8-10). Reads keep working;
+- **checkouts hang**: the store's _"Comprar"_ spins until the API's query timeout (10 s, chapter data), then Act 2's error message; Caro's "store is down" reaction fires with _"No se puede comprar 😱"_;
+- **recovery**: when space is freed, the API's log resumes at once, but MySQL notices only at its next retry: the waiting writes complete **within 60 s** (the engine picks the next multiple of 60 s since the disk filled). Until then, checkouts keep hanging.
+
+A novice reaches M8.2 in about 12 minutes; this is a safety net, not a timer the user is told about.
+
+#### The Map in Act 8
+
+Act 7's Map plus these pieces, each revealed on discovery:
+
+- **The disk meter.** A horizontal bar on prod-01's frame, _"Disco · 20 GB"_, revealed by the first `df` (any form). At first one solid _"usado"_ segment and the free part. Segments by type appear as they are measured: _"imágenes"_, _"caché de build"_, _"volúmenes"_ (from `docker system df`), _"logs"_ (from a `du` or `ls -l` that measured a container's log), _"sistema"_ (implicit). Whatever used space is not yet explained is a hatched segment, _"sin explicar"_: after `system df` it is still about 13 GB (the log plus the system), which is the act's first puzzle made visible. The free part shrinks live while the API is on debug.
+- **Log gauges.** Each container box gets a small gauge with its log's size once measured (`du` of its folder, `ls -l` of its `LogPath`); the API's is red and growing. After M8.2 the recreated boxes show a badge _"rota · 10m × 3"_.
+- **The API's envelope** (Act 5's card) gets two rows at Lucía's M8.2 edit: `LOG_LEVEL` (_"Lo que corre: debug · Lo que levantaría un `up -d`: —"_) and `logging` (_"Lo que corre: sin límite · Lo que levantaría un `up -d`: 10m × 3"_), red until the recreation. The worker, web and recos boxes get the `logging` row only.
+- **The build-cache block.** On the build bench, a block sized by the cache (_"caché de build · 2.1 GB"_), revealed by `docker system df` or a `builder prune`; it shrinks on prune.
+- **Rollback pins.** After M8.3 closes, the images that the convention keeps get a pin _"para volver"_ (never before: the Map does not choose for the user).
+- **The orphan cylinder** (Act 7's) fades when it is removed.
+- **The challenge:** no captions.
+
+#### Act 8 conventions (engine)
+
+Act 7's conventions apply (two hosts, redirections, project of a container), with these additions:
+
+- **`sudo`** (D146): on prod-01, `sudo <command>` runs the supported commands as root without a password prompt: `du`, `ls`, `cat`, `head`, `tail`, `truncate`, `rm` (files only), `sh -c '<one of these>'` (so a glob expands as root), and `sudo docker …` (works; reaction). `sudo -i`, `sudo su`, `sudo bash`: outside the story, `simulador: la shell de root todavía no está disponible: usá sudo <comando>`, exit 1. On staging-01 and the notebook: `dev is not in the sudoers file.  This incident will be reported.` (⚠️ sudo's wording on 24.04, C8-05), exit 1.
+- **Freed space** (state condition): prod-01's free bytes (the snapshot's model, D159) above a threshold (stated per mission).
+- **Rotation in effect for `<service>`:** its container's `HostConfig.LogConfig` is `json-file` with `max-size` set.
+- **The keep set** (D148): `lumen-api:7b3e5a0`, `d2f6b18`, `4f2a91c` (and `latest`); `lumen-web:4f2a91c`, `9c1d2e0` (and `latest`); `lumen-recos:7b3e5a0`; `mysql:8.0`; `redis:7.2`; and from the challenge on, any image built from `3d8f0a6`. Removing an untag-only reference (`docker rmi lumen-api:latest` while `4f2a91c` keeps the ID) is allowed.
+- **Prompts** (D148): `docker image prune`, `builder prune`, `volume prune`, `system prune`, `container prune` print Docker's confirmation prompt and read the next line typed in that Terminal (`y`/`Y` confirms; anything else, or Enter, cancels: **nothing more is printed**, exit 0, captured). `-f`/`--force` skips it. The prompts' texts (captured, act8-11…18):
+  - `image prune`: `WARNING! This will remove all dangling images.` / `Are you sure you want to continue? [y/N] `; `-a`: `WARNING! This will remove all images without at least one container associated to them.` and the same question line.
+  - `system prune`: `WARNING! This will remove:` / `  - all stopped containers` / `  - all networks not used by at least one container` / `  - all dangling images` / `  - unused build cache` / a blank line / `Are you sure you want to continue? [y/N] `. With `-a`, the last two bullets become `  - all images without at least one container associated to them` / `  - all build cache`. With `--volumes`, `  - all anonymous volumes not used by at least one container` comes in as the third bullet.
+  - `builder prune`: **one line**, `WARNING! This will remove all dangling build cache. Are you sure you want to continue? [y/N] `; with `-a`, `… all build cache. Are you sure …`.
+  - `volume prune`: Act 6's (C6-13).
+- **World effects:** Lucía's `compose.yaml` edit (M8.2); the Wiki edits W13–W15 (close).
+
+**Guards** (same mechanics; first match answers):
+
+1. **`docker compose down`.** Act 7's (prod-01 and the monorepo).
+2. **`docker compose up` without `-d`.** Act 2's text.
+3. **Data and things outside the incident** (an explicit list, D155): stop, kill, pause or rm of `lumen-db`/`lumen-redis` and their Compose forms; `docker network rm`; `docker rmi`/`image rm` of `mysql`/`redis` images and of any image of **the keep set** (_"Esa es de las que guardamos para volver atrás 😉"_); Act 6's volume rule (`volume prune -a` stopped; plain `volume prune` and `volume rm` run). **Not in the list** (they run, honest outputs and errors included): `docker rmi` of `lumen-*` images outside the keep set, from the act's start; `docker image prune`, `builder prune`, `system prune`, `container prune` (guard 6 decides those).
+4. **The store.** Act 3's guard 4.
+5. **Overwriting a project file.** Act 6's guard 6.
+6. **Prunes that take what we keep** (new, D148; for prune commands it is **checked before guard 3**, D155), **at the confirmation**: `docker image prune -a`/`--all`, `docker system prune -a`, `docker system prune` (it removes stopped containers: `lumen-migrations`), `docker container prune`. Without `-f` the real prompt is printed and the guard fires when the user confirms (`y`); cancelling runs as Docker does (nothing removed). With `-f` it fires at once. Lucía: for `-a` forms, _"¡Pará! Eso borra toda imagen que no use un contenedor, y las de volver atrás no las usa nadie… hasta que las necesitás."_; for `system prune`/`container prune` without `-a`, _"¡Pará! Eso también borra los contenedores parados, y `lumen-migrations` está parado a propósito."_ `docker system prune --volumes` adds the volume rule.
+7. **Docker's internals by hand** (new): `sudo rm` of anything under `/var/lib/docker` or `/var/lib/containerd` other than a container's `-json.log` file (folders, `-r`, volumes' `_data`, layers). Lucía: _"¡No! Adentro de `/var/lib/docker` no se borra a mano: Docker no se entera y queda todo roto. Se limpia con comandos de Docker."_ Also `sudo systemctl restart docker` (or `stop`, `service docker restart`): _"Reiniciar Docker reinicia todo prod. Hoy no."_
+
+**Act-wide reactions**
+
+- **Permission denied:** a non-`sudo` `du`, `ls` or `cat` under `/var/lib/docker` (`du: cannot read directory '/var/lib/docker': Permission denied` plus `4.0K	/var/lib/docker`, exit 1; `ls: cannot open directory '/var/lib/docker': Permission denied`, exit 2; ⚠️ C8-05). Lucía: _"Eso es de root. Desde ayer tenés `sudo` en prod-01."_ Once per act.
+- **The glob before `sudo`:** `sudo du … /var/lib/docker/containers/*/…` (or `ls`): the user's shell cannot read the folder, so the glob is not expanded and `du` gets it literally: `du: cannot access '/var/lib/docker/containers/*/*-json.log': No such file or directory`, exit 1 (bash's rule: an unmatched glob stays as typed). Lucía: _"El `*` lo expande tu shell antes del `sudo`, y tu usuario no puede leer esa carpeta: a `du` le llegó el asterisco tal cual. Que lo expanda root: `sudo sh -c 'du -h /var/lib/docker/containers/*/*-json.log'`, o `sudo du -h -d 1 /var/lib/docker/containers`."_ Once per act.
+- **`sudo docker`:** works. Lucía: _"No hace falta `sudo` para Docker: estás en el grupo `docker` 🙂"_ Once per act.
+- **`daemon.json`:** `cat /etc/docker/daemon.json` → `cat: /etc/docker/daemon.json: No such file or directory`, exit 1. No line (M8.2's question is about it).
+- Act 7's act-wide reactions (`docker-compose`, the store, exported `API_TAG`), Act 6's (literal password, editing a file, Docker on the notebook).
+
+### M8.1 — "¿Qué llenó el disco?"
+
+- **Type:** diagnose + answer.
+- **Trigger:** Act 8's start: Nico's failed build.
+- **Goal:** find what is using prod-01's disk, by measuring.
+- **Guide text** (Primer Día, Misión tab): _"Encontrá qué está ocupando el disco de prod-01."_
+- **New concepts:** `df -h`; `docker system df` (images, containers, volumes, build cache) and that it does not count logs; where Docker keeps things (`/var/lib/docker/containers/<id>/<id>-json.log`, volumes, `/var/lib/containerd`); `sudo du`; `.LogPath`.
+- **Expected path:** `df -h` (99%) → `docker system df` (about 6.8 GB) → the gap → `sudo du -xh -d 1 /var/lib/docker` (`containers` 8.5G; without `-x`, also valid, the rootfs mounts inflate the total) → `sudo du -h -d 1 /var/lib/docker/containers` (one folder 8.4G) → `docker ps --no-trunc` or `docker inspect -f '{{.Id}}' lumen-api` to match it (or the other way: `docker inspect -f '{{.LogPath}}' lumen-api` → `sudo ls -lh <that path>`) → question.
+- **Alternative paths:** `df -h /var/lib/docker`; `docker system df -v`; `sudo du -sh /var/lib/docker/*` (glob inside `sudo`'s argument still expanded by the user's shell: the glob reaction); `sudo sh -c 'du -h /var/lib/docker/containers/*/*-json.log'`; `sudo ls -lh $(docker inspect -f '{{.LogPath}}' lumen-api)`; `docker logs lumen-api --tail 5` (the debug lines: a clue, not a measure).
+- **Validation:** the question answered.
+- **Map:** the disk meter, its segments and the hatched _"sin explicar"_; the log gauges.
+- **Manual:** `disk-usage`.
+
+**Executable detail**
+
+- **Chat:**
+  1. Nico: _"Quise buildear la v2.2 y me tira «no space left on device» 😵 ¿Se llenó el server?"_ followed by a quoted block with the error's last line.
+  2. Lucía: _"Uh. Mirá qué está ocupando el disco de prod-01. Medí antes de borrar nada: borrar a ciegas es como reiniciar a ciegas."_
+  3. Lucía: _"Ah, y Sistemas te dio `sudo` en prod-01: lo que es de Docker adentro del disco es de root."_
+- **Terminal outputs (prod-01):**
+  - `df -h`: the root filesystem line above (from the byte model), plus what an Ubuntu 24.04 cloud VM running Docker lists (⚠️ the exact set and order, C8-01): `tmpfs` lines (`/run`, `/dev/shm`, `/run/lock`, `/run/user/1000`), `/dev/vda16` (`/boot`, about 881M) and `/dev/vda15` (`/boot/efi`, 105M), **one `overlay` line per running container** (Size/Used/Avail the same as `/`, mounted on `/var/lib/docker/rootfs/overlayfs/<64-hex>`) and one `shm` line per running container (`64M 0 64M 0%`, on `/var/lib/docker/containers/<64-hex>/mounts/shm`). `df -h /` or `df -h /var/lib/docker` → the header and the `/dev/vda1` line only.
+  - `docker system df` (C8-02 captured: columns and formats; the numbers are the world's, decimal):
+
+    ```
+    TYPE            TOTAL     ACTIVE    SIZE      RECLAIMABLE
+    Images          13        5         3.41GB    1.32GB (38%)
+    Containers      7         6         1.43MB    0B (0%)
+    Local Volumes   3         2         1.31GB    2.1MB (0%)
+    Build Cache     61        0         2.1GB     2.1GB
+    ```
+
+    About 6.8 GB. The `Build Cache` row has no percentage. The containers row counts each container's writable layer, **not its log**.
+
+  - `docker system df -v` (C8-03 captured format): `Images space usage:`, a blank line, `REPOSITORY TAG IMAGE ID CREATED SIZE SHARED SIZE UNIQUE SIZE CONTAINERS` rows (untagged images as `<none>` `<none>`, ⚠️ not captured), a blank line; `Containers space usage:` with `CONTAINER ID IMAGE COMMAND LOCAL VOLUMES SIZE CREATED STATUS NAMES`; `Local Volumes space usage:` with `VOLUME NAME LINKS SIZE` (the orphan at `0` links); `Build cache usage: 2.1GB` and a `CACHE ID CACHE TYPE SIZE CREATED LAST USED USAGE SHARED` table (abbreviated in the simulator to the ten largest rows and `…`).
+  - `sudo du -xh -d 1 /var/lib/docker` (sizes from the byte model; ⚠️ which subfolders Engine 29 with containerd has, C8-04):
+
+    ```
+    8.5G	/var/lib/docker/containers
+    1.3G	/var/lib/docker/volumes
+    4.0K	/var/lib/docker/swarm
+    …
+    9.8G	/var/lib/docker
+    ```
+
+    Without `-x`, `du` also descends into the running containers' mounted root filesystems under `/var/lib/docker/rootfs` and counts their files again (each container's image content, about 3.1G together), so the total reads about 13G; the hints use `-x` (stay on one filesystem) and the Manual explains why.
+
+  - `sudo du -h -d 1 /var/lib/docker/containers`: one line per container folder (64-hex), one of them `8.4G` (the API's), the others `20K`–`25M`, and the total `8.5G`. `sudo du -h /var/lib/docker/containers/<id>/<id>-json.log` → `8.4G` and the path.
+  - `docker inspect -f '{{.LogPath}}' lumen-api` → `/var/lib/docker/containers/<64-hex>/<64-hex>-json.log` (the API container's ID twice). `sudo ls -lh <path>` → `-rw-r----- 1 root root 8.4G Dec 17 09:31 <path>` (mode captured, act8-04/05).
+  - `docker inspect -f '{{json .HostConfig.LogConfig}}' lumen-api` → `{"Type":"json-file","Config":{}}` (captured, act8-04).
+  - `docker logs lumen-api --tail 5`: `DEBUG [RecosClient] GET http://recos:4000/recs?product=1042 200 3ms`, `DEBUG [Database] SELECT … 2ms`, `LOG [HTTP] GET /products/1042 200 9ms`… (NestJS's colors; the debug lines in magenta).
+- **Question** (Lucía) _"¿Qué llenó el disco?"_ — options offered once the user saw the size of the API's log or of the API container's folder (a `du` or `ls -l` line for it on screen).
+- **Disabled text:** _"Vas a poder responder cuando hayas medido lo que `docker system df` no cuenta."_
+
+  | Option                                                            | Lucía's reply                                                                                                                                                                                                                                                                        |
+  | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+  | Las imágenes viejas: hay trece                                    | _"Son 3.4 GB, y algo vamos a limpiar. Pero el disco está lleno: falta lo más grande."_                                                                                                                                                                                               |
+  | La caché de build                                                 | _"2.1 GB. No alcanza para llenar 20."_                                                                                                                                                                                                                                               |
+  | **El log de `lumen-api`: Docker lo guarda entero, sin límite** ✅ | _"8.4 GB de log 😱 Y fui yo: el martes le puse `LOG_LEVEL: debug` a la API para ver lo de recos, y me olvidé de sacarlo. Escribe todo, todo el tiempo. Y Docker, por defecto, guarda los logs de cada contenedor en un archivo que no rota nunca. `docker system df` ni lo cuenta."_ |
+  | La base de datos                                                  | _"El volumen pesa 1.3 GB, como siempre. Mirá lo que `docker system df` no cuenta."_                                                                                                                                                                                                  |
+
+- **After the question:** Nico: _"Uf, menos mal que no era mi build 😅"_ → M8.2.
+- **Hints:**
+  1. _"Mirá de afuera hacia adentro: cuánto ocupa el disco, cuánto dice Docker que usa, y dónde está la diferencia."_
+  2. _"`df -h /` y `docker system df`. Lo que falta, medilo con `sudo du -xh -d 1 /var/lib/docker` (la `x` es para que no se meta en los discos de los contenedores) y bajá de a una carpeta. Para saber qué carpeta es de qué contenedor: `docker inspect -f '{{.LogPath}}' lumen-api`."_
+  3. _"El disco está casi lleno y `docker system df` explica unos 7 GB. Lo grande está en `/var/lib/docker/containers`: 8.4 GB en la carpeta de `lumen-api`, casi todo su archivo `-json.log`. Docker guarda ahí lo que imprime cada contenedor, sin límite, y `system df` no lo cuenta. Respuesta: «El log de `lumen-api`: Docker lo guarda entero, sin límite»."_
+- **Reactions:** **Deleted the log early** (`sudo rm` of the API's `-json.log` before the question): the M8.2 reaction fires here. **Truncated early:** M8.2's truncate reaction. Act-wide (permission denied, the glob, `sudo docker`); guards 3, 6, 7.
+- **Manual:** `disk-usage` — _"¿Quién se comió el disco?"_
+
+### M8.2 — "Que no vuelva a pasar"
+
+- **Type:** intervene + answer.
+- **Trigger:** M8.1's question; Lucía edits `compose.yaml`.
+- **Goal:** the log stops growing, the space comes back, and the rotation is in place for the app's services.
+- **Guide text** (Primer Día, Misión tab): _"Aplicá el cambio de Lucía y fijate cuánto lugar volvió."_
+- **New concepts:** `logging:` in Compose (`json-file` with `max-size`/`max-file`), introduced by Lucía before the command; the log configuration is fixed when a container is created (recall of Act 2's "recreate, not restart"); `daemon.json` for every new container; `rm` of an open file frees nothing, `truncate` does.
+- **Expected path:** `docker compose up -d` (recreates `api`, `worker`, `web`, `recos`) → `df -h` (55%) → question.
+- **Alternative paths:** `docker compose up -d api worker web recos`; `docker compose config` first (shows the `logging` blocks); `sudo truncate -s 0 <LogPath>` before applying (an emergency step, accepted, reaction); `docker inspect -f '{{json .HostConfig.LogConfig}}' lumen-api` after.
+- **Trap (emerges, not forced):** _deleting the log_. `sudo rm` of the API's `-json.log` succeeds, and `df` does not move: dockerd still holds the file open and keeps writing to it; the space is freed only when Docker closes it (the container stops, or is removed or recreated). A user who goes for `rm` lives it (reaction); one who does not meets it in the `log-rotation` entry and W14's distractor.
+- **Validation:** _rotation in effect_ for `api`, `worker`, `web` and `recos`; the API no longer on `LOG_LEVEL=debug`; free space above 5 GiB (5,368,709,120 bytes in state), seen by the user (a `df` or `system df` after the recreation); the question answered.
+- **Map:** the envelope rows turning neutral; the boxes recreated (store blip about 4 s); the API's gauge dropping to zero and the rotation badges; the disk meter's logs segment vanishing.
+- **Manual:** `log-rotation`.
+
+**Executable detail**
+
+- **Chat:**
+  1. Lucía: _"Lo primero es que deje de crecer. Ya saqué el debug del `compose.yaml`, y les puse límite a los logs: a la API, al worker, a la web y a recos."_ (world effect: `compose.yaml` edited, mtime)
+  2. Lucía: _"Es un bloque `logging` en cada servicio: Docker corta el archivo a los 10 MB y guarda tres. Nunca más de 30 MB por contenedor. La base y redis escriben poquito: hoy no los toco."_
+  3. Lucía: _"Aplicalo."_
+- **The edit** (each of `api`, `worker`, `web`, `recos`; `LOG_LEVEL: debug` removed from `api`):
+
+  ```yaml
+  logging:
+    driver: json-file
+    options:
+      max-size: '10m'
+      max-file: '3'
+  ```
+
+- **Terminal outputs (prod-01):**
+  - `docker compose up -d` (plain; the recreation lines as act8-06, `Recreate`/`Recreated`/`Starting`/`Started` per container): `Container lumen-db Running`, `Container lumen-redis Running`, `Container lumen-recos Recreate`, `Container lumen-api Recreate`, `Container lumen-worker Recreate`, `Container lumen-web Recreate`, then `Recreated`, `Starting`, `Started` for the four; `lumen-migrations` is not recreated (its configuration did not change) but, being stopped, is **started**: `Container lumen-migrations Starting` / `Container lumen-migrations Started` (it runs `No pending migrations` and exits 0 again) (⚠️ the interleaving order on v5.8.1); exit 0. About 5 s. Recreating `lumen-api` removes the old container **and its log folder**: the log's 9.1 GB (by then) and the other three's logs are freed at once.
+  - `df -h /` after (canonical, recreation at about 09:44): `/dev/vda1        20G   11G  8.8G  55% /` (from the byte model: used 11,488,733,952 bytes).
+  - `docker inspect -f '{{json .HostConfig.LogConfig}}' lumen-api` → `{"Type":"json-file","Config":{"max-file":"3","max-size":"10m"}}` (captured, act8-07).
+  - **The trap**, `sudo rm <LogPath>`: no output, exit 0; `df -h` unchanged (and still falling); `sudo ls -lh <LogPath>` → `ls: cannot access '<LogPath>': No such file or directory`, exit 2; `docker logs lumen-api` → `error from daemon in stream: Error grabbing logs: open <LogPath>: no such file or directory` and a blank line, exit 1 (captured, act8-09). The space comes back when the container stops or is recreated.
+  - **Truncate**, `sudo truncate -s 0 <LogPath>`: no output, exit 0; `df -h` shows the log's bytes free at once; the file starts growing again from zero (`ls -lh` a second later: a few hundred K) and `docker logs lumen-api` keeps working (captured, act8-08).
+- **Log reactions** (once each):
+  - **`rm`:** the API's log file was removed and the container not yet recreated, after the user ran a `df`. Lucía: _"Lo borraste, pero `df` ni se movió: Docker todavía lo tiene abierto y sigue escribiendo ahí. Para Linux el archivo existe hasta que lo suelten. Se libera cuando el contenedor se para o se recrea; de emergencia, se vacía en vez de borrarlo. Igual, lo de fondo es el `up -d`."_
+  - **`truncate`** (before the recreation): _"Eso sirve de emergencia: liberaste ya. Pero sigue escribiendo a 100 KB por segundo: falta que tome el cambio."_
+  - **`restart`** (`docker restart lumen-api` or `compose restart api` after the edit): the container keeps its configuration. Lucía: _"Reiniciar no le cambia la configuración, ¿te acordás de la key de pagos, la semana pasada? Ni la de logs ni el `LOG_LEVEL`."_
+- **Question** (Lucía) _"Si mañana ponemos la rotación para todos en la configuración de Docker (`/etc/docker/daemon.json`), ¿qué pasa con los contenedores que ya están corriendo?"_ — options offered after the validation's state part (rotation in effect for the four, free space seen).
+- **Disabled text:** _"Vas a poder responder cuando el cambio esté aplicado y hayas visto cuánto lugar volvió."_
+
+  | Option                                       | Lucía's reply                                                                                                                                                                                                                                                                 |
+  | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | Rotan desde que se reinicia Docker           | _"Docker lee `daemon.json` al arrancar, sí, pero eso solo cambia el valor por defecto de los contenedores nuevos. Los que ya existen tienen la suya guardada."_                                                                                                               |
+  | **Siguen sin rotar hasta que se recreen** ✅ | _"Eso: la configuración de logs se fija al crear el contenedor, como las variables y la memoria. Por eso hoy hizo falta el `up -d`, y de paso, al borrar el contenedor viejo, se fue su log de 8 GB. La base y redis siguen sin límite hasta la próxima vez que se recreen."_ |
+  | Rotan después de un `docker restart`         | _"`restart` reinicia el mismo contenedor, con su configuración de siempre."_                                                                                                                                                                                                  |
+  | Se les borran los logs viejos                | _"Nadie toca los logs viejos: los de los contenedores que ya existen siguen creciendo igual."_                                                                                                                                                                                |
+
+- **Closing:** Lucía: _"Listo: 8 GB de vuelta, y no vuelve a pasar. Nico, ya podés… esperá, primero ordenemos un poco más."_ → M8.3.
+- **Hints:**
+  1. _"El cambio de Lucía está en el `compose.yaml`. ¿Con qué se aplica un cambio del archivo, y qué le pasa al contenedor viejo (y a su log)?"_
+  2. _"Desde `/srv/lumen`: `docker compose up -d`. Después, `df -h`."_
+  3. _"`docker compose up -d` recrea la API, el worker, la web y recos con el bloque `logging`: al borrar el contenedor viejo de la API se va su log de 8.4 GB, y los nuevos rotan a los 10 MB. La configuración de logs, como las variables, se fija al crear el contenedor: con `daemon.json` pasa lo mismo, los que ya existen no cambian hasta recrearlos. Respuesta: «Siguen sin rotar hasta que se recreen»."_
+- **Reactions:** act-wide; guards 6 and 7.
+- **Manual:** `log-rotation` — _"Logs que no llenan el disco"_.
+
+### M8.3 — "Lugar, pero no a cualquier precio"
+
+- **Type:** intervene + answer.
+- **Trigger:** M8.2's closing.
+- **Goal:** remove the images and build cache nobody needs, keeping the three latest good versions of each image for rollback.
+- **Guide text** (Primer Día, Misión tab): _"Limpiá imágenes y caché, sin perder las tres versiones para volver atrás."_
+- **New concepts:** dangling versus unused images; `docker image prune` (dangling) versus `-a` (unused, rollback images included); `docker rmi` of explicit tags; `docker builder prune [-a]`; `system prune`; the keep-N convention.
+- **Expected path:** `docker images` (the `U` column) → `docker images -a` or `--filter dangling=true` → `docker image prune` (`y`) → `docker rmi lumen-api:9c1d2e0 lumen-api:c5a09f3 lumen-recos:dev` → `docker builder prune -a` (`y`) → `docker system df` → question.
+- **Alternative paths:** `docker rmi` by ID for the untagged ones; `rmi` one by one; `docker builder prune` without `-a` (frees only the dangling cache, about 0.4 GB: accepted, the closing line mentions `-a`); `docker image prune -a` or `system prune -a` **tried** and stopped at the confirmation (guard 6; that is a valid way to meet the question's lesson).
+- **Validation:** no untagged `lumen-*` images; `lumen-api:9c1d2e0`, `lumen-api:c5a09f3` and `lumen-recos:dev` removed; the keep set intact (guaranteed by guards 3 and 6); a `builder prune` confirmed **at any point since the act's start** (D155: a user who pruned the cache during M8.1 to make room is not asked to do it again); a `docker images` or `system df` seen after the last removal; the question answered. Removals done before M8.3's trigger count.
+- **Map:** image nodes fading as removed; the build-cache block shrinking; the disk meter's segments; the rollback pins at the closing.
+- **Manual:** `safe-cleanup`.
+
+**Executable detail**
+
+- **Chat:**
+  1. Lucía: _"Ya que estamos: 3.4 GB de imágenes y 2 GB de caché. Ordenemos con criterio, que mañana sale la v2.2."_
+  2. Lucía: _"La regla que quiero de acá en más: de cada imagen guardamos la que corre y las dos versiones anteriores que anduvieron, con su commit en el tag. Lo de prueba, como `lumen-recos:dev`, se va. Vos decidí cuáles."_ (D154: the rule is by version, so `lumen-recos:dev`, a test tag with no commit, is out by definition, and `lumen-recos` keeps only `7b3e5a0` because it has no earlier versions.)
+  3. Nico: _"¿No es más fácil un `docker system prune -a`? Lo vi en Stack Overflow 😅"_
+  4. Lucía: _"Fijate qué te pregunta antes de decirle que sí 😉"_
+- **Terminal outputs (prod-01):**
+  - `docker images` (act4-05's view): the tags above with `U` on `lumen-api:7b3e5a0`, `lumen-web:4f2a91c`, `lumen-recos:7b3e5a0`, `mysql:8.0`, `redis:7.2`; `docker images -a` adds two `<untagged>` `lumen-api` rows (act4-07's format).
+  - `docker image prune`: the prompt (conventions); on `y` (captured format, act8-23): `Deleted Images:`, then per untagged image an `untagged: sha256:<64-hex>` line and its `deleted: sha256:<64-hex>` lines (the image and its manifest), a blank line, `Total reclaimed space: 412.3MB`. With nothing dangling: only `Total reclaimed space: 0B` (act8-12).
+  - `docker image prune -a`: its prompt; on `y`, guard 6 (nothing removed). `docker system prune` and `-a`/`--volumes`: the conventions' prompts (captured, C8-12); on `y`, guard 6.
+  - `docker rmi lumen-api:9c1d2e0 lumen-api:c5a09f3 lumen-recos:dev`: per image `Untagged: …` and `Deleted: sha256:…` (act4-20). `docker rmi lumen-api:4f2a91c`: guard 3. `docker rmi lumen-api:7b3e5a0`: guard 3 (keep set). An image in use outside the keep set does not exist in Act 8; Docker's in-use error, for the Playground: `Error response from daemon: conflict: unable to delete <ref> (must be forced) - container <12-hex> is using its referenced image <12-hex>`, exit 1 (captured, act8-21).
+  - `docker builder prune -a`: its one-line prompt; on `y` (captured, act8-19): a tab-separated `ID	RECLAIMABLE	SIZE	LAST ACCESSED` table (one row per cache record, `true` in RECLAIMABLE, some IDs ending in `*`; abbreviated in the simulator to the ten largest rows and `…`), then `Total:	2.1GB`. Without `-a`: the dangling-cache prompt and `Total:	421MB`.
+  - `docker system df` after: Images about 2.75 GB, Build Cache `0` / `0B`. `df -h /` after M8.3's canonical cleanup (2.76 GB freed): `20G  8.2G   12G  42% /`.
+- **Question** (Lucía) _"Nico proponía `system prune -a`. ¿Por qué se hubiera llevado `d2f6b18`?"_ — options offered once the user saw a `docker images` listing in this mission (the `U` column) **and** the validation's cleanup holds, or right after guard 6 fired.
+- **Disabled text:** _"Vas a poder responder cuando hayas mirado qué imágenes usa algún contenedor."_
+
+  | Option                                 | Lucía's reply                                                                                                                                            |
+  | -------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | Porque es más vieja que la que corre   | _"`prune -a` no mira fechas (salvo que le pongas `--filter until=…`): mira si algún contenedor la usa."_                                                 |
+  | No se la llevaba: tiene un tag         | _"Esa es la diferencia con `image prune` solo: sin `-a` borra las que no tienen nombre. Con `-a`, todas las que no usa nadie, con tag o sin tag."_       |
+  | **Porque ningún contenedor la usa** ✅ | _"Eso. Una imagen para volver atrás, por definición, no la usa nadie… hasta que la necesitás. `prune -a` no distingue una vieja inútil de tu rollback."_ |
+  | Porque no es `latest`                  | _"A `prune` no le importan los tags. Le importa si algún contenedor la usa."_                                                                            |
+
+- **Closing:** Lucía: _"Impecable 👌 Tres versiones de cada una, cero basura."_ If the cache was pruned without `-a`: _"(La caché la podés borrar entera: desde el lockfile, construir de cero da lo mismo, solo tarda más.)"_ (Map: the rollback pins.)
+- **Hints:**
+  1. _"Antes de borrar, separá: lo que no tiene nombre, lo que corre, lo que guardamos para volver, y lo demás. ¿Cuáles son las dos versiones anteriores de la API que anduvieron?"_
+  2. _"El orden de las versiones lo da `git log --oneline` en `/srv/build/lumen`: cada tag es un commit. `docker images` (y `-a`) muestra qué hay. Las sin nombre: `docker image prune`. Las que no guardamos, por nombre: `docker rmi`. La caché: `docker builder prune -a`."_
+  3. _"Se guardan `7b3e5a0` (corre), `d2f6b18` y `4f2a91c` de la API (la `c5a09f3` nunca anduvo), las dos de la web y `lumen-recos:7b3e5a0`. Se van las dos sin nombre (`docker image prune`), `lumen-api:9c1d2e0`, `lumen-api:c5a09f3` y `lumen-recos:dev` (`docker rmi`), y la caché (`docker builder prune -a`: con el lockfile, reconstruir da lo mismo). `system prune -a` borraría toda imagen sin contenedor, incluidas las de volver. Respuesta: «Porque ningún contenedor la usa»."_
+- **Reactions:** **removed the cache, then worried:** none needed. **`docker rmi lumen-web:9c1d2e0`:** guard 3 (it is one of the web's two versions). **Removed `lumen-api:latest`:** `Untagged: lumen-api:latest` only; Lucía: _"Ese era solo un tag de más: la `4f2a91c` sigue."_ Once. Guards 3 and 6; act-wide ones.
+- **Manual:** `safe-cleanup` — _"Limpiar sin perder el rollback"_.
+
+### Act 8 challenge — "La v2.2" _(unguided)_
+
+- **Type:** challenge.
+- **Trigger:** M8.3's closing; Nico needs his image.
+- **Goal:** build the v2.2's image now that there is room, remove the last orphan, and know which versions the API can roll back to.
+- **Guide text** (Primer Día, Misión tab): _"Que Nico tenga su imagen, que no quede nada huérfano, y que sepas a qué podés volver."_
+- **Validation:** an image _built from `3d8f0a6`_ tagged `lumen-api:3d8f0a6`; the orphan volume removed (redis's current volume and `lumen_dbdata` intact: guards); the question answered.
+- **Map:** as in the act, **no captions**.
+
+**Executable detail**
+
+- **Chat:**
+  1. Nico: _"¿Ya hay lugar? Necesito la imagen de la v2.2 para el deploy de mañana 🙏"_
+  2. Lucía: _"Construila vos, con su commit. Y fijate si quedó algo que no sea de nadie: ¿te acordás de lo del lunes?"_
+- **Terminal outputs:**
+  - The build in `/srv/build/lumen/api` (`HEAD` at `3d8f0a6`, C's Dockerfile): after `builder prune -a`, nothing is cached: every step runs, about **45 s** (the base's metadata, `npm ci` about 18 s, `npm run build` about 9 s, the final stage). In plain mode the `npm ci` step prints npm's summary line, `added 214 packages, and audited 215 packages in 17s` (⚠️ never captured: B8 gap 9, C8-14). Without the cache prune, the usual partial cache (about 12 s).
+  - `docker volume ls`: `lumen_dbdata` and two 64-hex volumes. `docker volume ls -f dangling=true` → only the orphan. `docker volume inspect <orphan>` → `CreatedAt` `2025-11-17T…Z`, `Labels` `{"com.docker.volume.anonymous": ""}` (Engine 23+ marks anonymous volumes so `prune` can tell them apart; captured in Act 6, act6-05).
+  - `docker volume prune` → the prompt (C6-13); on `y`: `Deleted Volumes:`, the orphan's 64-hex, a blank line, `Total reclaimed space: 2.1MB`. `docker volume rm <orphan>` → its name.
+- **Question** (Lucía) _"Si mañana la v2.2 falla, ¿a qué versiones de la API podemos volver sin construir nada?"_ — options offered once the user ran `docker images` (any form listing `lumen-api`) after the build. The correct option's text is computed from the `lumen-api` commit tags present other than `3d8f0a6` and `c5a09f3` (canonically `7b3e5a0`, `d2f6b18` y `4f2a91c`).
+
+  | Option                                                     | Lucía's reply when wrong                                                                                                                                                               |
+  | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | **`7b3e5a0`, `d2f6b18` y `4f2a91c`: las que guardamos** ✅ | —                                                                                                                                                                                      |
+  | A cualquiera: se reconstruyen en un minuto                 | _"Las nuevas, casi. Pero la `4f2a91c` no usaba el lockfile: reconstruida hoy traería la 2.4.0 de `dbpool-lite`, la que nos rompió todo el jueves. Y en un incidente, el minuto pesa."_ |
+  | Solo a `7b3e5a0`: es la única que usa un contenedor        | _"Esa es la que corre hoy. Las otras están justamente para eso, aunque no las use nadie."_                                                                                             |
+  | A ninguna: el `builder prune` borró todo                   | _"Borró la caché de build, no las imágenes."_                                                                                                                                          |
+
+  On the correct answer: _"Eso 👌"_ Conceptual hint: _"Volver sin construir es usar una imagen que ya está en el server."_
+
+- **Hints** (task-level, D163):
+  1. _"Tres cosas: la imagen de la v2.2 con su nombre de siempre, algo que quedó sin dueño desde el lunes, y saber a qué versiones de la API se puede volver."_
+  2. _"La imagen se construye en `/srv/build/lumen/api`, con el commit de `HEAD` en el tag. Lo del lunes: cuando se recreó redis, algo suyo quedó sin contenedor; `docker volume ls`, y acordate qué `prune` borra solo lo anónimo. Las versiones: `docker images`."_
+  3. _"`docker build -t lumen-api:$(git rev-parse --short HEAD) .` en `/srv/build/lumen/api`. `docker volume prune` borra el volumen huérfano de redis (solo los anónimos sin contenedor). Y `docker images lumen-api`: se puede volver a las que guardamos."_
+- **Reactions** (short, no commands): **built without a tag:** _"¿Y su nombre? 😉"_ Once. **Built with `latest`:** Act 4's `latest` reaction, short form: _"`latest` se volvió a mover 😉"_ Once. **`volume prune -a`:** guard 3 (Act 6's line). **Volume inspected, not removed** (20 s after an inspect of the orphan): none. Act-wide ones.
+- **Closing:** Nico: _"¡Gracias! Mañana la deployamos 🚀"_
+
+**End-of-act state** (canonical, for the Playground): `compose.yaml` with `logging` on `api`, `worker`, `web`, `recos` and no `LOG_LEVEL`; those four recreated Wednesday ~09:44; `lumen-db`, `lumen-redis` from Monday; `lumen-migrations` `Exited (0)` on `7b3e5a0`; images: the keep set plus `lumen-api:3d8f0a6`; no untagged images; build cache only the v2.2 build's (about 0.4 GB); volumes `lumen_dbdata` and redis's current one; `df -h /` about 45% (from the byte model: M8.3's 42% plus the v2.2's image and cache); `/srv/backups` with Friday's dump; staging-01 as Act 6 left it. Wiki W1–W15.
+
+**Act close: the Wiki update** (the chapter's last)
+
+Same mechanics as Acts 3, 5 and 6 (D151's row placement). **Guide text:** _"Ayudala a Lucía a sumar a la wiki lo que aprendiste hoy."_
+
+- **Chat:**
+  1. _"Última wiki de la semana, prometido 😄 La regla de las tres versiones la escribo yo."_ (W13 applied.)
+  2. _"Lo del disco y los logs, vos."_
+- **W13** (Lucía) — Wiki change in "Convenciones", a new bullet after the version line: `- **Imágenes guardadas:** de cada imagen, la que corre y las dos versiones anteriores que anduvieron, con su commit en el tag (para volver atrás). Lo de prueba (como \`lumen-recos:dev\`) y las demás se borran con \`docker rmi\`. Nunca \`image prune -a\` ni \`system prune -a\`: se llevan las de volver.`
+- **W14** _"En el runbook: el disco se llena. ¿Qué anotamos?"_
+
+  | Option                                                                    | Lucía's reply                                          |
+  | ------------------------------------------------------------------------- | ------------------------------------------------------ |
+  | `docker system prune -a` y listo                                          | _"Y chau versiones para volver atrás."_                |
+  | **Medir (`df`, `docker system df` y los logs) y limpiar con criterio** ✅ | _"Eso. Medir primero, como con todo."_                 |
+  | Borrar los `-json.log` con `rm`                                           | _"No libera nada mientras Docker los tenga abiertos."_ |
+
+  Wiki change: a new runbook row: `| Disco lleno | Medí: \`df -h\`, \`docker system df\` y los logs (\`sudo du -h -d 1 /var/lib/docker/containers\`: \`system df\` no los cuenta). Logs: \`logging\` en el \`compose.yaml\` y \`docker compose up -d\`; de emergencia, \`sudo truncate -s 0\` del log, nunca \`rm\`. Si la base se quedó esperando disco, tarda hasta un minuto en darse cuenta de que volvió. Imágenes: \`docker image prune\` y \`docker rmi\` de las que no guardamos. Caché: \`docker builder prune -a\`. |`
+
+- **W15** _"¿Y qué lleva todo servicio nuevo, para que no nos pase de nuevo?"_
+
+  | Option                                                 | Lucía's reply                                                      |
+  | ------------------------------------------------------ | ------------------------------------------------------------------ |
+  | Nada: Docker rota los logs solo                        | _"Eso creía yo 🙈"_                                                |
+  | `LOG_LEVEL: debug`, para tener todo                    | _"😅 Ya vimos cómo termina."_                                      |
+  | **Un bloque `logging` con `max-size` y `max-file`** ✅ | _"Eso. Y la base y redis lo toman la próxima vez que se recreen."_ |
+
+  Wiki change in "Convenciones", a new last bullet: `- **Logs:** todo servicio lleva \`logging\` (\`json-file\`, \`max-size: "10m"\`, \`max-file: "3"\`). Docker no rota solo. \`LOG_LEVEL: debug\` en prod, solo un rato y avisando.`
+
+- **Not changed:** "Lo que todavía no tenemos" keeps its bullets; Lucía says it: _"Y alertas de disco: otra más para la lista de «lo que todavía no tenemos» 😅"_ (the "Alertas automáticas" bullet already covers it; the Wiki stays short).
+- **Closing lines** (Lucía):
+  1. _"Arrancaste hace nueve días mirando `docker ps`, y hoy ordenaste el disco de prod sin tirar ni una versión 🙌"_
+  2. _"Ya sos parte del equipo de verdad. Mañana, deploy de la v2.2: con `--wait`, sin `down`, y con backup antes 😉"_
+- **Primer Día** (outside the story): _"Acto 8 completo · No space left on device"_, _"Lo que aprendiste"_, and a line _"Terminaste «Primer día en Lumen»."_ Buttons _"Repasar el Manual"_, _"Ir al Playground"_ (from now on Act 8's end, D126) and _"Volver al catálogo"_.
+
+**Unlocked concepts (Act 8):** `disk-usage`, `log-rotation`, `safe-cleanup`.
+**Estimated length** (novice): intro and messages 1 min; M8.1 about 6 (`df`, `system df`, two `du` with `sudo`, matching the folder, the question); M8.2 about 4 (`up -d`, `df`, the question); M8.3 about 6 (`images`, prompts, `rmi`, `builder prune`, the question); challenge about 4 (build ~45 s, volume, question); Wiki close 2. **Total 22 to 24 minutes.** Trims if the playtest runs long: the challenge's volume can be Lucía's; W15 can be applied by Lucía.
+
+### The Playground after Act 8
+
+The third milestone of D126. Same rules as the first (section 4, "Playground"): no missions, hints, reactions or guards; the Map fully revealed; every Manual entry; "Reiniciar el servidor" and "Salir del Playground".
+
+- **Initial state:** Act 8's canonical end (above), pinned at **Wednesday 17 December, 10:00:00**, on **both** hosts (prod-01 and staging-01, which reset together). Nobody runs anything on its own (no Nico wipes, no Lucía edits); the store's traffic continues.
+- **Primer Día strip:** _"Playground: prod-01 y staging-01, como quedaron al final del Acto 8. Probá lo que quieras: acá nada llega a los clientes. «Reiniciar el servidor» los deja como al final del Acto 8."_
+- **Ideas strip:** _"Ideas para probar: `docker compose down` y `up -d` en staging: ¿qué pasa con el volumen de redis? · `docker run --rm alpine nslookup db` con y sin `--network lumen_default` · un backup de staging y `down -v` · `docker system df -v`"_.
+- **What changes from the first Playground:** guards off means `down -v`, `volume prune -a` and `image prune -a` run with their real consequences (data gone until "Reiniciar"), and the Map shows them. The prompts still ask.
+- **Reset confirmation:** _"¿Volver al estado del final del Acto 8? Se pierde lo que hiciste en el Playground."_
+
+#### Technical notes (Act 8)
+
+- **`json-file`** is Docker's default driver; it does not rotate by default (`max-size` -1); `max-file` (default 1) only counts with `max-size`; values are strings in `daemon.json` (research 8.4, High). Compose's `logging:` per service is part of the container's configuration: an `up -d` recreates the service when it changes. `daemon.json` needs a daemon restart and applies only to containers created afterwards (D147: told, not simulated).
+- **Captures on native Linux** (D145): the reference stack ran on Docker Desktop, whose engine is configured with the `local` driver (`06-inspect-api`: `LogConfig.Type: "local"`, `LogPath: ""`). prod-01 is Ubuntu with docker-ce: `json-file` and a real `LogPath`. Every C8 capture runs on an Ubuntu 24.04 VM.
+- **`rm` versus `truncate`** (C8-08 captured, act8-08/09/10): an unlinked file keeps its blocks while a process has it open (POSIX); dockerd holds each container's log open, so the space comes back when the container stops, or is removed or recreated. Meanwhile `docker logs` fails (`error from daemon in stream: Error grabbing logs: open …: no such file or directory`, exit 1); after the container stops it prints nothing, exit 0. `truncate -s 0` frees the blocks at once; the file grows again from zero and `docker logs` keeps working.
+- **`system df` and logs:** the containers row is the writable layers' size; logs are outside it (research 8.4, Medium-High; the format captured, C8-02).
+- **The disk model** (D159): one byte count per host filesystem in state; every write (logs, builds, dumps, volumes) and removal updates it; each tool renders it its own way (GNU `df`/`du`/`ls -h`: powers of 1024, rounded up; Docker: powers of 1000). `du` without `-x` crosses into the running containers' overlay mounts under `/var/lib/docker/rootfs` (containerd snapshotter) and counts their merged files: the simulator models that as each running container's image size, so `-x` matters and the hints use it.
+- **MySQL on a full disk** (D160; MySQL's documented behavior, ⚠️ the exact line on 8.0.46, C8-10): writes do not fail, they **wait**: MySQL logs `Disk is full writing '…' (OS errno 28 - No space left on device). Waiting for someone to free space...` and rechecks every 60 s, reprinting the message every 600 s. The API's query hits its timeout first (10 s, chapter data), so checkouts hang and then fail; once space is back, writes resume at MySQL's next check (up to 60 s).
+- **containerd image store:** image content and BuildKit's cache live under `/var/lib/containerd`; `docker system df` still reports them. `du` of `/var/lib/docker` alone therefore misses the images: the act measures containers' logs there, where the gap is, and never asks the user to account for every byte.
+- **Prunes** (Docker references, research 8.4, High): `image prune` removes dangling images; `-a` every image no container uses (stopped ones count as using); `builder prune` the dangling cache, `-a` all of it; `system prune` stopped containers, unused networks, dangling images and unused build cache (`-a`: unused images; `--volumes`: anonymous volumes); `volume prune` anonymous unused volumes (`-a`: all unused). Each asks unless `-f`.
+- **Untagged images** (act8-23, D165): only a build without `-t`, or a `docker tag` that moves an image's only tag, leaves an `<untagged>` image; `build -t` over an existing tag removes the previous image if it had no other tag. Act 8's two untagged images are Nico's Friday builds without `-t`.
+- **Simplifications:** the disk is one filesystem with a deterministic breakdown; the log grows linearly; `du` lists only the folders the act needs plus Docker's usual small ones; `builder prune`'s table is abbreviated; no alerting.
+
+#### Capture plan (Act 8)
+
+Round 2 of iteration 9 captured most of it (`capture-act8.sh` → `reference/outputs/act8-01…23`; Engine 29.10.1 with the containerd store, Compose 5.8.0, Docker-in-Docker with `json-file`). What needs a real Ubuntu 24.04 host (disk, sudo, MySQL, a real out-of-space build) stays ⚠️.
+
+| #     | What                                                           | Status                                                                                          |
+| ----- | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| C8-01 | `df -h` on an Ubuntu 24.04 VM running Docker                   | ⚠️ Pending (real host): the line set (tmpfs, `/boot`, overlay, shm) and order                   |
+| C8-02 | `docker system df`                                             | Captured (act8-01, act8-22): columns; `Build Cache` without percentage                          |
+| C8-03 | `docker system df -v`                                          | Captured (act8-02). ⚠️ How untagged images appear in it                                         |
+| C8-04 | `sudo du -h -d 1 /var/lib/docker` with the containerd store    | ⚠️ Pending (real host): which subfolders exist                                                  |
+| C8-05 | Non-root `du`/`ls`; `sudo` without sudoers                     | Modes captured (act8-05: `drwx--x---`, log `-rw-r-----`). ⚠️ The error lines and sudo's wording |
+| C8-06 | `.LogPath`, `.HostConfig.LogConfig`                            | Captured (act8-04, act8-07)                                                                     |
+| C8-07 | `up -d` after adding `logging:`                                | Captured (act8-06). ⚠️ The interleaving with `lumen-migrations` `Starting`/`Started`            |
+| C8-08 | `rm` and `truncate` of a live log; `docker logs` after         | Captured (act8-08/09/10)                                                                        |
+| C8-09 | A BuildKit build that runs out of space in `npm ci`            | ⚠️ Pending (real host): the error chain                                                         |
+| C8-10 | MySQL with a full disk                                         | ⚠️ Pending (real host): the `Disk is full writing …` line on 8.0.46                             |
+| C8-11 | `docker image prune` (y)                                       | Captured (act8-12, act8-23)                                                                     |
+| C8-12 | `image prune -a`, `system prune [-a] [--volumes]` prompts; `N` | Captured (act8-11, 13…16)                                                                       |
+| C8-13 | `builder prune [-a]`                                           | Captured (act8-17/18/19): one-line prompt, tab table, `Total:`                                  |
+| C8-14 | A plain-progress build with `npm ci` (npm 10)                  | ⚠️ Pending: npm's summary line (B8 gap 9)                                                       |
+| C8-15 | The anonymous-volume label                                     | Captured in Act 6 (act6-05)                                                                     |
+| C8-16 | `rmi` of an image in use; `rmi` of one of two tags on an ID    | Captured (act8-20/21)                                                                           |
+| C8-17 | Where `<untagged>` images come from                            | Captured (act8-23): D165                                                                        |
+
+### Manual entries — Act 8
+
+#### `disk-usage` — "¿Quién se comió el disco?" _(M8.1)_
+
+> Cuando un server se queda sin disco, fallan cosas que parecen no tener nada que ver: un build, una escritura de la base, un log. Antes de borrar, **medí**, de afuera hacia adentro:
+>
+> 1. **`df -h`**: cuánto ocupa cada disco (filesystem) y cuánto queda. `Use%` cerca de 100 es el problema.
+> 2. **`docker system df`**: cuánto usa Docker en imágenes, contenedores, volúmenes y caché de build, y cuánto se podría recuperar (`RECLAIMABLE`). Con `-v`, el detalle.
+> 3. **Lo que `docker system df` no cuenta: los logs de los contenedores.** Docker guarda lo que imprime cada contenedor en `/var/lib/docker/containers/<id>/<id>-json.log`. `docker inspect -f '{{.LogPath}}' <contenedor>` te da la ruta.
+>
+> `/var/lib/docker` es de root: para medir ahí hace falta `sudo` (`sudo du -xh -d 1 /var/lib/docker`). La `-x` le dice a `du` que no salga de ese disco: cada contenedor que corre tiene su propio sistema de archivos montado ahí adentro, y sin `-x` `du` lo cuenta otra vez. Por eso también `df -h` lista una línea `overlay` por contenedor: es el mismo disco, visto desde cada uno; mirá la de `/`. Ojo con los asteriscos: en `sudo du /var/lib/docker/containers/*/…` el `*` lo expande **tu** shell, que no puede leer esa carpeta, y a `du` le llega el asterisco tal cual. Si necesitás uno, que lo expanda root: `sudo sh -c 'du -h /var/lib/docker/containers/*/*-json.log'`.
+>
+> Dónde vive cada cosa: los contenedores y sus logs en `/var/lib/docker/containers`, los volúmenes en `/var/lib/docker/volumes`, y las imágenes y la caché de build, con el almacén de containerd (el de Docker 29), en `/var/lib/containerd`.
+>
+> **Nunca borres a mano adentro de esas carpetas.** Docker lleva la cuenta de lo que hay; si desaparece algo sin que él lo sepa, queda roto. Se limpia con comandos de Docker.
+
+#### `log-rotation` — "Logs que no llenan el disco" _(M8.2)_
+
+> Por defecto, Docker guarda los logs con el driver **`json-file`**, en un archivo por contenedor que **no rota nunca**: crece hasta que se borra el contenedor o se llena el disco. Un servicio que loguea mucho (un `LOG_LEVEL: debug` olvidado) llena un disco en un día.
+>
+> **Ponele un límite**, en cada servicio del `compose.yaml`:
+>
+> ```yaml
+> logging:
+>   driver: json-file
+>   options:
+>     max-size: '10m'
+>     max-file: '3'
+> ```
+>
+> Al llegar a 10 MB, Docker empieza otro archivo, y guarda como mucho tres: nunca más de 30 MB por contenedor. `docker logs` sigue mostrando lo que haya en esos archivos.
+>
+> O para todo el server, en `/etc/docker/daemon.json` (los valores van entre comillas):
+>
+> ```json
+> { "log-driver": "json-file", "log-opts": { "max-size": "10m", "max-file": "3" } }
+> ```
+>
+> Hace falta reiniciar Docker (que reinicia los contenedores). Docker también tiene el driver `local`, que rota solo y comprime.
+>
+> **Se aplica al crear el contenedor.** La configuración de logs, como las variables o la memoria, queda fija cuando el contenedor se crea. Los que ya existen siguen sin límite hasta que se **recrean** (`docker compose up -d` después del cambio). Un `restart` no alcanza.
+>
+> **De emergencia, `truncate`, no `rm`.** Si un log está llenando el disco ahora: `sudo truncate -s 0 <ruta del log>` lo vacía y libera el espacio al instante; Docker sigue escribiendo y `docker logs` sigue andando. Con `rm`, el archivo desaparece de la carpeta pero Docker lo sigue teniendo abierto y escribiendo: el espacio no vuelve hasta que el contenedor se pare o se recree, y mientras tanto `docker logs` da error. Igual, lo de fondo es el límite.
+>
+> **Si el disco llega a cero,** cada programa reacciona a su manera: Docker deja de guardar logs (se pierden), un build falla con `no space left on device`, y MySQL **se queda esperando** a que haya lugar: las compras se cuelgan. Cuando liberás, MySQL tarda hasta un minuto en darse cuenta.
+
+#### `safe-cleanup` — "Limpiar sin perder el rollback" _(M8.3)_
+
+> Dos palabras que parecen lo mismo:
+>
+> - **Dangling (sin nombre):** imágenes sin tag: un build sin `-t`, o una a la que `docker tag` le sacó su único tag. `docker images -a` las muestra como `<untagged>`. No las necesita nadie.
+> - **Unused (sin usar):** imágenes que **ningún contenedor** usa, tengan tag o no. Ahí están las de volver atrás: por definición, no las usa nadie hasta que las necesitás.
+>
+> | Comando                   | Qué borra                                                                                                                                                                                    |
+> | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+> | `docker image prune`      | Imágenes sin nombre. Seguro.                                                                                                                                                                 |
+> | `docker image prune -a`   | **Toda imagen sin contenedor**, rollbacks incluidos.                                                                                                                                         |
+> | `docker rmi <imagen:tag>` | Esa, si ningún contenedor la usa. Si tiene otro tag, solo le saca ese.                                                                                                                       |
+> | `docker builder prune`    | La caché de build que no sirve a nada; con `-a`, toda. El próximo build tarda más.                                                                                                           |
+> | `docker volume prune`     | Volúmenes anónimos sin contenedor; con `-a`, también los con nombre (ojo con una base parada)                                                                                                |
+> | `docker system prune`     | Contenedores parados, redes sin uso, imágenes sin nombre y caché. Con `-a`, toda imagen sin contenedor. Con `--volumes`, también los volúmenes anónimos sin contenedor (los con nombre, no). |
+>
+> Todos preguntan antes (`[y/N]`): leé la pregunta. Con `-f` no preguntan.
+>
+> **Una limpieza que no te deja sin rollback:**
+>
+> 1. `docker image prune` (las sin nombre).
+> 2. `docker rmi` de las versiones viejas y de lo de prueba **por nombre**, guardando las últimas que anduvieron (en Lumen, la que corre y dos versiones más, con su commit en el tag; `git log --oneline` te da el orden).
+> 3. `docker builder prune -a`, si las builds son reproducibles (lockfile): reconstruir da lo mismo, solo tarda.
+> 4. Volúmenes huérfanos: mirá qué son (`docker volume inspect`) antes de borrarlos.
+>
+> «Lo reconstruyo si hace falta» vale para las versiones que se construyen igual hoy. Una versión vieja sin lockfile, reconstruida hoy, puede traer otras librerías: ya no es la que andaba.
+
+#### Design decisions (iteration 9, Acts 6 to 8)
+
+- **D126** _Playground milestones._ The Playground starts from the furthest of three canonical ends: Act 3's (until Act 5 is completed), Act 5's, and Act 8's (both hosts). A saved server from an earlier milestone stays until reset, with a strip offering the newer one. _Why:_ Acts 4–8 add images, tags, a second host and cleanup tools that the Act 3 snapshot cannot show; one snapshot per act would multiply deterministic states for little gain, and the three ends are the chapter's natural plateaus (MVP, first deploy, chapter end). Supersedes D118.
+- **D127** _The Wiki on a jump._ Each act starts with every Wiki edit of the acts before it (Act 4: W1–W4; 5: W1–W4; 6: W1–W8; 7: W1–W11; 8: W1–W12), whether played or jumped; the header counts from the last edit. _Why:_ the Wiki is world state and the snapshots are canonical; a jumper would otherwise read a Wiki that contradicts the server (the `latest` line, the path).
+- **D128** _Act 6's night: the rotation, done honestly._ Lucía changed the password with `ALTER USER` before editing `.env`, and a plain `up -d` recreated `db`, `api`, `worker` and `migrations` (the four with `DB_PASSWORD`). _Why:_ it closes M4.2's promise; `MYSQL_PASSWORD` only acts at init (a lesson the act's MySQL init reuses); and the recreation proves, before M6.1, that a recreated database keeps its volume.
+- **D129** _staging-01 becomes a host._ Same Docker versions, its own `/srv/lumen`, reached with `ssh staging-01` from the notebook only. _Why:_ Act 4 already mentioned staging; data loss is only teachable without real harm on a non-production server, and a second host trains the "where does this command run" habit of the Prologue.
+- **D130** _The seed is a bind mount on staging._ `./seed:/docker-entrypoint-initdb.d:ro` explains why the products survived `down -v` and teaches bind mounts and MySQL's init in the same question. _Why:_ the products' return is a real puzzle that only the third storage type answers; prod has no seed, so the lesson does not leak into production.
+- **D131** _The writable layer through the backup trap._ It is taught where it is the honest place (a dump written inside the container), not as the place the database lived. _Why:_ the `mysql` image declares a volume (research 8.2); saying the data was in the layer would be false.
+- **D132** _The restore test runs on prod-01 in a throwaway container_, with a guard against restoring into `lumen-db`. _Why:_ the only server with the backup is prod-01; a throwaway container is the realistic, safe way; restoring over prod is the classic catastrophic slip.
+- **D133** _Volume semantics as Engine 29 has them._ `volume prune` removes only anonymous volumes (API 1.42); `-a` is guarded in the acts; `volume rm` runs and shows the in-use error. _Why:_ teaching the pre-23 behavior would be false; the danger of `-a` after a `down` is the real one.
+- **D134** _Redis has an anonymous volume_ (its image declares `VOLUME /data`; Lumen's file mounts nothing). Back-ported to section 0's table. _Why:_ it is what Docker really does, and it gives Act 7 a lost queue and Act 8 an orphan to clean, the "same object from three sides" of research 8.5.
+- **D135** _Act 6's challenge is on staging_, with Nico's second wipe triggered by the user's backup. _Why:_ the user proves the backup by surviving a real `down -v`; the wipe waits for a valid backup so the challenge cannot be lost by timing.
+- **D136** _Shell redirections._ `>`, `>>`, `<`, `2>`, `2>&1` to and from host files; an overwrite of `.env`, `compose.yaml` or the seed is a guard. _Why:_ a dump and a restore need them; once possible, truncating a project file is one keystroke away.
+- **D137** _A minimal MySQL client._ `mysqldump` with the flags of section 7, `mysql` from stdin, and `-e` for counts and `SHOW` statements; no interactive client. _Why:_ the act needs counts and dumps, not SQL; an interactive client would be a second simulator.
+- **D138** _Act 7's timeline, with Lucía remote._ Friday: recos merged, Nico's test compose at the monorepo root, Lucía's `RECOS_URL` copied from `.env.example`; Monday: Nico's `down && up -d --wait api worker`. _Why:_ both mistakes are ordinary (a notebook value copied, a forum fix for a warning); with Lucía away the user leads the recovery, and her phone lines keep the act moving without giving commands.
+- **D139** _The collision comes from the folder name, and `down` warns instead of failing._ Compose v2+ warns `Resource is still in use` and exits 0 (C7-01 captured; Variant B removed by D158), so the script continues and the incident is the missing web, not an aborted script. _Why:_ the outline's `has active endpoints` failure is Compose v1's and `docker network rm`'s; teaching it for v5 would be false.
+- **D140** _Rollback to `d2f6b18` when v2.1's product pages fail_, named by Lucía as a version, not a command. _Why:_ spaced recall of Act 5 inside a new incident; the Wiki's W8 row carries the form.
+- **D141** _The fix: `name:` in both files, recos as a prod service, deploy without `down`._ Nico renames his test project (`lumen-dev`); Lucía adds `name: lumen` and the `recos` service. _Why:_ research 8.3's fix; `name:` equal to the folder name recreates nothing, so it is safe to add on the spot.
+- **D142** _DNS taught through `RECOS_URL`_, with `ECONNREFUSED 127.0.0.1` for `localhost` and resolution checked from inside; the default bridge's lack of DNS is a reaction. _Why:_ Act 1 and Act 5 named `localhost` twice; here the user writes the right URL and proves it resolves, which closes the thread.
+- **D143** _Act 7's close is Lucía's alone_ (W12: rule 3 rewritten, the project name, the `recos` row). _Why:_ length (the act is already 22–24 minutes); the user's Wiki rows come back in Act 8. **Amended by D156:** rule 3 is now the user's single choice at the close; Lucía writes the other two changes.
+- **D144** _Act 8's cause is an unrotated debug log_, Lucía's, on a 20 GB disk at 99%, with a slow countdown as a safety net. _Why:_ research 8.4's most common real cause; making it Lucía's keeps blame balanced across the week; the countdown is honest but never shown as a timer.
+- **D145** _Act 6–8 captures run on native Linux_ (Ubuntu 24.04, docker-ce 29.10, containerd store). _Why:_ Docker Desktop's engine uses the `local` log driver and hides `/var/lib/docker`; logs, `du`, `df` and permissions must come from the platform prod-01 runs.
+- **D146** _`dev` has passwordless `sudo` on prod-01 from Act 8._ _Why:_ `/var/lib/docker` is root-only; without `sudo` the logs cannot be measured; giving it in the story ("Sistemas te lo dio") keeps Acts 1–7's permissions untouched.
+- **D147** _Rotation in Compose for `api`, `worker`, `web`, `recos`; `daemon.json` only told_ (the question and the Manual). _Why:_ the Compose route is per service, versioned and applied by the user's own `up -d`; restarting the daemon on prod restarts everything and is guarded.
+- **D148** _Prune guards fire at the confirmation, and the keep set is "the running version plus two that worked"._ _Why:_ the user should read Docker's own warning before Lucía speaks; keep-3 answers research 8.6's open question with a simple, defensible rule (`c5a09f3` is excluded because it never worked).
+- **D149** _Act 8's challenge: build v2.2, remove the orphan volume, and state the rollback targets_ (computed from the images present). _Why:_ recall of Acts 4, 6 and 8, and the question ties cleanup to rollback, including the lockfile lesson.
+- **D150** _Field notes:_ `docker-compose` v1 becomes an Act 7 reaction and a Manual paragraph; `pull access denied` an M6.3 reaction; `docker.sock` permissions and `exec -u 0` stay notes. _Why:_ each landed where an incident makes it meaningful; the other two would need contrived failures.
+- **D151** _B8 wording gaps settled in place:_ M4.1's "another tag" line names the user's tag; M4.1's tag question has a disabled text while the image is missing; M4.2's already-removed line replaces the whole line; Act 4's challenge has a fallback reply when the clone is not at `c5a09f3`; Act 4's close has a guide text and three full hints; Caro's jump prefix goes in her first bubble (rule for every act); Act 5's Wiki close has a guide text; new runbook rows go at the table's end. npm's summary line (gap 9) is captured with Act 8's build (C8-14). _Why:_ the script is the source of truth; these were ambiguities the B8 implementation had to guess.
+- **D152** _The front's Dockerfile_ is the two-stage build onto `nginx:1.27-alpine` the B8 code uses, written in section 5. _Why:_ the code had it and the script did not; the script now says it, and wins on any detail.
+- **D153** _Commit authors and dates:_ the API commits (and recos) are Nico's, the two front commits Lucía's, with fixed dates; commits pushed during an act take the push's moment minus two minutes. _Why:_ `git log -N` prints them; they must be consistent with the story's days and with each other.
+
+Round 2 of iteration 9 (the teaching review, the technical verification and the Act 6–8 captures):
+
+- **D154** _The keep rule is by version:_ "la que corre y las dos versiones anteriores que anduvieron, con su commit en el tag; lo de prueba, como `lumen-recos:dev`, se va". Act 8's Assumes adds that `c5a09f3` never worked; M8.3's hint 2 points to `git log --oneline` for the order; W13 and `safe-cleanup` say the same. _Why:_ the old wording left `lumen-recos:dev` ambiguous (it is "an earlier image" of recos); a rule by version with a commit tag excludes test tags by definition.
+- **D155** _Act 8's guard 3 is an explicit list_ (Act 6's list minus the image, builder, system and container prunes, and minus `rmi` of `lumen-*` outside the keep set); guard 6 is checked first for prunes; prunes and removals before M8.3's trigger are allowed and count; M8.3's "builder prune ran" counts from the act's start. _Why:_ "Act 6's list" contained every prune, which contradicted guard 6 and M8.3; a user who frees cache to make room in M8.1 did the right thing and should not be blocked or asked twice.
+- **D156** _Act 7: Nico's recall question in the challenge, and M7.3's question 2 becomes the close's single W12 choice_ (rule 3; Lucía writes the other two changes; D143 amended). The recall question (`name: lumen-dev` plus `API_URL: http://api:3000`) is gated on having seen the stray's labels or a network inspect during the challenge. _Why:_ the challenge only asked about the store; the recall question checks the act's network-per-project idea without guiding; moving the "what changes" question to the close shortens M7.3 and gives the user a Wiki line again.
+- **D157** _Nico speaks Act 7's guards_ (he is on site; Lucía is "afuera un rato, con el celu nomás"), and a new guard 2 stops `down`/`up` from `/srv/build/lumen` while the clone still resolves to project `lumen` and prod has a `recos` service. _Why:_ with the same project and service name, that `down` would remove prod's `lumen-recos` and that `up` would recreate it with the dev config; it was a silent way to break the challenge's result.
+- **D158** _C7-01 settled as captured:_ ` Network lumen_default Removing`, ` Network lumen_default Resource is still in use`, exit 0. Variant B and the engine's scenario flag are removed (D139 amended). _Why:_ the capture decided; one world is simpler to build and test.
+- **D159** _Act 8's disk is one byte count in state_ (20,894,705,664 bytes; 327,155,712 free at 09:30; the log at 107,000 B/s, 9,018,816,000 bytes at 09:30), rendered per tool (GNU tools in powers of 1024 rounded up; Docker in powers of 1000); every threshold in the same bytes (100 MiB at ~35 min, 0 at ~51 min, 55% after M8.2, 42% after M8.3, ~45% at the end); saved, resumed on reload, advancing only while the act is open. _Why:_ the review found 8.4 GB, 8.38 GB, 53% and 55% in different places; one quantity with per-tool rendering is the only way the numbers stay consistent, and pausing with the act keeps a reload from punishing the user.
+- **D160** _MySQL on a full disk waits instead of failing:_ the `Disk is full writing …` line, checkouts hanging until the API's 10 s timeout, recovery within 60 s of freeing space (⚠️ the exact line, C8-10). _Why:_ that is MySQL's documented behavior; the earlier "writes fail with Errcode 28" was not, and the one-minute lag is worth one line in the runbook.
+- **D161** _`docker compose exec` allocates a TTY only when stdout is a terminal_ (`cmd/compose/exec.go`, C6-04): a redirected `compose exec` dump is clean, Act 3's piped `redis-cli` prints the bare value, and `-T` is still needed for redirected stdin. The compose-exec taint branch and its reaction are removed. _Why:_ the captures and the source agree; teaching a taint that does not happen would be false.
+- **D162** _The Playground after Act 5_ is written (section 6): Thursday 15:30, prod-01 only, Act 5's end, its own strip and ideas. _Why:_ D126 promised three milestones and only two were specified; 15:30 keeps every timestamp from the challenge (`d2f6b18` built at 15:06:31) in the past.
+- **D163** _Teaching fixes from the review:_ M6.2's hint 1 by goal; M6.3's line names `-e MYSQL_ROOT_PASSWORD` and `-v <nombre>:/var/lib/mysql`; `--single-transaction`, the TTY taint and the writable layer marked reaction or Manual only, and the empty-file reaction adds _"Y sin `-t`…"_; task-level hints for the Act 6, 7 and 8 challenges; Nico's _"¿Ya puedo? 😬"_ nudge at 3 minutes idle in Act 6's challenge; M8.2's restart line recalls "la key de pagos, la semana pasada"; Lucía's M7.2 and M7.3 replies trimmed to two sentences; a `seed/` dump reaction; a fallback for M6.3's hint 2 when the backup was deleted; Act 6 estimated at 24 to 27 minutes. _Why:_ each closes a review finding without adding a mission.
+- **D164** _Act 7 outputs settled by the captures:_ the orphan warning without brackets, plain and TTY (`WARN[0000]`); `compose ps` listing orphans by default (now an M7.3 clue and gate); `compose ls` padding; `network rm` listing every endpoint plus `exit status 1`; `getent`/`nslookup`/`wget` texts; `start`/`restart` of a missing container; `down` with nothing to remove prints nothing; the stray adopted and recreated as `lumen-recos` (the hedge and the "stray left" reaction removed); recos's IP computed from state, never fixed. _Why:_ captured behavior replaces guesses; a fixed IP in the content would break the first time the allocation differs.
+- **D165** _Where `<untagged>` images come from_ (act8-23): a `build -t` over an existing tag removes the previous image when that tag was its only name; only a build without `-t` or a `docker tag` that moves the only tag leaves one. Act 4's "built twice" line, the Map's tag chips, the `docker-build` Manual line and section 7 are corrected (the B8 simulator must be fixed), and Act 8's two untagged images become Nico's Friday builds without `-t`. _Why:_ the old text taught Docker's pre-containerd behavior as current; it was false for Engine 29 with the containerd store.

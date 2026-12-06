@@ -444,3 +444,50 @@ D99–D125 in the script (sections 5 and 6). The main ones:
 - The `-f …/api/Dockerfile` error with the wrong context is not captured.
 - The Playground still starts at Act 3's end (D118); whether Acts 4 and 5 get their own snapshot is open.
 - Engine behaviors to confirm when implementing: a Manual entry unlocked by a character's line, a gated question after a challenge unlocking the close's entry, "looked inside" over every image of one origin.
+
+## Iteration 9 — v0.9 → v0.10 (2026-12-06)
+
+### Inputs
+
+- Uri: "dale, seguí con los actos 6 a 8" (within "terminá todo el capítulo de Docker").
+- The outline of the later acts (old section 8) and its field notes; the B8 script gaps marked `// script gap:` in the code; iteration 8's pending items (Playground snapshots, Wiki rows when jumping).
+- Real captures, 53 outputs, in an isolated Docker-in-Docker daemon (Engine 29.10.1, containerd store, Compose 5.8.0; C7-01 on Docker Desktop with Compose 5.8.1): `reference/capture-act6.sh`, `capture-act7.sh`, `capture-act8.sh` (`outputs/act6-*`, `act7-*`, `act8-*`). Prunes never ran on the host's daemon.
+
+### Decisions
+
+D126–D165 in the script (sections 9–11, list at the end of section 11). The main ones:
+
+- **D126** The Playground has three milestones: the ends of Act 3, Act 5 and Act 8 (both servers). Supersedes D118.
+- **D127** Jumping to an act shows every earlier Wiki edit.
+- **D129** staging-01 is a second server, reachable only from the notebook (Act 6).
+- **D139/D158** The project collision comes from the folder name; Compose v5's `down` warns `Resource is still in use` and exits 0 (captured). The outline's `has active endpoints` failure is `docker network rm`'s, not `down`'s.
+- **D144/D159** Act 8's cause is a forgotten debug log on a 20 GB disk; free space is one byte count in state, rendered in powers of 1024 by `df`/`du`/`ls` and in decimal by Docker, advancing only while the act is open.
+- **D148/D154** The rollback keep set is by version: the running one and the two previous versions that worked; test images go.
+- **D160** On a full disk MySQL waits (binlog), it does not fail: checkouts hang.
+- **D161** `compose exec` allocates a TTY only when stdout is a terminal (captured: a redirected dump is clean; `exec -t` taints it with the warning and CRLF).
+- **D165** A `build -t` over an existing tag removes the previous image; only a build without `-t` or a `docker tag` move leaves `<untagged>` (captured, act8-23). This corrects Act 4 and the B8 simulator.
+
+### Rubric (only ⚠️ and ❌)
+
+| Criterion       | Status | Detail                                                                                                                                             |
+| --------------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| E1 No dead ends | ✅     | Was ❌: Act 8's guard 3 blocked M8.3's own path. Explicit list; prune guards fire at the confirmation (D155).                                      |
+| A3 Consistency  | ✅     | Was ❌: `lumen-recos:dev` removal contradicted Lucía's rule. The rule is by version (D154).                                                        |
+| A7 Recall       | ✅     | Was ❌: Act 7's challenge recalled little and the stray vanished on its own. Nico's recall question on project name + DNS (D156).                  |
+| A2 ≤2 concepts  | ⚠️     | Act 6 missions carry more; the extras live in reactions and the Manual (M3.5 precedent).                                                           |
+| E4 Length       | ⚠️     | Act 6 about 24–27 min; Acts 7 and 8 about 22–24.                                                                                                   |
+| C1 Realism      | ✅     | Was ❌ on about 20 items (compose ps orphans, curl/wget/exec texts, MySQL full disk, GiB vs GB, `-it`, prune prompts). Fixed against the captures. |
+
+### Review
+
+- **Teaching reviewer:** 3 ❌ (above) and about 12 ⚠️ (concepts before their introduction, missing challenge hints, continuity, the Act 5 Playground). All applied.
+- **Technical verifier:** C7-01 settled from Compose's source (Variant A); 11 ❌ and about 20 ⚠️; missing supported actions listed in section 7. All applied; where the captures disagreed with it (pull error wording, `down` with nothing to remove), the captures won.
+- **Captures:** settled C6-01…13, C6-15…17, C7-01…13, C8-02, C8-03, C8-06…08, C8-11…13, C8-15, and found the build-over-tag behavior (D165).
+
+### Pending
+
+- Need a real Ubuntu 24.04 host (marked ⚠️): C8-01 (`df` lines), C8-04 (`du`), C8-05 (sudo wording), C8-09 (BuildKit out of space), C8-10 (MySQL's disk-full line on 8.0.46), C8-14 (npm summary), C6-14 (ssh unknown host).
+- Smaller unverified points: the `docker cp` TTY line, `network inspect` JSON, the TTY glyph of the network warning, untagged images in `system df -v`.
+- B8 simulator fix (D165): a build over an existing tag must remove the previous image, and the Map's "sin nombre" node only appears for builds without `-t` or `docker tag` moves.
+- Chapter data to check in playtest: the API's 10 s query timeout and MySQL's 60 s recovery.
+- Large simulator work for Acts 6–8 (section 7): shell redirections and stdin, a second host, volumes, a MySQL model, networks and DNS, a disk model, `[y/N]` prompts.

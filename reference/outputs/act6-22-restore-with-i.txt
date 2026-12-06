@@ -1,0 +1,6 @@
+$ docker exec -i restore-test mysql -uroot -pdemo-test < /w/dump-good.sql; docker exec restore-test mysql -uroot -pdemo-test -e "SELECT COUNT(*) FROM lumen.orders"
+mysql: [Warning] Using a password on the command line interface can be insecure.
+mysql: [Warning] Using a password on the command line interface can be insecure.
+COUNT(*)
+2
+[exit 0]

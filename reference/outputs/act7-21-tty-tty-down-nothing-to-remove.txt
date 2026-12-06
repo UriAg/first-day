@@ -1,0 +1,2 @@
+$ docker compose down   (in a terminal)
+[exit 0]

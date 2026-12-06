@@ -1,0 +1,2 @@
+$ echo N | docker builder prune -a
+WARNING! This will remove all build cache. Are you sure you want to continue? [y/N] [exit 0]
