@@ -20,6 +20,7 @@ import {
 } from './compose-lifecycle';
 import { COMPOSE_VERSION, ENGINE_BUILD, ENGINE_VERSION } from './compose-project';
 import { kill, restart, rm, start, stop } from './lifecycle';
+import { build, historyCommand, push, tagCommand } from './image-commands';
 import { pullCommand, rmiCommand } from './pull';
 import { run } from './run';
 import { stats } from './stats';
@@ -131,6 +132,7 @@ const HELP =
   '  exec        Execute a command in a running container\n' +
   '  ps          List containers\n' +
   '  images      List images\n' +
+  '  build       Build an image from a Dockerfile\n' +
   '  pull        Download an image from a registry\n' +
   '  logs        Fetch the logs of a container\n' +
   '  inspect     Return low-level information on Docker objects\n' +
@@ -158,10 +160,14 @@ const SUBCOMMANDS: Record<string, DockerCommand> = {
   update: updateCommand(),
   pull: pullCommand,
   rmi: rmiCommand(),
+  build,
+  tag: tagCommand(),
+  history: historyCommand(),
+  push,
 };
 
 /** Real commands the scenario does not simulate: `simulador: <command> todavía no está disponible.` */
-const NOT_SIMULATED = new Set(['pause', 'unpause']);
+const NOT_SIMULATED = new Set(['pause', 'unpause', 'save', 'load']);
 const COMPOSE_NOT_SIMULATED = new Set(['kill', 'rm', 'pause', 'unpause']);
 
 const notSimulated = (out: Out, command: string): number => {
@@ -195,6 +201,10 @@ const MANAGEMENT: Record<string, Record<string, DockerCommand>> = {
     pull: pullCommand,
     rm: rmiCommand('docker image rm'),
     remove: rmiCommand('docker image rm'),
+    build,
+    tag: tagCommand('docker image tag'),
+    history: historyCommand('docker image history'),
+    push,
   },
 };
 
@@ -207,6 +217,10 @@ function compose(args: string[], env: CommandEnv, out: Out): number {
     else if (arg.startsWith('--project-name=')) options.project = arg.slice(15);
     else if (arg === '-f' || arg === '--file') options.files.push(args[++i] ?? '');
     else if (arg.startsWith('--file=')) options.files.push(arg.slice(7));
+    else if (arg === '--env-file')
+      options.envFiles = [...(options.envFiles ?? []), args[++i] ?? ''];
+    else if (arg.startsWith('--env-file='))
+      options.envFiles = [...(options.envFiles ?? []), arg.slice(11)];
     else if (arg === '--project-directory') options.projectDirectory = args[++i] ?? '';
     else if (arg.startsWith('--project-directory=')) options.projectDirectory = arg.slice(20);
     else if (arg === '--progress' || arg.startsWith('--progress=')) {
@@ -297,6 +311,16 @@ export function docker(args: string[], env: CommandEnv, out: Out): number {
     return 1;
   }
   if (sub === 'compose') return compose(rest, env, out);
+  if (sub === 'buildx') {
+    const [action, ...actionArgs] = rest;
+    if (action === 'build' || action === 'b') return build(actionArgs, env, out);
+    return notSimulated(out, `docker buildx${action ? ` ${action}` : ''}`);
+  }
+  if (sub === 'builder') {
+    const [action, ...actionArgs] = rest;
+    if (action === 'build') return build(actionArgs, env, out);
+    return notSimulated(out, `docker builder${action ? ` ${action}` : ''}`);
+  }
   const command = SUBCOMMANDS[sub];
   if (command) return command(rest, env, out);
   const group = MANAGEMENT[sub];
@@ -306,6 +330,8 @@ export function docker(args: string[], env: CommandEnv, out: Out): number {
     if (groupCommand) return groupCommand(actionArgs, env, out);
     if (sub === 'container' && action && NOT_SIMULATED.has(action))
       return notSimulated(out, `docker container ${action}`);
+    if (sub === 'image' && action && ['save', 'load', 'prune', 'import'].includes(action))
+      return notSimulated(out, `docker image ${action}`);
     return notYet(out, `docker ${sub}${action ? ` ${action}` : ''}`);
   }
   if (NOT_SIMULATED.has(sub)) return notSimulated(out, `docker ${sub}`);

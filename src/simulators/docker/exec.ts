@@ -6,6 +6,7 @@ import {
   createFS,
   createShell,
   execute,
+  lookup,
   simulatorMessage,
   type ExternalCommand,
   type ShellState,
@@ -68,7 +69,7 @@ export function containerShell(world: DockerWorld, session: ExecSession): ShellS
       return [pair.slice(0, eq), pair.slice(eq + 1)];
     }),
   );
-  return createShell({
+  const state = createShell({
     user: session.user,
     host: shortId(container.id),
     home,
@@ -76,6 +77,95 @@ export function containerShell(world: DockerWorld, session: ExecSession): ShellS
     fs: createFS(rootfs.files, [...(rootfs.dirs ?? []), session.workdir], rootfs.meta),
     env: { HOME: home, ...env },
   });
+  // Alpine's tools are BusyBox's (`ls -l` columns); `now` dates old files with their year.
+  return {
+    ...state,
+    now: world.now,
+    ...(rootfs.shell === 'busybox' ? { toolset: 'busybox' as const } : {}),
+  };
+}
+
+/** Reads a JSON file of the container's filesystem, or undefined. */
+function readJson(state: ShellState, path: string): Record<string, unknown> | undefined {
+  const found = lookup(state.fs, state.cwd, path, 'root');
+  if (!found.ok || found.node.kind !== 'file') return undefined;
+  try {
+    const parsed: unknown = JSON.parse(found.node.content);
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+interface ProgramResult {
+  stdout: string;
+  stderr: string;
+  exitCode: number;
+}
+
+const NPM_VERSION = '10.8.2';
+
+/**
+ * `npm ls [pkg…]` as npm 10 prints it (act4-21): the project and its installed dependencies in an
+ * ASCII tree, then a blank line. Other npm commands are outside the scenario.
+ */
+export function npm(args: string[], state: ShellState): ProgramResult {
+  const [sub, ...rest] = args;
+  if (sub === '-v' || sub === '--version') {
+    return { stdout: `${NPM_VERSION}\n`, stderr: '', exitCode: 0 };
+  }
+  if (sub !== 'ls' && sub !== 'list') {
+    const what = sub === undefined ? 'npm' : `npm ${sub}`;
+    return {
+      stdout: '',
+      stderr: simulatorMessage(`${what} todavía no está disponible: acá podés usar npm ls`),
+      exitCode: 1,
+    };
+  }
+  const options = rest.filter((a) => a.startsWith('-'));
+  if (options.length) {
+    return {
+      stdout: '',
+      stderr: simulatorMessage(`npm ls ${options.join(' ')} todavía no está disponible`),
+      exitCode: 1,
+    };
+  }
+  const project = readJson(state, 'package.json');
+  if (!project) {
+    // TODO(reference): npm ls without a package.json in the folder.
+    return { stdout: `${state.cwd}\n\`-- (empty)\n\n`, stderr: '', exitCode: 1 };
+  }
+  const name = typeof project.name === 'string' ? project.name : '';
+  const version = typeof project.version === 'string' ? project.version : '';
+  const declared = (project.dependencies ?? {}) as Record<string, string>;
+  const wanted = rest.filter((a) => !a.startsWith('-'));
+  const rows: string[] = [];
+  for (const dep of Object.keys(declared).sort()) {
+    if (wanted.length && !wanted.includes(dep)) continue;
+    const installed = readJson(state, `node_modules/${dep}/package.json`);
+    if (!installed) continue;
+    rows.push(`${dep}@${String(installed.version ?? '')}`);
+  }
+  let out = `${name}@${version} ${state.cwd}\n`;
+  if (rows.length === 0) out += '`-- (empty)\n';
+  rows.forEach((row, i) => {
+    out += `${i === rows.length - 1 ? '`--' : '+--'} ${row}\n`;
+  });
+  return { stdout: out + '\n', stderr: '', exitCode: rows.length === 0 ? 1 : 0 };
+}
+
+/** `node -v`; running scripts is the apps' business (`AppBehavior`), not a shell's. */
+function node(args: string[], state: ShellState): ProgramResult {
+  if (args[0] === '-v' || args[0] === '--version') {
+    return { stdout: `v${state.env.NODE_VERSION ?? '20.20.2'}\n`, stderr: '', exitCode: 0 };
+  }
+  return {
+    stdout: '',
+    stderr: simulatorMessage(
+      `node ${args.join(' ')} todavía no está disponible acá: para ver la versión, node -v`,
+    ),
+    exitCode: 1,
+  };
 }
 
 /** Environment of a process in the container: image + container config + `-e`, plus HOSTNAME and HOME. */
@@ -158,6 +248,14 @@ export function runInContainer(
         exitCode: result.exitCode,
       };
     },
+    npm: (args, _stdin, shellState) =>
+      binaries.has('npm')
+        ? { state: shellState, ...npm(args, shellState) }
+        : { state: shellState, stdout: '', stderr: 'sh: npm: not found\n', exitCode: 127 },
+    node: (args, _stdin, shellState) =>
+      binaries.has('node')
+        ? { state: shellState, ...node(args, shellState) }
+        : { state: shellState, stdout: '', stderr: 'sh: node: not found\n', exitCode: 127 },
     exit: (args, _stdin, shellState) => {
       exited = true;
       const code = Number.parseInt(args[0] ?? '0', 10);
@@ -178,7 +276,7 @@ export function runInContainer(
 }
 
 /** argv → a shell line, quoting each word so the generic shell sees the same argv. */
-function quoteArgv(argv: string[]): string {
+export function quoteArgv(argv: string[]): string {
   return argv
     .map((a) => (/^[A-Za-z0-9_./:=@%+,-]+$/.test(a) ? a : `'${a.replace(/'/g, `'\\''`)}'`))
     .join(' ');

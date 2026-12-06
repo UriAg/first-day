@@ -77,13 +77,31 @@ export function writeTty(
   start: number,
   end: number,
   columns: number,
-): void {
-  if (events.length === 0) return;
+): string[] {
+  if (events.length === 0) return [];
   const times: number[] = [];
   for (let t = start + FRAME_MS; t < end; t += FRAME_MS) times.push(t);
   times.push(end);
+  const drawn = ttyFrames(events, title, times, columns, []);
+  for (const chunk of drawn.chunks) out.write('stderr', chunk.text, chunk.at);
+  return drawn.previous;
+}
 
-  let previous: string[] = [];
+export const PROGRESS_FRAME_MS = FRAME_MS;
+
+/**
+ * Redraws of the terminal view at `times`, after the frame `previous` (empty: the first). Only
+ * the lines that changed are rewritten. Returns the chunks and the last frame drawn.
+ */
+export function ttyFrames(
+  events: ProgressEvent[],
+  title: string,
+  times: number[],
+  columns: number,
+  last: string[],
+): { chunks: { text: string; at: number }[]; previous: string[] } {
+  const chunks: { text: string; at: number }[] = [];
+  let previous = last;
   for (const time of times) {
     const rows = rowsAt(events, time);
     if (rows.length === 0) continue;
@@ -101,18 +119,23 @@ export function writeTty(
       text += lines.map((l, i) => (previous[i] === l ? '\n' : `${ESC}[2K${l}\n`)).join('');
     }
     text += `${ESC}[?25h`;
-    out.write('stderr', text, time);
+    chunks.push({ text, at: time });
     previous = lines;
   }
+  return { chunks, previous };
 }
 
-/** Plain lines or the live view, as Compose decides: the view only when stderr is a terminal. */
+/**
+ * Plain lines or the live view, as Compose decides: the view only when stderr is a terminal.
+ * Returns the last frame of the view (for a command that keeps drawing, `up --wait`).
+ */
 export function writeProgress(
   out: Out,
   events: ProgressEvent[],
   options: { tty: boolean; title: string; start: number; end: number; columns: number },
-): void {
+): string[] {
   if (options.tty)
-    writeTty(out, events, options.title, options.start, options.end, options.columns);
-  else writePlain(out, events);
+    return writeTty(out, events, options.title, options.start, options.end, options.columns);
+  writePlain(out, events);
+  return [];
 }

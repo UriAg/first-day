@@ -12,6 +12,7 @@
 import { simulatorMessage } from '../shell';
 import { flagBool, flagValue, parseFlags, type CommandSpec, type ParsedFlags } from './args';
 import type { ComposeOptions } from './commands';
+import { beginWait, stepWait } from './compose-wait';
 import { resolveCompose } from './commands';
 import {
   containerSpec,
@@ -183,7 +184,7 @@ function finish(
   env: CommandEnv,
   options: ComposeOptions,
   out: Out,
-): void {
+): { frame: string[]; tty: boolean; columns: number } {
   out.world = tl.world;
   out.events.push(...tl.events);
   for (const c of tl.world.containers) {
@@ -192,20 +193,16 @@ function finish(
   }
   const sorted = events.map((e, i) => ({ e, i })).sort((a, b) => a.e.at - b.e.at || a.i - b.i);
   const mode = options.progress ?? 'auto';
-  if (mode === 'quiet') return;
+  const columns = Number(env.shell.env.COLUMNS) || 80;
+  if (mode === 'quiet') return { frame: [], tty: false, columns };
   // Compose draws its live view only when stderr is a terminal.
   const tty = mode === 'tty' || (mode === 'auto' && env.tty && env.context.stderrIsTTY);
-  writeProgress(
+  const frame = writeProgress(
     out,
     sorted.map((x) => x.e),
-    {
-      tty,
-      title,
-      start: tl.start,
-      end: tl.now,
-      columns: Number(env.shell.env.COLUMNS) || 80,
-    },
+    { tty, title, start: tl.start, end: tl.now, columns },
   );
+  return { frame, tty, columns };
 }
 
 /** Waits for a set of names to be done before running callbacks. */
@@ -244,6 +241,8 @@ const UP_SPEC: CommandSpec = {
     { long: 'force-recreate' },
     { long: 'no-deps' },
     { long: 'timeout', short: 't', value: true },
+    { long: 'wait' },
+    { long: 'wait-timeout', value: true },
   ],
   unsupported: [
     'abort-on-container-exit',
@@ -267,8 +266,6 @@ const UP_SPEC: CommandSpec = {
     'renew-anon-volumes',
     'scale',
     'timestamps',
-    'wait',
-    'wait-timeout',
     'watch',
     'yes',
     'dry-run',
@@ -279,7 +276,8 @@ export function composeUp(options: ComposeOptions): DockerCommand {
   return (args, env, out) => {
     const flags = parse('up', UP_SPEC, args, env, out);
     if (typeof flags === 'number') return flags;
-    if (!flagBool(flags, 'detach') && !env.context.stdoutIsTTY) {
+    // `--wait` implies `--detach`.
+    if (!flagBool(flags, 'detach') && !flagBool(flags, 'wait') && !env.context.stdoutIsTTY) {
       out.err(
         simulatorMessage(
           'docker compose up sin -d dentro de un pipe todavía no está disponible en este escenario. Usá docker compose up -d',
@@ -496,10 +494,33 @@ function up(
     }
   }
   tl.run();
-  finish(tl, events, 'up', env, options, out);
+  const drawn = finish(tl, events, 'up', env, options, out);
   if (errors.length) {
     out.write('stderr', errors.join(''), tl.now);
     return 1;
+  }
+  if (flagBool(flags, 'wait')) {
+    const seconds = Number.parseInt(flagValue(flags, 'wait-timeout') ?? '', 10);
+    const names = order
+      .map((s) => serviceContainer(tl.world, project.name, s.name)?.name)
+      .filter((n): n is string => n !== undefined);
+    const begun = beginWait(
+      names,
+      [...events].sort((a, b) => a.at - b.at),
+      {
+        at: tl.now,
+        ...(Number.isFinite(seconds) && seconds > 0 ? { timeout: seconds * 1000 } : {}),
+        tty: drawn.tty,
+        columns: drawn.columns,
+        frame: drawn.frame,
+      },
+    );
+    for (const chunk of begun.output) out.write(chunk.stream, chunk.text, chunk.at);
+    const first = stepWait(out.world, begun.state);
+    for (const chunk of first.output) out.write(chunk.stream, chunk.text, chunk.at);
+    if (first.state.exitCode !== undefined) return first.state.exitCode;
+    out.stream = { sources: [], timestamps: false, wait: first.state };
+    return 0;
   }
   if (!flagBool(flags, 'detach')) attach(tl, project, targets, printedBefore, env, options, out);
   return 0;

@@ -309,14 +309,24 @@ export function parseYaml(text: string): Yaml {
   return parseBlock(lines, 0, lines[0]?.indent ?? 0)[0];
 }
 
-/** Variables for interpolation: the project directory's `.env`, overridden by the shell's. */
-export function projectVars(env: CommandEnv, dir: string): Record<string, string> {
+/**
+ * Variables for interpolation: the project directory's `.env` (or the `--env-file` files, read
+ * from the current folder), overridden by the shell's environment.
+ */
+export function projectVars(
+  env: CommandEnv,
+  dir: string,
+  envFiles?: string[],
+): Record<string, string> {
   const { shell } = env;
-  const dotenv = lookup(shell.fs, shell.cwd, `${dir === '/' ? '' : dir}/.env`, shell.user);
-  return {
-    ...(dotenv.ok && dotenv.node.kind === 'file' ? parseDotenv(dotenv.node.content) : {}),
-    ...shell.env,
-  };
+  const paths = envFiles?.length ? envFiles : [`${dir === '/' ? '' : dir}/.env`];
+  const vars: Record<string, string> = {};
+  for (const path of paths) {
+    const found = lookup(shell.fs, shell.cwd, path, shell.user);
+    if (found.ok && found.node.kind === 'file')
+      Object.assign(vars, parseDotenv(found.node.content));
+  }
+  return { ...vars, ...shell.env };
 }
 
 /** `KEY=VALUE` lines of a `.env`, as Compose reads them. */
@@ -581,7 +591,7 @@ export function composeConfig(options: ComposeOptions): DockerCommand {
       return 1;
     }
     const { project, file, dir } = resolved;
-    const vars = projectVars(env, dir);
+    const vars = projectVars(env, dir, options.envFiles);
     const missing = new Set<string>();
     const raw = asMap(interpolateAll(parseYaml(file.content), vars, missing));
     for (const name of missing)

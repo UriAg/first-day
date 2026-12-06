@@ -52,3 +52,13 @@ export {
   type ParsedFlags,
   type ParseResult,
 } from './args';
+export {
+  buildImage,
+  type BuildHooks,
+  type BuildOutcome,
+  type BuildRequest,
+  type RunStepContext,
+  type RunStepResult,
+} from './build';
+export { parseDockerfile, parseDockerignore, type Instruction } from './dockerfile';
+export type { WaitState } from './compose-wait';

@@ -22,15 +22,15 @@ f8c6c8e0879e   mysql:8.0           "docker-entrypoint.s…"   3 weeks ago   Up 3
 `;
 
 exports[`M1.3 — ¿De qué está hecho cada uno? > docker images shows three lumen-api tags, two with the same ID (golden) 1`] = `
-"REPOSITORY   TAG       IMAGE ID       CREATED        SIZE
-lumen-web    4f2a91c   192bcd9c913f   2 days ago     52.3MB
-lumen-web    latest    192bcd9c913f   2 days ago     52.3MB
-lumen-api    4f2a91c   7e336b0006f4   2 days ago     238MB
-lumen-api    latest    7e336b0006f4   2 days ago     238MB
-lumen-web    9c1d2e0   505d13ba8d61   2 weeks ago    52.2MB
-lumen-api    9c1d2e0   8209a1742340   2 weeks ago    237MB
-mysql        8.0       463228328d24   6 weeks ago    772MB
-redis        7.2       c377823ed866   2 months ago   117MB
+"IMAGE               ID             DISK USAGE   CONTENT SIZE   EXTRA
+lumen-api:4f2a91c   7e336b0006f4        238MB         59.6MB   U    
+lumen-api:9c1d2e0   8209a1742340        237MB         59.2MB        
+lumen-api:latest    7e336b0006f4        238MB         59.6MB   U    
+lumen-web:4f2a91c   192bcd9c913f       52.3MB         13.1MB   U    
+lumen-web:9c1d2e0   505d13ba8d61       52.2MB         13.1MB        
+lumen-web:latest    192bcd9c913f       52.3MB         13.1MB   U    
+mysql:8.0           463228328d24        772MB          193MB   U    
+redis:7.2           c377823ed866        117MB         29.2MB   U    
 "
 `;
 

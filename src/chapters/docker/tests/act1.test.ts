@@ -128,10 +128,15 @@ describe('M1.3 — ¿De qué está hecho cada uno?', () => {
     const step = path(['docker images']);
     expect(step.stdout).toMatchSnapshot();
     const api = step.stdout.split('\n').filter((l) => l.startsWith('lumen-api'));
-    expect(api.map((l) => l.split(/\s+/)[1])).toEqual(['4f2a91c', 'latest', '9c1d2e0']);
-    const ids = api.map((l) => l.split(/\s+/)[2]);
-    expect(ids[0]).toBe(ids[1]);
-    expect(ids[2]).not.toBe(ids[0]);
+    // Engine 29's view: `repo:tag`, then the ID; sorted by name.
+    expect(api.map((l) => l.split(/\s+/)[0])).toEqual([
+      'lumen-api:4f2a91c',
+      'lumen-api:9c1d2e0',
+      'lumen-api:latest',
+    ]);
+    const ids = api.map((l) => l.split(/\s+/)[1]);
+    expect(ids[0]).toBe(ids[2]);
+    expect(ids[1]).not.toBe(ids[0]);
   });
 
   it('what runs is 4f2a91c: in ps and in inspect', () => {

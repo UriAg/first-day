@@ -101,7 +101,18 @@ export function inspectContainer(
         StartedAt: state.startedAt ? rfc3339Nano(state.startedAt, 2) : ZERO_TIME,
         FinishedAt: state.finishedAt ? rfc3339Nano(state.finishedAt, 3) : ZERO_TIME,
         ...(state.health
-          ? { Health: { Status: state.health, FailingStreak: state.failingStreak ?? 0, Log: [] } }
+          ? {
+              Health: {
+                Status: state.health,
+                FailingStreak: state.failingStreak ?? 0,
+                Log: (state.healthLog ?? []).map((p, n) => ({
+                  Start: rfc3339Nano(p.start, 10 + n),
+                  End: rfc3339Nano(p.end, 20 + n),
+                  ExitCode: p.exitCode,
+                  Output: p.output,
+                })),
+              },
+            }
           : {}),
       },
       state.health ? [] : ['Health'],

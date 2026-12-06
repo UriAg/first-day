@@ -177,8 +177,8 @@ exports[`golden outputs > docker images --filter reference=cache 1`] = `
 {
   "exit": 0,
   "stderr": "",
-  "stdout": "REPOSITORY   TAG       IMAGE ID       CREATED      SIZE
-cache        7         765d69bc321e   9 days ago   117MB
+  "stdout": "IMAGE     ID             DISK USAGE   CONTENT SIZE   EXTRA
+cache:7   765d69bc321e        117MB         29.3MB   U    
 ",
 }
 `;
@@ -199,11 +199,11 @@ exports[`golden outputs > docker images 1`] = `
 {
   "exit": 0,
   "stderr": "",
-  "stdout": "REPOSITORY   TAG       IMAGE ID       CREATED        SIZE
-demo-app     v2        75c296a4ecdc   18 hours ago   158MB
-demo-app     latest    75c296a4ecdc   18 hours ago   158MB
-demo-app     v1        c649a4ce5c82   9 days ago     158MB
-cache        7         765d69bc321e   9 days ago     117MB
+  "stdout": "IMAGE             ID             DISK USAGE   CONTENT SIZE   EXTRA
+cache:7           765d69bc321e        117MB         29.3MB   U    
+demo-app:latest   75c296a4ecdc        158MB         39.6MB   U    
+demo-app:v1       c649a4ce5c82        158MB         39.5MB        
+demo-app:v2       75c296a4ecdc        158MB         39.6MB   U    
 ",
 }
 `;
@@ -212,10 +212,10 @@ exports[`golden outputs > docker images demo-app 1`] = `
 {
   "exit": 0,
   "stderr": "",
-  "stdout": "REPOSITORY   TAG       IMAGE ID       CREATED        SIZE
-demo-app     v2        75c296a4ecdc   18 hours ago   158MB
-demo-app     latest    75c296a4ecdc   18 hours ago   158MB
-demo-app     v1        c649a4ce5c82   9 days ago     158MB
+  "stdout": "IMAGE             ID             DISK USAGE   CONTENT SIZE   EXTRA
+demo-app:latest   75c296a4ecdc        158MB         39.6MB   U    
+demo-app:v1       c649a4ce5c82        158MB         39.5MB        
+demo-app:v2       75c296a4ecdc        158MB         39.6MB   U    
 ",
 }
 `;
