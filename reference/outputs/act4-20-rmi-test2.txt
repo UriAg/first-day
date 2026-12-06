@@ -1,0 +1,4 @@
+$ docker rmi lumen-api:test2
+Untagged: lumen-api:test2
+Deleted: sha256:0056c6e4ef7fcf099a3e50ad2b10d189e2b17e3d30d5f254bb04753436eb9944
+[exit 0]

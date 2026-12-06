@@ -1,0 +1,16 @@
+$ docker images
+IMAGE               ID             DISK USAGE   CONTENT SIZE   EXTRA
+alpine:latest       694479177966       13.1MB         3.96MB        
+docker:cli          4e60c31615e8        225MB         59.4MB        
+lumen-api:4f2a91c   869559095db5        201MB         50.8MB   U    
+lumen-api:9c1d2e0   1002b8d0f0f1        201MB         50.8MB   U    
+lumen-api:latest    869559095db5        201MB         50.8MB   U    
+lumen-api:test1     627df32f5ec5        201MB         50.9MB        
+lumen-web:4f2a91c   c056b012b2a0       73.6MB           21MB   U    
+lumen-web:9c1d2e0   9a901aa9e9f1       73.6MB           21MB        
+lumen-web:latest    9b478065aff4       73.6MB           21MB        
+mysql:8.0           7dcddc01f13b        1.1GB          249MB   U    
+nginx:1.27-alpine   65645c7bb6a0       74.5MB         21.9MB        
+redis:7.2           8ee762cfc4d7        169MB         45.6MB   U    
+ubuntu:24.04        168a88cc61bd        119MB         31.7MB        
+[exit 0]

@@ -1,0 +1,27 @@
+$ docker images lumen-api; echo ---; docker image ls --filter reference='lumen-api:*'; echo ---; docker image ls --filter dangling=true
+IMAGE               ID             DISK USAGE   CONTENT SIZE   EXTRA
+lumen-api:4f2a91c   869559095db5        201MB         50.8MB   U    
+lumen-api:9c1d2e0   1002b8d0f0f1        201MB         50.8MB   U    
+lumen-api:latest    869559095db5        201MB         50.8MB   U    
+lumen-api:test1     627df32f5ec5        201MB         50.9MB        
+---
+IMAGE               ID             DISK USAGE   CONTENT SIZE   EXTRA
+lumen-api:4f2a91c   869559095db5        201MB         50.8MB   U    
+lumen-api:9c1d2e0   1002b8d0f0f1        201MB         50.8MB   U    
+lumen-api:latest    869559095db5        201MB         50.8MB   U    
+lumen-api:test1     627df32f5ec5        201MB         50.9MB        
+---
+IMAGE        ID             DISK USAGE   CONTENT SIZE   EXTRA
+<untagged>   ed49717503f4        201MB         50.9MB        
+<untagged>   92de758af1af        201MB         50.9MB        
+<untagged>   d4de62d2fb2c        201MB         50.9MB        
+<untagged>   5f6dd2320a1c        201MB         50.9MB        
+<untagged>   bbbfb66d313a        201MB         50.9MB        
+<untagged>   e7f9813e3ad9        201MB         50.9MB        
+<untagged>   3704cba6426c        201MB         50.9MB        
+<untagged>   4a0fbfba9980        201MB         50.9MB        
+<untagged>   4d2a8bd7ae25        201MB         50.8MB   U    
+<untagged>   b87f2a7e5945        201MB         50.8MB   U    
+<untagged>   19c4270c8b23       73.6MB           21MB        
+<untagged>   845d4ab62127       73.6MB           21MB        
+[exit 0]

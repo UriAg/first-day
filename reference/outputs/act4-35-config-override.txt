@@ -1,0 +1,8 @@
+$ API_TAG=x docker compose config --images
+lumen-api:x
+redis:7.2
+mysql:8.0
+lumen-web:4f2a91c
+lumen-api:x
+lumen-api:x
+[exit 0]

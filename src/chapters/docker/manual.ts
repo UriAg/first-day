@@ -17,9 +17,9 @@ export interface ManualEntry {
 
 const HEADING = /^#### `([a-z0-9-]+)` — "(.+?)"(?:\s+_\((.+?)\)_)?/;
 
-/** `_(Prologue, …)_` → 0, `_(M2.3)_` → 2. */
+/** `_(Prologue, …)_` → 0, `_(M2.3)_` → 2, `_(Act 4's close)_` → 4. */
 function actOf(where: string | undefined): number {
-  const mission = /\bM(\d+)\./.exec(where ?? '');
+  const mission = /\bM(\d+)\./.exec(where ?? '') ?? /\bAct (\d+)\b/.exec(where ?? '');
   return mission ? Number(mission[1]) : 0;
 }
 

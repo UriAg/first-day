@@ -1,0 +1,26 @@
+$ API_TAG=4f2a91c docker compose up -d --wait api worker; echo "exit $?"; docker compose ps --format '{{.Name}} {{.Image}} {{.Status}}'
+ Container lumen-db Running 
+ Container lumen-redis Running 
+ Container lumen-api Recreate 
+ Container lumen-worker Recreate 
+ Container lumen-worker Recreated 
+ Container lumen-api Recreated 
+ Container lumen-worker Starting 
+ Container lumen-api Starting 
+ Container lumen-worker Started 
+ Container lumen-api Started 
+ Container lumen-redis Waiting 
+ Container lumen-db Waiting 
+ Container lumen-api Waiting 
+ Container lumen-worker Waiting 
+ Container lumen-worker Healthy 
+ Container lumen-redis Healthy 
+ Container lumen-db Healthy 
+ Container lumen-api Healthy 
+exit 0
+lumen-api lumen-api:4f2a91c Up 30 seconds (healthy)
+lumen-db mysql:8.0 Up 12 minutes
+lumen-redis redis:7.2 Up 12 minutes
+lumen-web lumen-web:4f2a91c Up 12 minutes
+lumen-worker lumen-api:4f2a91c Up 31 seconds
+[exit 0]

@@ -1,0 +1,22 @@
+$ docker history lumen-api:test2
+IMAGE          CREATED          CREATED BY                                      SIZE      COMMENT
+0056c6e4ef7f   1 second ago     CMD ["node" "dist/main.js"]                     0B        buildkit.dockerfile.v0
+<missing>      1 second ago     EXPOSE 3000/tcp                                 0B        buildkit.dockerfile.v0
+<missing>      1 second ago     USER node                                       0B        buildkit.dockerfile.v0
+<missing>      1 second ago     ENV NODE_ENV=production                         0B        buildkit.dockerfile.v0
+<missing>      1 second ago     RUN /bin/sh -c npm run build # buildkit         41kB      buildkit.dockerfile.v0
+<missing>      1 second ago     COPY . . # buildkit                             41kB      buildkit.dockerfile.v0
+<missing>      19 seconds ago   RUN /bin/sh -c npm install # buildkit           217kB     buildkit.dockerfile.v0
+<missing>      20 seconds ago   COPY package.json ./ # buildkit                 12.3kB    buildkit.dockerfile.v0
+<missing>      20 seconds ago   WORKDIR /app                                    8.19kB    buildkit.dockerfile.v0
+<missing>      20 seconds ago   RUN /bin/sh -c apk add --no-cache curl # bui…   5.37MB    buildkit.dockerfile.v0
+<missing>      7 months ago     CMD ["node"]                                    0B        buildkit.dockerfile.v0
+<missing>      7 months ago     ENTRYPOINT ["docker-entrypoint.sh"]             0B        buildkit.dockerfile.v0
+<missing>      7 months ago     COPY docker-entrypoint.sh /usr/local/bin/ # …   20.5kB    buildkit.dockerfile.v0
+<missing>      7 months ago     RUN /bin/sh -c apk add --no-cache --virtual …   5.48MB    buildkit.dockerfile.v0
+<missing>      7 months ago     ENV YARN_VERSION=1.22.22                        0B        buildkit.dockerfile.v0
+<missing>      7 months ago     RUN /bin/sh -c addgroup -g 1000 node     && …   130MB     buildkit.dockerfile.v0
+<missing>      7 months ago     ENV NODE_VERSION=20.20.2                        0B        buildkit.dockerfile.v0
+<missing>      7 months ago     CMD ["/bin/sh"]                                 0B        buildkit.dockerfile.v0
+<missing>      7 months ago     ADD alpine-minirootfs-3.23.4-x86_64.tar.gz /…   9.11MB    buildkit.dockerfile.v0
+[exit 0]

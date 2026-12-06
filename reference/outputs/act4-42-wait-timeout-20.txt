@@ -1,0 +1,26 @@
+$ docker compose up -d --wait --wait-timeout 20 api worker; echo "exit $?"; docker compose ps --format "{{.Name}} {{.Status}}"   (plain)
+ Container lumen-db Running 
+ Container lumen-redis Running 
+ Container lumen-api Recreate 
+ Container lumen-worker Recreate 
+ Container lumen-worker Recreated 
+ Container lumen-api Recreated 
+ Container lumen-worker Starting 
+ Container lumen-api Starting 
+ Container lumen-worker Started 
+ Container lumen-api Started 
+ Container lumen-api Waiting 
+ Container lumen-worker Waiting 
+ Container lumen-redis Waiting 
+ Container lumen-db Waiting 
+ Container lumen-db Healthy 
+ Container lumen-redis Healthy 
+ Container lumen-worker Healthy 
+application not healthy after 20s
+exit 1
+lumen-api Up 20 seconds (health: starting)
+lumen-db Up 30 minutes
+lumen-redis Up 30 minutes
+lumen-web Up 30 minutes
+lumen-worker Up 20 seconds
+[exit 0]

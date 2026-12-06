@@ -1,0 +1,28 @@
+$ docker compose up -d --wait; echo "exit $?"; docker compose ps -a --format '{{.Name}} {{.Status}}'
+ Container lumen-api Running 
+ Container lumen-worker Running 
+ Container lumen-redis Running 
+ Container lumen-db Running 
+ Container lumen-web Running 
+ Container lumen-migrations Starting 
+ Container lumen-migrations Started 
+ Container lumen-api Waiting 
+ Container lumen-worker Waiting 
+ Container lumen-migrations Waiting 
+ Container lumen-redis Waiting 
+ Container lumen-db Waiting 
+ Container lumen-web Waiting 
+ Container lumen-db Healthy 
+ Container lumen-redis Healthy 
+ Container lumen-web Healthy 
+ Container lumen-worker Healthy 
+ Container lumen-api Healthy 
+container lumen-migrations exited (0)
+exit 1
+lumen-api Up About a minute (healthy)
+lumen-db Up 9 minutes
+lumen-migrations Exited (0) Less than a second ago
+lumen-redis Up 9 minutes
+lumen-web Up 9 minutes
+lumen-worker Up About a minute
+[exit 0]

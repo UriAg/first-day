@@ -1,0 +1,39 @@
+$ time docker compose up -d --wait; echo "exit $?"; docker compose ps -a --format "{{.Name}} {{.Image}} {{.Status}}"   (plain)
+ Container lumen-redis Running 
+ Container lumen-db Running 
+ Container lumen-web Running 
+ Container lumen-api Recreate 
+ Container lumen-migrations Recreate 
+ Container lumen-worker Recreate 
+ Container lumen-migrations Recreated 
+ Container lumen-worker Recreated 
+ Container lumen-api Recreated 
+ Container lumen-migrations Starting 
+ Container lumen-worker Starting 
+ Container lumen-api Starting 
+ Container lumen-migrations Started 
+ Container lumen-worker Started 
+ Container lumen-api Started 
+ Container lumen-api Waiting 
+ Container lumen-worker Waiting 
+ Container lumen-migrations Waiting 
+ Container lumen-redis Waiting 
+ Container lumen-db Waiting 
+ Container lumen-web Waiting 
+ Container lumen-web Healthy 
+ Container lumen-redis Healthy 
+ Container lumen-worker Healthy 
+ Container lumen-db Healthy 
+container lumen-migrations exited (0)
+Command exited with non-zero status 1
+real	0m 5.34s
+user	0m 0.11s
+sys	0m 0.00s
+exit 1
+lumen-api lumen-api:broken Up Less than a second (health: starting)
+lumen-db mysql:8.0 Up 31 minutes
+lumen-migrations lumen-api:broken Exited (0) 1 second ago
+lumen-redis redis:7.2 Up 31 minutes
+lumen-web lumen-web:4f2a91c Up 31 minutes
+lumen-worker lumen-api:broken Up 1 second
+[exit 0]

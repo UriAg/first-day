@@ -1,0 +1,108 @@
+$ docker build -t lumen-api:test1 .act4-work/v1   (in a terminal, 80 columns)
+[1A[1B[0G[?25l[+] Building 0.0s (0/1)                                          docker:default
+[?25h[1A[0G[?25l[+] Building 0.2s (1/2)                                          docker:default
+[34m => [internal] load build definition from Dockerfile                       0.0s
+[0m[34m => => transferring dockerfile: 267B                                       0.0s
+[0m => [internal] load metadata for docker.io/library/node:20-alpine          0.2s
+[?25h[1A[1A[1A[1A[0G[?25l[+] Building 0.3s (2/2)                                          docker:default
+[34m => [internal] load build definition from Dockerfile                       0.0s
+[0m[34m => => transferring dockerfile: 267B                                       0.0s
+[0m[34m => [internal] load metadata for docker.io/library/node:20-alpine          0.3s
+[0m[?25h[1A[1A[1A[1A[0G[?25l[+] Building 0.4s (4/12)                                         docker:default
+[34m => => transferring dockerfile: 267B                                       0.0s
+[0m[34m => [internal] load metadata for docker.io/library/node:20-alpine          0.3s
+[0m[34m => [internal] load .dockerignore                                          0.0s
+[0m[34m => => transferring context: 2B                                            0.0s
+[0m[34m => [1/8] FROM docker.io/library/node:20-alpine@sha256:fb4cd12c85ee03686f  0.0s
+[0m[34m => => resolve docker.io/library/node:20-alpine@sha256:fb4cd12c85ee03686f  0.0s
+[0m => [internal] load build context                                          0.0s
+ => => transferring context: 32B                                           0.0s
+[?25h[1A[1A[1A[1A[1A[1A[1A[1A[1A[0G[?25l[+] Building 0.6s (11/12)                                        docker:default
+[34m => [internal] load build context                                          0.1s
+[0m[34m => => transferring context: 2.46kB                                        0.0s
+[0m[34m => CACHED [2/8] RUN apk add --no-cache curl                               0.0s
+[0m[34m => CACHED [3/8] WORKDIR /app                                              0.0s
+[0m[34m => CACHED [4/8] COPY package.json ./                                      0.0s
+[0m[34m => CACHED [5/8] RUN npm install                                           0.0s
+[0m[34m => CACHED [6/8] COPY tsconfig.json ./                                     0.0s
+[0m[34m => [7/8] COPY src ./src                                                   0.1s
+[0m[?25h[1A[1A[1A[1A[1A[1A[1A[1A[1A[0G[?25l[+] Building 0.7s (11/12)                                        docker:default
+[34m => => transferring context: 2.46kB                                        0.0s
+[0m[34m => CACHED [2/8] RUN apk add --no-cache curl                               0.0s
+[0m[34m => CACHED [3/8] WORKDIR /app                                              0.0s
+[0m[34m => CACHED [4/8] COPY package.json ./                                      0.0s
+[0m[34m => CACHED [5/8] RUN npm install                                           0.0s
+[0m[34m => CACHED [6/8] COPY tsconfig.json ./                                     0.0s
+[0m[34m => [7/8] COPY src ./src                                                   0.1s
+[0m => [8/8] RUN npm run build                                                0.1s
+[?25h[1A[1A[1A[1A[1A[1A[1A[1A[1A[0G[?25l[+] Building 0.9s (11/12)                                        docker:default
+[34m => => transferring context: 2.46kB                                        0.0s
+[0m[34m => CACHED [2/8] RUN apk add --no-cache curl                               0.0s
+[0m[34m => CACHED [3/8] WORKDIR /app                                              0.0s
+[0m[34m => CACHED [4/8] COPY package.json ./                                      0.0s
+[0m[34m => CACHED [5/8] RUN npm install                                           0.0s
+[0m[34m => CACHED [6/8] COPY tsconfig.json ./                                     0.0s
+[0m[34m => [7/8] COPY src ./src                                                   0.1s
+[0m => [8/8] RUN npm run build                                                0.3s
+[?25h[1A[1A[1A[1A[1A[1A[1A[1A[1A[0G[?25l[+] Building 1.0s (11/12)                                        docker:default
+[34m => => transferring context: 2.46kB                                        0.0s
+[0m[34m => CACHED [2/8] RUN apk add --no-cache curl                               0.0s
+[0m[34m => CACHED [3/8] WORKDIR /app                                              0.0s
+[0m[34m => CACHED [4/8] COPY package.json ./                                      0.0s
+[0m[34m => CACHED [5/8] RUN npm install                                           0.0s
+[0m[34m => CACHED [6/8] COPY tsconfig.json ./                                     0.0s
+[0m[34m => [7/8] COPY src ./src                                                   0.1s
+[0m => [8/8] RUN npm run build                                                0.4s
+[?25h[1A[1A[1A[1A[1A[1A[1A[1A[1A[0G[?25l[+] Building 1.2s (12/13)                                        docker:default
+[34m => CACHED [3/8] WORKDIR /app                                              0.0s
+[0m[34m => CACHED [4/8] COPY package.json ./                                      0.0s
+[0m[34m => CACHED [5/8] RUN npm install                                           0.0s
+[0m[34m => CACHED [6/8] COPY tsconfig.json ./                                     0.0s
+[0m[34m => [7/8] COPY src ./src                                                   0.1s
+[0m[34m => [8/8] RUN npm run build                                                0.5s
+[0m => exporting to image                                                     0.1s
+[34m => => exporting layers                                                    0.1s
+[0m[?25h[1A[1A[1A[1A[1A[1A[1A[1A[1A[0G[?25l[+] Building 1.3s (12/13)                                        docker:default
+[34m => [8/8] RUN npm run build                                                0.5s
+[0m => exporting to image                                                     0.2s
+[34m => => exporting layers                                                    0.1s
+[0m[34m => => exporting manifest sha256:d8783e6cc0c1e2bc67f040099ba85475908c5b2d  0.0s
+[0m[34m => => exporting config sha256:98900ac09ad1d6300676956f4d7f693b0521bc7369  0.0s
+[0m[34m => => exporting attestation manifest sha256:079d0270d427f36ca97109724850  0.0s
+[0m[34m => => exporting manifest list sha256:3ab755c8b21b1a7231c5ef784e62bf97729  0.0s
+[0m => => naming to docker.io/library/lumen-api:test1                         0.0s
+[?25h[1A[1A[1A[1A[1A[1A[1A[1A[1A[0G[?25l[+] Building 1.5s (13/13)                                        docker:default
+[34m => exporting to image                                                     0.3s
+[0m[34m => => exporting layers                                                    0.1s
+[0m[34m => => exporting manifest sha256:d8783e6cc0c1e2bc67f040099ba85475908c5b2d  0.0s
+[0m[34m => => exporting config sha256:98900ac09ad1d6300676956f4d7f693b0521bc7369  0.0s
+[0m[34m => => exporting attestation manifest sha256:079d0270d427f36ca97109724850  0.0s
+[0m[34m => => exporting manifest list sha256:3ab755c8b21b1a7231c5ef784e62bf97729  0.0s
+[0m[34m => => naming to docker.io/library/lumen-api:test1                         0.0s
+[0m[34m => => unpacking to docker.io/library/lumen-api:test1                      0.0s
+[0m[?25h[1A[1A[1A[1A[1A[1A[1A[1A[1A[0G[?25l[+] Building 1.6s (13/13) FINISHED                               docker:default
+[34m => [internal] load build definition from Dockerfile                       0.0s
+[0m[34m => => transferring dockerfile: 267B                                       0.0s
+[0m[34m => [internal] load metadata for docker.io/library/node:20-alpine          0.3s
+[0m[34m => [internal] load .dockerignore                                          0.0s
+[0m[34m => => transferring context: 2B                                            0.0s
+[0m[34m => [1/8] FROM docker.io/library/node:20-alpine@sha256:fb4cd12c85ee03686f  0.0s
+[0m[34m => => resolve docker.io/library/node:20-alpine@sha256:fb4cd12c85ee03686f  0.0s
+[0m[34m => [internal] load build context                                          0.1s
+[0m[34m => => transferring context: 2.46kB                                        0.0s
+[0m[34m => CACHED [2/8] RUN apk add --no-cache curl                               0.0s
+[0m[34m => CACHED [3/8] WORKDIR /app                                              0.0s
+[0m[34m => CACHED [4/8] COPY package.json ./                                      0.0s
+[0m[34m => CACHED [5/8] RUN npm install                                           0.0s
+[0m[34m => CACHED [6/8] COPY tsconfig.json ./                                     0.0s
+[0m[34m => [7/8] COPY src ./src                                                   0.1s
+[0m[34m => [8/8] RUN npm run build                                                0.5s
+[0m[34m => exporting to image                                                     0.3s
+[0m[34m => => exporting layers                                                    0.1s
+[0m[34m => => exporting manifest sha256:d8783e6cc0c1e2bc67f040099ba85475908c5b2d  0.0s
+[0m[34m => => exporting config sha256:98900ac09ad1d6300676956f4d7f693b0521bc7369  0.0s
+[0m[34m => => exporting attestation manifest sha256:079d0270d427f36ca97109724850  0.0s
+[0m[34m => => exporting manifest list sha256:3ab755c8b21b1a7231c5ef784e62bf97729  0.0s
+[0m[34m => => naming to docker.io/library/lumen-api:test1                         0.0s
+[0m[34m => => unpacking to docker.io/library/lumen-api:test1                      0.0s
+[0m[?25h[exit 0]
