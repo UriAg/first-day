@@ -16,7 +16,15 @@ export interface Command {
 
 const text = (word: Word): string =>
   word.segments
-    .map((s) => (s.kind === 'text' ? s.text : s.kind === 'var' ? `$${s.name}` : `~${s.user}`))
+    .map((s) =>
+      s.kind === 'text'
+        ? s.text
+        : s.kind === 'var'
+          ? `$${s.name}`
+          : s.kind === 'subst'
+            ? `$(${s.line})`
+            : `~${s.user}`,
+    )
     .join('');
 
 /** `ssh prod-01 docker ps` runs `docker ps` on the server: the words after the host. */

@@ -108,7 +108,7 @@ describe('pipes, && and ;', () => {
   });
 
   it('a syntax error runs nothing on the line', () => {
-    const r = execute('cd /srv; ls > x', base);
+    const r = execute('cd /srv; ls >', base);
     expect(r.state.cwd).toBe('/home/dev');
     expect(r.stdout).toBe('');
     expect(r.exitCode).toBe(2);
@@ -294,8 +294,8 @@ describe('2>&1 (the only redirection)', () => {
   });
 
   it('other redirections keep the honest message', () => {
-    expect(execute('ls 2>/dev/null', base).stderr).toMatch(/la única que funciona es 2>&1/);
-    expect(execute('ls 2>&2', base).stderr).toMatch(/^simulador: las redirecciones/);
+    expect(execute('ls 2>/dev/null', base).stderr).toMatch(/funcionan 2>&1 y < archivo/);
+    expect(execute('ls 2>&2', base).stderr).toMatch(/^simulador: esa redirección/);
   });
 });
 

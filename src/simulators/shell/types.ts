@@ -10,6 +10,11 @@
  * - `mtime`: milliseconds since epoch (UTC). Defaults to `DEFAULT_MTIME`.
  */
 export interface NodeMeta {
+  /**
+   * Hard links `ls -l` shows. Default: 1 for a file, 2 + subdirectories for a directory (an
+   * overlay filesystem's merged directories show 1).
+   */
+  nlink?: number;
   mode?: string;
   owner?: string;
   group?: string;
@@ -50,6 +55,20 @@ export interface ShellState {
   notFound?: 'bash' | 'command-not-found';
   /** Exit code of the last command, read by `$?` (0 when nothing ran yet). */
   lastExit?: number;
+  /**
+   * Shell variables that are not exported (`NAME=value` alone): `$NAME` sees them, the commands
+   * it runs do not.
+   */
+  locals?: Record<string, string>;
+  /** Names this session exported (`export`): a new login starts without them. */
+  exported?: string[];
+  /**
+   * Whose tools the system has: GNU coreutils (default) or BusyBox (Alpine images), which
+   * changes `ls -l`'s columns.
+   */
+  toolset?: 'gnu' | 'busybox';
+  /** Simulated time, for `ls -l` (older than six months shows the year). Missing: always time. */
+  now?: number;
 }
 
 /** An output chunk, in the order it was produced. */

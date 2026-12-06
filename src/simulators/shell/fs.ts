@@ -180,3 +180,75 @@ export function sizeOf(node: FsNode): number {
 export function blocksOf(node: FsNode): number {
   return Math.ceil(sizeOf(node) / 4096) * 4;
 }
+
+/**
+ * A new filesystem with `content` at `path` (directories created on the way, with `dirMeta`).
+ * An existing file keeps its metadata unless `meta` replaces it. The given one is not touched.
+ */
+export function writeFile(
+  fs: VirtualFS,
+  path: string,
+  content: string,
+  meta: NodeMeta = {},
+  dirMeta: NodeMeta = {},
+): VirtualFS {
+  const comps = splitComponents(normalizePath(path));
+  const write = (dir: DirNode, depth: number): DirNode => {
+    const name = comps[depth] ?? '';
+    const child = dir.children[name];
+    if (depth === comps.length - 1) {
+      const base = child?.kind === 'file' ? child : {};
+      return {
+        ...dir,
+        children: { ...dir.children, [name]: { ...base, ...meta, kind: 'file', content } },
+      };
+    }
+    const next: DirNode = child?.kind === 'dir' ? child : { kind: 'dir', children: {}, ...dirMeta };
+    return { ...dir, children: { ...dir.children, [name]: write(next, depth + 1) } };
+  };
+  return { root: write(fs.root, 0) };
+}
+
+/** A new filesystem without the node at `path` (unchanged if it does not exist). */
+export function removeNode(fs: VirtualFS, path: string): VirtualFS {
+  const comps = splitComponents(normalizePath(path));
+  const remove = (dir: DirNode, depth: number): DirNode => {
+    const name = comps[depth] ?? '';
+    const child = dir.children[name];
+    if (!child) return dir;
+    if (depth === comps.length - 1) {
+      const children = without(dir.children, name);
+      return { ...dir, children };
+    }
+    if (child.kind !== 'dir') return dir;
+    return { ...dir, children: { ...dir.children, [name]: remove(child, depth + 1) } };
+  };
+  return comps.length ? { root: remove(fs.root, 0) } : fs;
+}
+
+/**
+ * Every node under a directory, by path relative to it (`src/main.ts`), directories included
+ * (without content). Missing or not a directory: empty.
+ */
+export function walk(fs: VirtualFS, dir: string): { path: string; node: FsNode }[] {
+  let node: FsNode | undefined = fs.root;
+  for (const comp of splitComponents(normalizePath(dir))) {
+    node = node?.kind === 'dir' ? node.children[comp] : undefined;
+  }
+  const result: { path: string; node: FsNode }[] = [];
+  const visit = (d: DirNode, prefix: string) => {
+    for (const name of Object.keys(d.children).sort()) {
+      const child = d.children[name] as FsNode;
+      const path = prefix ? `${prefix}/${name}` : name;
+      result.push({ path, node: child });
+      if (child.kind === 'dir') visit(child, path);
+    }
+  };
+  if (node?.kind === 'dir') visit(node, '');
+  return result;
+}
+
+/** A copy of `record` without `key`. */
+export function without<T>(record: Record<string, T>, key: string): Record<string, T> {
+  return Object.fromEntries(Object.entries(record).filter(([k]) => k !== key));
+}

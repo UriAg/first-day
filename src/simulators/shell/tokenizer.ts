@@ -11,7 +11,9 @@
 export type Segment =
   | { kind: 'text'; text: string; quoted: boolean }
   | { kind: 'var'; name: string; quoted: boolean }
-  | { kind: 'tilde'; user: string };
+  | { kind: 'tilde'; user: string }
+  /** `$(command)`: replaced by the command's output when the word is expanded. */
+  | { kind: 'subst'; line: string; quoted: boolean };
 
 export interface Word {
   segments: Segment[];
@@ -23,12 +25,27 @@ export type Operator = '|' | '&&' | ';';
 export type Token =
   | { type: 'word'; word: Word }
   | { type: 'op'; op: Operator }
-  | { type: 'redirect'; redirect: '2>&1' };
+  | { type: 'redirect'; redirect: '2>&1' | '<' | '>' };
+
+/** `< file` (stdin from a file) or `> file` (stdout to a file), with its target word. */
+export interface Redirect {
+  op: '<' | '>';
+  target: Word;
+}
+
+/** `NAME=value` before the command (or alone: a shell variable). */
+export interface Assignment {
+  name: string;
+  value: Word;
+}
 
 export interface SimpleCommand {
   words: Word[];
   /** `2>&1`: the command's stderr goes where its stdout goes (the pipe, if there is one). */
   mergeStderr?: boolean;
+  /** Redirections in the order written: bash applies them left to right before running. */
+  redirects?: Redirect[];
+  assignments?: Assignment[];
 }
 
 export interface Pipeline {
@@ -59,12 +76,13 @@ function syntaxError(token: string): ParseError {
 }
 
 const MSG = {
-  redirect:
-    'las redirecciones (>, >>, <) todavía no están disponibles; la única que funciona es 2>&1',
+  redirect: 'esa redirección todavía no está disponible; funcionan 2>&1 y < archivo',
   loneRedirect: 'una redirección sin comando todavía no está disponible',
   or: 'el operador || todavía no está disponible; usá && o ;',
   background: 'ejecutar en segundo plano (&) todavía no está disponible',
-  subshell: 'las subshells y la sustitución de comandos todavía no están disponibles',
+  subshell:
+    'las subshells y la sustitución de comandos con comillas invertidas todavía no están disponibles; probá con $(comando)',
+  substitution: 'falta cerrar el $( … ); en esta terminal cada comando va en una sola línea',
   glob: "los comodines (*, ?, [...]) todavía no están disponibles; si querés el carácter literal, ponelo entre comillas: 'texto*'",
   brace: 'la expansión de llaves ({a,b}) todavía no está disponible',
   history:
@@ -72,7 +90,6 @@ const MSG = {
   special: (p: string) => `la variable especial ${p} todavía no está disponible`,
   paramOp: (p: string) => `la expansión \${${p}} todavía no está disponible; usá \${NOMBRE}`,
   ansiC: "las comillas $'...' todavía no están disponibles",
-  assignment: 'asignar variables (NOMBRE=valor) todavía no está disponible',
   negation: 'negar un comando con ! todavía no está disponible',
   quote: (q: string) =>
     `falta cerrar las comillas (${q}); en esta terminal cada comando va en una sola línea`,
@@ -157,7 +174,15 @@ function tokenizeOrThrow(line: string): Token[] {
       }
       fail(unsupported(MSG.paramOp(inner)));
     }
-    if (next === '(') fail(unsupported(MSG.subshell));
+    if (next === '(') {
+      if (line[i + 2] === '(') fail(unsupported(MSG.subshell));
+      const close = matchingParen(line, i + 2);
+      if (close === -1) fail(unsupported(MSG.substitution));
+      segments ??= [];
+      segments.push({ kind: 'subst', line: line.slice(i + 2, close), quoted });
+      i = close + 1;
+      return;
+    }
     if (next === '?') {
       segments ??= [];
       segments.push({ kind: 'var', name: '?', quoted });
@@ -268,7 +293,23 @@ function tokenizeOrThrow(line: string): Token[] {
         continue;
       }
     }
-    if (c === '<' || c === '>') fail(unsupported(MSG.redirect));
+    if (c === '<' || c === '>') {
+      const after = line[i + 1];
+      // `>>`, `<<`, `>&`, `<&`, `<(`, `>|` and a descriptor before it (`2>file`) are not simulated.
+      if (
+        after === c ||
+        after === '&' ||
+        after === '(' ||
+        after === '|' ||
+        (segments !== null && isDigits(segments))
+      ) {
+        fail(unsupported(MSG.redirect));
+      }
+      endWord();
+      tokens.push({ type: 'redirect', redirect: c });
+      i++;
+      continue;
+    }
 
     if (c === '|') {
       if (line[i + 1] === '|') fail(unsupported(MSG.or));
@@ -314,6 +355,29 @@ function tokenizeOrThrow(line: string): Token[] {
   return tokens;
 }
 
+/** The word read so far is an unquoted number (a file descriptor before a redirection). */
+function isDigits(segments: Segment[]): boolean {
+  const [only, ...rest] = segments;
+  return rest.length === 0 && only?.kind === 'text' && !only.quoted && /^\d+$/.test(only.text);
+}
+
+/** Index of the `)` that closes a `$(` whose content starts at `start`, or -1. */
+function matchingParen(line: string, start: number): number {
+  let depth = 1;
+  let quote: string | null = null;
+  for (let j = start; j < line.length; j++) {
+    const ch = line[j];
+    if (quote) {
+      if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === "'" || ch === '"') quote = ch;
+    else if (ch === '(') depth++;
+    else if (ch === ')' && --depth === 0) return j;
+  }
+  return -1;
+}
+
 /** The word read so far is exactly an unquoted `2` (the start of `2>&1`). */
 function isFdTwo(segments: Segment[] | null): boolean {
   const [only, ...rest] = segments ?? [];
@@ -340,17 +404,52 @@ export function parse(line: string): ParseResult {
   let commands: SimpleCommand[] = [];
   let words: Word[] = [];
   let mergeStderr = false;
+  let redirects: Redirect[] = [];
+  let assignments: Assignment[] = [];
   let lastOp: Operator | null = null;
-  const command = (): SimpleCommand => (mergeStderr ? { words, mergeStderr } : { words });
+  const command = (): SimpleCommand => ({
+    words,
+    ...(mergeStderr ? { mergeStderr } : {}),
+    ...(redirects.length ? { redirects } : {}),
+    ...(assignments.length ? { assignments } : {}),
+  });
+  const empty = () => words.length === 0 && redirects.length === 0 && assignments.length === 0;
 
-  for (const token of tokenized.tokens) {
+  const tokens = tokenized.tokens;
+  for (let t = 0; t < tokens.length; t++) {
+    const token = tokens[t] as Token;
     if (token.type === 'redirect') {
-      mergeStderr = true;
+      if (token.redirect === '2>&1') {
+        mergeStderr = true;
+        continue;
+      }
+      // Like bash, a redirection needs a file name right after it.
+      const target = tokens[t + 1];
+      if (target?.type !== 'word') {
+        return {
+          ok: false,
+          error: syntaxError(
+            target === undefined
+              ? 'newline'
+              : target.type === 'op'
+                ? target.op
+                : target.redirect === '2>&1'
+                  ? '2'
+                  : target.redirect,
+          ),
+        };
+      }
+      redirects.push({ op: token.redirect, target: target.word });
+      t++;
       continue;
     }
     if (token.type === 'word') {
-      if (words.length === 0 && isAssignment(token.word)) {
-        return { ok: false, error: unsupported(MSG.assignment) };
+      if (words.length === 0) {
+        const assignment = asAssignment(token.word);
+        if (assignment) {
+          assignments.push(assignment);
+          continue;
+        }
       }
       if (words.length === 0 && isBang(token.word)) {
         return { ok: false, error: unsupported(MSG.negation) };
@@ -359,13 +458,15 @@ export function parse(line: string): ParseResult {
       lastOp = null;
       continue;
     }
-    if (words.length === 0)
+    if (empty())
       return {
         ok: false,
         error: mergeStderr ? unsupported(MSG.loneRedirect) : syntaxError(token.op),
       };
     commands.push(command());
     words = [];
+    redirects = [];
+    assignments = [];
     mergeStderr = false;
     lastOp = token.op;
     if (token.op !== '|') {
@@ -375,8 +476,8 @@ export function parse(line: string): ParseResult {
     }
   }
 
-  if (words.length === 0 && mergeStderr) return { ok: false, error: unsupported(MSG.loneRedirect) };
-  if (words.length > 0) {
+  if (empty() && mergeStderr) return { ok: false, error: unsupported(MSG.loneRedirect) };
+  if (!empty()) {
     commands.push(command());
     items.push({ connector, pipeline: { commands } });
   } else if (lastOp === '|' || lastOp === '&&') {
@@ -385,9 +486,15 @@ export function parse(line: string): ParseResult {
   return { ok: true, items };
 }
 
-function isAssignment(word: Word): boolean {
-  const first = word.segments[0];
-  return first?.kind === 'text' && !first.quoted && /^[A-Za-z_][A-Za-z0-9_]*=/.test(first.text);
+/** `NAME=value` (the value may be empty, quoted or have variables). */
+function asAssignment(word: Word): Assignment | undefined {
+  const [first, ...rest] = word.segments;
+  if (first?.kind !== 'text' || first.quoted) return undefined;
+  const match = /^([A-Za-z_][A-Za-z0-9_]*)=/.exec(first.text);
+  if (!match) return undefined;
+  const remainder = first.text.slice(match[0].length);
+  const segments: Segment[] = remainder ? [{ ...first, text: remainder }, ...rest] : rest;
+  return { name: match[1] ?? '', value: { segments } };
 }
 
 function isBang(word: Word): boolean {

@@ -4,6 +4,7 @@
  * Times are milliseconds since the epoch (UTC), in simulated time.
  */
 import type { NodeMeta } from '../shell';
+import type { GitWorld } from '../git/types';
 
 export interface DockerWorld {
   /** Simulated "now". */
@@ -24,6 +25,13 @@ export interface DockerWorld {
    * `container:<id>` without one): plain lists, by key. An empty list does not exist in Redis.
    */
   redis?: Record<string, Record<string, string[]>>;
+  /** BuildKit's cache on this machine (layers of earlier builds). See `build.ts`. */
+  buildCache?: BuildCache;
+  /**
+   * Git working copies on the host and the remotes they track (`src/simulators/git`). The world
+   * holds them because the remote's commits arrive as the story says (`pushCommit`).
+   */
+  git?: GitWorld;
 }
 
 export interface Host {
@@ -86,8 +94,70 @@ export interface Image {
    * Derived from the ID if missing.
    */
   pull?: { blobs: string[]; downloaded: string[]; extracted: string[]; digest: string };
+  /**
+   * Compressed size (bytes): the CONTENT SIZE column of Engine 29's `docker images`. Missing: a
+   * quarter of `size`.
+   */
+  contentSize?: number;
+  /**
+   * The image's history, oldest first, as `docker history` lists it (newest first). Missing: a
+   * single row for the whole image.
+   */
+  history?: HistoryEntry[];
+  /** Where a `docker build` made it from. Images that were pulled have none. */
+  origin?: ImageOrigin;
 }
 
+export interface HistoryEntry {
+  created: number;
+  /** As `docker history --no-trunc` prints it: `RUN /bin/sh -c npm install # buildkit`. */
+  createdBy: string;
+  /** Bytes of the layer; 0 for a config step (`ENV`, `CMD`…). */
+  size: number;
+  /** A config step without a layer (`ENV`, `CMD`, `EXPOSE`, `USER`). */
+  empty: boolean;
+  comment?: string;
+}
+
+/**
+ * What a build was made from, so a chapter can follow images by origin (every build is a new
+ * ID): the context folder, the Dockerfile and, if the context is inside a git working copy, the
+ * commit its `HEAD` was at.
+ */
+export interface ImageOrigin {
+  context: string;
+  dockerfile: string;
+  commit?: string;
+  /** Simulated time of the build. */
+  builtAt: number;
+  /** Built with `--no-cache`. */
+  noCache: boolean;
+  /** Steps that came from the cache, by their label (`[2/7] RUN apk add --no-cache curl`). */
+  cachedSteps: string[];
+}
+
+/** One layer BuildKit keeps, by its cache key (parent chain + instruction + inputs). */
+export interface CachedLayer {
+  key: string;
+  created: number;
+  size: number;
+  /** What the layer adds: files by absolute path, directories and their metadata. */
+  files: Record<string, string>;
+  dirs: string[];
+  meta: Record<string, NodeMeta>;
+  /** Binaries the step added to the PATH (`apk add curl`). */
+  binaries: string[];
+  /** Plain-progress lines of the step when it ran (`> tsc -p tsconfig.json`). */
+  output: string[];
+  /** How long the step took when it ran (ms). */
+  duration: number;
+}
+
+export interface BuildCache {
+  layers: CachedLayer[];
+  /** Per context folder: the files BuildKit already has from the last transfer (path → hash). */
+  transfers: Record<string, Record<string, string>>;
+}
 export interface PortBinding {
   hostIp: string;
   hostPort: number;
@@ -151,6 +221,8 @@ export interface ContainerState {
   health?: 'starting' | 'healthy' | 'unhealthy';
   /** Consecutive failed health probes. */
   failingStreak?: number;
+  /** The last health probes (at most 5), as `State.Health.Log`. */
+  healthLog?: HealthProbe[];
   /** While `restarting`: when the restart manager starts it again. */
   restartAt?: number;
   /** The restart manager's current wait (ms): 0 or missing after a reset. */
@@ -179,6 +251,13 @@ export interface ProcessPlan {
   memory?: MemoryPoint[];
   /** The app's own data for this run (JSON values); it goes when the process ends. */
   memo?: Record<string, string | number | boolean>;
+}
+
+export interface HealthProbe {
+  start: number;
+  end: number;
+  exitCode: number;
+  output: string;
 }
 
 export interface MemoryPoint {

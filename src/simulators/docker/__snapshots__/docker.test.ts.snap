@@ -760,7 +760,7 @@ GET /items 200
 exports[`golden outputs > docker logs demo-app 2>/dev/null 1`] = `
 {
   "exit": 2,
-  "stderr": "simulador: las redirecciones (>, >>, <) todavía no están disponibles; la única que funciona es 2>&1
+  "stderr": "simulador: esa redirección todavía no está disponible; funcionan 2>&1 y < archivo
 ",
   "stdout": "",
 }

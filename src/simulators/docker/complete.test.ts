@@ -60,7 +60,7 @@ describe('Tab completion', () => {
   it('inside an exec -it session: the image binaries and the container filesystem', () => {
     const inside = run(testMachine(), 'docker exec -it demo-app sh').machine;
     expect(at('no', inside)?.word).toBe('node');
-    expect(at('ex', inside)?.word).toBe('exit');
+    expect(at('exi', inside)?.word).toBe('exit');
     expect(at('cat ser', inside)?.word).toBe('server.js');
     // There is no docker inside the container.
     expect(at('dock', inside)).toBeNull();
