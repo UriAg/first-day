@@ -268,3 +268,32 @@ Uri asked Claude to finish the whole Docker chapter on its own, asking only for 
   - **A jump starts with an empty chat:** keeping the Prologue's welcome read as that morning's messages, and the held chat never brought the act's first message.
   - **`App` takes the desktops as a prop** in tests, so the UI tests stay synchronous.
 - **Pending:** the release was already done before B7 (public repo); nothing needs Uri here.
+
+## B8 — Builds and deploys (Acts 4 and 5) (2026-12-06)
+
+Uri asked Claude to finish the whole Docker chapter on its own.
+
+- **Done:**
+  - **Script v0.9** (iteration 8): the first outline's "Deploy de la v2" split into Act 4 "La imagen de la v2" and Act 5 "Deploy con red" (D99–D125), checked by the teaching reviewer, the technical verifier and 43 real captures on Engine 29.10 (`reference/capture-act4.sh`, `capture-act4b.sh`, `reference/outputs/act4-*`).
+  - **Simulator:**
+    - Shell: variables, `export`/`unset`, `$(…)`, `<`/`>` redirections.
+    - A git working copy (`log`, `pull`, `status`, `show`, `diff`).
+    - `docker build`: BuildKit's cache, multi-stage builds, `.dockerignore`, plain and TTY progress, attestations, a new ID on every build.
+    - `history`, `tag`, `push`, and the Engine 29 `images` view.
+    - `run IMAGE CMD` and `--entrypoint`; `npm ls` and `node -v` inside images.
+    - `compose up --wait` with its timeout, Ctrl+C and the exit of a one-off service; `--env-file`; interpolation with the shell taking precedence; the health log.
+  - **Engine:** a third person in Charla, `Mission.manualOnOpen`, `Ctx.transcript` (jump variants), function `disabledText`, `Act.premise`, build hooks and world effects in the desktop.
+  - **Content:** Acts 4 and 5 complete (M4.1–M4.close, M5.1–M5.wiki, including M5.1's early rollback), Nico, Wiki W5–W8, the Manual's Act 4 and 5 entries.
+  - **Map:**
+    - Act 4: the build bench (a greyed `.env`, crossed out once `.dockerignore` is discovered); layer stacks, gray from the cache with their age and green when new, base image as one bar; the `.env` chip pinned to A's `COPY . .`; untagged images "sin nombre"; the staging ghost.
+    - Act 5: the `API_TAG` links; health dots; the `--wait` hourglass and its outcome; the version envelope (revealed by M5.2's gate); the one-off override pulse; dependency chips.
+  - **Desktop:** the act's premise over its first mission; quoted log lines in Charla. Tests: 985 in total.
+- **Decisions (and why):**
+  - **Layer stacks are their own wider boxes over the image**, not inside the image box: they need room for the instruction and the cache age, and the image row keeps its fixed height.
+  - **`COPY --from` is read from the history** (`COPY /app/…`): the history does not record the stage, and the bar says what crossed. The faded build stage beside the stack is not drawn.
+  - **The `--wait` hourglass reads the stream:** its line arrives when it starts and its frames until it ends, so the Map knows it is still waiting.
+- **Pending:**
+  - The content agent's script gaps (`// script gap:` in `act4.ts`, `act5.ts`, `apps/build.ts`, `wiki.ts`, `world/clone.ts`), to settle in the next script iteration with Acts 6–8.
+  - Simulator details: `COPY /app/node_modules` measures 205 kB against the script's 41.6 MB; `npm install` does not rewrite `package-lock.json`.
+  - Map: the tag chip's move animation and the faded build stage of multi-stage images.
+  - A user who jumps to Act 4 or 5 does not see W1–W4 in the Wiki.
