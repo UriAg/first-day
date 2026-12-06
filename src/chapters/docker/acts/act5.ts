@@ -98,7 +98,7 @@ const brokenApi = (world: DockerWorld) =>
   );
 
 /** Where the last `lumen-api` container came from: the index of its creation. */
-function lastApiCreation(ctx: LumenCtx): number {
+export function lastApiCreation(ctx: LumenCtx): number {
   for (let i = ctx.events.length - 1; i >= 0; i--) {
     const e = ctx.events[i];
     if ((e?.type === 'container.created' || e?.type === 'container.recreated') && e.name === API) {
@@ -111,7 +111,7 @@ function lastApiCreation(ctx: LumenCtx): number {
 // --- Markers (reactions with no lines: something that happened, for later conditions) -------------
 
 const V2_DEPLOYED = 'v2-deployed';
-const ROLLED_BACK = 'rolled-back';
+export const ROLLED_BACK = 'rolled-back';
 
 /** The API was deployed with `c5a09f3` (API and worker). */
 const v2Deployed: LumenReaction = {
@@ -395,8 +395,7 @@ const logsStep: LumenReaction = {
 /** Three lines of the v2 API's log, as Lucía saw them before the rollback (no ANSI colors). */
 function quotedLogs(ctx: LumenCtx): string {
   const t = Math.floor((ctx.world.now - 20_000) / 5_000) * 5_000;
-  // script gap: "as a quoted block in Charla"; Charla renders inline Markdown only, so the
-  // lines go as a Markdown quote for the desktop to render.
+  // "As a quoted block in Charla": lines that start with `> ` (Charla draws them as a quote).
   return [
     dbErrorLine(t, ECONNREFUSED),
     nestLine(t + 2_000, 'HTTP', 'GET /products 500 2ms'),
@@ -502,7 +501,7 @@ const m51: LumenMission = {
 // --- M5.2 ------------------------------------------------------------------------------------------
 
 /** A `docker compose config` (no override, no export in effect) or a read of `.env`, from `from`. */
-function checkedWhatComposeWouldDeploy(
+export function checkedWhatComposeWouldDeploy(
   ctx: LumenCtx,
   from: number,
   shows?: (text: string) => boolean,

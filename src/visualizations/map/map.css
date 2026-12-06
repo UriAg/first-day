@@ -651,3 +651,74 @@
     opacity: 0;
   }
 }
+
+/* A label crossed out: the thing is there but does not count (`.env` kept out of the build). */
+.map-box--struck .map-box__label {
+  text-decoration: line-through;
+  text-decoration-thickness: 2px;
+}
+
+/* An image's layers: one bar each, newest on top. */
+.map-box--layers {
+  width: 100%;
+  height: 100%;
+  border-color: #5b4fbf;
+  background: #faf9ff;
+}
+.map-stack {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.map-stack__bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 3px;
+  font-size: 10px;
+  font-family: ui-monospace, monospace;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.map-stack__bar--ok {
+  background: #dcf1e2;
+  border-left: 3px solid #2f7a4a;
+}
+.map-stack__bar--muted {
+  background: #ecebe6;
+  border-left: 3px solid #9a8e78;
+  color: #5d5444;
+}
+.map-stack__bar--warn {
+  background: #fbefd6;
+  border-left: 3px solid #c98a12;
+}
+.map-stack__bar--error {
+  background: #fbe3e1;
+  border-left: 3px solid #b3261e;
+}
+.map-stack__label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.map-stack__note {
+  flex: none;
+  font-family: inherit;
+  font-style: italic;
+  color: #6b5a3c;
+}
+.map-stack__chip {
+  flex: none;
+  padding: 0 4px;
+  border-radius: 8px;
+  background: #b3261e;
+  color: #fff;
+  font-weight: 600;
+}

@@ -39,6 +39,7 @@ import {
   context,
   currentAct,
   currentMission,
+  missionsOf,
   pendingQuestion,
   revealed,
   shownHints,
@@ -889,6 +890,11 @@ export function DockerDesktop({
           <Guide
             chapter="Docker"
             stage={playground ? 'Playground' : act.title}
+            premise={
+              !playground && mission !== undefined && missionsOf(act)[0]?.id === mission.id
+                ? act.premise
+                : undefined
+            }
             mission={
               mission && {
                 id: mission.id,
