@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Act 4 captures (chapters/docker/script.md, section 5, "Capture plan", C4-01 to C4-19): BuildKit
+# Act 4 captures (chapters/docker/script.md, end of section 6, "Capture plan", C4-01 to C4-21): BuildKit
 # output in and out of a terminal, cache hits, untagged images, `docker history`, looking inside an
 # image, a multi-stage build, `compose up -d --wait` healthy/unhealthy/rollback, the health log,
 # `compose config`, `--env-file`, `npm ls`, build and push errors.

@@ -168,7 +168,7 @@ It is probably too much for an MVP. One option is to make Acts 1 to 3 the first 
 
 ## 8. Post-MVP acts (4–7)
 
-Scope: the outline in `script.md` section 6. For each act: what is really used, the exact outputs where a source gives them, the beginner misconceptions and a confidence level. Target engine: **Docker Engine 29.x with Compose v2**.
+Scope: the outline in `script.md` section 8 (Acts 4 and 5, written from 8.1, are sections 5 and 6 of the script; the outline's acts were renumbered 6 to 8 when the original Act 4 was split in two, iteration 8). For each act: what is really used, the exact outputs where a source gives them, the beginner misconceptions and a confidence level. Target engine: **Docker Engine 29.x with Compose v2**.
 
 **Confidence legend:**
 
@@ -181,22 +181,22 @@ Scope: the outline in `script.md` section 6. For each act: what is really used, 
 - The **containerd image store is the default for fresh installs**. Upgraded hosts may still use the classic store. It changes sizes in `system df` and `image ls`, not the concepts.
 - `docker image ls` **uses the new collapsed tree view by default** and **hides untagged images unless `--all`**. Old tutorials show the classic `REPOSITORY TAG IMAGE ID CREATED SIZE` table. Capture: the exact columns of the new default view (from memory: `IMAGE`, `ID`, `DISK USAGE`, `CONTENT SIZE`, `EXTRA`, with a `U` marker for "in use"), and whether `--filter`/`--format` fall back to the classic table. This also affects Act 1's `docker images` output.
 
-### 8.1 Act 4 — "Deploy de la v2": build, tags, cache, leaked secret, `--wait`, rollback
+### 8.1 Acts 4 and 5 — "La imagen de la v2" and "Deploy con red" (written as one act, "Deploy de la v2"): build, tags, cache, leaked secret, `--wait`, rollback
 
 **Commands actually used**
 
-| Need                                | Command                                                                          | Confidence |
-| ----------------------------------- | -------------------------------------------------------------------------------- | ---------- |
-| Build with an immutable tag         | `docker build -t lumen-api:$(git rev-parse --short HEAD) .`                      | High       |
-| See every step (CI, debugging)      | `docker build --progress=plain ...`                                              | High       |
-| Rebuild from scratch / fresh base   | `--no-cache`, `--pull`                                                           | High       |
-| See layers and the commands         | `docker history lumen-api:<sha>`, `--no-trunc`                                   | High       |
-| List the versions there are         | `docker image ls lumen-api`, `--filter reference='lumen-api:*'`, `before=`/`since=`, `dangling=true` | High |
-| What tag a container runs           | `docker inspect --format '{{.Config.Image}}' <c>` (`.Image` is the ID)           | High       |
-| Deploy and wait for health          | `TAG=<sha> docker compose up -d --wait [--wait-timeout 60]`                      | High       |
-| See the resolved YAML               | `docker compose config`                                                          | High       |
-| Health detail                       | `docker inspect --format '{{json .State.Health}}' <c>`, `docker ps` STATUS       | High       |
-| Rollback                            | `TAG=<previous sha> docker compose up -d`                                        | High       |
+| Need                              | Command                                                                                              | Confidence |
+| --------------------------------- | ---------------------------------------------------------------------------------------------------- | ---------- |
+| Build with an immutable tag       | `docker build -t lumen-api:$(git rev-parse --short HEAD) .`                                          | High       |
+| See every step (CI, debugging)    | `docker build --progress=plain ...`                                                                  | High       |
+| Rebuild from scratch / fresh base | `--no-cache`, `--pull`                                                                               | High       |
+| See layers and the commands       | `docker history lumen-api:<sha>`, `--no-trunc`                                                       | High       |
+| List the versions there are       | `docker image ls lumen-api`, `--filter reference='lumen-api:*'`, `before=`/`since=`, `dangling=true` | High       |
+| What tag a container runs         | `docker inspect --format '{{.Config.Image}}' <c>` (`.Image` is the ID)                               | High       |
+| Deploy and wait for health        | `TAG=<sha> docker compose up -d --wait [--wait-timeout 60]`                                          | High       |
+| See the resolved YAML             | `docker compose config`                                                                              | High       |
+| Health detail                     | `docker inspect --format '{{json .State.Health}}' <c>`, `docker ps` STATUS                           | High       |
+| Rollback                          | `TAG=<previous sha> docker compose up -d`                                                            | High       |
 
 **BuildKit and its output.** `docker build` is an alias of `docker buildx build` ([reference](https://docs.docker.com/reference/cli/docker/buildx/build/)), and BuildKit is the default builder on Linux since Engine 23. `--progress` accepts `auto`, `none`, `plain`, `quiet`, `rawjson`, `tty`; `auto` (default) "Uses the `tty` mode if the client is a TTY, or `plain` otherwise". Plain output, from the docs:
 
@@ -238,7 +238,7 @@ A code change invalidates only `COPY . .` onward; a dependency change invalidate
 
 ```yaml
 healthcheck:
-  test: ["CMD", "wget", "-qO-", "http://localhost:3000/health"]
+  test: ['CMD', 'wget', '-qO-', 'http://localhost:3000/health']
   interval: 10s
   retries: 3
   start_period: 20s
@@ -246,7 +246,7 @@ healthcheck:
 
 - `docker ps` STATUS shows `Up 2 minutes (healthy)`, `(health: starting)` or `(unhealthy)`. High.
 - `.State.Health.Log` keeps the last probe results with their output: the first place to look. Medium-High.
-- **Misconceptions:** (1) "Docker restarts unhealthy containers": standalone Engine and Compose do **not**; only orchestrators (Swarm, Kubernetes) act on health. Medium-High. (2) The probe runs **inside** the container, so `localhost` there is correct (useful contrast with Act 6), and the tool must exist in the image: `curl` missing from a slim image makes it permanently unhealthy. Medium (frequent in forums).
+- **Misconceptions:** (1) "Docker restarts unhealthy containers": standalone Engine and Compose do **not**; only orchestrators (Swarm, Kubernetes) act on health. Medium-High. (2) The probe runs **inside** the container, so `localhost` there is correct (useful contrast with Act 7), and the tool must exist in the image: `curl` missing from a slim image makes it permanently unhealthy. Medium (frequent in forums).
 
 **`docker compose up -d --wait`.** Docs ([up reference](https://docs.docker.com/reference/cli/docker/compose/up/)), High: "With `--wait`, the command exits once the services are running or healthy, and leaves them running"; `--wait-timeout` is the "Maximum duration in seconds to wait for the project to be running|healthy"; "If the process encounters an error, the exit code for this command is `1`."
 
@@ -263,25 +263,25 @@ healthcheck:
 
 **`env_file:` vs `--env-file`** ([Set environment variables](https://docs.docker.com/compose/how-tos/environment-variables/set-environment-variables/), [Interpolation](https://docs.docker.com/compose/how-tos/environment-variables/variable-interpolation/)), High:
 
-| | `env_file:` (service attribute) | `.env` / `--env-file` (CLI) |
-| --- | --- | --- |
-| Goes to | The **container's** environment | **Interpolation** of `${...}` in the YAML |
-| Path | Relative to `compose.yaml`; `required: false` makes it optional | `.env` in the project directory; `--env-file` "overrides the default file path", relative to where you run the command |
-| Missing file | Error, unless `required: false` | `Couldn't find env file` for an explicit `--env-file` |
+|              | `env_file:` (service attribute)                                 | `.env` / `--env-file` (CLI)                                                                                            |
+| ------------ | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Goes to      | The **container's** environment                                 | **Interpolation** of `${...}` in the YAML                                                                              |
+| Path         | Relative to `compose.yaml`; `required: false` makes it optional | `.env` in the project directory; `--env-file` "overrides the default file path", relative to where you run the command |
+| Missing file | Error, unless `required: false`                                 | `Couldn't find env file` for an explicit `--env-file`                                                                  |
 
 Misconception: "I put `DB_HOST` in `.env`, so the container has it". Not unless the YAML references it (`environment:` or `env_file: .env`).
 
 **Production problems for the act**
 
-| Symptom | Cause | Diagnosis | Concept |
-| --- | --- | --- | --- |
-| Build takes minutes on every change | `COPY . .` before `npm ci` | `--progress=plain`, no `CACHED` | Cache invalidation order |
-| Build fails only on the new server or with `--no-cache` | No lockfile, `npm install` resolves new versions | Compare `npm ls`, `npm ci` error | Reproducibility; the cache hides it |
-| A credential is inside the image | `COPY . .` without `.dockerignore` | `history` → big `COPY` layer → `run --rm ... ls -la` | Layers are immutable; rotate the secret |
-| `up --wait` exits 1, v2 `unhealthy` | App or healthcheck failing | `ps`, `inspect .State.Health`, `logs` | Started ≠ ready; `--wait` does not roll back |
-| Rollback "doesn't go back" | `latest` was overwritten, or `TAG` not persisted | `inspect .Config.Image`, `image ls lumen-api` | Immutable tags; interpolation precedence |
+| Symptom                                                 | Cause                                            | Diagnosis                                            | Concept                                      |
+| ------------------------------------------------------- | ------------------------------------------------ | ---------------------------------------------------- | -------------------------------------------- |
+| Build takes minutes on every change                     | `COPY . .` before `npm ci`                       | `--progress=plain`, no `CACHED`                      | Cache invalidation order                     |
+| Build fails only on the new server or with `--no-cache` | No lockfile, `npm install` resolves new versions | Compare `npm ls`, `npm ci` error                     | Reproducibility; the cache hides it          |
+| A credential is inside the image                        | `COPY . .` without `.dockerignore`               | `history` → big `COPY` layer → `run --rm ... ls -la` | Layers are immutable; rotate the secret      |
+| `up --wait` exits 1, v2 `unhealthy`                     | App or healthcheck failing                       | `ps`, `inspect .State.Health`, `logs`                | Started ≠ ready; `--wait` does not roll back |
+| Rollback "doesn't go back"                              | `latest` was overwritten, or `TAG` not persisted | `inspect .Config.Image`, `image ls lumen-api`        | Immutable tags; interpolation precedence     |
 
-### 8.2 Act 5 — "¿Dónde están los pedidos?": volumes and backups
+### 8.2 Act 6 — "¿Dónde están los pedidos?": volumes and backups
 
 **Commands actually used:** `docker volume ls`, `docker volume inspect <v>`, `docker inspect --format '{{json .Mounts}}' lumen-db`, `docker compose down` (with and without `-v`), `docker exec lumen-db mysqldump ...`, `docker exec -i lumen-db mysql ...`.
 
@@ -291,7 +291,7 @@ Misconception: "I put `DB_HOST` in `.env`, so the container has it". Not unless 
 - **Named volume:** "A volume's contents exist outside the lifecycle of a given container" ([Volumes](https://docs.docker.com/engine/storage/volumes/)). `volume inspect` shows `"Driver": "local"`, `"Mountpoint": "/var/lib/docker/volumes/my-vol/_data"`, `"Name": "my-vol"`.
 - **Bind mount:** a host path; "dependent on the directory structure and OS of the host machine".
 
-**Honesty nuance (High):** the official MySQL image declares `VOLUME /var/lib/mysql`. Without a mount in the YAML, the data does **not** go to the writable layer: it goes to an **anonymous volume** (a hash name). Compose reuses it when it recreates the container, but `down` + `up` creates a new container with a **new** anonymous volume: the data "disappears", but it is still on disk, orphaned (it shows up again in Act 7). If the script says "the data was in the writable layer", it must use an image without `VOLUME`, or tell this nuance.
+**Honesty nuance (High):** the official MySQL image declares `VOLUME /var/lib/mysql`. Without a mount in the YAML, the data does **not** go to the writable layer: it goes to an **anonymous volume** (a hash name). Compose reuses it when it recreates the container, but `down` + `up` creates a new container with a **new** anonymous volume: the data "disappears", but it is still on disk, orphaned (it shows up again in Act 8). If the script says "the data was in the writable layer", it must use an image without `VOLUME`, or tell this nuance.
 
 **`docker compose down -v`** ([down reference](https://docs.docker.com/reference/cli/docker/compose/down/)), High: by default it removes only containers and networks. `-v` = "Remove named volumes declared in the "volumes" section of the Compose file and anonymous volumes attached to containers". "Networks and volumes defined as external are never removed": `external: true` on the DB volume is the protection. Compose asks no confirmation: there is no "are you sure". Medium-High.
 
@@ -313,7 +313,7 @@ docker exec -i lumen-db sh -c 'exec mysql -uroot -p"$MYSQL_ROOT_PASSWORD"' < bac
 
 **Production problems:** staging lost its data after `down -v` (diagnosis: `volume ls` no longer lists `<project>_dbdata`; `inspect` of the new container shows a new volume); "the data disappeared" after `down` + `up` with an anonymous volume (diagnosis: `volume ls` shows two hash volumes, `inspect .Mounts` shows which one is mounted); empty or corrupt backup (diagnosis: `head`, file size).
 
-### 8.3 Act 6 — "El deploy que tiró prod": networks, DNS, project names
+### 8.3 Act 7 — "El deploy que tiró prod": networks, DNS, project names
 
 **Commands actually used:** `docker network ls`, `docker network inspect <net>` (and `-f '{{range .Containers}}{{.Name}} {{end}}'`), `docker exec <c> getent hosts lumen-db`, `docker compose ls`, `docker compose -p <name>`, `docker inspect --format '{{json .NetworkSettings.Networks}}' <c>`.
 
@@ -329,7 +329,7 @@ docker exec -i lumen-db sh -c 'exec mysql -uroot -p"$MYSQL_ROOT_PASSWORD"' < bac
 - **Trap in the fix:** `down --remove-orphans` from the wrong folder deletes the **other** project's containers. Medium ([Baeldung](https://www.baeldung.com/ops/docker-networking-network-has-active-endpoints-error)).
 - **Fix:** a unique `name:` per project (or `-p`), an explicit network (`networks: lumen: name: lumen-net`, or `external: true` if it is shared on purpose), and deploying with `up -d` (it recreates only what changed) instead of `down` + `up`. High.
 
-### 8.4 Act 7 — "No space left on device": disk and cleanup
+### 8.4 Act 8 — "No space left on device": disk and cleanup
 
 **Commands actually used:** `df -h /var/lib/docker`, `docker system df`, `docker system df -v`, `docker image ls` (`-a`, `--filter dangling=true`), `docker image prune`, `docker image prune -a [--filter until=240h]`, `docker builder prune [-a]`, `docker volume ls -f dangling=true`, `docker volume prune [-a]`, `docker inspect --format '{{.LogPath}}' <c>`, `du -sh /var/lib/docker/containers/*/*-json.log`.
 
@@ -347,7 +347,7 @@ docker exec -i lumen-db sh -c 'exec mysql -uroot -p"$MYSQL_ROOT_PASSWORD"' < bac
 
 **`system prune`** ([reference](https://docs.docker.com/reference/cli/docker/system/prune/)), High. Default prompt: `WARNING! This will remove:` / `- all stopped containers` / `- all networks not used by at least one container` / `- all dangling images` / `- unused build cache`. Volumes only with `--volumes`; with `-a` it removes "all images without at least one container associated to them" (the rollback danger again). Misconception: "`system prune` is the safe cleanup button".
 
-**Orphaned volumes** ([volume prune](https://docs.docker.com/reference/cli/docker/volume/prune/)), High: since API 1.42, `docker volume prune` removes only **anonymous** volumes: prompt `WARNING! This will remove anonymous local volumes not used by at least one container.`; `-a` "Remove all unused volumes, not just anonymous ones". **Danger linking to Act 5:** after a `compose down` (without `-v`) the DB's named volume has no container, so it counts as "unused" and `volume prune -a` deletes it. Act 5's orphaned anonymous volumes are the legitimate thing to clean, after checking with `volume inspect` that no data is needed.
+**Orphaned volumes** ([volume prune](https://docs.docker.com/reference/cli/docker/volume/prune/)), High: since API 1.42, `docker volume prune` removes only **anonymous** volumes: prompt `WARNING! This will remove anonymous local volumes not used by at least one container.`; `-a` "Remove all unused volumes, not just anonymous ones". **Danger linking to Act 6:** after a `compose down` (without `-v`) the DB's named volume has no container, so it counts as "unused" and `volume prune -a` deletes it. Act 6's orphaned anonymous volumes are the legitimate thing to clean, after checking with `volume inspect` that no data is needed.
 
 **Logs** ([json-file](https://docs.docker.com/engine/logging/drivers/json-file/), [Configure logging](https://docs.docker.com/engine/logging/configure/)), High:
 
@@ -363,8 +363,8 @@ docker exec -i lumen-db sh -c 'exec mysql -uroot -p"$MYSQL_ROOT_PASSWORD"' < bac
 ### 8.5 Where these acts differ from the classic progression
 
 - Books teach `build` before `run`; here the dev builds only after three acts of operating, so Act 4 can start from "why did the deploy fail" instead of "write your first Dockerfile". The Dockerfile already exists; the dev **reads and fixes** it (order, `.dockerignore`, multi-stage).
-- Books present volumes as "how to persist"; here they appear as **data loss** (Act 5) and later as **disk usage** (Act 7). The same object is seen from three sides.
-- Books treat `prune` as a hygiene footnote; in production it collides with rollback (Act 4) and with data (Act 5). Act 7 is the act where earlier decisions come back.
+- Books present volumes as "how to persist"; here they appear as **data loss** (Act 6) and later as **disk usage** (Act 8). The same object is seen from three sides.
+- Books treat `prune` as a hygiene footnote; in production it collides with rollback (Act 5) and with data (Act 6). Act 8 is the act where earlier decisions come back.
 - Health and `--wait` are usually an appendix of Compose; here they are the deploy gate and the trigger for the rollback.
 
 ### 8.6 Open questions to check against real experience
