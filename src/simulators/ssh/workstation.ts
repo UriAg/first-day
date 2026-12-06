@@ -4,6 +4,7 @@
  * its `exec -it` sessions); `exit`, `logout` or Ctrl+D close the connection and come back.
  * Pure: every function returns a new `Workstation`.
  */
+import { git } from '../git';
 import {
   advance as advanceMachine,
   complete as completeMachine,
@@ -233,14 +234,19 @@ function parseSsh(args: string[], local: ShellState, server: SshServer): SshTarg
   return { ok: true, user, hostname, command: args.slice(i + 1) };
 }
 
-/** A fresh login shell on the server: in home, with its history. */
+/**
+ * A fresh login shell on the server: in home, with its history and files. Variables set or
+ * exported in an earlier session do not survive it.
+ */
 function login(remote: Machine): Machine {
   const host = remote.host;
-  return {
-    ...remote,
-    host: { ...host, cwd: host.home, env: { ...host.env, PWD: host.home } },
-    sessions: [],
-  };
+  const env = Object.fromEntries(
+    Object.entries(host.env).filter(([name]) => !(host.exported ?? []).includes(name)),
+  );
+  const fresh = { ...host, cwd: host.home, env: { ...env, PWD: host.home } };
+  delete fresh.exported;
+  delete fresh.locals;
+  return { ...remote, host: fresh, sessions: [] };
 }
 
 const chunks = (stdout: string, stderr = ''): OutputChunk[] => [
@@ -338,7 +344,15 @@ function runLocal(ws: Workstation, line: string): WorkstationResult {
           exitCode: 2,
         };
       }
-      next = { ...next, remote: { ...next.remote, world: result.machine.world } };
+      // The command's effects on the server stay: the world and the files (a `git pull`).
+      next = {
+        ...next,
+        remote: {
+          ...next.remote,
+          world: result.machine.world,
+          host: { ...next.remote.host, fs: result.machine.host.fs },
+        },
+      };
       events.push(...result.events);
       return { state, stdout: '', stderr: '', exitCode: result.exitCode, output: result.output };
     }
@@ -368,7 +382,13 @@ function runLocal(ws: Workstation, line: string): WorkstationResult {
     exitCode: 1,
   });
 
-  const result = execute(line, ws.local, { ssh, exit, logout });
+  // The notebook has git but no working copy: every git command there says so.
+  const gitLocal: ExternalCommand = (args, _stdin, state, context) => {
+    const result = git(args, state, undefined, next.remote.world.now, context.stdoutIsTTY);
+    return { state, stdout: '', stderr: '', exitCode: result.exitCode, output: result.output };
+  };
+
+  const result = execute(line, ws.local, { ssh, exit, logout, git: gitLocal });
   return {
     workstation: { ...next, local: result.state },
     output: result.output ?? chunks(result.stdout, result.stderr),

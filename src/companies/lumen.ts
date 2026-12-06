@@ -23,6 +23,14 @@ export const LUMEN = {
       initials: 'CA',
       color: '#3a7bd5',
     },
+    // Act 4: "Nico · API", the API team's backend dev (script, "Act 4 conventions").
+    nico: {
+      id: 'nico',
+      name: 'Nico',
+      title: 'API',
+      initials: 'NI',
+      color: '#2f9e6e',
+    },
   },
   sites: {
     store: 'https://lumen.example',

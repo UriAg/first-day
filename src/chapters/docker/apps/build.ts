@@ -1,0 +1,189 @@
+/**
+ * What the `RUN` steps of Lumen's Dockerfiles do in a `docker build` on prod-01, and which app a
+ * built image runs (Acts 4 and 5). Source of truth: chapters/docker/script.md, section 5, "World
+ * details for Act 4" ("The build cache", "Build times", "The images built in the day", "What v2
+ * does at runtime").
+ *
+ * The heart of the act: `npm install` without a lockfile resolves `dbpool-lite`'s `^2.3.0` to the
+ * newest version published at that moment (2.4.0 from Wednesday on), while `npm ci` installs what
+ * `package-lock.json` pins (2.3.1). An image with 2.4.0 runs the broken v2.
+ */
+import type { BuildHooks, Image, RunStepContext, RunStepResult } from '../../../simulators/docker';
+import { DBPOOL_RELEASE, LOCKED } from '../world/clone';
+
+const MB = 1_000_000;
+
+/** Versions `^` resolves to on the day for the packages of the API and the front. */
+const NEWEST: Record<string, string> = {
+  ...LOCKED,
+  pinia: '2.3.0',
+  vue: '3.5.13',
+  'vue-router': '4.5.0',
+  vite: '6.0.5',
+};
+
+const DBPOOL = 'dbpool-lite';
+
+/** The version `npm install` picks for a dependency at that moment. */
+const resolved = (name: string, now: number): string =>
+  name === DBPOOL ? (now >= DBPOOL_RELEASE ? '2.4.0' : '2.3.1') : (NEWEST[name] ?? '1.0.0');
+
+interface PackageJson {
+  name?: string;
+  version?: string;
+  dependencies?: Record<string, string>;
+  devDependencies?: Record<string, string>;
+}
+
+function readJson(text: string | undefined): PackageJson | undefined {
+  if (text === undefined) return undefined;
+  try {
+    return JSON.parse(text) as PackageJson;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Versions pinned by a lockfile (`packages["node_modules/x"].version`). */
+function lockedVersions(text: string | undefined): Record<string, string> {
+  const lock = readJson(text) as { packages?: Record<string, { version?: string }> } | undefined;
+  const out: Record<string, string> = {};
+  for (const [key, entry] of Object.entries(lock?.packages ?? {})) {
+    if (key.startsWith('node_modules/') && entry.version) {
+      out[key.slice('node_modules/'.length)] = entry.version;
+    }
+  }
+  return out;
+}
+
+/** `npm install` (resolves now) or `npm ci` (the lockfile, or fails without one). */
+function install({ command, files, workdir, now }: RunStepContext): RunStepResult {
+  const project = readJson(files[`${workdir}/package.json`]);
+  if (!project) {
+    // npm's own error without a package.json (ENOENT), short.
+    return {
+      exitCode: 254,
+      output: [{ at: 300, text: `npm error enoent Could not read package.json` }],
+      duration: 400,
+    };
+  }
+  const ci = command === 'npm ci';
+  const lockText = files[`${workdir}/package-lock.json`];
+  if (ci && lockText === undefined) {
+    return {
+      exitCode: 1,
+      output: [
+        {
+          at: 300,
+          text: 'npm error The `npm ci` command can only install with an existing package-lock.json',
+        },
+      ],
+      duration: 500,
+    };
+  }
+  const locked = ci ? lockedVersions(lockText) : {};
+  const deps = { ...(project.dependencies ?? {}), ...(project.devDependencies ?? {}) };
+  const installed: Record<string, string> = {};
+  const dirs = [`${workdir}/node_modules`];
+  for (const name of Object.keys(deps).sort()) {
+    const version = locked[name] ?? resolved(name, now);
+    const dir = `${workdir}/node_modules/${name}`;
+    if (name.startsWith('@')) dirs.push(dir.slice(0, dir.lastIndexOf('/')));
+    dirs.push(dir);
+    installed[`${dir}/package.json`] =
+      `${JSON.stringify({ name, version, main: 'index.js' }, null, 2)}\n`;
+    installed[`${dir}/index.js`] = `module.exports = {};\n`;
+  }
+  const count = Object.keys(deps).length;
+  // script gap: npm's own summary line is not captured; written as npm 10 prints it.
+  const summary = `added ${count * 17} packages, and audited ${count * 17 + 1} packages in 18s`;
+  return {
+    files: installed,
+    dirs: [...new Set(dirs)],
+    output: [
+      { at: 17_300, text: '' },
+      { at: 17_300, text: summary },
+    ],
+    duration: 17_800,
+    size: 41_200_000,
+  };
+}
+
+/** `npm run build`: the API's `tsc` or the front's `vite build`. */
+function buildApp({ files, workdir }: RunStepContext): RunStepResult {
+  const project = readJson(files[`${workdir}/package.json`]);
+  if (
+    !project ||
+    !files[`${workdir}/node_modules/${Object.keys(project.dependencies ?? {})[0]}/package.json`]
+  ) {
+    return {
+      exitCode: 127,
+      output: [{ at: 400, text: 'sh: tsc: not found' }],
+      duration: 500,
+    };
+  }
+  const name = project.name ?? 'app';
+  const front = name === 'lumen-web';
+  const script = front ? 'vite build' : 'tsc -p tsconfig.json';
+  const dist = `${workdir}/dist`;
+  const out: Record<string, string> = front
+    ? {
+        [`${dist}/index.html`]: '<!doctype html>\n<div id="app"></div>\n',
+        [`${dist}/assets/index.js`]: '(function(){"use strict";})();\n',
+      }
+    : Object.fromEntries(
+        ['main', 'worker', 'migrate', 'app.module'].map((f) => [
+          `${dist}/${f}.js`,
+          `"use strict";\n// ${f}\nObject.defineProperty(exports, "__esModule", { value: true });\n`,
+        ]),
+      );
+  return {
+    files: out,
+    dirs: front ? [dist, `${dist}/assets`] : [dist],
+    output: [
+      { at: 512, text: '' },
+      { at: 512, text: `> ${name}@${project.version ?? '1.0.0'} build` },
+      { at: 512, text: `> ${script}` },
+      { at: 512, text: '' },
+    ],
+    duration: front ? 4_300 : 8_900,
+    size: front ? 310_000 : 1_910_000,
+  };
+}
+
+/** The `dbpool-lite` version inside an image, if it has the API's dependencies. */
+export function dbpoolVersion(image: Pick<Image, 'rootfs'>): string | undefined {
+  const text = image.rootfs.files[`/app/node_modules/${DBPOOL}/package.json`];
+  return readJson(text)?.version;
+}
+
+/** The API's programs: what a container runs decides which app comes alive. */
+const apiApps = (broken: boolean): NonNullable<Image['apps']> => [
+  { cmd: ['node', 'dist/main.js'], behavior: broken ? 'api-v2' : 'api' },
+  { cmd: ['node', 'dist/worker.js'], behavior: broken ? 'worker-v2' : 'worker' },
+  // The migration tool opens its own connection, not through dbpool-lite: unaffected.
+  { cmd: ['node', 'dist/migrate.js'], behavior: 'migrations' },
+];
+
+export const lumenBuildHooks: BuildHooks = {
+  run(ctx) {
+    if (ctx.command === 'apk add --no-cache curl') {
+      return { binaries: ['curl'], duration: 1_600, size: 5_370_000 };
+    }
+    if (ctx.command === 'npm install' || ctx.command === 'npm ci') return install(ctx);
+    if (ctx.command === 'npm run build') return buildApp(ctx);
+    return undefined;
+  },
+  image(image) {
+    const files = image.rootfs.files;
+    if (files['/app/package.json'] === undefined || files['/app/dist/main.js'] === undefined) {
+      return {};
+    }
+    const version = dbpoolVersion(image);
+    // Sizes (implementation data, consistent with Act 1's): with `src`, `test` and the rest of
+    // the folder about 205 MB; a multi-stage final stage about 190 MB.
+    const whole = Object.keys(files).some((p) => p.startsWith('/app/src/'));
+    const size = (whole ? 205 : 190) * MB + Object.keys(files).length * 1_000;
+    return { apps: apiApps(version === '2.4.0'), size, contentSize: Math.round(size / 4.1) };
+  },
+};

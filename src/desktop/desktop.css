@@ -1801,3 +1801,26 @@
   cursor: pointer;
   color: #7a5200;
 }
+
+/* The act's premise, over its first mission. */
+.guide__premise {
+  margin: 0 0 12px;
+  padding: 8px 10px;
+  border-left: 3px solid #e0a526;
+  background: #fff8e6;
+  font-style: italic;
+}
+
+/* Lines a character pasted (log lines), quoted in a message. */
+.chat__quote {
+  margin: 4px 0;
+  padding: 4px 8px;
+  border-left: 3px solid #8a94a6;
+  background: rgba(0, 0, 0, 0.04);
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+  display: flex;
+  flex-direction: column;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

@@ -308,7 +308,39 @@ const IMAGES_HEADERS = {
   Digest: 'DIGEST',
 };
 
-const IMAGES_DEFAULT = 'table {{.Repository}}\t{{.Tag}}\t{{.ID}}\t{{.CreatedSince}}\t{{.Size}}';
+/**
+ * Engine 29's default `docker images` view (act4-05, act4-07, act4-08): one row per tag sorted by
+ * name, then the untagged images as `<untagged>`; sizes right-aligned; `U` when a container
+ * (in any state) uses the image.
+ */
+function imagesView(
+  world: DockerWorld,
+  rows: { image: Image; repo: string; tag: string }[],
+  noTrunc: boolean,
+): string {
+  const named = rows
+    .filter((r) => r.tag !== '<none>')
+    .map((r) => ({ ...r, name: `${r.repo}:${r.tag}` }))
+    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+  const untagged = rows
+    .filter((r) => r.tag === '<none>')
+    .map((r) => ({ ...r, name: '<untagged>' }));
+  const list = [...named, ...untagged];
+  const width = Math.max(5, ...list.map((r) => r.name.length)) + 3;
+  // TODO(reference): the ID column's width with --no-trunc in this view.
+  const idWidth = noTrunc ? 74 : 15;
+  const used = new Set(world.containers.map((c) => c.imageId));
+  const lines = [
+    `${'IMAGE'.padEnd(width)}${'ID'.padEnd(idWidth)}DISK USAGE   CONTENT SIZE   EXTRA`,
+    ...list.map(({ image, name }) => {
+      const id = noTrunc ? `sha256:${image.id}` : shortId(image.id);
+      const content = image.contentSize ?? Math.round(image.size / 4);
+      const extra = (used.has(image.id) ? 'U' : '').padEnd(5);
+      return `${name.padEnd(width)}${id.padEnd(idWidth)}${humanSize(image.size).padStart(10)}   ${humanSize(content).padStart(12)}   ${extra}`;
+    }),
+  ];
+  return lines.map((l) => l + '\n').join('');
+}
 
 function splitRef(ref: string): [string, string] {
   const colon = ref.lastIndexOf(':');
@@ -355,14 +387,18 @@ export const images: DockerCommand = (args, env, out) => {
   }
 
   const noTrunc = flagBool(flags, 'no-trunc');
+  const all = flagBool(flags, 'all');
   const rows: { image: Image; repo: string; tag: string }[] = [];
   const sorted = [...env.world.images].sort((a, b) => b.created - a.created);
   for (const image of sorted) {
+    const untagged = image.tags.length === 0;
+    // Engine 29 hides untagged images unless asked for (`-a`, `dangling=true`; act4-07).
+    if (untagged && !all && dangling !== true) continue;
     const refs = image.tags.length
       ? image.tags.map(splitRef)
       : [['<none>', '<none>'] as [string, string]];
     for (const [repo, tag] of refs) {
-      if (dangling !== undefined && dangling !== (image.tags.length === 0)) continue;
+      if (dangling !== undefined && dangling !== untagged) continue;
       if (patterns.length && !patterns.every((p) => refMatches(p, repo, tag))) continue;
       rows.push({ image, repo, tag });
     }
@@ -371,6 +407,13 @@ export const images: DockerCommand = (args, env, out) => {
   const id = (image: Image) => (noTrunc ? `sha256:${image.id}` : shortId(image.id));
   if (flagBool(flags, 'quiet')) {
     for (const row of rows) out.out(id(row.image) + '\n');
+    return 0;
+  }
+  const format = flagValue(flags, 'format');
+  if (format === undefined) {
+    out.out(imagesView(env.world, rows, noTrunc));
+    for (const row of rows)
+      out.discovered('image', row.tag === '<none>' ? row.image.id : `${row.repo}:${row.tag}`);
     return 0;
   }
   const data = rows.map(({ image, repo, tag }) => ({
@@ -382,8 +425,7 @@ export const images: DockerCommand = (args, env, out) => {
     Size: humanSize(image.size),
     Digest: '<none>',
   }));
-  if (!renderFormat(flagValue(flags, 'format') ?? IMAGES_DEFAULT, data, IMAGES_HEADERS, out))
-    return 1;
+  if (!renderFormat(format, data, IMAGES_HEADERS, out)) return 1;
   for (const row of rows)
     out.discovered('image', row.tag === '<none>' ? row.image.id : `${row.repo}:${row.tag}`);
   return 0;
@@ -659,6 +701,8 @@ export interface ComposeOptions {
   projectDirectory?: string;
   /** `--progress`: `auto` (default), `tty`, `plain` or `quiet`. */
   progress?: 'auto' | 'tty' | 'plain' | 'quiet';
+  /** `--env-file`: files read instead of the project's `.env` (relative to the current folder). */
+  envFiles?: string[];
 }
 
 /**
@@ -676,6 +720,14 @@ export function resolveCompose(
   out: Out,
 ): { project: string; dir: string; file?: { path: string; content: string } } | undefined {
   const { shell } = env;
+  for (const envFile of options.envFiles ?? []) {
+    const found = lookup(shell.fs, shell.cwd, envFile, shell.user);
+    if (!found.ok || found.node.kind !== 'file') {
+      // act4-37: the absolute path, exit 1.
+      out.err(`couldn't find env file: ${normalizePath(envFile, shell.cwd, shell.home)}\n`);
+      return undefined;
+    }
+  }
   const readFile = (path: string) => {
     const found = lookup(shell.fs, shell.cwd, path, shell.user);
     if (!found.ok || found.node.kind !== 'file')

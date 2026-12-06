@@ -308,7 +308,7 @@ These rules apply to the Prologue and to every Act 1 mission, so each mission bl
 - **Hints:**
   1. _"Cada contenedor se crea a partir de una imagen, y la imagen tiene un nombre y una etiqueta (tag). ¿De qué imagen salió el contenedor de la API?"_
   2. _"Mirá la columna IMAGE de `docker ps`. Si querés ver todas las imágenes del servidor, `docker images` (ojo: hay más de las que se usan)."_
-  3. _"`docker ps` muestra `lumen-api` con IMAGE `lumen-api:4f2a91c`: esa es la versión que corre. `docker images` muestra además `latest`, con el mismo IMAGE ID (es la misma imagen con otra etiqueta), y `9c1d2e0`, una imagen anterior que no usa ningún contenedor. La wiki dice `9c1d2e0` porque está desactualizada. La respuesta es `4f2a91c`."_
+  3. _"`docker ps` muestra `lumen-api` con IMAGE `lumen-api:4f2a91c`: esa es la versión que corre. `docker images` muestra además `latest`, con el mismo ID (es la misma imagen con otra etiqueta), y `9c1d2e0`, una imagen anterior que no usa ningún contenedor. La wiki dice `9c1d2e0` porque está desactualizada. La respuesta es `4f2a91c`."_
 - **Reactions:** none specific; the `9c1d2e0` reply carries the trap.
 - **Manual:** `image-vs-container` — _"Imagen vs contenedor"_ · `image-tags` — _"¿De dónde sale un tag?"_ · `docs-vs-system` — _"La documentación guía; el sistema manda"_.
 
@@ -631,7 +631,7 @@ Full text as the Manual shows it (Spanish, the course's voice, outside the story
 >
 > Si no escribís un tag, Docker usa `latest`. Y `latest` **no quiere decir «la más nueva»**: es un tag como cualquier otro, que apunta a lo último que alguien etiquetó así.
 >
-> **Varios tags pueden apuntar a la misma imagen.** Hoy `lumen-api:latest` y `lumen-api:4f2a91c` tienen el mismo IMAGE ID: son la misma imagen con dos nombres.
+> **Varios tags pueden apuntar a la misma imagen.** Hoy `lumen-api:latest` y `lumen-api:4f2a91c` tienen el mismo ID: son la misma imagen con dos nombres.
 >
 > **Los tags se mueven:** mañana alguien puede etiquetar otra imagen como `latest`. Por eso, para saber qué corre, mirá el contenedor, no el tag suelto.
 >
@@ -2496,7 +2496,7 @@ Full text as the Manual shows it (Spanish, the course's voice, outside the story
 
 #### `tags-sha-vs-latest` — "Tags: el commit y `latest`" _(M4.1)_
 
-> Un tag es una **etiqueta que apunta a una imagen**, nada más. Una misma imagen puede tener varias (`lumen-api:4f2a91c` y `lumen-api:latest` tienen el mismo IMAGE ID), y una etiqueta se puede mover a otra imagen en cualquier momento.
+> Un tag es una **etiqueta que apunta a una imagen**, nada más. Una misma imagen puede tener varias (`lumen-api:4f2a91c` y `lumen-api:latest` tienen el mismo ID), y una etiqueta se puede mover a otra imagen en cualquier momento.
 >
 > - **El commit como tag** (`lumen-api:b81e4d7`): cada build tiene un nombre que dice exactamente qué código lleva. En `docker ps` ves qué commit corre en producción, y para volver atrás sabés a cuál.
 > - **`latest`** no quiere decir «la última versión»: es el tag que Docker usa cuando no ponés ninguno (`-t lumen-api` es `-t lumen-api:latest`), y se mueve cada vez que alguien construye o descarga una imagen con ese tag. Hoy es la v1; después de un `docker build -t lumen-api .`, es lo que acabás de construir.

@@ -7,13 +7,14 @@
  */
 import { simulatorMessage } from '../shell';
 import { flagBool, flagValue, flagValues, parseFlags, type CommandSpec } from './args';
-import { behaviorFor, newContainer } from './daemon';
+import { behaviorFor, exitContainer, newContainer } from './daemon';
+import { containerShell, quoteArgv, runInContainer } from './exec';
 import { hexId } from './format';
 import { MIB, parseRam } from './memory';
-import type { CommandEnv, DockerCommand, Out } from './output';
+import type { CommandEnv, DockerCommand, ExecSession, Out } from './output';
 import { pullOnTimeline, withTag } from './pull';
 import { Timeline } from './timeline';
-import type { ContainerConfig, DockerWorld, PortBinding } from './types';
+import type { ContainerConfig, DockerWorld, Image, PortBinding } from './types';
 import { findImage } from './world';
 
 const RUN_SPEC: CommandSpec = {
@@ -27,6 +28,7 @@ const RUN_SPEC: CommandSpec = {
     { long: 'memory', short: 'm', value: true },
     { long: 'memory-swap', value: true },
     { long: 'rm' },
+    { long: 'entrypoint', value: true },
     // Real flags the simulator does not run yet: parsed so the message is honest.
     { long: 'interactive', short: 'i' },
     { long: 'tty', short: 't' },
@@ -37,7 +39,6 @@ const RUN_SPEC: CommandSpec = {
   ],
   unsupported: [
     'network',
-    'entrypoint',
     'env-file',
     'hostname',
     'mount',
@@ -58,7 +59,7 @@ const RUN_SPEC: CommandSpec = {
   interspersed: false,
 };
 
-const NOT_YET = ['interactive', 'tty', 'volume', 'user', 'workdir', 'label'];
+const NOT_YET = ['volume', 'user', 'workdir', 'label'];
 
 /** Docker's own minimum (daemon: `linuxMinMemory`). */
 export const MIN_MEMORY = 6 * MIB;
@@ -192,7 +193,8 @@ export const run: DockerCommand = (args, env: CommandEnv, out) => {
     return 1;
   }
   const detach = flagBool(flags, 'detach');
-  if (!detach && !env.context.stdoutIsTTY) {
+  const ownCommand = flags.operands.length > 1 || flagValue(flags, 'entrypoint') !== undefined;
+  if (!detach && !env.context.stdoutIsTTY && !ownCommand) {
     out.err(
       simulatorMessage(
         'docker run sin -d dentro de un pipe todavía no está disponible. Probá con docker run -d',
@@ -276,14 +278,52 @@ export const run: DockerCommand = (args, env: CommandEnv, out) => {
     const eq = pair.indexOf('=');
     if (eq > 0) env_.set(pair.slice(0, eq), pair.slice(eq + 1));
   }
-  const command = cmd.length ? cmd : image.config.cmd;
-  const behavior = behaviorFor(image, command);
-  if (cmd.length && !behavior) {
+  const entrypointFlag = flagValue(flags, 'entrypoint');
+  // `--entrypoint` replaces the image's ENTRYPOINT and drops its CMD (Docker's rule).
+  const entrypoint =
+    entrypointFlag === undefined
+      ? image.config.entrypoint
+      : entrypointFlag === ''
+        ? []
+        : [entrypointFlag];
+  const command = cmd.length ? cmd : entrypointFlag === undefined ? image.config.cmd : [];
+  const behavior = entrypointFlag === undefined ? behaviorFor(image, command) : undefined;
+  const interactive = flagBool(flags, 'interactive');
+  const tty = flagBool(flags, 'tty');
+  if (!behavior && (cmd.length || entrypointFlag !== undefined)) {
+    // A command of its own: the container runs it and exits (`ls`, `cat`, `npm ls`, `sh`).
+    return runCommand({
+      tl,
+      out,
+      env,
+      image,
+      name,
+      ref,
+      argv: processArgv(image, entrypoint, command),
+      config: {
+        env: [...env_].map(([k, v]) => `${k}=${v}`),
+        cmd: command,
+        entrypoint,
+        workingDir: image.config.workingDir,
+        user: image.config.user,
+        labels: { ...image.config.labels },
+        exposedPorts: [...image.config.exposedPorts],
+        ports,
+        mounts: [],
+        restartPolicy: restart.policy,
+        memoryLimit: memory,
+        ...(autoRemove ? { autoRemove } : {}),
+        networks: [{ name: 'bridge', aliases: [] }],
+      },
+      detach,
+      interactive,
+      tty,
+    });
+  }
+  if ((interactive || tty) && !behavior) {
     out.write(
       'stderr',
-      simulatorMessage(
-        `correr otro comando (${cmd.join(' ')}) en un contenedor nuevo todavía no está disponible: probá sin comando`,
-      ),
+      simulatorMessage('docker run -it sin un comando todavía no está disponible'),
       tl.now,
     );
     return 2;
@@ -343,3 +383,130 @@ export const run: DockerCommand = (args, env: CommandEnv, out) => {
   }
   return 0;
 };
+
+/**
+ * The process a container runs: ENTRYPOINT then CMD. Node's images have
+ * `docker-entrypoint.sh`, which runs the command as is when it is a program on the PATH and
+ * passes it to `node` otherwise (`docker run node:20-alpine script.js`; act4-13).
+ */
+function processArgv(image: Image, entrypoint: string[], command: string[]): string[] {
+  if (entrypoint[0] === 'docker-entrypoint.sh' && entrypoint.length === 1) {
+    const first = command[0] ?? '';
+    const program = first.slice(first.lastIndexOf('/') + 1);
+    const runsAsIs =
+      first !== '' && !first.startsWith('-') && image.rootfs.binaries.includes(program);
+    return runsAsIs ? command : ['node', ...command];
+  }
+  return [...entrypoint, ...command];
+}
+
+const SHELL_PROGRAMS = new Set(['sh', '/bin/sh', 'ash', '/bin/ash', 'bash', '/bin/bash']);
+
+interface CommandRun {
+  tl: Timeline;
+  out: Out;
+  env: CommandEnv;
+  image: Image;
+  name: string;
+  ref: string;
+  argv: string[];
+  config: ContainerConfig;
+  detach: boolean;
+  interactive: boolean;
+  tty: boolean;
+}
+
+/**
+ * A container that runs a command of its own and ends: created, started, the command runs in
+ * the image's filesystem, and the container exits with its code (`--rm` removes it). `-it` with a
+ * shell opens that shell as the container's process.
+ */
+function runCommand(run: CommandRun): number {
+  const { tl, out, env, image, argv, config } = run;
+  const program = argv[0] ?? '';
+  const base = program.slice(program.lastIndexOf('/') + 1);
+  const container = newContainer(
+    { name: run.name, image: run.ref, imageId: image.id, config },
+    tl.now,
+  );
+  tl.add(container);
+  out.discovered('container', run.name);
+  if (!image.rootfs.binaries.includes(base)) {
+    // The runtime cannot start the process: the container stays Created (removed with --rm).
+    // TODO(reference): capture on Engine 29 (`docker run --rm img nosuchprogram`).
+    if (config.autoRemove) tl.remove(container.id);
+    out.world = tl.world;
+    out.events.push(...tl.events);
+    if (run.detach) out.write('stdout', `${container.id}\n`, tl.now);
+    out.write(
+      'stderr',
+      `docker: Error response from daemon: failed to create task for container: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: exec: "${program}": executable file not found in $PATH\n\nRun 'docker run --help' for more information\n`,
+      tl.now,
+    );
+    return 127;
+  }
+  if (run.detach) out.write('stdout', `${container.id}\n`, tl.now);
+  let error: string | undefined;
+  tl.startContainer(container.id, (e) => {
+    error = e;
+  });
+  tl.run();
+  out.world = tl.world;
+  out.events.push(...tl.events);
+  if (error !== undefined) return fail(out, `Error response from daemon: ${error}`, tl.now);
+
+  const user = config.user || 'root';
+  const session: ExecSession = {
+    containerId: container.id,
+    shell: image.rootfs.shell,
+    user,
+    workdir: config.workingDir || '/',
+    env: [
+      `HOSTNAME=${container.id.slice(0, 12)}`,
+      ...config.env,
+      `HOME=${user === 'root' ? '/root' : `/home/${user}`}`,
+    ],
+    main: true,
+  };
+  const state = containerShell(out.world, session);
+  if (!state) return 1;
+  const isShell = SHELL_PROGRAMS.has(program);
+  if (isShell && !argv.includes('-c')) {
+    if (run.interactive && run.tty && !run.detach) {
+      if (!env.context.stdinIsTTY) {
+        out.write('stderr', 'the input device is not a TTY\n', tl.now);
+        return 1;
+      }
+      out.session = session;
+      return 0;
+    }
+    // Without -i the shell reads an empty stdin and exits at once.
+    const ended = exitContainer(out.world, container.id, 0);
+    out.world = ended.world;
+    out.events.push(...ended.events);
+    return 0;
+  }
+  const line = isShell ? (argv[argv.indexOf('-c') + 1] ?? '') : quoteArgv(argv);
+  const result = runInContainer(out.world, env.behaviors, session, state, line, run.tty);
+  out.world = result.world;
+  out.events.push(...result.events);
+  // What it printed is the container's log too (`docker logs` shows it afterwards).
+  const at = out.world.now;
+  const logs = result.output.flatMap((chunk) =>
+    chunk.text
+      .replace(/\n$/, '')
+      .split('\n')
+      .map((text) => ({ time: at, stream: chunk.stream, text })),
+  );
+  out.world = {
+    ...out.world,
+    containers: out.world.containers.map((c) =>
+      c.id === container.id ? { ...c, logs: [...c.logs, ...logs] } : c,
+    ),
+  };
+  const ended = exitContainer(out.world, container.id, result.exitCode);
+  out.world = ended.world;
+  out.events.push(...ended.events);
+  if (!run.detach) for (const chunk of result.output) out.write(chunk.stream, chunk.text, at);
+  return run.detach ? 0 : result.exitCode;
+}

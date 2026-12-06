@@ -8,7 +8,7 @@
 import type { Playground } from '../../engine';
 import type { DockerWorld } from '../../simulators/docker';
 import { MANUAL } from './manual';
-import { WIKI_EFFECTS } from './wiki';
+import { MVP_WIKI_EFFECTS } from './wiki';
 import { PLAYGROUND_ID } from './world/files';
 import { playgroundWorld } from './world/act3';
 
@@ -34,7 +34,7 @@ export const dockerPlayground: Playground<DockerWorld> & { id: string } = {
   manual: MANUAL.filter((e) => e.act <= 3).map((e) => e.id),
   // The whole Map: every box, the project frame, the `.env` node and Act 3's pieces.
   mapLayers: ['all', 'env-file', 'act3', 'resources'],
-  effects: WIKI_EFFECTS,
+  effects: MVP_WIKI_EFFECTS,
   notices: [PLAYGROUND_INTRO, PLAYGROUND_IDEAS],
   resetConfirm:
     '¿Volver al estado del final del Acto 3? Se pierde lo que hiciste en el Playground.',

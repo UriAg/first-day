@@ -143,7 +143,7 @@ export function Chat({ me, conversations, onOpenLink }: ChatProps) {
                   <strong>{m.author}</strong>
                   <time>{m.time}</time>
                 </div>
-                <p>{inline(m.text, onOpenLink)}</p>
+                <MessageText text={m.text} onOpenLink={onOpenLink} />
               </li>
             ))}
             {active.typing && (
@@ -210,5 +210,43 @@ function Avatar({
         />
       )}
     </span>
+  );
+}
+
+/**
+ * A message's text: inline Markdown, with lines that start with `> ` as a quote (a character
+ * pasting what they saw: log lines).
+ */
+function MessageText({
+  text,
+  onOpenLink,
+}: {
+  text: string;
+  onOpenLink?: ((url: string) => void) | undefined;
+}) {
+  const lines = text.split('\n');
+  if (!lines.some((l) => l.startsWith('> '))) return <p>{inline(text, onOpenLink)}</p>;
+  const groups: { quote: boolean; lines: string[] }[] = [];
+  for (const line of lines) {
+    const quote = line.startsWith('> ');
+    const last = groups.at(-1);
+    const body = quote ? line.slice(2) : line;
+    if (last && last.quote === quote) last.lines.push(body);
+    else groups.push({ quote, lines: [body] });
+  }
+  return (
+    <>
+      {groups.map((g, i) =>
+        g.quote ? (
+          <blockquote key={i} className="chat__quote">
+            {g.lines.map((l, j) => (
+              <span key={j}>{inline(l, onOpenLink)}</span>
+            ))}
+          </blockquote>
+        ) : (
+          <p key={i}>{inline(g.lines.join('\n'), onOpenLink)}</p>
+        ),
+      )}
+    </>
   );
 }

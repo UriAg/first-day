@@ -8,17 +8,17 @@ import { lumenBehaviors } from '../apps/lumen';
 import { BROWSER_ERRORS, browseServer, isServerUrl, parseUrl } from '../browser';
 import { MANUAL } from '../manual';
 import { PLAYGROUND_IDEAS, PLAYGROUND_INTRO, dockerPlayground } from '../playground';
-import { editedAgo, wikiEditLine, wikiSource, WIKI_EDITS, WIKI_EFFECTS } from '../wiki';
+import { editedAgo, wikiEditLine, wikiSource, WIKI_EDITS, MVP_WIKI_EFFECTS } from '../wiki';
 import { act3World } from '../world/act3';
 import { playAll, startAct3 } from './harness';
 
 describe('Wiki edits (MVP close)', () => {
   it('W1–W4 change the onboarding page, and «Última edición» counts from the last one', () => {
     const page = wikiSource(
-      WIKI_EFFECTS.map((effect, i) => ({ effect, at: 1_000 * i })),
+      MVP_WIKI_EFFECTS.map((effect, i) => ({ effect, at: 1_000 * i })),
       3_000 + 5 * 60_000,
     );
-    for (const effect of WIKI_EFFECTS) expect(page).toContain(wikiEditLine(effect));
+    for (const effect of MVP_WIKI_EFFECTS) expect(page).toContain(wikiEditLine(effect));
     expect(page).not.toContain('`9c1d2e0`');
     expect(page).not.toContain('_TODO: completar_');
     expect(page).toContain('Última edición: hace 5 minutos');
@@ -111,7 +111,7 @@ describe('Playground', () => {
   it('has every Manual entry up to Act 3, the whole Map, the Wiki updated and its strips', () => {
     expect(dockerPlayground.manual).toEqual(MANUAL.filter((e) => e.act <= 3).map((e) => e.id));
     expect(dockerPlayground.mapLayers).toContain('resources');
-    expect(dockerPlayground.effects).toEqual(WIKI_EFFECTS);
+    expect(dockerPlayground.effects).toEqual(MVP_WIKI_EFFECTS);
     expect(dockerPlayground.notices).toEqual([PLAYGROUND_INTRO, PLAYGROUND_IDEAS]);
   });
 });

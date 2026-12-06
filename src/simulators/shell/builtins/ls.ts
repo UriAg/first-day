@@ -30,13 +30,23 @@ interface Options {
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-/** `ls -l` date for recent files, in UTC: `Dec  3 10:15`. */
-export function formatDate(ms: number): string {
+/** Six months, as coreutils and BusyBox count them for `ls -l`. */
+const SIX_MONTHS = (365.2425 / 2) * 24 * 3600 * 1000;
+
+/**
+ * `ls -l` date in UTC: `Dec  3 10:15` for recent files, `Aug 14  2025` for those older than six
+ * months (or in the future) when the shell knows the time.
+ */
+export function formatDate(ms: number, now?: number): string {
   const d = new Date(ms);
   const day = String(d.getUTCDate()).padStart(2, ' ');
+  const month = MONTHS[d.getUTCMonth()] ?? '???';
+  if (now !== undefined && (now - ms > SIX_MONTHS || ms > now + 3600_000)) {
+    return `${month} ${day}  ${d.getUTCFullYear()}`;
+  }
   const hh = String(d.getUTCHours()).padStart(2, '0');
   const mm = String(d.getUTCMinutes()).padStart(2, '0');
-  return `${MONTHS[d.getUTCMonth()] ?? '???'} ${day} ${hh}:${mm}`;
+  return `${month} ${day} ${hh}:${mm}`;
 }
 
 /** Permissions like `drwxr-xr-x`, including setuid, setgid and sticky. */
@@ -77,6 +87,7 @@ export function humanSize(bytes: number): string {
 }
 
 function nlinkOf(node: FsNode): number {
+  if (node.nlink !== undefined) return node.nlink;
   if (node.kind === 'file') return 1;
   return 2 + Object.values(node.children).filter((c) => c.kind === 'dir').length;
 }
@@ -128,14 +139,26 @@ export function formatColumns(names: string[], width: number): string {
   return out;
 }
 
-function formatLong(entries: Entry[], opts: Options): string {
+/**
+ * BusyBox's `ls -l` (Alpine images): fixed columns, `%-10s %4u %-8s %-8s %9u`, then the date.
+ */
+function formatLongBusybox(entries: Entry[], opts: Options, now?: number): string {
+  return entries
+    .map(({ name, node }) => {
+      const size = opts.human ? humanSize(sizeOf(node)) : String(sizeOf(node));
+      return `${modeString(node)} ${String(nlinkOf(node)).padStart(4)} ${ownerOf(node).padEnd(8)} ${groupOf(node).padEnd(8)} ${size.padStart(9)} ${formatDate(mtimeOf(node), now)} ${name}\n`;
+    })
+    .join('');
+}
+
+function formatLong(entries: Entry[], opts: Options, now?: number): string {
   const rows = entries.map(({ name, node }) => ({
     mode: modeString(node),
     links: String(nlinkOf(node)),
     owner: ownerOf(node),
     group: groupOf(node),
     size: opts.human ? humanSize(sizeOf(node)) : String(sizeOf(node)),
-    date: formatDate(mtimeOf(node)),
+    date: formatDate(mtimeOf(node), now),
     name,
   }));
   const w = (key: 'links' | 'owner' | 'group' | 'size') =>
@@ -149,8 +172,16 @@ function formatLong(entries: Entry[], opts: Options): string {
     .join('');
 }
 
-function formatEntries(entries: Entry[], opts: Options, ctx: { tty: boolean; width: number }) {
-  if (opts.long) return formatLong(entries, opts);
+function formatEntries(
+  entries: Entry[],
+  opts: Options,
+  ctx: { tty: boolean; width: number; busybox: boolean; now?: number },
+) {
+  if (opts.long) {
+    return ctx.busybox
+      ? formatLongBusybox(entries, opts, ctx.now)
+      : formatLong(entries, opts, ctx.now);
+  }
   const names = entries.map((e) => e.name);
   if (opts.oneColumn || !ctx.tty) return names.map((n) => n + '\n').join('');
   return formatColumns(names, ctx.width);
@@ -213,6 +244,8 @@ export const ls: Builtin = (args, ctx, io) => {
   const fmt = {
     tty: ctx.stdoutIsTTY,
     width: Number.isFinite(columns) && columns > 0 ? columns : 80,
+    busybox: state.toolset === 'busybox',
+    ...(state.now !== undefined ? { now: state.now } : {}),
   };
   const operands = p.operands.length > 0 ? p.operands : ['.'];
 

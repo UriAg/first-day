@@ -104,7 +104,7 @@ export function loadProject(
   const { services, volumes } = composeServices(
     resolved.project,
     resolved.file.content,
-    projectVars(env, resolved.dir),
+    projectVars(env, resolved.dir, options.envFiles),
     resolved.dir,
     missing,
   );

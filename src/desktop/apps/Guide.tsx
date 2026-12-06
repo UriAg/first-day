@@ -38,6 +38,8 @@ interface GuideProps {
   onTab?: (tab: TabId) => void;
   /** The live map of the system, for the Mapa tab. */
   map?: ReactNode;
+  /** The act's premise, over its first mission ("Jueves. Hoy sale la v2…"). */
+  premise?: string | undefined;
   /** The act closed: its card, with what was learned and the way on. */
   actCard?: ActCard | undefined;
   /** The Playground: no mission; its strips, and the buttons to reset the server or leave. */
@@ -94,6 +96,7 @@ export function Guide({
   map,
   actCard,
   playground,
+  premise,
 }: GuideProps) {
   const [tab, setTab] = useState<TabId>('mission');
   const [entryId, setEntryId] = useState<string | undefined>(undefined);
@@ -203,6 +206,7 @@ export function Guide({
               </div>
             ) : mission ? (
               <>
+                {premise && <p className="guide__premise">{inline(premise)}</p>}
                 <p className="guide__mission-id">{mission.id}</p>
                 <h2>{mission.title}</h2>
                 <p>{inline(mission.goal)}</p>

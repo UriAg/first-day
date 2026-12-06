@@ -10,13 +10,16 @@ import {
   type OutputChunk,
   type ShellState,
 } from '../shell';
+import { git } from '../git';
+import type { BuildHooks } from './build';
 import { formatLogLine } from './commands';
 import { docker } from './docker';
 import { advanceWorldEvents } from './clock';
 import { stopAttached } from './compose-lifecycle';
-import { stopPlan } from './daemon';
+import { exitContainer, stopPlan } from './daemon';
 import { containerPrompt, containerShell, runInContainer } from './exec';
 import { dmesg, hostCurl, publishedRequest, type PublishedRequest } from './host';
+import { stepWait } from './compose-wait';
 import { Out, type ExecSession, type LogStream } from './output';
 import type { Behaviors, DockerWorld, HttpResponse, LogLine, SimEvent } from './types';
 
@@ -28,6 +31,8 @@ export interface Machine {
   sessions: { session: ExecSession; state: ShellState }[];
   /** A `logs -f` holding the terminal until Ctrl+C. */
   stream?: LogStream;
+  /** What the chapter says `RUN` steps do in `docker build`. */
+  hooks?: BuildHooks;
 }
 
 export interface RunResult {
@@ -38,8 +43,13 @@ export interface RunResult {
   events: SimEvent[];
 }
 
-export function createMachine(host: ShellState, world: DockerWorld, behaviors: Behaviors): Machine {
-  return { host, world, behaviors, sessions: [] };
+export function createMachine(
+  host: ShellState,
+  world: DockerWorld,
+  behaviors: Behaviors,
+  hooks?: BuildHooks,
+): Machine {
+  return { host, world, behaviors, sessions: [], ...(hooks ? { hooks } : {}) };
 }
 
 export function prompt(machine: Machine): string {
@@ -87,6 +97,7 @@ export function run(
         stdin,
         context,
         tty: options.tty ?? true,
+        ...(machine.hooks ? { hooks: machine.hooks } : {}),
       },
       out,
     );
@@ -112,22 +123,46 @@ export function run(
     machine.behaviors,
     events,
   );
+  // git works on the host's working copies: files in the shell's filesystem, history in the world.
+  const gitCommand: ExternalCommand = (args, _stdin, state, context) => {
+    const result = git(args, state, world.git, world.now, context.stdoutIsTTY);
+    if (result.git) world = { ...world, git: result.git };
+    return {
+      state: { ...state, fs: result.fs },
+      stdout: '',
+      stderr: '',
+      exitCode: result.exitCode,
+      output: result.output,
+    };
+  };
   const result = execute(line, machine.host, {
     curl,
     dmesg,
+    git: gitCommand,
     ...externals,
     docker: dockerCommand,
   });
-  const next: Machine = { ...machine, host: result.state, world };
+  let next: Machine = { ...machine, host: result.state, world };
   if (stream) next.stream = stream;
+  let output = result.output ?? [];
+  let exitCode = result.exitCode;
+  if (next.stream?.wait && options.tty === false) {
+    // Without a terminal (a one-shot `ssh host docker compose up --wait`) the command just takes
+    // its time: the wait runs to its end here, and its lines come at their moments.
+    const drained = drainWait(next);
+    next = drained.machine;
+    output = [...output, ...drained.output];
+    exitCode = drained.exitCode;
+    events.push(...drained.events);
+  }
   if (session) {
     const state = containerShell(world, session);
     if (state) next.sessions = [...machine.sessions, { session, state }];
   }
   return {
     machine: next,
-    output: result.output ?? [],
-    exitCode: result.exitCode,
+    output,
+    exitCode,
     clear: result.clear ?? false,
     events,
   };
@@ -138,12 +173,20 @@ function runNested(machine: Machine, top: Machine['sessions'][number], line: str
   const sessions = machine.sessions.slice(0, -1);
   if (!result.exited) sessions.push({ session: top.session, state: result.state });
   const clear = result.clear ?? false;
+  let world = result.world;
+  const events = [...result.events];
+  if (result.exited && top.session.main) {
+    // The shell was the container's process: the container exits with it.
+    const exited = exitContainer(world, top.session.containerId, result.exitCode);
+    world = exited.world;
+    events.push(...exited.events);
+  }
   return {
-    machine: { ...machine, world: result.world, sessions },
+    machine: { ...machine, world, sessions },
     output: result.output,
     exitCode: result.exitCode,
     clear,
-    events: result.events,
+    events,
   };
 }
 
@@ -157,6 +200,11 @@ export function interrupt(machine: Machine): Machine {
   const { stream } = machine;
   if (!stream) return machine;
   if (stream.closing) return machine;
+  if (stream.wait) {
+    // Compose stops waiting and exits 130; the containers stay as they are (act4-41).
+    const ended = endStream(machine);
+    return { ...ended, host: { ...ended.host, lastExit: 130 } };
+  }
   if (stream.attached) {
     const id = stream.attached;
     const c = machine.world.containers.find((x) => x.id === id);
@@ -200,6 +248,19 @@ export function poll(machine: Machine): { machine: Machine; output: OutputChunk[
   const { stream } = machine;
   if (!stream) return { machine, output: [] };
   if (stream.closing) return { machine: endStream(machine), output: stream.closing };
+  if (stream.wait) {
+    const step = stepWait(machine.world, stream.wait);
+    const output = step.output.map(({ stream: s, text }) => ({ stream: s, text }));
+    if (step.state.exitCode === undefined) {
+      return { machine: { ...machine, stream: { ...stream, wait: step.state } }, output };
+    }
+    // The command ends: `$?` is its exit code.
+    const ended = endStream(machine);
+    return {
+      machine: { ...ended, host: { ...ended.host, lastExit: step.state.exitCode } },
+      output,
+    };
+  }
   const fresh: { line: LogLine; prefix: string }[] = [];
   const sources: LogStream['sources'] = [];
   const exited: string[] = [];
@@ -281,4 +342,29 @@ export function worldRequest(
     'outside',
   );
   return { world: result.world, response: result.response, events: result.events };
+}
+
+/** Longest a wait without a terminal is followed (Compose would wait forever). */
+const DRAIN_LIMIT = 15 * 60 * 1000;
+const DRAIN_STEP = 250;
+
+/** Runs a `compose up --wait` stream to its end, advancing the world. */
+function drainWait(machine: Machine): {
+  machine: Machine;
+  output: OutputChunk[];
+  exitCode: number;
+  events: SimEvent[];
+} {
+  let current = machine;
+  const output: OutputChunk[] = [];
+  const events: SimEvent[] = [];
+  const start = machine.world.now;
+  while (current.stream?.wait && current.world.now - start < DRAIN_LIMIT) {
+    const advanced = advanceWorldEvents(current.world, current.behaviors, DRAIN_STEP);
+    events.push(...advanced.events);
+    const polled = poll({ ...current, world: advanced.world });
+    for (const chunk of polled.output) output.push({ ...chunk, at: advanced.world.now });
+    current = polled.machine;
+  }
+  return { machine: current, output, exitCode: current.host.lastExit ?? 0, events };
 }

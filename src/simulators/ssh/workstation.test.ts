@@ -199,3 +199,22 @@ describe('Tab on the notebook', () => {
     expect(complete(ws, 'docker logs demo-j')?.word).toBe('demo-job');
   });
 });
+
+describe('session state', () => {
+  it('export lasts for the SSH session: a new ssh starts without it', () => {
+    let ws = run(start(), 'ssh srv-01').workstation;
+    ws = run(ws, 'export API_TAG=c5a09f3').workstation;
+    expect(text(run(ws, 'echo $API_TAG'))).toBe('c5a09f3\n');
+    ws = run(ws, 'exit').workstation;
+    ws = run(ws, 'ssh srv-01').workstation;
+    expect(text(run(ws, 'echo "[$API_TAG]"'))).toBe('[]\n');
+  });
+
+  it('git on the notebook: there is no working copy there', () => {
+    const r = run(start(), 'git log');
+    expect(text(r, 'stderr')).toBe(
+      'fatal: not a git repository (or any of the parent directories): .git\n',
+    );
+    expect(r.exitCode).toBe(128);
+  });
+});

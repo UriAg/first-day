@@ -8,7 +8,10 @@
  * The engine records each effect in the transcript; whoever owns the server's files applies it
  * there, with the server's time as the file's new modification time.
  */
-import type { DirNode, FsNode, VirtualFS } from '../../../simulators/shell';
+import { removeNode, type DirNode, type FsNode, type VirtualFS } from '../../../simulators/shell';
+import type { DockerWorld } from '../../../simulators/docker';
+import { pushCommit } from '../../../simulators/git';
+import { API_DIR, PUSHED, REMOTE } from './clone';
 import { raiseWorkerMemory } from './files';
 
 /** The new payment provider key (M2.3) and mail password (challenge). Fictional demo values. */
@@ -42,7 +45,37 @@ export const WORLD_EFFECTS: Record<string, FileEdit> = {
    * "World details for Act 3", `compose.yaml`).
    */
   'compose.worker-memory': { path: COMPOSE_PATH, edit: raiseWorkerMemory },
+  /**
+   * Act 5: Lucía writes the version in `.env` (script, section 5, "`.env` is not touched in Act
+   * 4"): `c5a09f3` at M5.1's start, back to `4f2a91c` at M5.2's question 2, `d2f6b18` at the
+   * challenge's tag question.
+   */
+  'env.api-tag-c5a09f3': { path: ENV_PATH, edit: (c) => setVar(c, 'API_TAG', 'c5a09f3') },
+  'env.api-tag-4f2a91c': { path: ENV_PATH, edit: (c) => setVar(c, 'API_TAG', '4f2a91c') },
+  'env.api-tag-d2f6b18': { path: ENV_PATH, edit: (c) => setVar(c, 'API_TAG', 'd2f6b18') },
 };
+
+/** Lucía's August `.env` in the clone, deleted at Act 4's close. */
+export const STRAY_ENV_PATH = `${API_DIR}/.env`;
+
+/** Effects that remove a file of the server. */
+const REMOVALS: Record<string, string> = { 'clone.remove-env': STRAY_ENV_PATH };
+
+/**
+ * Effects on the Docker world, not on the disk: Nico pushes a commit to the remote (the clone
+ * gets it with `git pull`). Script: end of M4.2 (`c5a09f3`) and end of M5.3 (`d2f6b18`).
+ */
+const PUSHES: Record<string, string> = {
+  'git.push-c5a09f3': PUSHED.fix,
+  'git.push-d2f6b18': PUSHED.lockfile,
+};
+
+/** Applies a world effect to the Docker world (Nico's pushes); others leave it unchanged. */
+export function applyWorldEffect(world: DockerWorld, effect: string): DockerWorld {
+  const sha = PUSHES[effect];
+  if (sha === undefined || !world.git) return world;
+  return { ...world, git: pushCommit(world.git, REMOTE, sha) };
+}
 
 /** The file's content in a filesystem, or undefined. */
 export function readFile(fs: VirtualFS, path: string): string | undefined {
@@ -58,6 +91,8 @@ export function readFile(fs: VirtualFS, path: string): string | undefined {
  * file's content edited and its mtime set to `now`. Unknown effects and missing files: unchanged.
  */
 export function applyEffect(fs: VirtualFS, effect: string, now: number): VirtualFS {
+  const removed = REMOVALS[effect];
+  if (removed !== undefined) return removeNode(fs, removed);
   const edit = WORLD_EFFECTS[effect];
   if (!edit) return fs;
   const parts = edit.path.split('/').filter(Boolean);

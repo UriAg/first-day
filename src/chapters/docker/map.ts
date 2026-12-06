@@ -18,6 +18,8 @@
  * - Act 3 (layer `act3`; all of it at once with `resources`): see map3.ts, and the worker's
  *   envelope against `compose.yaml` (mapEnvelope.ts). Each Browser load animates the notebook →
  *   the port it went to → the container.
+ * - Acts 4 and 5 (layers `act4`/`images` and `act5`/`deploy`): see map4.ts. An image with no tag
+ *   keeps its box, "sin nombre".
  */
 import type { Behaviors, Container, DockerWorld } from '../../simulators/docker';
 import type {
@@ -33,6 +35,7 @@ import { lumenBehaviors } from './apps/lumen';
 import type { LumenEvent } from './events';
 import { act3Envelope, envelopes, type MapProgress } from './mapEnvelope';
 import { act3Pieces } from './map3';
+import { act4Pieces } from './map4';
 
 const COLUMN = 206;
 const ROW = { images: 0, containers: 210, volumes: 420 };
@@ -210,7 +213,7 @@ export function lumenMap({
     nodes.push({
       id: imageNodeId(image.id),
       kind: 'image',
-      label: repo,
+      label: image.tags.length ? repo : 'sin nombre',
       detail: `${tags || '<none>'} · ${image.id.replace('sha256:', '').slice(0, 12)}`,
       tone: users.length ? 'ok' : 'muted',
       ...(users.length ? {} : { note: 'sin contenedores' }),
@@ -465,6 +468,13 @@ export function lumenMap({
     }
   }
 
+  const versionCards = act4Pieces(
+    { world, events, layers, progress, envFile, composeFile },
+    nodes,
+    edges,
+    frames,
+  );
+
   if (layers.has('act3') || layers.has('resources')) {
     act3Pieces(
       { world, events, progress, behaviors, all: layers.has('resources') },
@@ -478,6 +488,7 @@ export function lumenMap({
   const worker =
     progress && composeFile !== undefined ? act3Envelope(world, progress, composeFile) : null;
   if (worker) cards.push(worker);
+  cards.push(...versionCards.filter((v) => !cards.some((c) => c.node === v.node)));
   return {
     nodes,
     edges,

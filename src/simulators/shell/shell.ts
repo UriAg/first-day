@@ -4,14 +4,14 @@
  */
 import { cat } from './builtins/cat';
 import { cd, clear, echo, help, history, hostname, pwd, whoami } from './builtins/basic';
-import { env, printenv } from './builtins/env';
+import { env, exportBuiltin, printenv, unset } from './builtins/env';
 import { grep } from './builtins/grep';
 import { head, tail } from './builtins/headtail';
 import { ls } from './builtins/ls';
 import { Io, simulatorMessage, type Builtin, type CommandContext } from './command';
-import { expandWords } from './expand';
-import { FS_ERROR_TEXT, canAccess, lookup, normalizePath } from './fs';
-import { parse, type Pipeline } from './tokenizer';
+import { expandWord, expandWords, type Substitute } from './expand';
+import { FS_ERROR_TEXT, canAccess, lookup, normalizePath, without } from './fs';
+import { parse, type Pipeline, type SimpleCommand, type Word } from './tokenizer';
 import type { ExternalCommand, ShellResult, ShellState, VirtualFS } from './types';
 
 const BUILTINS = new Map<string, Builtin>([
@@ -30,6 +30,8 @@ const BUILTINS = new Map<string, Builtin>([
   ['clear', clear],
   ['history', history],
   ['help', help],
+  ['export', exportBuiltin],
+  ['unset', unset],
 ]);
 
 /** Names of the builtins, for Tab completion. */
@@ -55,7 +57,6 @@ const NOT_SIMULATED = new Set([
   'diff',
   'du',
   'exit',
-  'export',
   'file',
   'find',
   'free',
@@ -92,7 +93,6 @@ const NOT_SIMULATED = new Set([
   'type',
   'uname',
   'uniq',
-  'unset',
   'vi',
   'vim',
   'wc',
@@ -214,14 +214,7 @@ function runPipeline(
       externals,
     };
 
-    const expanded = expandWords(command.words, state);
-    let outcome: PipelineOutcome;
-    if (!expanded.ok) {
-      cmdIo.err(expanded.error.message + '\n');
-      outcome = { state, exitCode: expanded.error.exitCode, clear: false };
-    } else {
-      outcome = runCommand(expanded.fields, ctx, cmdIo);
-    }
+    const outcome = runSimple(command, ctx, cmdIo);
 
     let piped = '';
     for (const chunk of cmdIo.chunks) {
@@ -240,6 +233,114 @@ function runPipeline(
   });
 
   return last;
+}
+
+/** A `$(…)` runs the line in a copy of the shell: its stdout is the value, stderr goes out. */
+function substitution(ctx: CommandContext, io: Io): Substitute {
+  return (line) => {
+    const result = execute(line, { ...ctx.state, history: ctx.state.history }, ctx.externals);
+    for (const chunk of result.output ?? []) {
+      if (chunk.stream === 'stderr') io.write('stderr', chunk.text, chunk.at);
+    }
+    return result.stdout;
+  };
+}
+
+/** An assignment's value: expanded without word splitting. */
+function expandValue(word: Word, state: ShellState, substitute: Substitute) {
+  const quoted: Word = {
+    segments: word.segments.map((s) => (s.kind === 'tilde' ? s : { ...s, quoted: true })),
+  };
+  const result = expandWord(quoted, state, substitute);
+  return result.ok ? { ok: true as const, value: result.fields.join(' ') } : result;
+}
+
+/** Sets a shell variable: in the environment if it is exported, as a local if not. */
+export function setVariable(state: ShellState, name: string, value: string): ShellState {
+  if (Object.hasOwn(state.env, name)) return { ...state, env: { ...state.env, [name]: value } };
+  return { ...state, locals: { ...state.locals, [name]: value } };
+}
+
+/**
+ * Assignments, redirections and expansion of one simple command, then the command. Like bash,
+ * redirections are applied left to right before it runs: the first that fails stops it.
+ */
+function runSimple(command: SimpleCommand, ctx: CommandContext, io: Io): PipelineOutcome {
+  const { state } = ctx;
+  const substitute = substitution(ctx, io);
+  const assigned: [string, string][] = [];
+  for (const a of command.assignments ?? []) {
+    const value = expandValue(a.value, state, substitute);
+    if (!value.ok) {
+      io.err(value.error.message + '\n');
+      return { state, exitCode: value.error.exitCode, clear: false };
+    }
+    assigned.push([a.name, value.value]);
+  }
+  let stdin = ctx.stdin;
+  for (const r of command.redirects ?? []) {
+    const target = expandWords([r.target], state, substitute);
+    if (!target.ok) {
+      io.err(target.error.message + '\n');
+      return { state, exitCode: target.error.exitCode, clear: false };
+    }
+    const [name = '', ...extra] = target.fields;
+    if (extra.length || name === '') {
+      io.err(`bash: ${name || '""'}: ambiguous redirect\n`);
+      return { state, exitCode: 1, clear: false };
+    }
+    const found = lookup(state.fs, state.cwd, name, state.user);
+    if (r.op === '<') {
+      if (!found.ok) {
+        io.err(`bash: ${name}: ${FS_ERROR_TEXT[found.error]}\n`);
+        return { state, exitCode: 1, clear: false };
+      }
+      if (found.node.kind === 'dir') {
+        io.err(`bash: ${name}: Is a directory\n`);
+        return { state, exitCode: 1, clear: false };
+      }
+      if (!canAccess(found.node, state.user, 'r')) {
+        io.err(`bash: ${name}: Permission denied\n`);
+        return { state, exitCode: 1, clear: false };
+      }
+      stdin = found.node.content;
+      continue;
+    }
+    if (found.ok && found.node.kind === 'dir') {
+      io.err(`bash: ${name}: Is a directory\n`);
+      return { state, exitCode: 1, clear: false };
+    }
+    io.err(
+      simulatorMessage(
+        'escribir en archivos con > todavía no está disponible en esta terminal: no se ejecutó',
+      ),
+    );
+    return { state, exitCode: 2, clear: false };
+  }
+
+  const expanded = expandWords(command.words, state, substitute);
+  if (!expanded.ok) {
+    io.err(expanded.error.message + '\n');
+    return { state, exitCode: expanded.error.exitCode, clear: false };
+  }
+  if (expanded.fields.length === 0) {
+    // Only assignments: they set shell variables for the rest of the session.
+    let next = state;
+    for (const [name, value] of assigned) next = setVariable(next, name, value);
+    return { state: next, exitCode: 0, clear: false };
+  }
+  // `NAME=value command`: the variables are in the command's environment, for that command only.
+  const withEnv: ShellState = assigned.length
+    ? { ...state, env: { ...state.env, ...Object.fromEntries(assigned) } }
+    : state;
+  const outcome = runCommand(expanded.fields, { ...ctx, state: withEnv, stdin }, io);
+  if (!assigned.length) return outcome;
+  let env = { ...outcome.state.env };
+  for (const [name] of assigned) {
+    if (Object.hasOwn(state.env, name)) env[name] = state.env[name] as string;
+    else env = without(env, name);
+  }
+  return { ...outcome, state: { ...outcome.state, env } };
 }
 
 function runCommand(fields: string[], ctx: CommandContext, io: Io): PipelineOutcome {

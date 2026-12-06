@@ -136,13 +136,60 @@ const logAll = (ctx: AppContext, lines: LogLine[]) => {
   for (const line of lines) ctx.log(line.text, line.stream, line.time);
 };
 
+/**
+ * Another container answers to `host` on one of this container's networks (Docker's DNS): the
+ * API started by hand with `docker run`, outside `lumen_default`, cannot resolve `db`.
+ */
+function resolves(ctx: AppContext, host: string): boolean {
+  const mine = new Set(ctx.container.config.networks.map((n) => n.name));
+  return ctx.world.containers.some(
+    (c) =>
+      c.id !== ctx.container.id &&
+      c.state.status === 'running' &&
+      c.config.networks.some((n) => mine.has(n.name) && n.aliases.includes(host)),
+  );
+}
+
+/** How often the API's pool retries a database it cannot reach (Acts 4 and 5). */
+export const DB_RETRY_EVERY = 5_000;
+
+/** The pool's error line: v2's `ECONNREFUSED 127.0.0.1:3306`, or `ENOTFOUND db` outside the network. */
+export const dbErrorLine = (time: number, error: string): string =>
+  nestLine(time, 'Database', error, 'ERROR');
+
+/** The start-up without the "Connected to MySQL" line (it never connected). */
+const startWithoutDb = (t: number): LogLine[] =>
+  apiStartLogs(t).filter((l) => !l.text.includes('Connected to MySQL'));
+
+/** Retries every 5 s since the start, each one logged as an error on stderr. */
+function retryLines(ctx: AppContext, from: number, to: number, error: string): void {
+  const start = ctx.container.state.startedAt;
+  const first = Math.max(
+    start + DB_RETRY_EVERY,
+    start + Math.ceil((from - start) / DB_RETRY_EVERY) * DB_RETRY_EVERY,
+  );
+  for (let t = first; t < to; t += DB_RETRY_EVERY) {
+    if (t >= from) ctx.log(dbErrorLine(t, error), 'stderr', t);
+  }
+}
+
 const api: AppBehavior = {
   listens: [3000],
   // NestJS's shutdown hooks: it exits cleanly on SIGTERM, well before Docker's timeout.
   stop: { after: 400, exitCode: 0 },
   onStart(ctx) {
+    if (!resolves(ctx, 'db')) {
+      // Started by hand, outside Lumen's network (script, Act 4: "Running the app by hand").
+      // script gap: only `getaddrinfo ENOTFOUND db` is given; logged like v2's pool errors.
+      logAll(ctx, startWithoutDb(ctx.world.now + API_LOGS_AFTER));
+      ctx.setMemo('noDb', true);
+      return { readyAfter: API_READY_AFTER, memory: API_START_MEMORY };
+    }
     logAll(ctx, apiStartLogs(ctx.world.now + API_LOGS_AFTER));
     return { readyAfter: API_READY_AFTER, memory: API_START_MEMORY };
+  },
+  onTick(ctx, from, to) {
+    if (ctx.memo('noDb')) retryLines(ctx, from, to, 'getaddrinfo ENOTFOUND db');
   },
   usage: (ctx) => steady(ctx, 118.4 * MIB, 0.4, 7, 1),
   onHttp(ctx, req) {
@@ -157,6 +204,43 @@ const api: AppBehavior = {
       ctx.redis('redis')?.rpush(EMAIL_QUEUE, emailItem(order));
     }
     return result.response;
+  },
+};
+
+// --- v2 with dbpool-lite 2.4.0 (Act 5): the pool ignores `host` and goes to 127.0.0.1 ---
+
+const V2_DB_ERROR = 'connect ECONNREFUSED 127.0.0.1:3306';
+
+/**
+ * The broken v2 (`c5a09f3`, `dbpool-lite` 2.4.0): the usual start-up, then every 5 s the pool's
+ * `ECONNREFUSED 127.0.0.1:3306`. It listens on 3000, but everything that needs the database
+ * answers 500 and `/health` 503, so the healthcheck fails from its first probe (script, "What v2
+ * does at runtime"). `DB_HOST` is still `db`: the library ignores it.
+ */
+const apiV2: AppBehavior = {
+  ...api,
+  onStart(ctx) {
+    logAll(ctx, startWithoutDb(ctx.world.now + API_LOGS_AFTER));
+    return { readyAfter: API_READY_AFTER, memory: API_START_MEMORY };
+  },
+  onTick(ctx, from, to) {
+    retryLines(ctx, from, to, V2_DB_ERROR);
+  },
+  onHttp(ctx, req) {
+    if (req.path === '/health') return json(503, { status: 'error', database: 'down' });
+    const ms = 1 + Math.floor(noise(ctx.world.now) * 3);
+    const known =
+      (req.method === 'GET' && /^\/products(\/\d+)?$/.test(req.path)) ||
+      (req.method === 'POST' && req.path === '/checkout');
+    const status = known ? 500 : 404;
+    ctx.log(nestLine(ctx.world.now, 'HTTP', `${req.method} ${req.path} ${status} ${ms}ms`));
+    return known
+      ? json(500, INTERNAL_ERROR)
+      : json(404, {
+          message: `Cannot ${req.method} ${req.path}`,
+          error: 'Not Found',
+          statusCode: 404,
+        });
   },
 };
 
@@ -422,6 +506,25 @@ const worker: AppBehavior = {
   },
 };
 
+/**
+ * The worker on v2: the same pool error every 5 s, and no emails (they wait in `queue:emails` and
+ * go out after the rollback).
+ */
+const workerV2: AppBehavior = {
+  usage: (ctx) => ({
+    memory: WORKER_IDLE,
+    cpu: 0.2 + noise(Math.floor(ctx.world.now / 1000)) * 0.4,
+    pids: 7,
+  }),
+  onStart(ctx) {
+    logAll(ctx, workerStartLogs(ctx.world.now));
+    return undefined;
+  },
+  onTick(ctx, from, to) {
+    retryLines(ctx, from, to, V2_DB_ERROR);
+  },
+};
+
 // --- migrations, redis and db: their start-up (the job also ends) ---
 
 const migrations: AppBehavior = {
@@ -451,8 +554,10 @@ const db: AppBehavior = {
 
 export const lumenBehaviors: Behaviors = {
   api,
+  'api-v2': apiV2,
   web,
   worker,
+  'worker-v2': workerV2,
   migrations,
   redis,
   db,

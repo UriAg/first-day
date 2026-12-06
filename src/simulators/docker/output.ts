@@ -1,5 +1,7 @@
 /** What a docker command produces. Commands are pure: they return a new world. */
 import type { ExternalContext, OutputChunk, ShellState } from '../shell';
+import type { BuildHooks } from './build';
+import type { WaitState } from './compose-wait';
 import type { Behaviors, DockerWorld, EntityKind, SimEvent } from './types';
 
 /**
@@ -26,6 +28,8 @@ export interface LogStream {
    * "Gracefully stopping..."). A source that exits prints `<name> exited with code N`.
    */
   compose?: { project: string; tty: boolean; columns: number };
+  /** `docker compose up --wait`: following the containers until they are ready. */
+  wait?: WaitState;
   /** Printed at the next poll, which ends the stream (what a Ctrl+C produced). */
   closing?: { stream: 'stdout' | 'stderr'; text: string }[];
 }
@@ -37,6 +41,11 @@ export interface ExecSession {
   user: string;
   workdir: string;
   env: string[];
+  /**
+   * The shell is the container's main process (`docker run -it img sh`): when it exits, the
+   * container stops with its exit code (and `--rm` removes it).
+   */
+  main?: boolean;
 }
 
 export interface CommandEnv {
@@ -48,6 +57,8 @@ export interface CommandEnv {
   context: ExternalContext;
   /** A terminal is attached to the session (false in a one-shot `ssh host command`). */
   tty: boolean;
+  /** What the chapter says `RUN` steps do in a build (`docker build`). */
+  hooks?: BuildHooks;
 }
 
 export class Out {

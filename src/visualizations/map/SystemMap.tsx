@@ -17,6 +17,7 @@ import {
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { boxHeight, boxWidth } from '../../engine/mapModel';
 import type { MapEdge, MapEnvelope, MapEnvelopeRow, MapModel, MapNode } from '../../engine';
 import './map.css';
 
@@ -27,14 +28,15 @@ const BOX = { width: 176, height: 112 };
  * Every box has a fixed size and declares its handles, so edges are drawn without measuring the
  * DOM (inside a window that opens, minimizes and animates, measuring is unreliable).
  */
-const BOX_HANDLES: NodeHandle[] = [
-  { id: 't', type: 'target', position: Position.Top, x: BOX.width / 2, y: 0 },
-  { id: 'l', type: 'target', position: Position.Left, x: 0, y: BOX.height / 2 },
-  { id: 'bt', type: 'target', position: Position.Bottom, x: BOX.width / 2, y: BOX.height },
-  { id: 'b', type: 'source', position: Position.Bottom, x: BOX.width / 2, y: BOX.height },
-  { id: 'r', type: 'source', position: Position.Right, x: BOX.width, y: BOX.height / 2 },
-  { id: 'ts', type: 'source', position: Position.Top, x: BOX.width / 2, y: 0 },
+const handlesFor = (height: number, width: number = BOX.width): NodeHandle[] => [
+  { id: 't', type: 'target', position: Position.Top, x: width / 2, y: 0 },
+  { id: 'l', type: 'target', position: Position.Left, x: 0, y: height / 2 },
+  { id: 'bt', type: 'target', position: Position.Bottom, x: width / 2, y: height },
+  { id: 'b', type: 'source', position: Position.Bottom, x: width / 2, y: height },
+  { id: 'r', type: 'source', position: Position.Right, x: width, y: height / 2 },
+  { id: 'ts', type: 'source', position: Position.Top, x: width / 2, y: 0 },
 ];
+const BOX_HANDLES = handlesFor(BOX.height);
 const FRAME_PADDING = { network: 22, project: 52, host: 80 };
 /** Which sides an edge leaves and enters by. */
 const ROUTES = {
@@ -82,13 +84,14 @@ const KIND_LABEL: Record<MapNode['kind'], string> = {
   volume: 'Volumen',
   file: 'Archivo',
   external: 'Servicio externo',
+  layers: 'Capas',
 };
 
 function BoxNode({ data }: NodeProps<Node<BoxData>>) {
   const { node, highlight } = data;
   return (
     <div
-      className={`map-box map-box--${node.kind} map-box--${node.tone ?? 'ok'}${highlight ? ' map-box--highlight' : ''}${node.blink ? ' map-box--blink' : ''}${node.meter ? ' map-box--metered' : ''}${node.countdown ? ' map-box--counting' : ''}`}
+      className={`map-box map-box--${node.kind} map-box--${node.tone ?? 'ok'}${highlight ? ' map-box--highlight' : ''}${node.blink ? ' map-box--blink' : ''}${node.meter ? ' map-box--metered' : ''}${node.countdown ? ' map-box--counting' : ''}${node.struck ? ' map-box--struck' : ''}`}
       aria-label={`${KIND_LABEL[node.kind]} ${node.label}`}
     >
       <Handle id="t" type="target" position={Position.Top} isConnectable={false} />
@@ -117,6 +120,7 @@ function BoxNode({ data }: NodeProps<Node<BoxData>>) {
         </span>
       )}
       {node.note && <span className="map-box__note">{node.note}</span>}
+      {node.stack && <Stack bars={node.stack} />}
       {node.meter && <Meter meter={node.meter} />}
       {node.countdown && (
         <span className="map-box__countdown" role="timer">
@@ -137,6 +141,28 @@ function BoxNode({ data }: NodeProps<Node<BoxData>>) {
       <Handle id="r" type="source" position={Position.Right} isConnectable={false} />
       <Handle id="ts" type="source" position={Position.Top} isConnectable={false} />
     </div>
+  );
+}
+
+/** An image's layers, newest on top (as `docker history` lists them). */
+function Stack({ bars }: { bars: NonNullable<MapNode['stack']> }) {
+  return (
+    <ol className="map-stack" reversed>
+      {[...bars].reverse().map((bar, i) => (
+        <li
+          key={`${bars.length - i}-${bar.label}`}
+          className={`map-stack__bar map-stack__bar--${bar.tone ?? 'ok'}`}
+          title={[bar.label, bar.note, bar.chip].filter(Boolean).join(' · ')}
+        >
+          <span className="map-stack__label">{bar.label}</span>
+          {bar.chip ? (
+            <span className="map-stack__chip">{bar.chip}</span>
+          ) : (
+            bar.note && <span className="map-stack__note">{bar.note}</span>
+          )}
+        </li>
+      ))}
+    </ol>
   );
 }
 
@@ -381,8 +407,8 @@ function frameNodes(model: MapModel): Node<FrameData>[] {
     const pad = FRAME_PADDING[frame.kind];
     const minX = Math.min(...members.map((n) => n.x)) - pad;
     const minY = Math.min(...members.map((n) => n.y)) - pad - 14;
-    const maxX = Math.max(...members.map((n) => n.x)) + BOX.width + pad;
-    const maxY = Math.max(...members.map((n) => n.y)) + BOX.height + pad;
+    const maxX = Math.max(...members.map((n) => n.x + boxWidth(n))) + pad;
+    const maxY = Math.max(...members.map((n) => n.y + boxHeight(n))) + pad;
     return [
       {
         id: `frame:${frame.id}`,
@@ -461,10 +487,10 @@ export function SystemMap({ model, emptyText }: SystemMapProps) {
           type: 'box',
           position: { x: n.x, y: n.y },
           data: highlightKey.split(',').includes(n.id) ? { node: n, highlight: true } : { node: n },
-          width: BOX.width,
-          height: BOX.height,
-          measured: { ...BOX },
-          handles: BOX_HANDLES,
+          width: boxWidth(n),
+          height: boxHeight(n),
+          measured: { width: boxWidth(n), height: boxHeight(n) },
+          handles: n.stack ? handlesFor(boxHeight(n), boxWidth(n)) : BOX_HANDLES,
           draggable: false,
           selectable: false,
         })),

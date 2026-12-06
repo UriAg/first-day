@@ -578,7 +578,7 @@ describe('M1.6 — Adentro del contenedor', () => {
       ASK,
     ]);
     expect(isOpen(play)).toBe(false);
-    expect(pending(play)?.question.disabledText).toBe(
+    expect(pending(play)?.disabledText).toBe(
       'Vas a poder responder cuando lo hayas mirado desde adentro del contenedor.',
     );
   });

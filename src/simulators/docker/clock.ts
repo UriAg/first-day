@@ -62,22 +62,52 @@ function probeUrl(test: string[]): { host: string; port: number; path: string } 
   return { host: match[1] ?? 'localhost', port: Number(match[2] ?? 80), path: match[3] ?? '/' };
 }
 
+/** curl's progress meter without a terminal, as the probe's output keeps it (act4-29). */
+const CURL_METER =
+  '  % Total    % Received % Xferd  Average Speed  Time    Time    Time   Current\n' +
+  '                                 Dload  Upload  Total   Spent   Left   Speed\n';
+
+/** The meter line of a request that got nothing. */
+const NOTHING = '\r  0      0   0      0   0      0      0      0                              0\n';
+
+interface ProbeResult {
+  ok: boolean;
+  exitCode: number;
+  output: string;
+}
+
 /** One probe. Default: the healthcheck's `curl` answered below 400 (what `curl -f` checks). */
-function probe(world: DockerWorld, behaviors: Behaviors, c: Container): boolean {
+function probe(world: DockerWorld, behaviors: Behaviors, c: Container): ProbeResult {
   const behavior = c.behavior ? behaviors[c.behavior] : undefined;
   if (behavior?.onHealthcheck) {
     // A probe only reads: whatever the app would change is dropped.
-    return behavior.onHealthcheck(bindContext({ world }, behaviors, c, () => world.now).ctx);
+    const ok = behavior.onHealthcheck(bindContext({ world }, behaviors, c, () => world.now).ctx);
+    return { ok, exitCode: ok ? 0 : 1, output: '' };
   }
   const url = probeUrl(c.config.healthcheck?.test ?? []);
   // A test the simulator cannot run is taken as passing (see simplifications.md).
-  if (!url) return true;
+  if (!url) return { ok: true, exitCode: 0, output: '' };
   const result = httpRequest(world, behaviors, c, url.host, url.port, {
     method: 'GET',
     path: url.path,
   });
-  return result.response !== null && result.response.status < 400;
+  const response = result.response;
+  if (response === null) {
+    const error = `curl: (7) Failed to connect to ${url.host} port ${url.port} after 0 ms: Couldn't connect to server\n`;
+    return { ok: false, exitCode: 7, output: CURL_METER + NOTHING + error };
+  }
+  if (response.status >= 400) {
+    const error = `curl: (22) The requested URL returned error: ${response.status}\n`;
+    return { ok: false, exitCode: 22, output: CURL_METER + NOTHING + error };
+  }
+  // TODO(reference): a passing probe's output (meter at 100% and the body).
+  const size = String(response.body.length).padStart(6);
+  const meter = `\r100 ${size} 100 ${size}   0      0      0      0                              0\n`;
+  return { ok: true, exitCode: 0, output: CURL_METER + meter + response.body };
 }
+
+/** Docker keeps the last five probes in `State.Health.Log`. */
+const HEALTH_LOG_SIZE = 5;
 
 /**
  * Applies what happens at `time`: scheduled restarts, processes that end (their own exit or the
@@ -117,15 +147,31 @@ function happenAt(
       continue;
     }
     if (nextProbe(live, time - 1) === time) {
-      const ok = probe(current, behaviors, live);
+      const result = probe(current, behaviors, live);
+      const ok = result.ok;
       const retries = live.config.healthcheck?.retries || 3;
       const streak = ok ? 0 : (live.state.failingStreak ?? 0) + 1;
       const health = ok ? 'healthy' : streak >= retries ? 'unhealthy' : live.state.health;
+      const entry = {
+        start: time,
+        end: time + 65,
+        exitCode: result.exitCode,
+        output: result.output,
+      };
+      const healthLog = [...(live.state.healthLog ?? []), entry].slice(-HEALTH_LOG_SIZE);
       current = {
         ...current,
         containers: current.containers.map((x) =>
           x.id === live.id
-            ? { ...x, state: { ...x.state, failingStreak: streak, ...(health ? { health } : {}) } }
+            ? {
+                ...x,
+                state: {
+                  ...x.state,
+                  failingStreak: streak,
+                  healthLog,
+                  ...(health ? { health } : {}),
+                },
+              }
             : x,
         ),
       };

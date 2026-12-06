@@ -13,7 +13,9 @@ export type MapNodeKind =
   /** A file of the host that configures boxes (a Compose project's `.env`). */
   | 'file'
   /** Something outside the machine that boxes talk to (a mail server): drawn at the edge. */
-  | 'external';
+  | 'external'
+  /** An image's layers, one bar each (its `stack`), drawn over the image it belongs to. */
+  | 'layers';
 
 /** How a box reads at a glance. */
 export type MapTone = 'ok' | 'muted' | 'warn' | 'error';
@@ -35,6 +37,24 @@ export interface MapMeter {
   max?: number;
   tone?: MapTone;
 }
+
+/** One bar of a layer stack: a layer, labelled with the instruction that made it. */
+export interface MapStackBar {
+  label: string;
+  /** Short note at its end ("caché · hace 3 semanas", "nueva"). */
+  note?: string;
+  /** `muted`: reused from the cache; `ok`: new; `error`: holds something it should not. */
+  tone?: MapTone;
+  /** A chip pinned to the bar (".env · contraseñas"). */
+  chip?: string;
+}
+
+/** Width of a box: a stack is wider, for its instructions; every other box is the same size. */
+export const boxWidth = (node: Pick<MapNode, 'stack'>): number => (node.stack ? 280 : 176);
+
+/** Height of a box: a stack grows with its bars; every other box is the same size. */
+export const boxHeight = (node: Pick<MapNode, 'stack'>): number =>
+  node.stack ? Math.max(112, 58 + 19 * node.stack.length) : 112;
 
 export interface MapNode {
   id: string;
@@ -59,6 +79,10 @@ export interface MapNode {
   blink?: boolean;
   /** A live countdown under the box ("próximo intento en 41 s"), recomputed on each tick. */
   countdown?: string;
+  /** The label crossed out: the thing is there but does not count ("no entra: .dockerignore"). */
+  struck?: boolean;
+  /** Bars inside the box, oldest at the bottom (a `layers` box). */
+  stack?: MapStackBar[];
   x: number;
   y: number;
 }

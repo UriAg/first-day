@@ -7,6 +7,14 @@ import type { ShellState } from './types';
 
 export type ExpandResult = { ok: true; fields: string[] } | { ok: false; error: ParseError };
 
+/** Runs the line of a `$(…)` and returns its standard output. */
+export type Substitute = (line: string) => string;
+
+/** A variable's value: the session's shell variables first, then the environment. */
+export function variable(state: ShellState, name: string): string | undefined {
+  return state.locals?.[name] ?? state.env[name];
+}
+
 const IFS = /[ \t\n]+/;
 
 function tildeValue(user: string, state: ShellState): string | null {
@@ -16,7 +24,7 @@ function tildeValue(user: string, state: ShellState): string | null {
   return null;
 }
 
-export function expandWord(word: Word, state: ShellState): ExpandResult {
+export function expandWord(word: Word, state: ShellState, substitute?: Substitute): ExpandResult {
   const fields: string[] = [];
   let current = '';
   let started = false;
@@ -38,9 +46,21 @@ export function expandWord(word: Word, state: ShellState): ExpandResult {
       started = true;
       continue;
     }
-    // `$?`: the exit code of the last command (a number, so it never splits).
-    const value =
-      segment.name === '?' ? String(state.lastExit ?? 0) : (state.env[segment.name] ?? '');
+    let value: string;
+    if (segment.kind === 'subst') {
+      // Command substitution: the output without its trailing newlines.
+      if (!substitute)
+        return {
+          ok: false,
+          error: unsupported('la sustitución de comandos no está disponible acá'),
+        };
+      value = substitute(segment.line).replace(/\n+$/, '');
+    } else {
+      // `$?`: the exit code of the last command (a number, so it never splits).
+      value =
+        segment.name === '?' ? String(state.lastExit ?? 0) : (variable(state, segment.name) ?? '');
+    }
+    const shown = segment.kind === 'subst' ? `$(${segment.line})` : `$${segment.name}`;
     if (segment.quoted) {
       current += value;
       started = true;
@@ -51,7 +71,7 @@ export function expandWord(word: Word, state: ShellState): ExpandResult {
       return {
         ok: false,
         error: unsupported(
-          `$${segment.name} contiene comodines (*, ?, [) y su expansión todavía no está disponible; usá "$${segment.name}"`,
+          `${shown} contiene comodines (*, ?, [) y su expansión todavía no está disponible; usá "${shown}"`,
         ),
       };
     }
@@ -68,10 +88,14 @@ export function expandWord(word: Word, state: ShellState): ExpandResult {
   return { ok: true, fields };
 }
 
-export function expandWords(words: Word[], state: ShellState): ExpandResult {
+export function expandWords(
+  words: Word[],
+  state: ShellState,
+  substitute?: Substitute,
+): ExpandResult {
   const fields: string[] = [];
   for (const word of words) {
-    const result = expandWord(word, state);
+    const result = expandWord(word, state, substitute);
     if (!result.ok) return result;
     fields.push(...result.fields);
   }

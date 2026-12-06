@@ -12,9 +12,16 @@ import {
   manualEntry,
   type LumenEvent,
 } from '../chapters/docker';
+import { lumenBuildHooks } from '../chapters/docker/apps/build';
 import { lumenBehaviors } from '../chapters/docker/apps/lumen';
 import { baseDirs, baseFiles, baseMeta, serverFiles } from '../chapters/docker/world/files';
-import { applyEffect, COMPOSE_PATH, ENV_PATH, readFile } from '../chapters/docker/world/effects';
+import {
+  applyEffect,
+  applyWorldEffect,
+  COMPOSE_PATH,
+  ENV_PATH,
+  readFile,
+} from '../chapters/docker/world/effects';
 import { createFS, type VirtualFS } from '../simulators/shell';
 import { clearJump, jumpedTo } from './jumpToAct';
 import { loadServer, PLAYGROUND_SLUG, saveServer } from './serverState';
@@ -32,6 +39,7 @@ import {
   context,
   currentAct,
   currentMission,
+  missionsOf,
   pendingQuestion,
   revealed,
   shownHints,
@@ -161,6 +169,8 @@ interface TerminalAppProps extends AppContext {
   onEvents: (events: WorkstationEvent[]) => void;
   onOutput: (line: string | null, chunks: { stream: 'stdout' | 'stderr'; text: string }[]) => void;
   stop: (line: string) => string | null;
+  /** Ctrl+C stopped a command that held the Terminal (a `logs -f`, an `up --wait`). */
+  onInterrupted: () => void;
   /** Id of the current act: the last login `ssh` shows depends on it. */
   actId: string;
 }
@@ -179,6 +189,7 @@ function TerminalApp({
   onEvents,
   onOutput,
   stop,
+  onInterrupted,
   actId,
 }: TerminalAppProps) {
   const session = useShellSession({
@@ -194,8 +205,11 @@ function TerminalApp({
   const [followNotice, setFollowNotice] = useState(false);
   const interrupt = useCallback(() => {
     setFollowNotice(false);
-    return stopStream();
-  }, [stopStream]);
+    const holding = busy();
+    const result = stopStream();
+    if (holding) onInterrupted();
+    return result;
+  }, [stopStream, busy, onInterrupted]);
 
   const onEof = useCallback(() => {
     const result = eof();
@@ -300,25 +314,41 @@ export function DockerDesktop({
     if (playground) {
       const saved = loadServer(PLAYGROUND_SLUG, 0, Number.MAX_SAFE_INTEGER);
       return saved
-        ? new DockerServer(saved.world, saved.files, lumenBehaviors)
+        ? new DockerServer(saved.world, saved.files, lumenBehaviors, 0, lumenBuildHooks)
         : new DockerServer(
             dockerPlayground.initialState(),
             filesOf(dockerPlayground.id),
             lumenBehaviors,
+            0,
+            lumenBuildHooks,
           );
     }
     const saved = missions.resume ? loadServer(dockerChapter.slug, state.act, state.seq) : null;
-    if (saved) return new DockerServer(saved.world, saved.files, lumenBehaviors, saved.effectSeq);
+    if (saved) {
+      return new DockerServer(
+        saved.world,
+        saved.files,
+        lumenBehaviors,
+        saved.effectSeq,
+        lumenBuildHooks,
+      );
+    }
     // Without a saved server, Lucía's edits of this act are applied again (they set values, so
     // applying one twice changes nothing).
     const act = currentAct(dockerChapter, state);
     const start = lastActStart(state.transcript);
-    return new DockerServer(act.initialState(), filesOf(act.id), lumenBehaviors, start);
+    return new DockerServer(
+      act.initialState(),
+      filesOf(act.id),
+      lumenBehaviors,
+      start,
+      lumenBuildHooks,
+    );
   });
 
   // World effects (Lucía edits `.env`): applied to the server's disk as the transcript gets them.
   useEffect(() => {
-    if (!playground) server.applyEffects(state.transcript, applyEffect);
+    if (!playground) server.applyEffects(state.transcript, applyEffect, applyWorldEffect);
   }, [server, state.transcript, playground]);
 
   // When each effect happened, for the Wiki's "Última edición" (kept across reloads).
@@ -379,6 +409,7 @@ export function DockerDesktop({
   }, [server, clock, report, state.act, serverSlug, playground]);
 
   const reportOne = useCallback((event: LumenEvent) => report([event]), [report]);
+  const interrupted = useCallback(() => report([{ type: 'terminal.interrupted' }]), [report]);
 
   // --- Windows and focus --------------------------------------------------------------------
 
@@ -532,7 +563,7 @@ export function DockerDesktop({
             options: pending.options.map((o) => ({ id: o.id, text: o.text })),
             open: pending.open,
             tried: pending.tried,
-            disabledText: pending.question.disabledText,
+            disabledText: pending.disabledText,
             onAnswer: (optionId: string) => answer(pending.question.id, optionId),
           }
         : undefined,
@@ -811,6 +842,7 @@ export function DockerDesktop({
             onEvents={terminalEvents}
             onOutput={terminalOutput}
             stop={stop}
+            onInterrupted={interrupted}
             actId={playground ? dockerPlayground.id : act.id}
           />
         ),
@@ -858,6 +890,11 @@ export function DockerDesktop({
           <Guide
             chapter="Docker"
             stage={playground ? 'Playground' : act.title}
+            premise={
+              !playground && mission !== undefined && missionsOf(act)[0]?.id === mission.id
+                ? act.premise
+                : undefined
+            }
             mission={
               mission && {
                 id: mission.id,
@@ -910,6 +947,7 @@ export function DockerDesktop({
       terminalEvents,
       terminalOutput,
       stop,
+      interrupted,
       sites,
       browserRequest,
       onLoad,

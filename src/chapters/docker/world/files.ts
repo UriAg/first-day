@@ -4,6 +4,7 @@
  * Everything is fictional: the secrets are demo values that do not look like real keys.
  */
 import type { NodeMeta } from '../../../simulators/shell';
+import { API_DIR, DOCKERFILE_B, DOCKERIGNORE, cloneFiles } from './clone';
 
 export const composeYaml = `services:
   web:
@@ -188,6 +189,68 @@ export const playgroundMeta: Record<string, NodeMeta> = {
 /** The Playground's server files (its own id, like an act's). */
 export const PLAYGROUND_ID = 'playground';
 
+// --- Acts 4 and 5 ---
+
+/**
+ * Lucía's Wednesday change (script, section 5, "World details for Act 4"): the three `lumen-api`
+ * image lines read the version from `API_TAG`; `web` keeps its literal tag, with her comment.
+ */
+export const apiTagCompose = (content: string): string =>
+  content
+    .replace(/^ {4}image: lumen-api:4f2a91c$/gm, '    image: lumen-api:${API_TAG:-latest}')
+    // script gap: "Lucía's comment above `web`": placed on the line above the service's key.
+    .replace(/^ {2}web:$/m, '  # El front tiene su propio ritmo: por ahora, tag fijo.\n  web:');
+
+/** `/srv/lumen/.env` from Wednesday 17:40: Act 3's file plus `API_TAG`. */
+export const act4EnvFile = `${act3EnvFile}
+# Versión de la API en producción (la lee el compose.yaml).
+API_TAG=4f2a91c
+`;
+
+/** Wednesday 17:40: Lucía's edit of `compose.yaml` and `.env`. */
+export const ACT4_FILES_MTIME = Date.UTC(2025, 11, 10, 17, 40);
+
+const act4Base: Record<string, string> = {
+  ...act3Files,
+  '/srv/lumen/compose.yaml': apiTagCompose(raiseWorkerMemory(composeYaml)),
+  '/srv/lumen/.env': act4EnvFile,
+};
+
+const act4BaseMeta: Record<string, NodeMeta> = {
+  ...act3Meta,
+  '/srv/lumen/.env': { owner: 'dev', group: 'dev', mode: '600', mtime: ACT4_FILES_MTIME },
+  '/srv/lumen/compose.yaml': { owner: 'dev', group: 'dev', mode: '644', mtime: ACT4_FILES_MTIME },
+};
+
+const clone = cloneFiles();
+
+/** The server's files at Thursday 09:30: the project and the clone at b81e4d7. */
+export const act4Files: Record<string, string> = { ...act4Base, ...clone.files };
+export const act4Dirs: string[] = [...baseDirs, ...clone.dirs];
+export const act4Meta: Record<string, NodeMeta> = { ...act4BaseMeta, ...clone.meta };
+
+/** When the Act 5 snapshot's pull of c5a09f3 happened (Act 4's canonical challenge). */
+export const ACT5_PULL = Date.UTC(2025, 11, 11, 10, 3);
+
+/**
+ * The server's files at Thursday 14:00 (Act 4's canonical end): the clone at c5a09f3, with Nico's
+ * `.dockerignore` and Dockerfile, and without Lucía's `.env` (deleted at Act 4's close).
+ */
+const STRAY = `${API_DIR}/.env`;
+const pulled: NodeMeta = { owner: 'dev', group: 'dev', mode: '644', mtime: ACT5_PULL };
+
+export const act5Files: Record<string, string> = {
+  ...Object.fromEntries(Object.entries(act4Files).filter(([path]) => path !== STRAY)),
+  [`${API_DIR}/Dockerfile`]: DOCKERFILE_B,
+  [`${API_DIR}/.dockerignore`]: DOCKERIGNORE,
+};
+
+export const act5Meta: Record<string, NodeMeta> = {
+  ...Object.fromEntries(Object.entries(act4Meta).filter(([path]) => path !== STRAY)),
+  [`${API_DIR}/Dockerfile`]: pulled,
+  [`${API_DIR}/.dockerignore`]: pulled,
+};
+
 /** The server's files each act starts with, by act id. */
 export const ACT_FILES: Record<
   string,
@@ -196,6 +259,8 @@ export const ACT_FILES: Record<
   act2: { files: act2Files, dirs: baseDirs, meta: act2Meta },
   act3: { files: act3Files, dirs: baseDirs, meta: act3Meta },
   [PLAYGROUND_ID]: { files: playgroundFiles, dirs: baseDirs, meta: playgroundMeta },
+  act4: { files: act4Files, dirs: act4Dirs, meta: act4Meta },
+  act5: { files: act5Files, dirs: act4Dirs, meta: act5Meta },
 };
 
 /** The server's files for an act (the Prologue and Act 1 share the base). */
