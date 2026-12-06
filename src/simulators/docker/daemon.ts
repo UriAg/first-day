@@ -9,14 +9,21 @@
  *   `starting`.
  * - A published port that another running container holds fails the start: the container stays
  *   as it was (`Created`, for a new one).
+ * - Creating a container creates the volumes it needs (see `volumes.ts`); removing it keeps them
+ *   unless asked to (`rm -v`, `--rm`: its anonymous ones).
  * - When a process ends on its own, the restart policy decides (Docker's restart manager): wait
  *   100 ms, doubling up to 1 minute, back to 100 ms after a run of 10 s or more. `RestartCount`
  *   goes up when the container enters `Restarting`. A container the user stopped or killed is
  *   never restarted by its policy.
  */
+import { nodeAt, type VirtualFS } from '../shell';
+import { containerView } from './container-fs';
 import { bindContext } from './context';
 import { hexId } from './format';
+import { MYSQL_INITDB, mysqlEntrypoint, mysqlStoreKey } from './mysql';
 import type { Behaviors, Container, DockerWorld, Image, Network, SimEvent } from './types';
+import { anonymousVolumesOf, dropVolumes, provisionVolumes } from './volumes';
+import { imageOf } from './world';
 
 export interface Applied {
   world: DockerWorld;
@@ -127,6 +134,7 @@ export function startContainer(
   behaviors: Behaviors,
   id: string,
   manual = true,
+  host?: VirtualFS,
 ): StartOutcome {
   const container = world.containers.find((c) => c.id === id);
   if (!container) return { ok: false, error: `No such container: ${id}`, world, events: [] };
@@ -181,8 +189,9 @@ export function startContainer(
 
   const started = cell.world.containers.find((c) => c.id === id) as Container;
   const behavior = started.behavior ? behaviors[started.behavior] : undefined;
+  if (behavior?.datastore === 'mysql') runMysqlEntrypoint(cell, behaviors, started, now, host);
   if (behavior?.onStart) {
-    const bound = bindContext(cell, behaviors, started, () => now);
+    const bound = bindContext(cell, behaviors, started, () => now, undefined, host);
     const result = behavior.onStart(bound.ctx);
     bound.flush();
     if (result) {
@@ -206,6 +215,55 @@ export function startContainer(
   const events: SimEvent[] = [{ type: 'container.started', id, name: container.name }];
   if (!manual) events.push({ type: 'container.restarted', id, name: container.name, policy: true });
   return { ok: true, world: cell.world, events };
+}
+
+/**
+ * The `mysql` image's entrypoint (script D137): it initializes an empty data directory (users,
+ * database, `/docker-entrypoint-initdb.d`) or starts on the existing one. Its logs, when the
+ * server is ready and whether it exits are the image's, not the chapter's: they follow from the
+ * container's environment, its mounts and what the volume holds.
+ */
+function runMysqlEntrypoint(
+  cell: { world: DockerWorld },
+  behaviors: Behaviors,
+  container: Container,
+  now: number,
+  host: VirtualFS | undefined,
+): void {
+  const key = mysqlStoreKey(container);
+  const existing = key === undefined ? undefined : cell.world.mysql?.[key];
+  const view = containerView(cell.world, container, host).fs;
+  const folder = nodeAt(view, MYSQL_INITDB);
+  const initFiles =
+    folder?.kind === 'dir'
+      ? Object.entries(folder.children)
+          .filter(([, node]) => node.kind === 'file')
+          .map(([name, node]) => ({ name, content: node.kind === 'file' ? node.content : '' }))
+      : [];
+  const start = mysqlEntrypoint(
+    container,
+    imageOf(cell.world, container),
+    existing,
+    now,
+    initFiles,
+  );
+  const bound = bindContext(cell, behaviors, container, () => now, undefined, host);
+  for (const line of start.logs) bound.ctx.log(line.text, line.stream, line.time);
+  bound.flush();
+  cell.world = replace(cell.world, container.id, (c) => ({
+    ...c,
+    process: {
+      ...c.process,
+      ...(start.readyAt !== undefined ? { readyAt: start.readyAt } : {}),
+      ...(start.exit ? { exit: start.exit } : {}),
+    },
+  }));
+  if (start.initialized && key !== undefined) {
+    cell.world = {
+      ...cell.world,
+      mysql: { ...(cell.world.mysql ?? {}), [key]: start.initialized },
+    };
+  }
 }
 
 /** Whether the restart policy starts the container again after its process ended with `code`. */
@@ -272,7 +330,8 @@ export function exitContainer(
   if (restarts) return { world: next, events };
   events.push({ type: 'container.stopped', id, name: container.name });
   if (container.config.autoRemove) {
-    const removed = removeContainer(next, id);
+    // `--rm` also removes the container's anonymous volumes.
+    const removed = removeContainer(next, id, true);
     return { world: removed.world, events: [...events, ...removed.events] };
   }
   return { world: next, events };
@@ -299,7 +358,8 @@ export function stopByUser(world: DockerWorld, id: string): Applied {
   });
   const events: SimEvent[] = [{ type: 'container.stopped', id, name: container.name }];
   if (container.config.autoRemove) {
-    const removed = removeContainer(next, id);
+    // `--rm` also removes the container's anonymous volumes.
+    const removed = removeContainer(next, id, true);
     return { world: removed.world, events: [...events, ...removed.events] };
   }
   return { world: next, events };
@@ -326,19 +386,35 @@ export function scheduledRestart(world: DockerWorld, behaviors: Behaviors, id: s
   };
 }
 
-export function removeContainer(world: DockerWorld, id: string): Applied {
+/**
+ * Removes the container. Its volumes stay, unless `volumes` (`rm -v`, `--rm`, `down -v`): then
+ * its anonymous volumes that no other container uses go with it (a named volume never does).
+ */
+export function removeContainer(world: DockerWorld, id: string, volumes = false): Applied {
   const container = world.containers.find((c) => c.id === id);
   if (!container) return { world, events: [] };
+  const anonymous = volumes ? anonymousVolumesOf(world, container) : [];
+  const next = { ...world, containers: world.containers.filter((c) => c.id !== id) };
+  const dropped = dropVolumes(next, anonymous);
   return {
-    world: { ...world, containers: world.containers.filter((c) => c.id !== id) },
-    events: [{ type: 'container.removed', id, name: container.name }],
+    world: dropped.world,
+    events: [{ type: 'container.removed', id, name: container.name }, ...dropped.events],
   };
 }
 
+/**
+ * The daemon creates the container: the named volumes it mounts that do not exist yet, and an
+ * anonymous volume for each `VOLUME` of its image that nothing mounts.
+ */
 export function addContainer(world: DockerWorld, container: Container): Applied {
+  const provisioned = provisionVolumes(world, container, imageOf(world, container));
+  const created = provisioned.container;
   return {
-    world: { ...world, containers: [...world.containers, container] },
-    events: [{ type: 'container.created', id: container.id, name: container.name }],
+    world: { ...provisioned.world, containers: [...provisioned.world.containers, created] },
+    events: [
+      ...provisioned.events,
+      { type: 'container.created', id: created.id, name: created.name },
+    ],
   };
 }
 

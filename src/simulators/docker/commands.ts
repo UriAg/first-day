@@ -236,7 +236,9 @@ function psRow(world: DockerWorld, c: Container, noTrunc: boolean): Record<strin
   const command = commandLine(c);
   return goMap({
     ID: noTrunc ? c.id : shortId(c.id),
-    Image: c.image,
+    // The reference while it still names the container's image; once it names another (a new
+    // build took the tag), the image's short ID (act8-23).
+    Image: findImage(world, c.image)?.id === c.imageId ? c.image : shortId(c.imageId),
     Command: goQuote(noTrunc ? command : ellipsis(command, 20)),
     CreatedAt: goTime(c.created),
     RunningFor: `${humanDuration(world.now - c.created)} ago`,

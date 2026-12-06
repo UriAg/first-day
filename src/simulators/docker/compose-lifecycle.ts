@@ -15,6 +15,7 @@ import type { ComposeOptions } from './commands';
 import { beginWait, stepWait } from './compose-wait';
 import { resolveCompose } from './commands';
 import {
+  COMPOSE_VERSION,
   containerSpec,
   dependencyOrder,
   loadProject,
@@ -27,6 +28,8 @@ import {
   type ServiceModel,
 } from './compose-project';
 import { newContainer } from './daemon';
+import { hexId } from './format';
+import { dropVolumes, isAnonymous } from './volumes';
 import type { OutputChunk } from '../shell';
 import { Out, type CommandEnv, type DockerCommand } from './output';
 import { writeProgress, type ProgressEvent } from './progress';
@@ -313,7 +316,7 @@ function up(
     flagBool(flags, 'force-recreate') && (names.length === 0 || names.includes(s.name));
   const timeout = Number.parseInt(flagValue(flags, 'timeout') ?? '10', 10) || 10;
 
-  const tl = new Timeline(out.world, env.behaviors);
+  const tl = new Timeline(out.world, env.behaviors, env.shell.fs);
   const printedBefore = new Map(out.world.containers.map((c) => [c.id, c.logs.length]));
   const events: ProgressEvent[] = [];
   const event = (resource: string, status: string, done: boolean) =>
@@ -331,6 +334,7 @@ function up(
     const name = `${project.name}_${v}`;
     if (tl.world.volumes.some((x) => x.name === name)) continue;
     event(`Volume ${name}`, 'Creating', false);
+    tl.events.push({ type: 'volume.created', name, anonymous: false });
     tl.world = {
       ...tl.world,
       volumes: [
@@ -339,7 +343,13 @@ function up(
           name,
           driver: 'local',
           created: tl.now,
-          labels: { 'com.docker.compose.project': project.name, 'com.docker.compose.volume': v },
+          // act6-04: Compose's four labels (the hash is of the volume's configuration).
+          labels: {
+            'com.docker.compose.config-hash': hexId(`compose-volume/${project.name}/${v}`),
+            'com.docker.compose.project': project.name,
+            'com.docker.compose.version': COMPOSE_VERSION,
+            'com.docker.compose.volume': v,
+          },
         },
       ],
     };
@@ -385,12 +395,28 @@ function up(
     if (pending.size === 0) beginStarts();
   };
 
-  const create = (s: ServiceModel, done: (c?: Container) => void) => {
+  const create = (s: ServiceModel, done: (c?: Container) => void, previous?: Container) => {
     const spec = containerSpec(tl.world, project, s);
     if (!spec.ok) {
       errors.push(spec.error);
       done();
       return;
+    }
+    if (previous) {
+      // A recreated container keeps the anonymous volumes of the one it replaces (Compose's
+      // default; `-V` would renew them).
+      const inherited = previous.config.mounts.filter(
+        (m) =>
+          m.type === 'volume' &&
+          tl.world.volumes.some((v) => v.name === m.name && isAnonymous(v)) &&
+          !spec.spec.config.mounts.some((x) => x.destination === m.destination),
+      );
+      if (inherited.length) {
+        spec.spec = {
+          ...spec.spec,
+          config: { ...spec.spec.config, mounts: [...spec.spec.config.mounts, ...inherited] },
+        };
+      }
     }
     const taken = tl.world.containers.find((c) => c.name === s.containerName);
     if (taken) {
@@ -424,24 +450,28 @@ function up(
       () =>
         tl.after(TIMING.recreateCreate, () => {
           tl.remove(old.id);
-          create(s, (c) => {
-            if (!c) {
-              convergedOne(s);
-              return;
-            }
-            tl.events.push({
-              type: 'container.recreated',
-              oldId: old.id,
-              newId: c.id,
-              name: c.name,
-              project: project.name,
-              service: s.name,
-            });
-            tl.after(TIMING.recreateDone, () => {
-              event(resource, 'Recreated', true);
-              convergedOne(s);
-            });
-          });
+          create(
+            s,
+            (c) => {
+              if (!c) {
+                convergedOne(s);
+                return;
+              }
+              tl.events.push({
+                type: 'container.recreated',
+                oldId: old.id,
+                newId: c.id,
+                name: c.name,
+                project: project.name,
+                service: s.name,
+              });
+              tl.after(TIMING.recreateDone, () => {
+                event(resource, 'Recreated', true);
+                convergedOne(s);
+              });
+            },
+            old,
+          );
         }),
       timeout,
     );
@@ -647,7 +677,7 @@ export function composeRestart(options: ComposeOptions): DockerCommand {
     const found = members(env, options, flags.operands, out);
     if (typeof found === 'number') return found;
     const timeout = Number.parseInt(flagValue(flags, 'timeout') ?? '10', 10) || 10;
-    const tl = new Timeline(out.world, env.behaviors);
+    const tl = new Timeline(out.world, env.behaviors, env.shell.fs);
     const events: ProgressEvent[] = [];
     for (const c of found.containers) {
       events.push({
@@ -694,7 +724,7 @@ export function composeStop(options: ComposeOptions): DockerCommand {
     const found = members(env, options, flags.operands, out);
     if (typeof found === 'number') return found;
     const timeout = Number.parseInt(flagValue(flags, 'timeout') ?? '10', 10) || 10;
-    const tl = new Timeline(out.world, env.behaviors);
+    const tl = new Timeline(out.world, env.behaviors, env.shell.fs);
     const events: ProgressEvent[] = [];
     stopInReverseOrder(tl, found.containers, events, timeout, () => undefined);
     tl.run();
@@ -762,7 +792,7 @@ export function composeStart(options: ComposeOptions): DockerCommand {
     if (typeof flags === 'number') return flags;
     const found = members(env, options, flags.operands, out);
     if (typeof found === 'number') return found;
-    const tl = new Timeline(out.world, env.behaviors);
+    const tl = new Timeline(out.world, env.behaviors, env.shell.fs);
     const events: ProgressEvent[] = [];
     const errors: string[] = [];
     const started = new Barrier();
@@ -827,21 +857,18 @@ export function composeDown(options: ComposeOptions): DockerCommand {
     const found = members(env, options, flags.operands, out);
     if (typeof found === 'number') return found;
     const timeout = Number.parseInt(flagValue(flags, 'timeout') ?? '10', 10) || 10;
-    const tl = new Timeline(out.world, env.behaviors);
+    const tl = new Timeline(out.world, env.behaviors, env.shell.fs);
     const events: ProgressEvent[] = [];
+    // `-v`: the project's named volumes, and each container's anonymous ones (removed with the
+    // container, without a line of their own: act6-28/29).
+    const removeVolumes = flagBool(flags, 'volumes');
     let left = found.containers.length;
     const removeNetwork = () => {
       const name = `${found.project}_default`;
       const world: DockerWorld = tl.world;
       const network = world.networks.find((n) => n.name === name);
-      if (flags.operands.length === 0 && network) {
-        events.push({ at: tl.now, resource: `Network ${name}`, status: 'Removing', done: false });
-        tl.after(TIMING.network, () => {
-          tl.world = { ...tl.world, networks: tl.world.networks.filter((n) => n.name !== name) };
-          events.push({ at: tl.now, resource: `Network ${name}`, status: 'Removed', done: true });
-        });
-      }
-      if (flagBool(flags, 'volumes') && flags.operands.length === 0) {
+      if (removeVolumes && flags.operands.length === 0) {
+        // act6-28: the volumes' lines come before the network's, removed in parallel.
         for (const v of world.volumes.filter(
           (x) => x.labels['com.docker.compose.project'] === found.project,
         )) {
@@ -851,15 +878,31 @@ export function composeDown(options: ComposeOptions): DockerCommand {
             status: 'Removing',
             done: false,
           });
-          tl.world = { ...tl.world, volumes: tl.world.volumes.filter((x) => x.name !== v.name) };
-          events.push({ at: tl.now, resource: `Volume ${v.name}`, status: 'Removed', done: true });
+          tl.after(TIMING.remove, () => {
+            const dropped = dropVolumes(tl.world, [v.name]);
+            tl.world = dropped.world;
+            tl.events.push(...dropped.events);
+            events.push({
+              at: tl.now,
+              resource: `Volume ${v.name}`,
+              status: 'Removed',
+              done: true,
+            });
+          });
         }
+      }
+      if (flags.operands.length === 0 && network) {
+        events.push({ at: tl.now, resource: `Network ${name}`, status: 'Removing', done: false });
+        tl.after(TIMING.network, () => {
+          tl.world = { ...tl.world, networks: tl.world.networks.filter((n) => n.name !== name) };
+          events.push({ at: tl.now, resource: `Network ${name}`, status: 'Removed', done: true });
+        });
       }
     };
     stopInReverseOrder(tl, found.containers, events, timeout, (c) => {
       events.push({ at: tl.now, resource: `Container ${c.name}`, status: 'Removing', done: false });
       tl.after(TIMING.remove, () => {
-        tl.remove(c.id);
+        tl.remove(c.id, removeVolumes);
         events.push({ at: tl.now, resource: `Container ${c.name}`, status: 'Removed', done: true });
         left -= 1;
         if (left === 0) removeNetwork();

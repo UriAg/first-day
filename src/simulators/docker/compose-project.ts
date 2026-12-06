@@ -216,15 +216,24 @@ export function containerSpec(
     const key = `${p.containerPort}/${p.protocol}`;
     if (!exposed.includes(key)) exposed.push(key);
   }
-  const mounts: Mount[] = asList(config.volumes).map((v) => {
+  // Compose asks for `rw`/`ro` explicitly (act6-06). A volume without a source is anonymous:
+  // the daemon names it when it creates the container.
+  const mounts: Mount[] = asList(config.volumes).flatMap((v): Mount[] => {
     const volume = asMap(v);
     const bind = volume.type === 'bind';
-    return {
-      type: bind ? 'bind' : 'volume',
-      name: bind ? String(volume.source) : `${project.name}_${String(volume.source)}`,
-      destination: String(volume.target),
-      readOnly: volume.read_only === 'true',
-    };
+    const readOnly = volume.read_only === 'true' || volume.read_only === 'True';
+    if (!bind && (volume.source === undefined || volume.source === null || volume.source === '')) {
+      return [];
+    }
+    return [
+      {
+        type: bind ? 'bind' : 'volume',
+        name: bind ? String(volume.source) : `${project.name}_${String(volume.source)}`,
+        destination: String(volume.target),
+        readOnly,
+        mode: readOnly ? 'ro' : 'rw',
+      },
+    ];
   });
   const restart = typeof config.restart === 'string' ? config.restart : 'no';
   const [policy = 'no', retries = '0'] = restart.split(':');

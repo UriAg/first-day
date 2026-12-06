@@ -1,7 +1,7 @@
 /**
- * Virtual filesystem: creation, path resolution and permissions. Read-only in B1.
+ * Virtual filesystem: creation, path resolution, permissions and pure updates.
  */
-import type { DirNode, FsNode, NodeMeta, VirtualFS } from './types';
+import type { DirNode, FileNode, FsNode, NodeMeta, VirtualFS } from './types';
 
 /** Default mtime for nodes that do not declare one: December 3, 10:15 UTC. */
 export const DEFAULT_MTIME = Date.UTC(2025, 11, 3, 10, 15);
@@ -171,9 +171,13 @@ export function canAccess(node: FsNode, user: string, perm: 'r' | 'w' | 'x'): bo
   return ((bits >> shift) & mask) !== 0;
 }
 
-/** Size in bytes (UTF-8) reported by `ls -l`. */
+/** Bytes of a text in UTF-8. */
+export const byteLength = (text: string): number => new TextEncoder().encode(text).length;
+
+/** Size in bytes (UTF-8) reported by `ls -l` (a stand-in's declared `size`, if it has one). */
 export function sizeOf(node: FsNode): number {
-  return node.kind === 'dir' ? DIR_SIZE : new TextEncoder().encode(node.content).length;
+  if (node.kind === 'dir') return DIR_SIZE;
+  return node.size ?? byteLength(node.content);
 }
 
 /** 1 KiB blocks used on ext4 with 4 KiB blocks (what `total` adds up in `ls -l`). */
@@ -191,17 +195,23 @@ export function writeFile(
   content: string,
   meta: NodeMeta = {},
   dirMeta: NodeMeta = {},
+  size?: number,
 ): VirtualFS {
   const comps = splitComponents(normalizePath(path));
   const write = (dir: DirNode, depth: number): DirNode => {
     const name = comps[depth] ?? '';
     const child = dir.children[name];
     if (depth === comps.length - 1) {
-      const base = child?.kind === 'file' ? child : {};
-      return {
-        ...dir,
-        children: { ...dir.children, [name]: { ...base, ...meta, kind: 'file', content } },
+      const base: Partial<FileNode> = child?.kind === 'file' ? { ...child } : {};
+      delete base.size;
+      const node: FileNode = {
+        ...base,
+        ...meta,
+        kind: 'file',
+        content,
+        ...(size !== undefined ? { size } : {}),
       };
+      return { ...dir, children: { ...dir.children, [name]: node } };
     }
     const next: DirNode = child?.kind === 'dir' ? child : { kind: 'dir', children: {}, ...dirMeta };
     return { ...dir, children: { ...dir.children, [name]: write(next, depth + 1) } };
@@ -251,4 +261,40 @@ export function walk(fs: VirtualFS, dir: string): { path: string; node: FsNode }
 /** A copy of `record` without `key`. */
 export function without<T>(record: Record<string, T>, key: string): Record<string, T> {
   return Object.fromEntries(Object.entries(record).filter(([k]) => k !== key));
+}
+
+/** Puts `node` at `path` (a new filesystem; directories on the way are created). */
+export function putNode(fs: VirtualFS, path: string, node: FsNode): VirtualFS {
+  const comps = splitComponents(normalizePath(path));
+  if (comps.length === 0) return node.kind === 'dir' ? { root: node } : fs;
+  const put = (dir: DirNode, depth: number): DirNode => {
+    const name = comps[depth] ?? '';
+    if (depth === comps.length - 1) return { ...dir, children: { ...dir.children, [name]: node } };
+    const child = dir.children[name];
+    const next: DirNode = child?.kind === 'dir' ? child : { kind: 'dir', children: {} };
+    return { ...dir, children: { ...dir.children, [name]: put(next, depth + 1) } };
+  };
+  return { root: put(fs.root, 0) };
+}
+
+/** The node at an absolute path, without permission checks (for the simulators). */
+export function nodeAt(fs: VirtualFS, path: string): FsNode | undefined {
+  let node: FsNode | undefined = fs.root;
+  for (const comp of splitComponents(normalizePath(path))) {
+    node =
+      node?.kind === 'dir' && Object.hasOwn(node.children, comp) ? node.children[comp] : undefined;
+  }
+  return node;
+}
+
+/** The parent directory of an absolute path (`/` for `/x`). */
+export function parentPath(path: string): string {
+  const comps = splitComponents(normalizePath(path));
+  comps.pop();
+  return '/' + comps.join('/');
+}
+
+/** The last component of a path. */
+export function baseName(path: string): string {
+  return splitComponents(normalizePath(path)).pop() ?? '/';
 }

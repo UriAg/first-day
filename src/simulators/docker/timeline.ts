@@ -15,6 +15,7 @@ import {
   stopPlan,
   type Applied,
 } from './daemon';
+import type { VirtualFS } from '../shell';
 import type { Behaviors, Container, DockerWorld, SimEvent } from './types';
 
 /** The daemon starts containers one after another: each start takes this long. */
@@ -36,9 +37,13 @@ export class Timeline {
   /** When the daemon is free to start the next container. */
   private startsFreeAt = 0;
 
-  constructor(world: DockerWorld, behaviors: Behaviors) {
+  /** The host's files, for what containers read through bind mounts (MySQL's init files). */
+  readonly host: VirtualFS | undefined;
+
+  constructor(world: DockerWorld, behaviors: Behaviors, host?: VirtualFS) {
     this.world = world;
     this.behaviors = behaviors;
+    this.host = host;
     this.start = world.now;
   }
 
@@ -119,15 +124,16 @@ export class Timeline {
     const begin = Math.max(this.now, this.startsFreeAt);
     this.startsFreeAt = begin + START_LATENCY;
     this.at(begin + START_LATENCY, () => {
-      const result = startContainer(this.world, this.behaviors, id, manual);
+      const result = startContainer(this.world, this.behaviors, id, manual, this.host);
       this.world = result.world;
       this.events.push(...result.events);
       done(result.ok ? undefined : result.error);
     });
   }
 
-  remove(id: string): void {
-    this.apply(removeContainer(this.world, id));
+  /** `volumes`: its anonymous volumes go too (`rm -v`, `down -v`). */
+  remove(id: string, volumes = false): void {
+    this.apply(removeContainer(this.world, id, volumes));
   }
 
   add(container: Container): void {

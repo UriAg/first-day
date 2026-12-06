@@ -8,13 +8,13 @@
 import { simulatorMessage } from '../shell';
 import { flagBool, flagValue, flagValues, parseFlags, type CommandSpec } from './args';
 import { behaviorFor, exitContainer, newContainer } from './daemon';
-import { containerShell, quoteArgv, runInContainer } from './exec';
+import { STDIN_NOT_A_TERMINAL, containerShell, quoteArgv, runInContainer } from './exec';
 import { hexId } from './format';
 import { MIB, parseRam } from './memory';
 import type { CommandEnv, DockerCommand, ExecSession, Out } from './output';
 import { pullOnTimeline, withTag } from './pull';
 import { Timeline } from './timeline';
-import type { ContainerConfig, DockerWorld, Image, PortBinding } from './types';
+import type { ContainerConfig, DockerWorld, Image, Mount, PortBinding } from './types';
 import { findImage } from './world';
 
 const RUN_SPEC: CommandSpec = {
@@ -59,7 +59,40 @@ const RUN_SPEC: CommandSpec = {
   interspersed: false,
 };
 
-const NOT_YET = ['volume', 'user', 'workdir', 'label'];
+const NOT_YET = ['user', 'workdir', 'label'];
+
+/**
+ * `-v` as the CLI reads it: `name:/path` (a named volume, created if missing), `/host:/path` (a
+ * bind mount of a host folder), `/path` (a new anonymous volume), each with an optional `:ro`.
+ * `Mode` keeps what was asked: `z` for a named volume without options (act6 capture notes).
+ */
+function parseVolume(spec: string, cwd: string): Mount | { error: string } {
+  const parts = spec.split(':');
+  if (parts.length === 1) {
+    if (!spec.startsWith('/')) return { error: spec };
+    return { type: 'volume', name: '', destination: spec, readOnly: false, mode: '' };
+  }
+  if (parts.length > 3) return { error: spec };
+  const [source = '', destination = '', options = ''] = parts;
+  if (!destination.startsWith('/')) return { error: spec };
+  const flags = options === '' ? [] : options.split(',');
+  if (flags.some((f) => f !== 'ro' && f !== 'rw')) return { error: spec };
+  const readOnly = flags.includes('ro');
+  if (source.startsWith('/') || source.startsWith('.')) {
+    const path = source.startsWith('/')
+      ? source
+      : `${cwd === '/' ? '' : cwd}/${source.replace(/^\.\/?/, '')}`;
+    return {
+      type: 'bind',
+      name: path.replace(/(.)\/$/, '$1'),
+      destination,
+      readOnly,
+      mode: options,
+    };
+  }
+  if (!/^[a-zA-Z0-9][a-zA-Z0-9_.-]+$/.test(source)) return { error: spec };
+  return { type: 'volume', name: source, destination, readOnly, mode: options || 'z' };
+}
 
 /** Docker's own minimum (daemon: `linuxMinMemory`). */
 export const MIN_MEMORY = 6 * MIB;
@@ -192,6 +225,19 @@ export const run: DockerCommand = (args, env: CommandEnv, out) => {
     );
     return 1;
   }
+  const mounts: Mount[] = [];
+  for (const spec of flagValues(flags, 'volume')) {
+    const mount = parseVolume(spec, env.shell.cwd);
+    if ('error' in mount) {
+      out.err(
+        simulatorMessage(
+          `ese formato de -v (${spec}) todavía no está disponible: probá con -v nombre:/ruta, -v /carpeta:/ruta o -v /ruta (con :ro si va de solo lectura)`,
+        ),
+      );
+      return 2;
+    }
+    mounts.push(mount);
+  }
   const detach = flagBool(flags, 'detach');
   const ownCommand = flags.operands.length > 1 || flagValue(flags, 'entrypoint') !== undefined;
   if (!detach && !env.context.stdoutIsTTY && !ownCommand) {
@@ -233,7 +279,7 @@ export const run: DockerCommand = (args, env: CommandEnv, out) => {
     return badFlag(out, swapText, '--memory-swap', `invalid size: '${swapText}'`);
   }
 
-  const tl = new Timeline(out.world, env.behaviors);
+  const tl = new Timeline(out.world, env.behaviors, env.shell.fs);
   let image = findImage(tl.world, ref);
   if (!image) {
     // The daemon has no such image: the CLI pulls it and creates the container again.
@@ -309,7 +355,7 @@ export const run: DockerCommand = (args, env: CommandEnv, out) => {
         labels: { ...image.config.labels },
         exposedPorts: [...image.config.exposedPorts],
         ports,
-        mounts: [],
+        mounts,
         restartPolicy: restart.policy,
         memoryLimit: memory,
         ...(autoRemove ? { autoRemove } : {}),
@@ -346,7 +392,7 @@ export const run: DockerCommand = (args, env: CommandEnv, out) => {
         labels: { ...image.config.labels },
         exposedPorts: exposed,
         ports,
-        mounts: [],
+        mounts,
         restartPolicy: restart.policy,
         memoryLimit: memory,
         ...(swap !== undefined ? { memorySwap: swap } : {}),
@@ -468,13 +514,13 @@ function runCommand(run: CommandRun): number {
     ],
     main: true,
   };
-  const state = containerShell(out.world, session);
+  const state = containerShell(out.world, session, env.shell.fs);
   if (!state) return 1;
   const isShell = SHELL_PROGRAMS.has(program);
   if (isShell && !argv.includes('-c')) {
     if (run.interactive && run.tty && !run.detach) {
       if (!env.context.stdinIsTTY) {
-        out.write('stderr', 'the input device is not a TTY\n', tl.now);
+        out.write('stderr', STDIN_NOT_A_TERMINAL, tl.now);
         return 1;
       }
       out.session = session;
@@ -487,8 +533,13 @@ function runCommand(run: CommandRun): number {
     return 0;
   }
   const line = isShell ? (argv[argv.indexOf('-c') + 1] ?? '') : quoteArgv(argv);
-  const result = runInContainer(out.world, env.behaviors, session, state, line, run.tty);
+  const result = runInContainer(out.world, env.behaviors, session, state, line, {
+    stdin: run.interactive ? (env.context.stdinIsTTY ? null : env.stdin) : '',
+    tty: run.tty,
+    host: env.shell.fs,
+  });
   out.world = result.world;
+  if (result.host) out.fs = result.host;
   out.events.push(...result.events);
   // What it printed is the container's log too (`docker logs` shows it afterwards).
   const at = out.world.now;

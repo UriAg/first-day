@@ -251,7 +251,7 @@ describe('virtual filesystem', () => {
   });
 });
 
-describe('2>&1 (the only redirection)', () => {
+describe('2>&1', () => {
   /** A program that writes one line to each stream. */
   const both: ExternalCommand = (_args, _stdin, state, context) => ({
     state,
@@ -293,9 +293,9 @@ describe('2>&1 (the only redirection)', () => {
     expect(execute("echo '2>&1'", base).stdout).toBe('2>&1\n');
   });
 
-  it('other redirections keep the honest message', () => {
-    expect(execute('ls 2>/dev/null', base).stderr).toMatch(/funcionan 2>&1 y < archivo/);
+  it('descriptor copies other than 2>&1 and >&2 keep the honest message', () => {
     expect(execute('ls 2>&2', base).stderr).toMatch(/^simulador: esa redirección/);
+    expect(execute('ls 3>x', base).stderr).toMatch(/^simulador: esa redirección/);
   });
 });
 

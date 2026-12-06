@@ -240,10 +240,8 @@ describe('M4.2 — ¿Qué se metió?', () => {
   });
 
   it('an untagged leftover of the build keeps the mission open', () => {
-    const play = playAll(reach4(M42), [
-      'docker build -t lumen-api:b81e4d7 .',
-      ...(EXPECTED4[M42] ?? []),
-    ]);
+    // Only a build without -t leaves an untagged image (D165).
+    const play = playAll(reach4(M42), ['docker build .', ...(EXPECTED4[M42] ?? [])]);
     expect(completed(play, M42)).toBe(false);
     expect(saidSince(play, 0)).toContain(
       'Queda otra de esa misma build, sin nombre: `docker images -a` la muestra.',

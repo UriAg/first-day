@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { testMachine } from '../docker/fixture';
+import { stagingMachine } from '../docker/fixture-mysql';
 import { createFS, createShell } from '../shell';
 import {
+  activeMachine,
   advance,
   complete,
   createWorkstation,
   endOfInput,
+  hostOf,
   isStreaming,
+  machineOf,
   prompt,
   run,
   type Workstation,
@@ -216,5 +220,93 @@ describe('session state', () => {
       'fatal: not a git repository (or any of the parent directories): .git\n',
     );
     expect(r.exitCode).toBe(128);
+  });
+});
+
+describe('a second server (staging-01, D129)', () => {
+  const STAGING = {
+    hostname: 'staging-01.demo.example',
+    users: ['dev'],
+    welcome: 'Welcome to Ubuntu 24.04.1 LTS (GNU/Linux 6.8.0-49-generic x86_64)\n\n',
+  };
+  function two(): Workstation {
+    const ws = start();
+    const fs = createFS(
+      {
+        '/home/dev/.ssh/config':
+          'Host srv-01\n    HostName srv-01.demo.example\n    User dev\n\nHost staging-01\n    HostName staging-01.demo.example\n    User dev\n',
+      },
+      ['/home/dev/Descargas'],
+    );
+    return {
+      ...ws,
+      local: { ...ws.local, fs },
+      others: [
+        {
+          server: STAGING,
+          machine: stagingMachine(),
+          lastLogin: { time: Date.UTC(2025, 11, 11, 16, 20), from: '10.8.0.23' },
+        },
+      ],
+    };
+  }
+
+  it('ssh reaches it with its own daemon, prompt and last login', () => {
+    const r = run(two(), 'ssh staging-01');
+    expect(text(r)).toMatch(/Last login: Thu Dec 11 16:20:00 2025 from 10\.8\.0\.23\n$/);
+    expect(prompt(r.workstation)).toBe('dev@staging-01:~$ ');
+    expect(hostOf(r.workstation)).toBe('staging-01.demo.example');
+    expect(r.events).toContainEqual({
+      type: 'ssh.connected',
+      host: 'staging-01.demo.example',
+      user: 'dev',
+    });
+    const ps = run(r.workstation, 'docker ps --format "{{.Names}}"');
+    expect(text(ps)).toBe('lumen-db\nlumen-redis\n');
+    expect(ps.host).toBe('staging-01.demo.example');
+    expect(ps.events[0]).toMatchObject({ type: 'shell.line', host: 'staging-01.demo.example' });
+  });
+
+  it('what happens there stays there: the main server is untouched', () => {
+    const ws = two();
+    const r = lines(ws, 'ssh staging-01', 'docker rm -f lumen-redis', 'exit');
+    expect(r.workstation.remote).toBe(ws.remote);
+    expect(machineOf(r.workstation, 'staging-01.demo.example')?.world.containers).toHaveLength(1);
+    expect(text(r, 'stderr')).toBe('Connection to staging-01.demo.example closed.\n');
+  });
+
+  it('the line that answers a [y/N] question says so', () => {
+    const r = lines(two(), 'ssh staging-01', 'docker volume prune', 'N');
+    expect(r.events[0]).toMatchObject({
+      type: 'shell.line',
+      line: 'N',
+      answering: ['docker', 'volume', 'prune'],
+    });
+    expect(r.events).toContainEqual(
+      expect.objectContaining({ type: 'prompt.answered', confirmed: false }),
+    );
+    expect(prompt(r.workstation)).toBe('dev@staging-01:~$ ');
+  });
+
+  it('one-shot commands run there too', () => {
+    const r = run(two(), 'ssh staging-01 docker volume ls -q');
+    expect(text(r)).toMatch(/^[0-9a-f]{64}\nlumen_dbdata\n$/);
+    expect(r.workstation.connected).toBe(false);
+  });
+
+  it('from a server, no other server resolves (the aliases live on the notebook)', () => {
+    const r = lines(two(), 'ssh srv-01', 'ssh staging-01');
+    expect(text(r, 'stderr')).toBe(
+      'ssh: Could not resolve hostname staging-01: Temporary failure in name resolution\n',
+    );
+    expect(r.exitCode).toBe(255);
+  });
+
+  it('time passes on every server; only the one the user is on prints', () => {
+    const ws = run(two(), 'ssh srv-01').workstation;
+    const before = machineOf(ws, 'staging-01.demo.example')?.world.now ?? 0;
+    const later = advance(ws, 1_000).workstation;
+    expect(machineOf(later, 'staging-01.demo.example')?.world.now).toBe(before + 1_000);
+    expect(activeMachine(later)).toBe(later.remote);
   });
 });

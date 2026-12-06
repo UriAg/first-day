@@ -7,12 +7,33 @@ import { cd, clear, echo, help, history, hostname, pwd, whoami } from './builtin
 import { env, exportBuiltin, printenv, unset } from './builtins/env';
 import { grep } from './builtins/grep';
 import { head, tail } from './builtins/headtail';
+import { date, rm, wc } from './builtins/files';
 import { ls } from './builtins/ls';
 import { Io, simulatorMessage, type Builtin, type CommandContext } from './command';
 import { expandWord, expandWords, type Substitute } from './expand';
-import { FS_ERROR_TEXT, canAccess, lookup, normalizePath, without } from './fs';
+import {
+  FS_ERROR_TEXT,
+  byteLength,
+  canAccess,
+  lookup,
+  nodeAt,
+  normalizePath,
+  parentPath,
+  sizeOf,
+  without,
+  writeFile,
+} from './fs';
 import { parse, type Pipeline, type SimpleCommand, type Word } from './tokenizer';
-import type { ExternalCommand, ShellResult, ShellState, VirtualFS } from './types';
+import type {
+  AskInfo,
+  ExternalCommand,
+  FsNode,
+  NodeMeta,
+  PendingInput,
+  ShellResult,
+  ShellState,
+  VirtualFS,
+} from './types';
 
 const BUILTINS = new Map<string, Builtin>([
   ['cd', cd],
@@ -32,6 +53,9 @@ const BUILTINS = new Map<string, Builtin>([
   ['help', help],
   ['export', exportBuiltin],
   ['unset', unset],
+  ['rm', rm],
+  ['wc', wc],
+  ['date', date],
 ]);
 
 /** Names of the builtins, for Tab completion. */
@@ -52,7 +76,6 @@ const NOT_SIMULATED = new Set([
   'cp',
   'curl',
   'cut',
-  'date',
   'df',
   'diff',
   'du',
@@ -74,7 +97,6 @@ const NOT_SIMULATED = new Set([
   'nano',
   'ping',
   'ps',
-  'rm',
   'rmdir',
   'sed',
   'sh',
@@ -95,7 +117,6 @@ const NOT_SIMULATED = new Set([
   'uniq',
   'vi',
   'vim',
-  'wc',
   'wget',
   'which',
   'xargs',
@@ -148,18 +169,39 @@ interface PipelineOutcome {
   state: ShellState;
   exitCode: number;
   clear: boolean;
+  /** An external asked on the terminal: the line waits for the next one typed. */
+  asked?: AskInfo;
+}
+
+export interface ExecuteOptions {
+  /**
+   * What the line's stdin is: `null` (default) the terminal, or a text (a file or a pipe fed
+   * from outside, as `docker exec -i … < dump.sql` gives the container's shell). Every pipeline
+   * of the line starts reading it.
+   */
+  stdin?: string | null;
+  /**
+   * false when the line has no terminal at all (`docker exec` without `-t`, `ssh host cmd`):
+   * nothing it runs sees a TTY. Default true.
+   */
+  tty?: boolean;
+  /** Continue a line that stopped on a question (`ShellResult.pending`) with this answer. */
+  resume?: { item: number; answer: string };
 }
 
 export function execute(
   line: string,
   state: ShellState,
   externals: Record<string, ExternalCommand> = {},
+  options: ExecuteOptions = {},
 ): ShellResult {
+  const resuming = options.resume !== undefined;
   let current: ShellState =
-    line.trim() === '' ? state : { ...state, history: [...state.history, line] };
+    line.trim() === '' || resuming ? state : { ...state, history: [...state.history, line] };
   let io = new Io();
   let clearScreen = false;
-  let exitCode = 0;
+  let exitCode = resuming ? (state.lastExit ?? 0) : 0;
+  let pending: PendingInput | undefined;
 
   const parsed = parse(line);
   if (!parsed.ok) {
@@ -167,15 +209,25 @@ export function execute(
     exitCode = parsed.error.exitCode;
     current = { ...current, lastExit: exitCode };
   } else {
-    for (const item of parsed.items) {
-      if (item.connector === '&&' && exitCode !== 0) continue;
-      const outcome = runPipeline(item.pipeline, current, externals, io);
+    for (const [index, item] of parsed.items.entries()) {
+      if (options.resume && index < options.resume.item) continue;
+      const resumed = options.resume?.item === index;
+      if (!resumed && item.connector === '&&' && exitCode !== 0) continue;
+      const outcome = runPipeline(item.pipeline, current, externals, io, {
+        stdin: options.stdin ?? null,
+        tty: options.tty ?? true,
+        ...(resumed && options.resume ? { answer: options.resume.answer } : {}),
+      });
       exitCode = outcome.exitCode;
       current = { ...outcome.state, lastExit: exitCode };
       if (outcome.clear) {
         // The screen is cleared: what was printed before is no longer visible.
         clearScreen = true;
         io = new Io();
+      }
+      if (outcome.asked) {
+        pending = { item: index, ask: outcome.asked };
+        break;
       }
     }
   }
@@ -188,7 +240,22 @@ export function execute(
     output: io.chunks,
   };
   if (clearScreen) result.clear = true;
+  if (pending) result.pending = pending;
   return result;
+}
+
+/** Where a command's stdout or stderr goes. */
+type Dest =
+  | { kind: 'tty'; stream: 'stdout' | 'stderr' }
+  | { kind: 'pipe' }
+  | { kind: 'file'; path: string }
+  | { kind: 'null' };
+
+interface PipelineInput {
+  /** The line's stdin (`null`: the terminal). */
+  stdin: string | null;
+  tty: boolean;
+  answer?: string;
 }
 
 function runPipeline(
@@ -196,39 +263,38 @@ function runPipeline(
   state: ShellState,
   externals: Record<string, ExternalCommand>,
   io: Io,
+  input: PipelineInput,
 ): PipelineOutcome {
   const single = pipeline.commands.length === 1;
-  let stdin: string | null = null;
+  let stdin: string | null = input.stdin;
   let last: PipelineOutcome = { state, exitCode: 0, clear: false };
+  // A command's file writes are seen by the next ones (`> f` truncates it before they run).
+  let fs = state.fs;
 
   pipeline.commands.forEach((command, index) => {
+    if (last.asked) return;
     const isLast = index === pipeline.commands.length - 1;
-    // stdout is collected for the next command; stderr goes straight to the terminal.
-    const cmdIo = new Io();
-    const merge = command.mergeStderr === true;
     const ctx: CommandContext = {
-      state,
+      state: { ...state, fs },
       stdin,
       stdoutIsTTY: isLast,
-      stderrIsTTY: isLast || !merge,
+      stderrIsTTY: true,
       externals,
     };
-
-    const outcome = runSimple(command, ctx, cmdIo);
-
-    let piped = '';
-    for (const chunk of cmdIo.chunks) {
-      // `2>&1`: stderr follows stdout, into the pipe or to the terminal.
-      const stream = merge ? 'stdout' : chunk.stream;
-      if (stream === 'stdout' && !isLast) piped += chunk.text;
-      else io.write(stream, chunk.text, chunk.at);
-    }
-    stdin = isLast ? null : piped;
+    const defaults = {
+      stdout: isLast ? ({ kind: 'tty', stream: 'stdout' } as const) : ({ kind: 'pipe' } as const),
+      stderr: { kind: 'tty', stream: 'stderr' } as const,
+    };
+    const result = runSimple(command, ctx, io, defaults, input);
+    fs = result.outcome.state.fs;
+    stdin = isLast ? null : result.piped;
     last = {
-      // In bash, each command of a pipe runs in a subshell: its changes (cd) do not survive.
-      state: single ? outcome.state : state,
-      exitCode: outcome.exitCode,
-      clear: outcome.clear && isLast,
+      // In bash, each command of a pipe runs in a subshell: its changes (cd) do not survive,
+      // but what it wrote to files does.
+      state: single ? result.outcome.state : { ...state, fs },
+      exitCode: result.outcome.exitCode,
+      clear: result.outcome.clear && isLast,
+      ...(result.outcome.asked ? { asked: result.outcome.asked } : {}),
     };
   });
 
@@ -261,86 +327,215 @@ export function setVariable(state: ShellState, name: string, value: string): She
   return { ...state, locals: { ...state.locals, [name]: value } };
 }
 
+/** `name` is under one of the read-only mounts. */
+function underReadOnly(state: ShellState, path: string): boolean {
+  return (state.readOnly ?? []).some((root) => path === root || path.startsWith(root + '/'));
+}
+
+/** A file the simulator models by meaning (see `ShellState.managed`): it cannot be written. */
+export function isManaged(state: ShellState, path: string): boolean {
+  return (state.managed ?? []).some((root) => path === root || path.startsWith(root + '/'));
+}
+
+export const MANAGED_MESSAGE =
+  'los archivos de datos de MySQL los maneja el servidor: el simulador no deja escribirlos ni borrarlos a mano';
+
+/** Mode of a file a redirection creates: 666 without the umask's bits. */
+function newFileMode(state: ShellState): string {
+  const mask = Number.parseInt(state.umask ?? '022', 8);
+  return ((0o666 & ~mask) >>> 0).toString(8).padStart(3, '0');
+}
+
+/**
+ * Opens `name` for writing as bash does before running the command: created (or truncated with
+ * `truncate`) now. Returns the absolute path, or the error text.
+ */
+function openForWrite(
+  state: ShellState,
+  name: string,
+  truncate: boolean,
+): { ok: true; path: string; state: ShellState } | { ok: false; error: string } {
+  const shell = state.name ?? 'bash';
+  const fail = (text: string) => ({ ok: false as const, error: `${shell}: ${name}: ${text}\n` });
+  const found = lookup(state.fs, state.cwd, name, state.user);
+  const path = normalizePath(name, state.cwd);
+  const meta = (node?: FsNode): NodeMeta =>
+    node
+      ? { ...(state.now !== undefined ? { mtime: state.now } : {}) }
+      : {
+          mode: newFileMode(state),
+          owner: state.user,
+          group: state.user,
+          ...(state.now !== undefined ? { mtime: state.now } : {}),
+        };
+  if (found.ok) {
+    if (found.node.kind === 'dir') return fail('Is a directory');
+    if (underReadOnly(state, found.path)) return fail('Read-only file system');
+    if (isManaged(state, found.path))
+      return { ok: false, error: simulatorMessage(MANAGED_MESSAGE) };
+    if (!canAccess(found.node, state.user, 'w')) return fail('Permission denied');
+    if (!truncate) return { ok: true, path: found.path, state };
+    return {
+      ok: true,
+      path: found.path,
+      state: { ...state, fs: writeFile(state.fs, found.path, '', meta(found.node)) },
+    };
+  }
+  if (found.error !== 'ENOENT') return fail(FS_ERROR_TEXT[found.error]);
+  const parent = lookup(state.fs, state.cwd, parentPath(path), state.user);
+  if (!parent.ok) return fail(FS_ERROR_TEXT[parent.error]);
+  if (parent.node.kind !== 'dir') return fail('Not a directory');
+  if (underReadOnly(state, path)) return fail('Read-only file system');
+  if (!canAccess(parent.node, state.user, 'w')) return fail('Permission denied');
+  return { ok: true, path, state: { ...state, fs: writeFile(state.fs, path, '', meta()) } };
+}
+
+/** Appends what a command wrote to a file (after it ran), with its real size and the time. */
+function appendToFile(
+  state: ShellState,
+  path: string,
+  pieces: { text: string; bytes?: number }[],
+): ShellState {
+  const node = nodeAt(state.fs, path);
+  if (node?.kind !== 'file') return state;
+  const text = pieces.map((p) => p.text).join('');
+  const stated = node.size !== undefined || pieces.some((p) => p.bytes !== undefined);
+  const size = stated
+    ? sizeOf(node) + pieces.reduce((n, p) => n + (p.bytes ?? byteLength(p.text)), 0)
+    : undefined;
+  const meta: NodeMeta = state.now !== undefined ? { mtime: state.now } : {};
+  return { ...state, fs: writeFile(state.fs, path, node.content + text, meta, {}, size) };
+}
+
 /**
  * Assignments, redirections and expansion of one simple command, then the command. Like bash,
- * redirections are applied left to right before it runs: the first that fails stops it.
+ * redirections are applied left to right before it runs (files are created or truncated then):
+ * the first that fails stops it. Its output goes where the redirections say.
  */
-function runSimple(command: SimpleCommand, ctx: CommandContext, io: Io): PipelineOutcome {
-  const { state } = ctx;
+function runSimple(
+  command: SimpleCommand,
+  ctx: CommandContext,
+  io: Io,
+  defaults: { stdout: Dest; stderr: Dest },
+  input: PipelineInput,
+): { outcome: PipelineOutcome; piped: string } {
+  let state = ctx.state;
+  const dests = { ...defaults };
+  let piped = '';
+  const writes = new Map<string, { text: string; bytes?: number }[]>();
+  const route = (dest: Dest, text: string, at?: number, bytes?: number) => {
+    if (text === '') return;
+    if (dest.kind === 'tty') io.write(dest.stream, text, at);
+    else if (dest.kind === 'pipe') piped += text;
+    else if (dest.kind === 'file') {
+      const list = writes.get(dest.path) ?? [];
+      list.push(bytes === undefined ? { text } : { text, bytes });
+      writes.set(dest.path, list);
+    }
+  };
+  const finish = (outcome: PipelineOutcome) => {
+    let next = outcome.state;
+    for (const [path, pieces] of writes) next = appendToFile(next, path, pieces);
+    return { outcome: { ...outcome, state: next }, piped };
+  };
+  const failed = (text: string, exitCode: number) => {
+    route(dests.stderr, text);
+    return finish({ state, exitCode, clear: false });
+  };
+
   const substitute = substitution(ctx, io);
   const assigned: [string, string][] = [];
   for (const a of command.assignments ?? []) {
     const value = expandValue(a.value, state, substitute);
-    if (!value.ok) {
-      io.err(value.error.message + '\n');
-      return { state, exitCode: value.error.exitCode, clear: false };
-    }
+    if (!value.ok) return failed(value.error.message + '\n', value.error.exitCode);
     assigned.push([a.name, value.value]);
   }
   let stdin = ctx.stdin;
   for (const r of command.redirects ?? []) {
+    if (r.op === '2>&1') {
+      dests.stderr = dests.stdout;
+      continue;
+    }
+    if (!('target' in r)) {
+      dests.stdout = dests.stderr;
+      continue;
+    }
     const target = expandWords([r.target], state, substitute);
-    if (!target.ok) {
-      io.err(target.error.message + '\n');
-      return { state, exitCode: target.error.exitCode, clear: false };
-    }
+    if (!target.ok) return failed(target.error.message + '\n', target.error.exitCode);
     const [name = '', ...extra] = target.fields;
+    const shell = state.name ?? 'bash';
     if (extra.length || name === '') {
-      io.err(`bash: ${name || '""'}: ambiguous redirect\n`);
-      return { state, exitCode: 1, clear: false };
+      return failed(`${shell}: ${name || '""'}: ambiguous redirect\n`, 1);
     }
-    const found = lookup(state.fs, state.cwd, name, state.user);
     if (r.op === '<') {
-      if (!found.ok) {
-        io.err(`bash: ${name}: ${FS_ERROR_TEXT[found.error]}\n`);
-        return { state, exitCode: 1, clear: false };
+      if (name === '/dev/null') {
+        stdin = '';
+        continue;
       }
-      if (found.node.kind === 'dir') {
-        io.err(`bash: ${name}: Is a directory\n`);
-        return { state, exitCode: 1, clear: false };
-      }
+      const found = lookup(state.fs, state.cwd, name, state.user);
+      if (!found.ok) return failed(`${shell}: ${name}: ${FS_ERROR_TEXT[found.error]}\n`, 1);
+      if (found.node.kind === 'dir') return failed(`${shell}: ${name}: Is a directory\n`, 1);
       if (!canAccess(found.node, state.user, 'r')) {
-        io.err(`bash: ${name}: Permission denied\n`);
-        return { state, exitCode: 1, clear: false };
+        return failed(`${shell}: ${name}: Permission denied\n`, 1);
       }
       stdin = found.node.content;
       continue;
     }
-    if (found.ok && found.node.kind === 'dir') {
-      io.err(`bash: ${name}: Is a directory\n`);
-      return { state, exitCode: 1, clear: false };
+    let dest: Dest = { kind: 'null' };
+    if (name !== '/dev/null') {
+      const opened = openForWrite(state, name, !r.op.endsWith('>>'));
+      if (!opened.ok) return failed(opened.error, 1);
+      state = opened.state;
+      dest = { kind: 'file', path: opened.path };
     }
-    io.err(
-      simulatorMessage(
-        'escribir en archivos con > todavía no está disponible en esta terminal: no se ejecutó',
-      ),
-    );
-    return { state, exitCode: 2, clear: false };
+    if (r.op === '2>' || r.op === '2>>') dests.stderr = dest;
+    else if (r.op === '&>' || r.op === '&>>') {
+      dests.stdout = dest;
+      dests.stderr = dest;
+    } else dests.stdout = dest;
   }
 
   const expanded = expandWords(command.words, state, substitute);
-  if (!expanded.ok) {
-    io.err(expanded.error.message + '\n');
-    return { state, exitCode: expanded.error.exitCode, clear: false };
-  }
+  if (!expanded.ok) return failed(expanded.error.message + '\n', expanded.error.exitCode);
   if (expanded.fields.length === 0) {
     // Only assignments: they set shell variables for the rest of the session.
     let next = state;
     for (const [name, value] of assigned) next = setVariable(next, name, value);
-    return { state: next, exitCode: 0, clear: false };
+    return finish({ state: next, exitCode: 0, clear: false });
   }
   // `NAME=value command`: the variables are in the command's environment, for that command only.
   const withEnv: ShellState = assigned.length
     ? { ...state, env: { ...state.env, ...Object.fromEntries(assigned) } }
     : state;
-  const outcome = runCommand(expanded.fields, { ...ctx, state: withEnv, stdin }, io);
-  if (!assigned.length) return outcome;
+  const cmdIo = new Io();
+  const outcome = runCommand(
+    expanded.fields,
+    {
+      ...ctx,
+      state: withEnv,
+      stdin,
+      stdoutIsTTY: input.tty && dests.stdout.kind === 'tty',
+      stderrIsTTY: input.tty && dests.stderr.kind === 'tty',
+      ...(input.tty ? {} : { noTerminal: true }),
+      ...(input.answer !== undefined ? { answer: input.answer } : {}),
+    },
+    cmdIo,
+  );
+  for (const chunk of cmdIo.chunks) {
+    route(
+      chunk.stream === 'stdout' ? dests.stdout : dests.stderr,
+      chunk.text,
+      chunk.at,
+      chunk.bytes,
+    );
+  }
+  if (!assigned.length) return finish(outcome);
   let env = { ...outcome.state.env };
   for (const [name] of assigned) {
     if (Object.hasOwn(state.env, name)) env[name] = state.env[name] as string;
     else env = without(env, name);
   }
-  return { ...outcome, state: { ...outcome.state, env } };
+  return finish({ ...outcome, state: { ...outcome.state, env } });
 }
 
 function runCommand(fields: string[], ctx: CommandContext, io: Io): PipelineOutcome {
@@ -349,6 +544,12 @@ function runCommand(fields: string[], ctx: CommandContext, io: Io): PipelineOutc
   if (name === undefined) return { state, exitCode: 0, clear: false };
 
   const done = (exitCode: number) => ({ state, exitCode, clear: false });
+
+  if (name === 'exec') {
+    // `exec cmd`: the command replaces the shell; its output and exit code are the same.
+    if (args.length === 0) return done(0);
+    return runCommand(args, ctx, io);
+  }
 
   if (name.includes('/')) return runPath(name, ctx, io);
 
@@ -366,17 +567,24 @@ function runCommand(fields: string[], ctx: CommandContext, io: Io): PipelineOutc
     const external = ctx.externals[name];
     if (external !== undefined) {
       const result = external(args, ctx.stdin ?? '', state, {
-        stdinIsTTY: ctx.stdin === null,
+        stdinIsTTY: ctx.stdin === null && ctx.noTerminal !== true,
         stdoutIsTTY: ctx.stdoutIsTTY,
         stderrIsTTY: ctx.stderrIsTTY,
+        ...(ctx.answer !== undefined ? { answer: ctx.answer } : {}),
       });
       if (result.output !== undefined) {
-        for (const chunk of result.output) io.write(chunk.stream, chunk.text, chunk.at);
+        for (const chunk of result.output)
+          io.write(chunk.stream, chunk.text, chunk.at, chunk.bytes);
       } else {
         io.out(result.stdout);
         io.err(result.stderr);
       }
-      return { state: result.state, exitCode: result.exitCode, clear: false };
+      return {
+        state: result.state,
+        exitCode: result.exitCode,
+        clear: false,
+        ...(result.asked ? { asked: result.asked } : {}),
+      };
     }
   }
 

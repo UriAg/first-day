@@ -695,7 +695,7 @@ describe('redis-cli in the Redis container (act3-31/32)', () => {
 
   it('interactive redis-cli answers honestly', () => {
     const r = sh(seeded(), 'docker exec -it lumen-redis redis-cli');
-    expect(r.stderr).toMatch(/^simulador: redis-cli interactivo todavía no está disponible/);
+    expect(r.stdout).toMatch(/^simulador: redis-cli interactivo todavía no está disponible/);
   });
 });
 

@@ -6,6 +6,8 @@
 import {
   execute,
   promptText,
+  simulatorMessage,
+  type AskInfo,
   type ExternalCommand,
   type OutputChunk,
   type ShellState,
@@ -33,6 +35,11 @@ export interface Machine {
   stream?: LogStream;
   /** What the chapter says `RUN` steps do in `docker build`. */
   hooks?: BuildHooks;
+  /**
+   * A command asked a `[y/N]` question on the terminal (`docker volume prune`): the next line
+   * typed is its answer, not a command.
+   */
+  pending?: { line: string; item: number; ask: AskInfo };
 }
 
 export interface RunResult {
@@ -53,8 +60,21 @@ export function createMachine(
 }
 
 export function prompt(machine: Machine): string {
+  // The question is already on screen: the answer is typed right after it.
+  if (machine.pending) return '';
   const top = machine.sessions[machine.sessions.length - 1];
   return top ? containerPrompt(top.session, top.state) : promptText(machine.host);
+}
+
+/** The question waiting for an answer, if any (the engine's guards can look at it). */
+export const pendingQuestion = (machine: Machine): AskInfo | undefined => machine.pending?.ask;
+
+/** Ctrl+C or Ctrl+D at a question: the command ends without an answer. TODO(reference): the CLI's exact output and code. */
+export function cancelQuestion(machine: Machine): Machine {
+  if (!machine.pending) return machine;
+  const rest = { ...machine };
+  delete rest.pending;
+  return { ...rest, host: { ...rest.host, lastExit: 130 } };
 }
 
 /** True while a `logs -f` is printing: the terminal does not take new lines. */
@@ -79,7 +99,9 @@ export function run(
   options: RunOptions = {},
 ): RunResult {
   const top = machine.sessions[machine.sessions.length - 1];
-  if (top) return runNested(machine, top, line);
+  if (top && !machine.pending) return runNested(machine, top, line);
+  const tty = options.tty ?? true;
+  const asking = machine.pending;
 
   let world = machine.world;
   let stream: LogStream | undefined;
@@ -96,12 +118,13 @@ export function run(
         shell: state,
         stdin,
         context,
-        tty: options.tty ?? true,
+        tty,
         ...(machine.hooks ? { hooks: machine.hooks } : {}),
       },
       out,
     );
     world = out.world;
+
     events.push({
       type: 'command.executed',
       raw: ['docker', ...args].join(' '),
@@ -112,7 +135,14 @@ export function run(
     events.push(...out.events);
     if (out.stream) stream = out.stream;
     if (out.session) session = out.session;
-    return { state, stdout: '', stderr: '', exitCode, output: out.chunks };
+    return {
+      state: out.fs ? { ...state, fs: out.fs } : state,
+      stdout: '',
+      stderr: '',
+      exitCode,
+      output: out.chunks,
+      ...(out.asked ? { asked: out.asked } : {}),
+    };
   };
 
   const curl = hostCurl(
@@ -135,17 +165,37 @@ export function run(
       output: result.output,
     };
   };
-  const result = execute(line, machine.host, {
-    curl,
-    dmesg,
-    git: gitCommand,
-    ...externals,
-    docker: dockerCommand,
-  });
-  let next: Machine = { ...machine, host: result.state, world };
+  const host: ShellState = { ...machine.host, now: machine.world.now };
+  const result = execute(
+    asking ? asking.line : line,
+    host,
+    { curl, dmesg, git: gitCommand, ...externals, docker: dockerCommand },
+    // Without a terminal (`ssh host cmd`) the commands learn it from `env.tty`: the shell's own
+    // context keeps telling a pipe from the screen.
+    asking ? { resume: { item: asking.item, answer: line } } : {},
+  );
+  let next: Machine = { ...machine, host: { ...result.state, now: world.now }, world };
+  delete next.pending;
   if (stream) next.stream = stream;
   let output = result.output ?? [];
   let exitCode = result.exitCode;
+  if (result.pending) {
+    if (tty) next.pending = { line: asking ? asking.line : line, ...result.pending };
+    else {
+      // A one-shot `ssh host docker volume prune`: answering through it is not simulated.
+      output = [
+        ...output,
+        {
+          stream: 'stderr',
+          text: simulatorMessage(
+            'contestar una pregunta [y/N] por ssh de una sola vez todavía no está disponible: conectate con ssh y corré el comando ahí',
+          ),
+        },
+      ];
+      exitCode = 1;
+      next.host = { ...next.host, lastExit: 1 };
+    }
+  }
   if (next.stream?.wait && options.tty === false) {
     // Without a terminal (a one-shot `ssh host docker compose up --wait`) the command just takes
     // its time: the wait runs to its end here, and its lines come at their moments.
@@ -156,7 +206,7 @@ export function run(
     events.push(...drained.events);
   }
   if (session) {
-    const state = containerShell(world, session);
+    const state = containerShell(world, session, next.host.fs);
     if (state) next.sessions = [...machine.sessions, { session, state }];
   }
   return {
@@ -169,7 +219,9 @@ export function run(
 }
 
 function runNested(machine: Machine, top: Machine['sessions'][number], line: string): RunResult {
-  const result = runInContainer(machine.world, machine.behaviors, top.session, top.state, line);
+  const result = runInContainer(machine.world, machine.behaviors, top.session, top.state, line, {
+    host: machine.host.fs,
+  });
   const sessions = machine.sessions.slice(0, -1);
   if (!result.exited) sessions.push({ session: top.session, state: result.state });
   const clear = result.clear ?? false;
@@ -182,7 +234,12 @@ function runNested(machine: Machine, top: Machine['sessions'][number], line: str
     events.push(...exited.events);
   }
   return {
-    machine: { ...machine, world, sessions },
+    machine: {
+      ...machine,
+      world,
+      sessions,
+      ...(result.host ? { host: { ...machine.host, fs: result.host } } : {}),
+    },
     output: result.output,
     exitCode: result.exitCode,
     clear,
@@ -197,6 +254,7 @@ function runNested(machine: Machine, top: Machine['sessions'][number], line: str
  * project's containers; its lines come at the next poll.
  */
 export function interrupt(machine: Machine): Machine {
+  if (machine.pending) return cancelQuestion(machine);
   const { stream } = machine;
   if (!stream) return machine;
   if (stream.closing) return machine;
