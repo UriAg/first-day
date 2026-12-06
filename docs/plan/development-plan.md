@@ -164,4 +164,34 @@ The outline's Act 4 was split in two (script D116), so the chapter has eight act
 
 **Done when:** both acts can be played start to finish in the app, with their tests green.
 
-Each following act (6 to 8) is an `iterate-chapter` cycle (script) followed by one or two development blocks, with its milestone and its commit. The next chapters (Kubernetes, hexagonal) start with `iterate-chapter` for their script.
+### B9 — Volumes and backups (Act 6) · L
+
+**Goal:** Act 6 playable (script section 9), plus the B8 fix from D165.
+
+- Simulator: shell redirections (`>`, `>>`, `<`, `2>`, `2>/dev/null`, `&>`) with the file created before the command runs, stdin from a file into `docker exec -i`, per-exec TTY (stderr merged, CRLF; `cannot attach stdin…`), `[y/N]` prompts in the Terminal, a second host (staging-01) reachable by `ssh` from the notebook, named and anonymous volumes (`volume ls/inspect/rm/prune`, labels, `.Mounts`, bind mounts, `down -v`), a MySQL model (init timeline and logs, readiness, the minimal `mysql`/`mysqldump` clients, dumps valid/empty/tainted, ERROR 2002/1045/1049/1064), `run -e/-v`, `docker cp`, `wc`, `date +%F`. D165: a `build -t` over an existing tag removes the previous image.
+- Content: Act 6 (missions, challenge with Nico's second wipe, guards, reactions, Manual entries, Wiki close W9–W11), scenario tests.
+- Desktop: staging-01 on the Map, volume nodes and mounts, the backup file; the act picker; the Playground's Act 5 milestone (D126).
+
+**Done when:** Act 6 can be played start to finish in the app, with its tests green.
+
+### B10 — Networks and projects (Act 7) · L
+
+**Goal:** Act 7 playable (script section 10).
+
+- Simulator: project names (folder, `name:`, `-p`) and label adoption across compose files, orphans (warning plain and in a terminal, `compose ps` listing them, `--remove-orphans`), `down` with a network in use, `network ls/inspect/rm`, embedded DNS on Compose networks and none on `bridge`, `getent`/`nslookup`/`wget` inside containers, `alpine` in the registry, `compose ls` with several config files.
+- Content: Act 7 (Friday's leftovers, Monday's incident, rollback, the challenge with recos as a prod service and Nico's recall question, the W12 close), scenario tests.
+- Desktop: networks and projects on the Map, the store's product pages in the Browser.
+
+**Done when:** Act 7 can be played start to finish in the app, with its tests green.
+
+### B11 — The full disk (Act 8) and the chapter close · L
+
+**Goal:** Act 8 playable (script section 11) and the chapter complete.
+
+- Simulator: a byte-level disk model (`df -h`, `du`, `ls -lh` in powers of 1024; Docker in decimal), `sudo` for root-only paths and literal globs, json-file logs with `LogPath`/`LogConfig`, rotation set at creation, `rm` versus `truncate` of a live log, `system df [-v]`, image/builder/system/container prunes with their prompts, the BuildKit out-of-space failure, MySQL waiting on a full disk.
+- Content: Act 8 (the hidden countdown, the keep set, the challenge, the W13–W15 close), scenario tests.
+- Desktop: disk usage on the Map, the Playground's Act 8 milestone with both servers.
+
+**Done when:** Act 8 can be played start to finish, and a real playtest of Acts 4–8 is recorded.
+
+The next chapters (Kubernetes, hexagonal) start with `iterate-chapter` for their script.
