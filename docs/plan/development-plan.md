@@ -152,4 +152,16 @@ Same as Milestone 1, with a playtest of the three acts in a row.
 
 ## After the MVP
 
-Each following act (4 to 7) is an `iterate-chapter` cycle (script) followed by one or two development blocks, with its milestone and its commit. The next chapters (Kubernetes, hexagonal) start with `iterate-chapter` for their script.
+The outline's Act 4 was split in two (script D116), so the chapter has eight acts.
+
+### B8 — Builds and deploys (Acts 4 and 5) · L
+
+**Goal:** Acts 4 and 5 playable (script sections 5 and 6).
+
+- Simulator: `docker build` with BuildKit frames (terminal and plain), the layer cache by parent and content, images tracked by origin with a new ID per build, `<untagged>` images, `docker history`, `docker tag`, `run` with a command over the image's files, `compose up -d --wait [service…]` (healthchecks over time, one-off exits, `--wait-timeout`, Ctrl+C), `compose config [--images]`, shell variables over `.env`, a git clone with `git pull`/`log`/`status`, `npm ls` inside images.
+- Content: both acts (missions, challenges, guards, reactions, Manual entries, Map pieces, the Wiki close W5–W8), Nico in Charla, scenario tests.
+- Desktop: the build bench and image stacks on the Map, the act picker with the new acts.
+
+**Done when:** both acts can be played start to finish in the app, with their tests green.
+
+Each following act (6 to 8) is an `iterate-chapter` cycle (script) followed by one or two development blocks, with its milestone and its commit. The next chapters (Kubernetes, hexagonal) start with `iterate-chapter` for their script.

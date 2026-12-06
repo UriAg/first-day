@@ -404,3 +404,43 @@ Played in the browser by Claude, driving the real app from harness saves (start 
 - **MVP close:** the two runbook questions, the Wiki updated ("Última edición: hace unos segundos"), the act card with "Ir al Playground".
 - **Playground:** opens at Wednesday 09:30; `docker compose down` runs (no guard); "Reiniciar el servidor" brings back the pinned snapshot (worker `Up 18 minutes`); "Salir del Playground" returns to the catalog, which then offers "Playground".
 - Fixed during the playtest: the Map's overlaps, the guide's header in the Playground ("Playground", not the act), a notification on entering it, links in server pages.
+
+## Iteration 8 — v0.8 → v0.9 (2026-12-06)
+
+### Inputs
+
+- Uri: "terminá todo el capítulo de Docker" (Acts 4 onward, autonomously).
+- Research: new section 8 of `research.md` (post-MVP acts, Engine 29 defaults: BuildKit, containerd image store).
+- Real captures on Engine 29.10.1 / Compose v5.8.1: `reference/capture-act4.sh` and `capture-act4b.sh` (`outputs/act4-*`).
+
+### Decisions
+
+D99–D125 in the script (sections 5 and 6). The main ones:
+
+- **D100** `API_TAG`, not `TAG`: web and API share the monorepo's commit; one variable would force a web build on every API deploy.
+- **D104** The leaked `.env` is discovered honestly: `docker history` points at `COPY . .`, looking inside the image proves it.
+- **D116** The outline's Act 4 became two acts (same Thursday): Act 4 "La imagen de la v2" (build by commit, the leaked `.env`, Nico's fix) and Act 5 "Deploy con red" (`--wait`, rollback by tag, the lockfile). The outline's Acts 5–7 are now 6–8. _Why:_ the novice walk-through gave 33–44 min for one act; each half is about 20.
+- **D120** The deploy is `docker compose up -d --wait api worker`: the captures show plain `--wait` fails as soon as the one-off `migrations` exits, even with 0. Plain `--wait` is accepted with a reaction.
+- **D125** Images are tracked by origin (commit), not ID: with the containerd store every build gets a new ID (provenance attestations), even fully cached.
+
+### Rubric (only ⚠️ and ❌)
+
+| Criterion       | Status | Detail                                                                                                                                  |
+| --------------- | ------ | --------------------------------------------------------------------------------------------------------------------------------------- |
+| E4 Length       | ⚠️     | Was ❌ in round 1 (33–44 min). After the split: Act 4 about 19–21, Act 5 about 22–25 (at the cap; trim ready: Lucía applies W8).        |
+| E1 No dead ends | ✅     | Was ❌ in rounds 1 and 2: early rollback, early `rmi` of the leaky image, `rmi` of `c5a09f3`. Fallback evidence, reactions and guard 8. |
+| A2 ≤2 concepts  | ✅     | Was ❌: M4.2 carried five ideas. `.dockerignore` and multi-stage moved to Act 4's challenge and close.                                  |
+| A3 Dependencies | ✅     | Was ❌: `API_TAG` and shell-over-`.env` precedence were used before being taught. Lucía explains both first.                            |
+| C1 Realism      | ✅     | Was ❌: deploy command, unhealthy frame, migrations left on the old image, layer and container ages, history/npm/BuildKit formats.      |
+
+### Review
+
+- **Teaching reviewer:** round 1, 4 ❌ (A2, A3/B2, E1, E4) and about 20 ⚠️; round 2, 1 ❌ (a narrower M4.2 dead end) and 9 ⚠️. All applied in round 3.
+- **Technical verifier:** round 1, 14 ❌ against the captures; round 2, 5 ❌ (three container ages by Docker's rounding, a gate, a line of Lucía's) and polish. All applied.
+- **Captures:** 40 outputs. They settled the `--wait` behavior with one-off services, the unhealthy and timeout messages, Ctrl+C during the wait (exit 130, containers stay), the health log, `<untagged>` images and the multi-stage cache.
+
+### Pending
+
+- The `-f …/api/Dockerfile` error with the wrong context is not captured.
+- The Playground still starts at Act 3's end (D118); whether Acts 4 and 5 get their own snapshot is open.
+- Engine behaviors to confirm when implementing: a Manual entry unlocked by a character's line, a gated question after a challenge unlocking the close's entry, "looked inside" over every image of one origin.
