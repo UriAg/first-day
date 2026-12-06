@@ -67,9 +67,10 @@ worker gets `--memory-swap 256m` (equal to its limit) and dies about 8 s after e
 `.env.example`) and B (multi-stage with `.dockerignore`), and changes `compose.yaml` to
 `lumen-api:${API_TAG:-latest}` with `API_TAG` in `.env` for the deploy captures (restored at the end).
 
-- Builds (`act4-01` to `act4-04`): BuildKit's terminal frame and `--progress=plain`. Docker Desktop
-  adds `exporting attestation manifest` and `exporting manifest list` lines (provenance, a Desktop
-  default); a plain Engine on Ubuntu may not print them.
+- Builds (`act4-01` to `act4-04`): BuildKit's terminal frame and `--progress=plain`. The
+  `exporting attestation manifest` and `exporting manifest list` lines are Buildx's default
+  provenance (`mode=min`), which any Engine 29 with the containerd image store adds (prod-01 too),
+  unless `--provenance=false`. Because of it, every rebuild gets a new image ID, even fully cached.
 - `compose up -d --wait` (no services) fails as soon as a one-off service finishes, even with exit 0:
   `container lumen-migrations exited (0)`, exit 1 (`act4-26`). The deploys use
   `up -d --wait api worker`: healthy in ~34 s (first healthcheck at 30 s, `act4-27`); unhealthy
@@ -77,6 +78,15 @@ worker gets `--memory-swap 256m` (equal to its limit) and dies about 8 s after e
 - The deploy images (`good`, `broken`) add a capture-only `COPY` of `worker.js` and `migrate.js` to
   `/app`, where the reference compose runs them; `broken` answers 503 on `/health`.
 - The health log (`act4-29`): `ExitCode` 22 and curl's progress meter in `Output`.
-- `act4-34` (Ctrl+C during the wait) did not capture an interrupt: BusyBox's `timeout -s INT` did
-  not stop Compose, which waited until `unhealthy`. Not captured.
+- `act4-34` (Ctrl+C during the wait) did not capture an interrupt: BusyBox's `timeout -s INT` only
+  signals the CLI process. `capture-act4b.sh` redoes it (see below).
+
+`capture-act4b.sh` (after `capture-act4.sh`) adds `act4-41` to `act4-43`:
+
+- `act4-41`: SIGINT to Compose's process group (as Ctrl+C in a terminal) 20 s into an unhealthy
+  `up -d --wait api worker`: the frame stops, exit 130, and the containers stay as they are (the v2
+  keeps running, `health: starting`).
+- `act4-42`: `--wait-timeout 20` on the unhealthy case: `application not healthy after 20s`, exit 1.
+- `act4-43`: plain `up -d --wait` while it recreates: `container lumen-migrations exited (0)` about
+  5 s in, exit 1, with `lumen-api` still `health: starting` (the deploy is done).
 - `act4-37`: the path in the error was the capture machine's folder; it was replaced with `/srv/lumen/nope.env`.
