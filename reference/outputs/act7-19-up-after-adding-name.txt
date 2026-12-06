@@ -1,0 +1,6 @@
+$ docker compose up -d
+time="2026-12-06T16:56:34Z" level=warning msg="Found orphan containers (lumen-recos-1) for this project. If you removed or renamed this service in your compose file, you can run this command with the --remove-orphans flag to clean it up."
+ Container lumen-api Running 
+ Container lumen-worker Running 
+ Container lumen-db Running 
+[exit 0]

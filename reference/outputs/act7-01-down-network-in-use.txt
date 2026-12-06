@@ -1,0 +1,36 @@
+# C7-01 and C7-05. Two compose files in two folders both named `lumen` (same project name),
+# with a running `lumen` project already there. Engine 29.10.1, Compose v5.8.1.
+# Folder A's compose has one service `api`; folder B's has one service `recos`.
+
+$ docker compose up -d      # from folder A (service api)
+time="..." level=warning msg="Found orphan containers (lumen-migrations, lumen-worker, lumen-web, lumen-redis, lumen-db) for this project. If you removed or renamed this service in your compose file, you can run this command with the --remove-orphans flag to clean it up."
+ Container lumen-api Recreate
+ Container lumen-api Recreated
+ Container lumen-api-1 Starting
+ Container lumen-api-1 Started
+[exit 0]
+# C7-05: Compose adopted the existing container with the same project and service labels and
+# recreated it from this file's config (the new one is named lumen-api-1: no container_name here).
+
+$ docker compose up -d      # from folder B (service recos)
+time="..." level=warning msg="Found orphan containers (lumen-api-1, lumen-migrations, lumen-worker, lumen-web, lumen-redis, lumen-db) for this project. If you removed or renamed this service in your compose file, you can run this command with the --remove-orphans flag to clean it up."
+ Container lumen-recos-1 Creating
+ Container lumen-recos-1 Created
+ Container lumen-recos-1 Starting
+ Container lumen-recos-1 Started
+[exit 0]
+
+$ docker compose down       # from folder A
+ Container lumen-api-1 Stopping
+ Container lumen-api-1 Stopped
+ Container lumen-api-1 Removing
+ Container lumen-api-1 Removed
+ Network lumen_default Removing
+ Network lumen_default Resource is still in use
+[exit 0]
+# C7-01: Variant A. Orphans are left running and the network stays; exit code 0.
+
+$ docker compose down       # again from folder A: nothing of its own left
+ Network lumen_default Removing
+ Network lumen_default Resource is still in use
+[exit 0]

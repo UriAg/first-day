@@ -1,0 +1,3 @@
+$ docker exec -it restore-test mysql -uroot -pdemo-test < /w/dump-good.sql
+cannot attach stdin to a TTY-enabled container because stdin is not a terminal
+[exit 1]

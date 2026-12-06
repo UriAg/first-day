@@ -1,0 +1,18 @@
+$ docker volume inspect lumen_db-data
+[
+    {
+        "CreatedAt": "2026-12-06T16:53:56Z",
+        "Driver": "local",
+        "Labels": {
+            "com.docker.compose.config-hash": "2db0079635f242d5117f9046a28c2c049fcb8bff72f8191afcf5d4d2fcaba270",
+            "com.docker.compose.project": "lumen",
+            "com.docker.compose.version": "5.8.0",
+            "com.docker.compose.volume": "db-data"
+        },
+        "Mountpoint": "/var/lib/docker/volumes/lumen_db-data/_data",
+        "Name": "lumen_db-data",
+        "Options": null,
+        "Scope": "local"
+    }
+]
+[exit 0]

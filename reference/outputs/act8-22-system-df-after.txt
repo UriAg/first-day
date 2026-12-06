@@ -1,0 +1,7 @@
+$ docker system df
+TYPE            TOTAL     ACTIVE    SIZE      RECLAIMABLE
+Images          4         1         1.288GB   1.276GB (99%)
+Containers      1         1         4.096kB   0B (0%)
+Local Volumes   2         0         210.5MB   210.5MB (100%)
+Build Cache     0         0         0B        0B
+[exit 0]

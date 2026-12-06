@@ -1,0 +1,5 @@
+$ docker exec lumen-db mysql -uroot -pdemo-root-pass lumen -e "SELECT COUNT(*) FROM orders"
+mysql: [Warning] Using a password on the command line interface can be insecure.
+COUNT(*)
+2
+[exit 0]

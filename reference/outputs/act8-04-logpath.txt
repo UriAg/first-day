@@ -1,0 +1,3 @@
+$ docker inspect lumen-api --format "{{.LogPath}} {{json .HostConfig.LogConfig}}"
+/var/lib/docker/containers/486b851951718f32ed9a01485ced1d130e7b56bbdb0ef92f7404ee2f5f12581b/486b851951718f32ed9a01485ced1d130e7b56bbdb0ef92f7404ee2f5f12581b-json.log {"Type":"json-file","Config":{}}
+[exit 0]

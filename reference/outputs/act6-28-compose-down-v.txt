@@ -1,0 +1,14 @@
+$ docker compose down -v
+ Container lumen-db Stopping 
+ Container lumen-redis Stopping 
+ Container lumen-redis Stopped 
+ Container lumen-redis Removing 
+ Container lumen-redis Removed 
+ Container lumen-db Stopped 
+ Container lumen-db Removing 
+ Container lumen-db Removed 
+ Volume lumen_db-data Removing 
+ Network lumen_default Removing 
+ Volume lumen_db-data Removed 
+ Network lumen_default Removed 
+[exit 0]

@@ -1,0 +1,3 @@
+$ docker volume rm lumen_db-data
+Error response from daemon: remove lumen_db-data: volume is in use - [fbe17b2db4f14d161d1536d26ef3614fd39c800258370f12c474270b5b83bb68]
+[exit 1]

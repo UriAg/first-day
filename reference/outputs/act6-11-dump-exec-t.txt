@@ -1,0 +1,10 @@
+$ docker exec -t lumen-db sh -c 'exec mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" --databases lumen' > /w/dump-t.sql; head -3 /w/dump-t.sql | od -c | head -8
+0000000   m   y   s   q   l   d   u   m   p   :       [   W   a   r   n
+0000020   i   n   g   ]       U   s   i   n   g       a       p   a   s
+0000040   s   w   o   r   d       o   n       t   h   e       c   o   m
+0000060   m   a   n   d       l   i   n   e       i   n   t   e   r   f
+0000100   a   c   e       c   a   n       b   e       i   n   s   e   c
+0000120   u   r   e   .  \r  \n   -   -       M   y   S   Q   L       d
+0000140   u   m   p       1   0   .   1   3           D   i   s   t   r
+0000160   i   b       8   .   0   .   4   6   ,       f   o   r       L
+[exit 0]

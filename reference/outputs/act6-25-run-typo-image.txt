@@ -1,0 +1,6 @@
+$ docker run -d --name t1 myslq:8.0
+Unable to find image 'myslq:8.0' locally
+docker: Error response from daemon: pull access denied for myslq, repository does not exist or may require 'docker login'
+
+Run 'docker run --help' for more information
+[exit 125]

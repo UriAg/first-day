@@ -1,0 +1,9 @@
+$ docker compose exec db sh -c 'exec mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" --databases lumen' > /w/dump-ce.sql; head -3 /w/dump-ce.sql | od -c | head -6
+mysqldump: [Warning] Using a password on the command line interface can be insecure.
+0000000   -   -       M   y   S   Q   L       d   u   m   p       1   0
+0000020   .   1   3           D   i   s   t   r   i   b       8   .   0
+0000040   .   4   6   ,       f   o   r       L   i   n   u   x       (
+0000060   x   8   6   _   6   4   )  \n   -   -  \n   -   -       H   o
+0000100   s   t   :       l   o   c   a   l   h   o   s   t            
+0000120       D   a   t   a   b   a   s   e   :       l   u   m   e   n
+[exit 0]

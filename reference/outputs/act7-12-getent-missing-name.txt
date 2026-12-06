@@ -1,0 +1,2 @@
+$ docker exec lumen-api getent hosts nada
+[exit 2]

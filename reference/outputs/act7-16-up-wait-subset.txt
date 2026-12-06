@@ -1,0 +1,21 @@
+$ docker compose up -d --wait api worker
+time="2026-12-06T16:56:30Z" level=warning msg="Found orphan containers (lumen-recos-1) for this project. If you removed or renamed this service in your compose file, you can run this command with the --remove-orphans flag to clean it up."
+ Container lumen-db Creating 
+ Container lumen-db Created 
+ Container lumen-worker Creating 
+ Container lumen-api Creating 
+ Container lumen-worker Created 
+ Container lumen-api Created 
+ Container lumen-db Starting 
+ Container lumen-db Started 
+ Container lumen-worker Starting 
+ Container lumen-api Starting 
+ Container lumen-worker Started 
+ Container lumen-api Started 
+ Container lumen-worker Waiting 
+ Container lumen-db Waiting 
+ Container lumen-api Waiting 
+ Container lumen-db Healthy 
+ Container lumen-worker Healthy 
+ Container lumen-api Healthy 
+[exit 0]

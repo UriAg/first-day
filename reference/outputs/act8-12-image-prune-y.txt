@@ -1,0 +1,3 @@
+$ docker image prune -f
+Total reclaimed space: 0B
+[exit 0]

@@ -1,0 +1,5 @@
+$ rm /var/lib/docker/containers/59b2cf1f66179bb8429899d32e01d23d4639c1d8a7df189b0b96a67858fb9564/59b2cf1f66179bb8429899d32e01d23d4639c1d8a7df189b0b96a67858fb9564-json.log; sleep 1; ls -l /var/lib/docker/containers/59b2cf1f66179bb8429899d32e01d23d4639c1d8a7df189b0b96a67858fb9564/59b2cf1f66179bb8429899d32e01d23d4639c1d8a7df189b0b96a67858fb9564-json.log; docker logs --tail 2 noisy
+ls: /var/lib/docker/containers/59b2cf1f66179bb8429899d32e01d23d4639c1d8a7df189b0b96a67858fb9564/59b2cf1f66179bb8429899d32e01d23d4639c1d8a7df189b0b96a67858fb9564-json.log: No such file or directory
+error from daemon in stream: Error grabbing logs: open /var/lib/docker/containers/59b2cf1f66179bb8429899d32e01d23d4639c1d8a7df189b0b96a67858fb9564/59b2cf1f66179bb8429899d32e01d23d4639c1d8a7df189b0b96a67858fb9564-json.log: no such file or directory
+
+[exit 1]

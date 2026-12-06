@@ -1,0 +1,9 @@
+$ docker run --rm alpine:3.20 nslookup recos
+Server:		192.168.65.7
+Address:	192.168.65.7:53
+
+** server can't find recos: NXDOMAIN
+
+** server can't find recos: NXDOMAIN
+
+[exit 1]

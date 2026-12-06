@@ -1,0 +1,5 @@
+$ docker volume ls
+DRIVER    VOLUME NAME
+local     ea9140ecc7785024aa2932796ddc19e3eec863692435e9ecf6e18f85fcbd8e8f
+local     restore-data
+[exit 0]
