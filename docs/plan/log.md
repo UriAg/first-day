@@ -254,3 +254,17 @@ Uri asked Claude to finish the whole Docker chapter on its own, asking only for 
   - Charla in the Playground shows the course's history instead of a pinned Primer Día note.
   - The Wiki's 5 s highlight of an edited line is not drawn.
   - Content agent's script gaps (marked `// script gap:` in the code), e.g. the threshold that tells M3.4's peak from the rest, W4's place in the runbook table.
+
+## B7 — Polish and launch (2026-12-05)
+
+- **Done:**
+  - **Act picker** in the catalog ("Elegir acto"): from the beginning (Prologue and Act 1 together), Act 2 or Act 3, each with what it assumes. Jumping replaces the course's progress, server and message times (the Playground is kept); the act opens with an empty chat, Primer Día's notice of what it assumes, and its first message arriving as new.
+  - **Small screens:** a catalog notice below 1024 px or on touch screens (CSS only).
+  - **Accessibility:** a visible keyboard focus everywhere, animations calmed with `prefers-reduced-motion`.
+  - **Performance:** the course desktops load as a separate chunk after the catalog: the first load went from 464 KB to 75 KB (gzip).
+  - **Smoke E2E** with Playwright (`npm run e2e`, a CI job): the catalog and its acts, a first day up to `docker ps` on prod-01, and the jump to Act 3. Any page error fails them.
+  - **Launch:** description, Open Graph image (`public/og.png`, a capture of the app) and favicon, for links shared on LinkedIn. The repo was already public and Vercel deploys `main`.
+- **Decisions (and why):**
+  - **A jump starts with an empty chat:** keeping the Prologue's welcome read as that morning's messages, and the held chat never brought the act's first message.
+  - **`App` takes the desktops as a prop** in tests, so the UI tests stay synchronous.
+- **Pending:** the release was already done before B7 (public repo); nothing needs Uri here.

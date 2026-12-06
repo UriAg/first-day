@@ -27,6 +27,16 @@ export function saveChatTimes(slug: string, times: ChatTimes): void {
   }
 }
 
+/** Forgets the course's message and edit times: a new run of the course numbers its messages again. */
+export function forgetTimes(slug: string): void {
+  try {
+    storage()?.removeItem(key(slug));
+    storage()?.removeItem(effectsKey(slug));
+  } catch {
+    // Nothing to forget.
+  }
+}
+
 const effectsKey = (slug: string) => `primer-dia.effect-times.${slug}`;
 
 /** When each world effect of the transcript happened (simulated ms), by seq: the Wiki's edits. */

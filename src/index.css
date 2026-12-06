@@ -19,3 +19,31 @@ body {
   margin: 0;
   overflow: hidden;
 }
+
+/* Keyboard focus is always visible; components may draw their own instead. */
+:focus-visible {
+  outline: 2px solid #5cc4a6;
+  outline-offset: 2px;
+}
+
+/* Animations (pulses, flashes, typing dots) calm down for those who ask the system to. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
+}
+
+/* While a course's desktop loads, after picking it in the catalog. */
+.loading {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  background: #0b1218;
+  color: #b9c3cc;
+}

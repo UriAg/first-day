@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PROGRESS_KEY } from '../engine';
 import { App } from './App';
+import { DESKTOPS } from './courseDesktops';
 
 // xterm needs a canvas and real measurements: in jsdom it is replaced by a stub.
 vi.mock('./terminal/Terminal', () => ({
@@ -37,7 +38,7 @@ function wait(ms: number) {
 }
 /** Picks Docker in the catalog and turns on the Lumen notebook, without logging in. */
 function openDocker() {
-  render(<App />);
+  render(<App desktops={DESKTOPS} />);
   fireEvent.click(screen.getByRole('button', { name: 'Empezar Docker' }));
 }
 /** Picks Docker and logs in, as the user does on arrival. */
@@ -53,7 +54,7 @@ const desktopIcon = (name: string) =>
 
 describe('Primer Día catalog', () => {
   it('shows courses by topic with their company; Docker available and the rest coming soon', () => {
-    render(<App />);
+    render(<App desktops={DESKTOPS} />);
     const containersTopic = screen.getByRole('region', { name: 'Contenedores y orquestación' });
     const docker = within(containersTopic).getByRole('article', { name: 'Docker' });
     expect(docker).toHaveTextContent('Lumen');
