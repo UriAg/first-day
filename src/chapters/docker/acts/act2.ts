@@ -259,7 +259,7 @@ export const wrongFolder: LumenReaction = {
 };
 
 /** `docker compose <cmd> lumen-api`: Compose names services, not containers. */
-const containerAsService: LumenReaction = {
+export const containerAsService: LumenReaction = {
   id: 'container-as-service',
   when: (e) => {
     if (e.type !== 'command.executed' || e.exitCode === 0 || fromWrongFolder(e)) return false;

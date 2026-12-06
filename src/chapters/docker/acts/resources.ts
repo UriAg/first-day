@@ -31,6 +31,9 @@ const SURVIVED = 10_000;
 // eslint-disable-next-line no-control-regex
 const ANSI = /\x1b\[[0-9;]*m/g;
 
+/** Text without its colors. */
+export const plain = (text: string): string => text.replace(ANSI, '');
+
 /** What a `terminal.output` showed, without colors. */
 export const printed = (e: LumenEvent): string => shown(e).replace(ANSI, '');
 

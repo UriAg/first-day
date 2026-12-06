@@ -9,7 +9,6 @@ import { currentAct, requestHint, shownHints } from '../../../engine';
 import { dockerChapter } from '../index';
 import { COMPOSE_PATH, readFile } from '../world/effects';
 import { CHALLENGE, WIKI_CLOSE } from '../acts/act3';
-import { WIKI_EDITS } from '../wiki';
 import {
   EXPECTED3,
   missionId,
@@ -531,7 +530,7 @@ describe('MVP close — the Wiki update', () => {
     expect(effects(play)).toEqual(
       expect.arrayContaining(['wiki.w1', 'wiki.w2', 'wiki.w3', 'wiki.w4']),
     );
-    expect(Object.keys(WIKI_EDITS)).toHaveLength(4);
+    expect(effects(play).filter((e) => e.startsWith('wiki.'))).toHaveLength(4);
     expect(play.state.actDone).toBe(true);
     expect(saidSince(play, 0).slice(-2)).toEqual([
       'Tres días y ya apagaste dos incendios: un checkout sin key y un worker sin memoria. Y en los dos miraste antes de tocar.',

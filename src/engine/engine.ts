@@ -22,28 +22,10 @@ import type {
   Question,
   Reaction,
   Say,
+  TranscriptEntry,
 } from './types';
 
-export type Entry =
-  | { kind: 'message'; seq: number; from: string; text: string }
-  /** The user picked an option. */
-  | {
-      kind: 'answer';
-      seq: number;
-      questionId: string;
-      optionId: string;
-      text: string;
-      /** Who asked: the answer goes to that person's conversation (missing in old saves). */
-      to?: string;
-    }
-  /** A mission closed (outside the story: the guide shows it, the chat does not). */
-  | { kind: 'mission.completed'; seq: number; missionId: string }
-  | { kind: 'act.completed'; seq: number; actId: string }
-  /**
-   * A change to the world (`Mission.effects`), outside the chat: the caller applies it when it
-   * reaches this point of the transcript, before the messages that follow.
-   */
-  | { kind: 'effect'; seq: number; effect: string };
+export type Entry = TranscriptEntry;
 
 export interface EngineState<W, E extends EngineEvent> {
   /** Index in `chapter.acts`. */
@@ -120,6 +102,7 @@ export function context<W, E extends EngineEvent>(state: EngineState<W, E>, worl
     answers: state.answers,
     fired: state.fired,
     ...(state.missionId !== undefined ? { mission: state.missionId } : {}),
+    transcript: state.transcript,
   };
 }
 
@@ -152,6 +135,8 @@ export function pendingQuestion<W, E extends EngineEvent>(
       tried: string[];
       /** Its `ask` was already sent (an `askWhenOpen` or `askWhen` question waits for it). */
       asked: boolean;
+      /** What the reply area says while the gate is closed, now (undefined: the default). */
+      disabledText: string | undefined;
     }
   | undefined {
   const question = currentMission(chapter, state)?.questions?.[state.question];
@@ -159,12 +144,14 @@ export function pendingQuestion<W, E extends EngineEvent>(
   const ctx = context(state, world);
   const open = question.gate ? question.gate(ctx) : true;
   const asked = !waitsToAsk(question) || (state.asked ?? []).includes(question.id);
+  const disabled = question.disabledText;
   return {
     question,
     options: optionsOf(question, ctx),
     open,
     tried: state.attempts[question.id] ?? [],
     asked,
+    disabledText: typeof disabled === 'function' ? disabled(ctx) : disabled,
   };
 }
 
@@ -189,7 +176,7 @@ export function actManual<W, E extends EngineEvent>(act: Act<W, E>): string[] {
   const ids = [...(act.manual ?? [])];
   for (const r of act.reactions ?? []) ids.push(...(r.unlocks ?? []));
   for (const m of missionsOf(act)) {
-    ids.push(...(m.manual ?? []));
+    ids.push(...(m.manualOnOpen ?? []), ...(m.manual ?? []));
     for (const r of m.reactions ?? []) ids.push(...(r.unlocks ?? []));
   }
   return [...new Set(ids)];
@@ -326,7 +313,7 @@ function openMission<W, E extends EngineEvent>(
       transcript: [...opened.transcript, { kind: 'effect', seq, effect }],
     };
   }
-  opened = say(opened, lines(mission.trigger, opened, world));
+  opened = unlock(say(opened, lines(mission.trigger, opened, world)), mission.manualOnOpen);
   return sayAsk(opened, mission.questions?.[0]);
 }
 

@@ -129,3 +129,77 @@ export const REGISTRY: Image[] = [
   nginxImage('1.27', 'nginx-1.27', Date.UTC(2025, 3, 16, 12, 3, 5), 192_043_512),
   nginxImage('1.27-alpine', 'nginx-1.27-alpine', Date.UTC(2025, 3, 16, 12, 11, 47), 47_964_118),
 ];
+
+// --- node:20-alpine (Acts 4 and 5: the API's base image) ---------------------------------------
+
+/** When the `node:20-alpine` of the day was built (its history rows say "7 months ago"). */
+const NODE_BUILT = Date.UTC(2025, 4, 2, 12, 0);
+
+/** Its history, oldest first, as act4-10 captured it (sizes and commands). */
+const NODE_HISTORY: [string, number][] = [
+  ['ADD alpine-minirootfs-3.23.4-x86_64.tar.gz / # buildkit', 9_110_000],
+  ['CMD ["/bin/sh"]', 0],
+  ['ENV NODE_VERSION=20.20.2', 0],
+  [
+    'RUN /bin/sh -c addgroup -g 1000 node     && adduser -u 1000 -G node -s /bin/sh -D node     && apk add --no-cache         libstdc++',
+    130_000_000,
+  ],
+  ['ENV YARN_VERSION=1.22.22', 0],
+  [
+    'RUN /bin/sh -c apk add --no-cache --virtual .build-deps-yarn curl gnupg tar   && export GNUPGHOME="$(mktemp -d)"',
+    5_480_000,
+  ],
+  ['COPY docker-entrypoint.sh /usr/local/bin/ # buildkit', 20_500],
+  ['ENTRYPOINT ["docker-entrypoint.sh"]', 0],
+  ['CMD ["node"]', 0],
+];
+
+/**
+ * `node:20-alpine`, as BuildKit resolves it on every build (`load metadata for …`) and keeps it
+ * in its own cache: never listed by `docker images` (act4-05). Digest from act4-09.
+ */
+export const NODE_20_ALPINE: Image = {
+  id: hexId('registry/node:20-alpine'),
+  tags: ['node:20-alpine'],
+  created: NODE_BUILT,
+  size: 135_000_000,
+  architecture: 'amd64',
+  os: 'linux',
+  config: {
+    env: [PATH, 'NODE_VERSION=20.20.2', 'YARN_VERSION=1.22.22'],
+    cmd: ['node'],
+    entrypoint: ['docker-entrypoint.sh'],
+    workingDir: '',
+    user: '',
+    exposedPorts: [],
+    labels: {},
+  },
+  rootfs: {
+    shell: 'busybox',
+    files: {
+      '/usr/local/bin/docker-entrypoint.sh': '#!/bin/sh\nset -e\nexec "$@"\n',
+      '/etc/os-release':
+        'NAME="Alpine Linux"\nID=alpine\nVERSION_ID=3.23.4\nPRETTY_NAME="Alpine Linux v3.23"\n',
+    },
+    dirs: ['/tmp', '/home/node', '/root'],
+    meta: {
+      '/home/node': { owner: 'node', group: 'node' },
+      '/root': { mode: '700' },
+      '/tmp': { mode: '1777' },
+    },
+    binaries: [...COMMON, 'ash', 'ps', 'wget', 'hostname', 'whoami', 'id', 'node', 'npm', 'npx'],
+  },
+  history: NODE_HISTORY.map(([createdBy, size]) => ({
+    created: NODE_BUILT,
+    createdBy,
+    size,
+    empty: size === 0,
+    comment: 'buildkit.dockerfile.v0',
+  })),
+  pull: {
+    blobs: [],
+    downloaded: [],
+    extracted: [],
+    digest: 'fb4cd12c85ee03686f6af5362a0b0d56d50c58a04632e6c0fb8363f609372293',
+  },
+};

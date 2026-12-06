@@ -97,7 +97,7 @@ export function useShellSession({
   const ref = useRef<Workstation | null>(null);
   ref.current ??= createWorkstation(
     shellOf(local),
-    createMachine(shellOf(remote), server.world, server.behaviors),
+    createMachine(shellOf(remote), server.world, server.behaviors, server.hooks),
     ssh.server,
     ssh.lastLogin,
     ssh.address,

@@ -148,7 +148,7 @@ const touchesStore = (line: string, ctx: LumenCtx): boolean =>
     );
   });
 
-const theStore: LumenGuard = {
+export const theStore: LumenGuard = {
   id: 'the-store',
   matches: touchesStore,
   say: [STORE_LINE],

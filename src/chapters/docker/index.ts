@@ -7,6 +7,8 @@ import type { DockerWorld } from '../../simulators/docker';
 import { act1 } from './acts/act1';
 import { act2 } from './acts/act2';
 import { act3 } from './acts/act3';
+import { act4 } from './acts/act4';
+import { act5 } from './acts/act5';
 import { prologue } from './acts/prologue';
 import type { LumenEvent } from './events';
 import { dockerPlayground } from './playground';
@@ -18,7 +20,7 @@ export const dockerChapter: Chapter<DockerWorld, LumenEvent> = {
   title: 'Docker',
   // Reactions that wait (M2.3's nudges, the store being down) count the server's simulated time.
   clock: (world) => world.now,
-  acts: [prologue, act1, act2, act3],
+  acts: [prologue, act1, act2, act3, act4, act5],
   playground: dockerPlayground,
 };
 
@@ -57,7 +59,15 @@ export {
 } from './events';
 export { lumenMap, type LumenMapInput } from './map';
 export { serverFiles } from './world/files';
-export { COMPOSE_PATH, ENV_PATH, WORLD_EFFECTS, applyEffect, readFile } from './world/effects';
+export {
+  COMPOSE_PATH,
+  ENV_PATH,
+  WORLD_EFFECTS,
+  applyEffect,
+  applyWorldEffect,
+  readFile,
+} from './world/effects';
+export { lumenBuildHooks } from './apps/build';
 
 /** The act that comes next in the script but is not implemented yet. */
-export const NEXT_ACT_SOON = 'Acto 4 — Deploy de la v2';
+export const NEXT_ACT_SOON = 'Acto 6 — ¿Dónde están los pedidos?';

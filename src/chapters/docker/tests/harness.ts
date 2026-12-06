@@ -31,6 +31,7 @@ import {
   type Workstation,
 } from '../../../simulators/ssh';
 import type { OutputChunk } from '../../../simulators/shell';
+import { lumenBuildHooks } from '../apps/build';
 import { lumenBehaviors } from '../apps/lumen';
 import type { DesktopEvent, LumenEvent } from '../events';
 import { dockerChapter } from '../index';
@@ -39,7 +40,8 @@ import { act1World } from '../world/act1';
 import { act2World } from '../world/act2';
 import { act3World } from '../world/act3';
 import { browseServer } from '../browser';
-import { applyEffect } from '../world/effects';
+import { act4World, act5World } from '../world/act4';
+import { applyEffect, applyWorldEffect } from '../world/effects';
 import { serverFiles } from '../world/files';
 import {
   LAST_LOGIN,
@@ -69,7 +71,12 @@ export function workstation(world: DockerWorld = act1World(), actId = 'act1'): W
   const server = serverFiles(actId);
   return createWorkstation(
     shell(NOTEBOOK_HOST, notebookFiles, notebookDirs, notebookMeta),
-    createMachine(shell('prod-01', server.files, server.dirs, server.meta), world, lumenBehaviors),
+    createMachine(
+      shell('prod-01', server.files, server.dirs, server.meta),
+      world,
+      lumenBehaviors,
+      lumenBuildHooks,
+    ),
     PROD_01,
     LAST_LOGIN,
     NOTEBOOK_ADDRESS,
@@ -87,7 +94,8 @@ function withEffects(play: Play): Play {
     if (entry.kind !== 'effect' || entry.seq <= applied) continue;
     const host = ws.remote.host;
     const fs = applyEffect(host.fs, entry.effect, ws.remote.world.now);
-    ws = { ...ws, remote: { ...ws.remote, host: { ...host, fs } } };
+    const world = applyWorldEffect(ws.remote.world, entry.effect);
+    ws = { ...ws, remote: { ...ws.remote, world, host: { ...host, fs } } };
     applied = entry.seq;
   }
   return applied === (play.appliedSeq ?? 0) ? play : { ...play, ws, appliedSeq: applied };
@@ -143,7 +151,8 @@ export function sh(play: Play, line: string): Play {
     };
   }
   // A `logs -f` holds this Terminal: the user presses Ctrl+C before typing.
-  const ws = isStreaming(play.ws) ? interrupt(play.ws) : play.ws;
+  if (isStreaming(play.ws)) play = ctrlC(play);
+  const ws = play.ws;
   const result = run(ws, line);
   const ran: Play = {
     ...play,
@@ -153,6 +162,13 @@ export function sh(play: Play, line: string): Play {
     exitCode: result.exitCode,
   };
   return withEffects(showed(ran, line, result.output));
+}
+
+/** Ctrl+C in the Terminal: what held it stops, and the desktop tells the missions. */
+export function ctrlC(play: Play): Play {
+  if (!isStreaming(play.ws)) return play;
+  const stopped = pollStream({ ...play, ws: interrupt(play.ws) });
+  return desk(stopped, { type: 'terminal.interrupted' });
 }
 
 /**
@@ -171,6 +187,8 @@ export function wait(play: Play, ms: number): Play {
       ws: advanced,
       state: observe(dockerChapter, next.state, advanced.remote.world, result.events),
     };
+    // What a stream holding the Terminal printed meanwhile (the advance already polled it).
+    if (next.ws.connected) next = showed(next, null, result.output);
     next = pollStream(withEffects(next));
   }
   return next;
@@ -244,7 +262,15 @@ export function otherTerminal(play: Play, ...lines: string[]): Play {
   for (const line of lines) other = sh(other, line);
   return {
     ...other,
-    ws: { ...play.ws, remote: { ...play.ws.remote, world: other.ws.remote.world } },
+    // One server: its world and its disk are shared by both windows.
+    ws: {
+      ...play.ws,
+      remote: {
+        ...play.ws.remote,
+        world: other.ws.remote.world,
+        host: { ...play.ws.remote.host, fs: other.ws.remote.host.fs },
+      },
+    },
   };
 }
 
@@ -482,3 +508,119 @@ export function progressSave(play: Play): string {
     chapters: { docker: { engine, replay: [], now: play.ws.remote.world.now } },
   });
 }
+
+// --- Acts 4 and 5 -------------------------------------------------------------------------------
+
+/** An act from its snapshot, as a user who jumps straight to it: an empty chat. */
+const jumpTo = (world: DockerWorld, actId: string, index: number): Play =>
+  withEffects({
+    ws: workstation(world, actId),
+    state: startAct(dockerChapter, { ...createEngine(dockerChapter), transcript: [] }, index),
+    output: '',
+    exitCode: 0,
+  });
+
+export const startAct4 = (): Play => jumpTo(act4World(), 'act4', 4);
+export const startAct5 = (): Play => jumpTo(act5World(), 'act5', 5);
+
+/** The expected path of each Act 4 mission, as the script gives it. */
+export const EXPECTED4: Record<string, Action[]> = {
+  'M4.1': [
+    'ssh prod-01',
+    'cd /srv/build/lumen/api',
+    'git log --oneline -1',
+    'cat Dockerfile',
+    'git pull',
+    'docker build -t lumen-api:b81e4d7 .',
+    'docker images lumen-api',
+    { answer: ['m41-why-commit', 'commit-stays'] },
+  ],
+  'M4.2': [
+    'ls -la',
+    'cat .gitignore',
+    'docker history lumen-api:b81e4d7',
+    'docker run --rm lumen-api:b81e4d7 ls -la /app',
+    'docker run --rm lumen-api:b81e4d7 cat /app/.env',
+    { answer: ['m42-rm', 'copy-layer'] },
+    { answer: ['m42-rotate', 'rotate'] },
+    'docker rmi lumen-api:b81e4d7',
+  ],
+  'M4.challenge': [
+    'git pull',
+    'docker build -t lumen-api:c5a09f3 .',
+    'docker run --rm lumen-api:c5a09f3 ls -la /app',
+    { answer: ['ch4-tag', 'c5a09f3'] },
+  ],
+  'M4.close': ['cat .dockerignore', 'cat Dockerfile', { answer: ['m4-keep-out', 'both'] }],
+};
+
+/** The expected path of each Act 5 mission, as the script gives it. */
+export const EXPECTED5: Record<string, Action[]> = {
+  'M5.1': [
+    'ssh prod-01',
+    'cd /srv/lumen',
+    'cat .env',
+    'docker compose up -d --wait api worker',
+    { wait: 100_000 },
+    'docker ps',
+    { answer: ['m51-state', 'v2-unhealthy'] },
+    'docker logs lumen-api --tail 20',
+  ],
+  'M5.2': [
+    'API_TAG=4f2a91c docker compose up -d --wait api worker',
+    { wait: 40_000 },
+    'docker compose config --images',
+    { answer: ['m52-next-up', 'v2-broken'] },
+    { answer: ['m52-fix', 'env'] },
+    'docker compose config --images',
+  ],
+  'M5.3': [
+    'docker run --rm lumen-api:c5a09f3 npm ls dbpool-lite',
+    'docker run --rm lumen-api:4f2a91c npm ls dbpool-lite',
+    'docker history lumen-api:4f2a91c',
+    'docker history lumen-api:c5a09f3',
+    { answer: ['m53-why-v1', 'cache'] },
+    'cat /srv/build/lumen/api/Dockerfile',
+    { answer: ['m53-lockfile', 'lockfile-ci'] },
+  ],
+  'M5.challenge': [
+    'cd /srv/build/lumen/api',
+    'git pull',
+    'docker build -t lumen-api:d2f6b18 .',
+    'docker run --rm lumen-api:d2f6b18 ls -la /app',
+    'docker run --rm lumen-api:d2f6b18 npm ls dbpool-lite',
+    { answer: ['ch5-tag', 'd2f6b18'] },
+    'cd /srv/lumen',
+    'docker compose up -d --wait api worker',
+    { wait: 40_000 },
+    'buy',
+    { answer: ['ch5-caro', 'bought'] },
+  ],
+  'M5.wiki': [
+    { answer: ['w7-deploy', 'commit-env-wait'] },
+    { answer: ['w8-unhealthy', 'previous-commit'] },
+  ],
+};
+
+function reachIn(
+  play: Play,
+  expected: Record<string, Action[]>,
+  id: string,
+  paths: Record<string, Action[]>,
+): Play {
+  let next = play;
+  for (const mission of Object.keys(expected)) {
+    if (mission === id) break;
+    next = playAll(next, paths[mission] ?? expected[mission] ?? []);
+  }
+  if (missionId(next) !== id) throw new Error(`expected to be at ${id}, at ${missionId(next)}`);
+  return next;
+}
+
+/** Act 4 positioned at the start of a mission, the previous ones by their expected paths. */
+export const reach4 = (id: string, paths: Record<string, Action[]> = {}): Play =>
+  reachIn(startAct4(), EXPECTED4, id, paths);
+
+/** Act 5 positioned at the start of a mission, the previous ones by their expected paths. */
+export const reach5 = (id: string, paths: Record<string, Action[]> = {}): Play =>
+  reachIn(startAct5(), EXPECTED5, id, paths);

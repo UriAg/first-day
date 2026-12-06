@@ -30,6 +30,8 @@ export type DesktopEvent =
   | { type: 'store.checkout'; status: number | null }
   /** Charla is in front and every message so far has arrived. */
   | { type: 'chat.caughtUp' }
+  /** Ctrl+C stopped a command that held a Terminal (a `logs -f`, an `up --wait`). */
+  | { type: 'terminal.interrupted' }
   /** A tab of Primer Día was opened. */
   | { type: 'guide.tab'; tab: 'mission' | 'map' | 'manual' }
   /**
@@ -112,3 +114,6 @@ export const lucia = (text: string): ChatMessage => ({ from: LUMEN.people.lucia.
 
 /** A line from Caro, from Support (her own conversation in Charla). */
 export const caro = (text: string): ChatMessage => ({ from: LUMEN.people.caro.id, text });
+
+/** A line from Nico, from the API team (his own conversation in Charla, from Act 4). */
+export const nico = (text: string): ChatMessage => ({ from: LUMEN.people.nico.id, text });

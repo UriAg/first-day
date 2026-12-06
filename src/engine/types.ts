@@ -11,6 +11,28 @@ export interface EngineEvent {
   type: string;
 }
 
+/** An entry of the chat's transcript, as the engine keeps it (see `EngineState.transcript`). */
+export type TranscriptEntry =
+  | { kind: 'message'; seq: number; from: string; text: string }
+  /** The user picked an option. */
+  | {
+      kind: 'answer';
+      seq: number;
+      questionId: string;
+      optionId: string;
+      text: string;
+      /** Who asked: the answer goes to that person's conversation (missing in old saves). */
+      to?: string;
+    }
+  /** A mission closed (outside the story: the guide shows it, the chat does not). */
+  | { kind: 'mission.completed'; seq: number; missionId: string }
+  | { kind: 'act.completed'; seq: number; actId: string }
+  /**
+   * A change to the world (`Mission.effects`), outside the chat: the caller applies it when it
+   * reaches this point of the transcript, before the messages that follow.
+   */
+  | { kind: 'effect'; seq: number; effect: string };
+
 /** What conditions, reactions and gates can look at. */
 export interface Ctx<W, E extends EngineEvent> {
   /** The simulator's current state. */
@@ -30,6 +52,12 @@ export interface Ctx<W, E extends EngineEvent> {
   fired: readonly string[];
   /** The current mission's id, if a mission is open. */
   mission?: string;
+  /**
+   * The whole transcript so far, across acts: whether a person already wrote (a first line that
+   * introduces them only in an empty conversation), what an earlier act's lines said. Missing in
+   * contexts built outside the engine.
+   */
+  transcript?: readonly TranscriptEntry[];
 }
 
 export type Condition<W, E extends EngineEvent> = (ctx: Ctx<W, E>) => boolean;
@@ -76,8 +104,11 @@ export interface Question<W, E extends EngineEvent> {
   options: Option<W, E>[] | ((ctx: Ctx<W, E>) => Option<W, E>[]);
   /** The options only appear once this holds (for example, after a listing ran). */
   gate?: Condition<W, E>;
-  /** What the reply area says while the gate is closed. The interface has a default. */
-  disabledText?: string;
+  /**
+   * What the reply area says while the gate is closed. The interface has a default (also when a
+   * function returns undefined: a text only while something specific is missing).
+   */
+  disabledText?: string | ((ctx: Ctx<W, E>) => string | undefined);
   /**
    * Send `ask` when the gate opens instead of when the question comes up: for a question that
    * names something the user may not have seen yet. If the gate is already open, it is asked at
@@ -167,6 +198,11 @@ export interface Mission<W, E extends EngineEvent> {
   effects?: string[];
   /** Manual entries unlocked when the mission closes. */
   manual?: string[];
+  /**
+   * Manual entries unlocked when the mission opens, with its trigger: a character's line links to
+   * an entry the user reads before the mission closes.
+   */
+  manualOnOpen?: string[];
   /** Map layers revealed when the mission closes. The chapter's map decides what each one draws. */
   mapReveal?: string[];
 }
@@ -180,6 +216,8 @@ export interface Act<W, E extends EngineEvent> {
   transition: ChatMessage[];
   /** What the guide shows as the act starts, outside the story ("Al día siguiente"). */
   intro?: string;
+  /** The act's premise, on Primer Día's intro card ("Jueves. Hoy sale la v2…"). */
+  premise?: string;
   /** What the act assumes the user knows, shown when they jump straight to it. */
   assumes?: string;
   missions: Mission<W, E>[];

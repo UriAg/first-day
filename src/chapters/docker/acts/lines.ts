@@ -66,9 +66,17 @@ export function rawWords(line: string): string[][] {
     .filter((p) => p.length > 0);
 }
 
+/** A command's words without the `NAME=value` assignments in front (`API_TAG=x docker …`). */
+export function withoutAssignments(words: string[]): string[] {
+  const at = words.findIndex((w) => !/^[A-Za-z_][A-Za-z0-9_]*=/.test(w));
+  return at === -1 ? [] : words.slice(at);
+}
+
 /** Every `docker …` call of the line, as words starting with `docker`. */
 export const dockerCalls = (line: string): string[][] =>
-  rawWords(line).filter((w) => w[0] === 'docker');
+  rawWords(line)
+    .map(withoutAssignments)
+    .filter((w) => w[0] === 'docker');
 
 // --- docker ---
 
