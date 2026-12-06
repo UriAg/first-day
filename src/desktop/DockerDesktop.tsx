@@ -7,6 +7,7 @@ import {
   dockerChapter,
   dockerPlayground,
   isServerUrl,
+  wikiEditsFor,
   wikiSource,
   lumenMap,
   manualEntry,
@@ -373,12 +374,16 @@ export function DockerDesktop({
             effect,
             at: dockerPlayground.initialState().now,
           }))
-        : state.transcript.flatMap((e) =>
-            e.kind === 'effect' && effectTimes[e.seq] !== undefined
-              ? [{ effect: e.effect, at: effectTimes[e.seq] ?? 0 }]
-              : [],
+        : // A jump starts with every earlier act's Wiki edits (D127).
+          wikiEditsFor(
+            dockerChapter.acts[state.act]?.id ?? '',
+            state.transcript.flatMap((e) =>
+              e.kind === 'effect' && effectTimes[e.seq] !== undefined
+                ? [{ effect: e.effect, at: effectTimes[e.seq] ?? 0 }]
+                : [],
+            ),
           ),
-    [state.transcript, effectTimes, playground],
+    [state.transcript, state.act, effectTimes, playground],
   );
 
   useEffect(() => {

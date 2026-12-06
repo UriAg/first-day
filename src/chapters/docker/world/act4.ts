@@ -172,7 +172,8 @@ function act5Machine(): Machine {
 }
 
 let act5Cache: Machine | undefined;
-const act5Built = (): Machine => (act5Cache ??= act5Machine());
+/** Act 4's canonical end as a machine (Act 6 goes on from it). */
+export const act5Built = (): Machine => (act5Cache ??= act5Machine());
 
 /** Act 5's snapshot: Thursday 14:00. */
 export const act5World = (): DockerWorld => act5Built().world;

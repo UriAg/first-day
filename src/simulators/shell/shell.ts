@@ -425,7 +425,7 @@ function runSimple(
   const writes = new Map<string, { text: string; bytes?: number }[]>();
   const route = (dest: Dest, text: string, at?: number, bytes?: number) => {
     if (text === '') return;
-    if (dest.kind === 'tty') io.write(dest.stream, text, at);
+    if (dest.kind === 'tty') io.write(dest.stream, text, at, bytes);
     else if (dest.kind === 'pipe') piped += text;
     else if (dest.kind === 'file') {
       const list = writes.get(dest.path) ?? [];

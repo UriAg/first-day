@@ -24,14 +24,16 @@ import {
   API_LOGS_AFTER,
   API_READY_AFTER,
   MIGRATIONS_EXIT_AFTER,
+  MIGRATIONS_RETRY_EVERY,
+  MIGRATIONS_TRIES,
   apiStartLogs,
   migrationLogs,
-  mysqlStartLogs,
   nginxStartLogs,
   redisStartLogs,
+  waitingLine,
   workerStartLogs,
 } from './startup';
-import { noise, orderNumber, visits, type Visit } from './traffic';
+import { noise, orderNumber, orderTimes, visits, type Visit } from './traffic';
 
 export { accessLine, nestLine };
 
@@ -190,6 +192,11 @@ const api: AppBehavior = {
   },
   onTick(ctx, from, to) {
     if (ctx.memo('noDb')) retryLines(ctx, from, to, 'getaddrinfo ENOTFOUND db');
+    // The store's customers buy (section 9): each order is a row in `lumen.orders`.
+    else {
+      const orders = orderTimes(from, to).length;
+      for (let i = 0; i < orders; i++) ctx.mysql('db')?.insert('lumen', 'orders');
+    }
   },
   usage: (ctx) => steady(ctx, 118.4 * MIB, 0.4, 7, 1),
   onHttp(ctx, req) {
@@ -198,9 +205,10 @@ const api: AppBehavior = {
     const hasKey = paymentKeyOf(ctx.container.config.env) !== '';
     const result = apiHandle(req.method, req.path, ctx.world.now, hasKey);
     for (const line of result.logs) ctx.log(line.text, line.stream);
-    // A paid order queues its confirmation email for the worker.
+    // A paid order is a row in the database and queues its confirmation email for the worker.
     if (result.response.status === 201) {
       const order = (JSON.parse(result.response.body) as { order: number }).order;
+      ctx.mysql('db')?.insert('lumen', 'orders');
       ctx.redis('redis')?.rpush(EMAIL_QUEUE, emailItem(order));
     }
     return result.response;
@@ -527,10 +535,37 @@ const workerV2: AppBehavior = {
 
 // --- migrations, redis and db: their start-up (the job also ends) ---
 
+/** When the MySQL server the job reaches as `db` accepts connections (undefined: none starting). */
+function dbReadyAt(ctx: AppContext): number | undefined {
+  const mine = new Set(ctx.container.config.networks.map((n) => n.name));
+  const db = ctx.world.containers.find(
+    (c) =>
+      c.state.status === 'running' &&
+      c.config.networks.some((n) => mine.has(n.name) && n.aliases.includes('db')),
+  );
+  if (!db?.process) return undefined;
+  return db.process.readyAt ?? ctx.world.now;
+}
+
+/**
+ * The migrations job: it connects to `db`; while MySQL is not ready (a database initializing, as
+ * on staging after a `down -v`) it says so every 2 s, up to 30 times (section 9), and then runs.
+ */
 const migrations: AppBehavior = {
   onStart(ctx) {
-    logAll(ctx, migrationLogs(ctx.world.now));
-    return { exit: { after: MIGRATIONS_EXIT_AFTER, code: 0 } };
+    const now = ctx.world.now;
+    const ready = dbReadyAt(ctx);
+    let start = now;
+    if (ready !== undefined && ready > now + 410) {
+      let n = 1;
+      for (; n <= MIGRATIONS_TRIES && now + 410 + (n - 1) * MIGRATIONS_RETRY_EVERY < ready; n++) {
+        const t = now + 410 + (n - 1) * MIGRATIONS_RETRY_EVERY;
+        ctx.log(waitingLine(t, n).text, 'stdout', t);
+      }
+      start = now + (n - 1) * MIGRATIONS_RETRY_EVERY;
+    }
+    logAll(ctx, migrationLogs(start));
+    return { exit: { after: start - now + MIGRATIONS_EXIT_AFTER, code: 0 } };
   },
 };
 
@@ -544,12 +579,11 @@ const redis: AppBehavior = {
   },
 };
 
+/** MySQL: the simulator's `mysql:8.0` entrypoint writes its start-up and keeps its data. */
 const db: AppBehavior = {
+  datastore: 'mysql',
+  listens: [3306],
   usage: (ctx) => steady(ctx, 384.8 * MIB, 0.6, 37, 4),
-  onStart(ctx) {
-    logAll(ctx, mysqlStartLogs(ctx.world.now));
-    return undefined;
-  },
 };
 
 export const lumenBehaviors: Behaviors = {
@@ -562,6 +596,21 @@ export const lumenBehaviors: Behaviors = {
   redis,
   db,
   ...nginxBehaviors,
+};
+
+/**
+ * staging-01 (Act 6): the same apps, without the store's customers. Nobody browses or buys there
+ * on their own: its orders are Soporte's, loaded as the story says.
+ */
+export const stagingBehaviors: Behaviors = {
+  ...lumenBehaviors,
+  api: {
+    ...api,
+    onTick(ctx, from, to) {
+      if (ctx.memo('noDb')) retryLines(ctx, from, to, 'getaddrinfo ENOTFOUND db');
+    },
+  },
+  web: { ...web, onTick: () => undefined },
 };
 
 /** The API as a visit found it: with or without the payment key, or not answering (nginx: 502). */

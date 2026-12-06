@@ -17,7 +17,8 @@ import {
   out,
   workerStartLogs,
 } from '../apps/startup';
-import { DEPLOY, IMAGES, at, composeContainer, lumenNetwork, lumenVolume } from './base';
+import { DEPLOY, IMAGES, at, composeContainer, envVars, lumenNetwork } from './base';
+import { passwordsOf, withVolumes } from './database';
 import { PROD01_HOST, REGISTRY } from './registry';
 import { FRIDAY, baseContainers } from './act1';
 import { act2EnvFile, envFile } from './files';
@@ -100,13 +101,14 @@ export function act2World(): DockerWorld {
     }),
   ];
 
-  return {
+  const world: DockerWorld = {
     now: ACT2_START,
     images: IMAGES,
     registry: REGISTRY,
     host: PROD01_HOST,
     containers,
     networks: [lumenNetwork()],
-    volumes: [lumenVolume()],
+    volumes: [],
   };
+  return withVolumes(world, containers, passwordsOf(envVars(act2EnvFile)));
 }

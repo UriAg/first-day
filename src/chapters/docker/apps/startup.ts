@@ -121,17 +121,17 @@ export function mysqlStartLogs(t: number): LogLine[] {
   return [
     out(
       t,
-      `${day} ${time}+00:00 [Note] [Entrypoint]: Entrypoint script for MySQL Server 8.0.44-1.el9 started.`,
+      `${day} ${time}+00:00 [Note] [Entrypoint]: Entrypoint script for MySQL Server 8.0.46-1.el9 started.`,
     ),
     out(t, `${day} ${time}+00:00 [Note] [Entrypoint]: Switching to dedicated user 'mysql'`),
     out(
       t + 40,
-      `${day} ${time}+00:00 [Note] [Entrypoint]: Entrypoint script for MySQL Server 8.0.44-1.el9 started.`,
+      `${day} ${time}+00:00 [Note] [Entrypoint]: Entrypoint script for MySQL Server 8.0.46-1.el9 started.`,
     ),
     out(t + 60, "'/var/lib/mysql/mysql.sock' -> '/var/run/mysqld/mysqld.sock'"),
     err(
       t + 900,
-      `${iso(900, '211520')} 0 [System] [MY-010116] [Server] /usr/sbin/mysqld (mysqld 8.0.44) starting as process 1`,
+      `${iso(900, '211520')} 0 [System] [MY-010116] [Server] /usr/sbin/mysqld (mysqld 8.0.46) starting as process 1`,
     ),
     err(
       t + 910,
@@ -155,7 +155,7 @@ export function mysqlStartLogs(t: number): LogLine[] {
     ),
     err(
       t + 1580,
-      `${iso(1580, '893301')} 0 [System] [MY-010931] [Server] /usr/sbin/mysqld: ready for connections. Version: '8.0.44'  socket: '/var/run/mysqld/mysqld.sock'  port: 3306  MySQL Community Server - GPL.`,
+      `${iso(1580, '893301')} 0 [System] [MY-010931] [Server] /usr/sbin/mysqld: ready for connections. Version: '8.0.46'  socket: '/var/run/mysqld/mysqld.sock'  port: 3306  MySQL Community Server - GPL.`,
     ),
   ];
 }
@@ -182,3 +182,12 @@ export function migrationLogs(start: number): LogLine[] {
     out(start + 2620, '[migrate] No pending migrations'),
   ];
 }
+
+/** The job retries a database that does not answer yet every 2 s, up to 30 times (section 9). */
+export const MIGRATIONS_RETRY_EVERY = 2_000;
+export const MIGRATIONS_TRIES = 30;
+
+// script gap: section 9 gives the retry line (`Waiting for database (n/30)`) but not its prefix;
+// it goes with the job's own `[migrate]` lines.
+export const waitingLine = (time: number, n: number): LogLine =>
+  out(time, `[migrate] Waiting for database (${n}/${MIGRATIONS_TRIES})`);

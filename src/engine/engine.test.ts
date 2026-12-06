@@ -433,6 +433,13 @@ const timed: Chapter<Clocked, ToyEvent> = {
               when: (e) => e.type === 'typed' && e.line === 'look',
               say: [],
             },
+            {
+              id: 'wipe',
+              holds: happened((e) => e.type === 'typed' && e.line === 'backup', 'mission'),
+              for: 20_000,
+              effects: ['wipe-staging'],
+              say: [lu('listo, borrado')],
+            },
           ],
           closing: (ctx) =>
             ctx.fired.includes('seen') ? [lu('listo, y lo viste')] : [lu('listo, sin mirar')],
@@ -459,6 +466,17 @@ describe('branches, state reactions and world effects', () => {
     expect(saidT(s)).toContain('¿y? ¿ya anda?');
     s = observe(timed, s, clocked(99_000), []);
     expect(saidT(s).filter((t) => t === '¿y? ¿ya anda?')).toHaveLength(1);
+  });
+
+  it('a reaction records its world effects before its lines', () => {
+    let s = observe(timed, createEngine(timed), clocked(1_000), [typedOk('backup')]);
+    s = observe(timed, s, clocked(22_000), []);
+    const tail = s.transcript
+      .slice(-2)
+      .map((e) =>
+        e.kind === 'effect' ? `effect:${e.effect}` : e.kind === 'message' ? e.text : '',
+      );
+    expect(tail).toEqual(['effect:wipe-staging', 'listo, borrado']);
   });
 
   it('a moot question is skipped and never asked; closings can depend on what happened', () => {

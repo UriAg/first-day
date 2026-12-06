@@ -14,7 +14,8 @@ export interface Command {
   mergeStderr: boolean;
 }
 
-const text = (word: Word): string =>
+/** A word as typed (variables as `$NAME`). */
+export const wordText = (word: Word): string =>
   word.segments
     .map((s) =>
       s.kind === 'text'
@@ -28,7 +29,7 @@ const text = (word: Word): string =>
     .join('');
 
 /** `ssh prod-01 docker ps` runs `docker ps` on the server: the words after the host. */
-function unwrapSsh(words: string[]): string[] {
+export function unwrapSsh(words: string[]): string[] {
   if (words[0] !== 'ssh') return words;
   const host = words.findIndex((w, i) => i > 0 && !w.startsWith('-'));
   return host === -1 ? [] : words.slice(host + 1);
@@ -43,7 +44,7 @@ export function pipelines(line: string): Command[][] {
   if (!parsed.ok) return [];
   return parsed.items.map((item) =>
     item.pipeline.commands.map((c, i) => {
-      const words = c.words.map(text);
+      const words = c.words.map(wordText);
       return { words: i === 0 ? unwrapSsh(words) : words, mergeStderr: c.mergeStderr ?? false };
     }),
   );
@@ -56,7 +57,7 @@ export function rawWords(line: string): string[][] {
     const parts: string[][] = [[]];
     for (const t of tokens.tokens) {
       if (t.type === 'op') parts.push([]);
-      else if (t.type === 'word') parts.at(-1)?.push(text(t.word));
+      else if (t.type === 'word') parts.at(-1)?.push(wordText(t.word));
     }
     return parts.map(unwrapSsh).filter((p) => p.length > 0);
   }

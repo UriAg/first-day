@@ -97,7 +97,13 @@ export function useShellSession({
   const ref = useRef<Workstation | null>(null);
   ref.current ??= createWorkstation(
     shellOf(local),
-    createMachine(shellOf(remote), server.world, server.behaviors, server.hooks),
+    // The servers are Ubuntu: `dev`'s umask is 002 (a redirection's new file is -rw-rw-r--).
+    createMachine(
+      { ...shellOf(remote), umask: '002' },
+      server.world,
+      server.behaviors,
+      server.hooks,
+    ),
     ssh.server,
     ssh.lastLogin,
     ssh.address,

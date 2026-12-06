@@ -38,6 +38,23 @@ export const notebookFiles: Record<string, string> = {
   '/etc/hostname': `${NOTEBOOK_HOST}\n`,
 };
 
+/**
+ * The notebook in Act 6: the `staging-01` alias in `~/.ssh/config` (section 9, D129) and its host
+ * key. script gap: the script says the alias exists "since Act 4's day", but staging-01 is only a
+ * server of the world from Act 6 on, so earlier acts keep the file without it.
+ */
+export const notebookFilesWithStaging: Record<string, string> = {
+  ...notebookFiles,
+  '/home/dev/.ssh/config': `${sshConfig}
+Host staging-01
+    HostName staging-01.lumen.example
+    User dev
+    IdentityFile ~/.ssh/id_ed25519
+`,
+  '/home/dev/.ssh/known_hosts': `${knownHosts}staging-01.lumen.example ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDemoLumenStaging01HostKeyDeMentira000
+`,
+};
+
 export const notebookDirs: string[] = [
   '/home/dev/Escritorio',
   '/home/dev/Descargas',
