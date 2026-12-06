@@ -73,13 +73,23 @@ describe('docker compose up --wait', () => {
     expect(text(r).endsWith('application not healthy after 20s\n')).toBe(true);
   });
 
-  it('a one-off service that exits ends the wait, even with exit 0 (act4-26)', () => {
-    const quick: AppBehavior = { onStart: () => ({ exit: { after: 200, code: 0 } }) };
-    const m = composeMachine();
+  it('a waited container that exits fails the wait at once, whatever its code and run time (act4-43)', () => {
+    // The fixture's migrations run 2.87 s and exit 0, during a recreation.
     const r = plain(
-      { ...m, behaviors: { ...m.behaviors, migrations: quick } },
-      'docker compose up -d --wait',
+      apiHealth(composeMachine(), 200),
+      'docker compose up -d --wait --force-recreate api worker migrations',
     );
+    expect(r.exitCode).toBe(1);
+    const out = text(r);
+    expect(out.endsWith('container lumen-migrations exited (0)\n')).toBe(true);
+    expect(out).not.toContain('Container lumen-migrations Healthy');
+    expect(out).not.toContain('Container lumen-api Healthy');
+    const api = r.machine.world.containers.find((c) => c.name === 'lumen-api');
+    expect(api?.state.health).toBe('starting');
+  });
+
+  it('also when nothing was recreated: the plain form waits for the one-off too (act4-26)', () => {
+    const r = plain(composeMachine(), 'docker compose up -d --wait');
     expect(r.exitCode).toBe(1);
     expect(text(r).endsWith('container lumen-migrations exited (0)\n')).toBe(true);
   });

@@ -85,22 +85,27 @@ export function stepWait(world: DockerWorld, state: WaitState): WaitStep {
   const events = [...state.events];
   const ready = [...state.ready];
   let failure: string | undefined;
-  // Compose looks at the containers every half second: a one-off that ends before the first
-  // look is never seen running (act4-26, act4-43).
+  // Compose looks at the containers every half second while the wait is pending. Any waited
+  // container found exited fails the wait at once, whatever its exit code and however long it
+  // ran: a one-off service (migrations, exit 0) fails a plain `up -d --wait` (act4-26, act4-43).
   const tick = state.since + Math.floor((now - state.since) / CHECK_MS) * CHECK_MS;
   const check = tick > state.checkedAt ? tick : undefined;
   for (const name of check === undefined ? [] : state.names) {
-    if (ready.includes(name)) continue;
     const c = world.containers.find((x) => x.name === name);
     if (!c || c.state.status === 'exited' || c.state.status === 'dead') {
       failure ??= `container ${name} exited (${c?.state.exitCode ?? 0})`;
       continue;
     }
+    if (ready.includes(name)) continue;
     if (c.state.health === 'unhealthy') {
       failure ??= `container ${name} is unhealthy`;
       continue;
     }
+    // A one-off (restart "no", no healthcheck) is never reported ready while it runs: in
+    // act4-43 it ran for seconds next to `worker`, which was reported Healthy, and was not.
+    const oneOff = c.config.healthcheck === undefined && c.config.restartPolicy.name === 'no';
     const isReady =
+      !oneOff &&
       c.state.status === 'running' &&
       (c.config.healthcheck === undefined || c.state.health === 'healthy');
     if (!isReady) continue;
