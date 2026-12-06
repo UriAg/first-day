@@ -19,6 +19,8 @@ interface StoreProps {
   openProduct: (id: number) => boolean;
   /** Buys a product: `POST /api/checkout` through the store. */
   buy: () => CheckoutResult;
+  /** The staging copy (staging-01, Act 6 on): the same store with a ribbon. */
+  staging?: boolean;
 }
 
 type Purchase =
@@ -38,7 +40,7 @@ const money = (cents: number) =>
  * Lumen's store as the Browser shows it. The desktop makes the requests to the simulated server
  * when the page loads (`/` and `/api/products`), so the user then sees them in the logs.
  */
-export function Store({ page, openProduct, buy }: StoreProps) {
+export function Store({ page, openProduct, buy, staging = false }: StoreProps) {
   const [selected, setSelected] = useState<Product | null>(null);
   const [purchase, setPurchase] = useState<Purchase>({ state: 'idle' });
 
@@ -62,7 +64,7 @@ export function Store({ page, openProduct, buy }: StoreProps) {
     return (
       <div className="browser__offline">
         <h2>No se puede acceder a este sitio</h2>
-        <p>lumen.example rechazó la conexión.</p>
+        <p>{staging ? 'staging.lumen.example' : 'lumen.example'} rechazó la conexión.</p>
         <code>ERR_CONNECTION_REFUSED</code>
       </div>
     );
@@ -71,6 +73,11 @@ export function Store({ page, openProduct, buy }: StoreProps) {
 
   return (
     <div className="store">
+      {staging && (
+        <div className="store__ribbon" aria-label="Entorno de pruebas">
+          STAGING · entorno de pruebas
+        </div>
+      )}
       <header className="store__bar">
         <strong className="store__logo">lumen</strong>
         <nav aria-label="Secciones de la tienda">

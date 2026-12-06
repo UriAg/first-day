@@ -51,6 +51,12 @@ export {
   PLAYGROUND_INTRO,
   PLAYGROUND_RUN_ATTACHED,
   dockerPlayground,
+  dockerPlayground5,
+  newerPlayground,
+  playgroundAt,
+  playgroundMilestone,
+  type DockerPlayground,
+  type PlaygroundMilestone,
 } from './playground';
 export {
   lucia,

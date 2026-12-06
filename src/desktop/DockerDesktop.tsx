@@ -5,8 +5,11 @@ import {
   WIKI_PAGES,
   browseServer,
   dockerChapter,
-  dockerPlayground,
   isServerUrl,
+  newerPlayground,
+  playgroundAt,
+  playgroundMilestone,
+  type PlaygroundMilestone,
   wikiEditsFor,
   wikiSource,
   lumenMap,
@@ -15,7 +18,13 @@ import {
 } from '../chapters/docker';
 import { lumenBuildHooks } from '../chapters/docker/apps/build';
 import { lumenBehaviors, stagingBehaviors } from '../chapters/docker/apps/lumen';
-import { lumenView, type LumenServers } from '../chapters/docker/acts/servers';
+import {
+  hostKey,
+  lumenView,
+  type HostKey,
+  type LumenServers,
+} from '../chapters/docker/acts/servers';
+import { eventsOn, hostsReached } from '../chapters/docker/map6';
 import { applyStagingEffect, isStagingEffect, stagingFor } from '../chapters/docker/world/act6';
 import { baseDirs, baseFiles, baseMeta, serverFiles } from '../chapters/docker/world/files';
 import {
@@ -27,7 +36,7 @@ import {
 } from '../chapters/docker/world/effects';
 import { createFS, type VirtualFS } from '../simulators/shell';
 import { clearJump, jumpedTo } from './jumpToAct';
-import { loadServer, PLAYGROUND_SLUG, saveServer } from './serverState';
+import { loadPlayground, loadServer, PLAYGROUND_SLUG, saveServer } from './serverState';
 import {
   lastLoginOf,
   NOTEBOOK_ADDRESS,
@@ -105,6 +114,7 @@ const personOf = (id: string) => PEOPLE.find((p) => p.id === id) ?? LUCIA;
 const conversationOf = (m: { from: string; to?: string }) =>
   m.from === 'me' ? (m.to ?? LUCIA.id) : m.from;
 const STORE_URL = normalizeUrl(LUMEN.sites.store);
+const STAGING_URL = normalizeUrl(LUMEN.sites.staging);
 /** The notebook's browser, as nginx logs it. */
 const BROWSER_AGENT =
   'Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0';
@@ -361,20 +371,23 @@ export function DockerDesktop({
   const stop = playground ? playgroundStop : missions.stop;
   const serverSlug = playground ? PLAYGROUND_SLUG : dockerChapter.slug;
 
+  // The Playground opens at the furthest milestone completed (D126); a saved one from an earlier
+  // milestone is kept until the user resets it.
+  const milestone = playgroundMilestone(dockerChapter, state);
+  const [savedPlayground] = useState(() => (playground ? loadPlayground(PLAYGROUND_SLUG) : null));
+  const [pgMilestone, setPgMilestone] = useState<PlaygroundMilestone>(
+    () => (savedPlayground?.act as PlaygroundMilestone | undefined) ?? milestone,
+  );
+  const pg = playgroundAt(pgMilestone);
+
   // prod-01: one Docker world and one disk for the whole desktop, advanced by the simulated
   // clock. A reload comes back to the saved server of the act, or starts it from its snapshot.
   const [server] = useState(() => {
     if (playground) {
-      const saved = loadServer(PLAYGROUND_SLUG, 0, Number.MAX_SAFE_INTEGER);
+      const saved = savedPlayground;
       return saved
         ? new DockerServer(saved.world, saved.files, lumenBehaviors, 0, lumenBuildHooks)
-        : new DockerServer(
-            dockerPlayground.initialState(),
-            filesOf(dockerPlayground.id),
-            lumenBehaviors,
-            0,
-            lumenBuildHooks,
-          );
+        : new DockerServer(pg.initialState(), filesOf(pg.id), lumenBehaviors, 0, lumenBuildHooks);
     }
     const saved = missions.resume ? loadServer(dockerChapter.slug, state.act, state.seq) : null;
     if (saved) {
@@ -465,10 +478,7 @@ export function DockerDesktop({
   const wikiEdits = useMemo(
     () =>
       playground
-        ? dockerPlayground.effects.map((effect) => ({
-            effect,
-            at: dockerPlayground.initialState().now,
-          }))
+        ? pg.effects.map((effect) => ({ effect, at: pg.start }))
         : // A jump starts with every earlier act's Wiki edits (D127).
           wikiEditsFor(
             dockerChapter.acts[state.act]?.id ?? '',
@@ -478,13 +488,13 @@ export function DockerDesktop({
                 : [],
             ),
           ),
-    [state.transcript, state.act, effectTimes, playground],
+    [state.transcript, state.act, effectTimes, playground, pg],
   );
 
   useEffect(() => {
     const save = () => {
       saveServer(serverSlug, {
-        act: playground ? 0 : state.act,
+        act: playground ? pgMilestone : state.act,
         world: server.world,
         files: server.files,
         effectSeq: server.effectSeq,
@@ -517,7 +527,7 @@ export function DockerDesktop({
       window.removeEventListener('pagehide', save);
       save();
     };
-  }, [server, staging, clock, report, state.act, serverSlug, stagingSlug, playground]);
+  }, [server, staging, clock, report, state.act, serverSlug, stagingSlug, playground, pgMilestone]);
 
   const reportOne = useCallback((event: LumenEvent) => report([event]), [report]);
   const interrupted = useCallback(() => report([{ type: 'terminal.interrupted' }]), [report]);
@@ -742,6 +752,21 @@ export function DockerDesktop({
     [server, report],
   );
 
+  // staging.lumen.example (Act 6 on): the same store, served by staging-01's containers.
+  const [stagingPage, setStagingPage] = useState<StorePage>();
+  const httpFromStaging = useCallback((method: string, path: string) => {
+    const docker = stagingRef.current?.docker;
+    if (!docker) return null;
+    const result = docker.request(80, {
+      method,
+      path,
+      client: { address: NOTEBOOK_ADDRESS, agent: BROWSER_AGENT },
+    });
+    // Its requests stay out of the engine's events: those are prod-01's (the Map's traffic,
+    // the missions that read the store's logs). staging-01's logs still get the lines.
+    return result.response;
+  }, []);
+
   // The last page loaded from one of prod-01's addresses, by url (the Browser draws it).
   const [serverPage, setServerPage] = useState<{ url: string; page: ServerPageView }>();
 
@@ -758,6 +783,15 @@ export function DockerDesktop({
           return;
         }
       }
+      if (normalized === STAGING_URL) {
+        const html = httpFromStaging('GET', '/');
+        if (!html) setStagingPage({ status: 'down' });
+        else {
+          const catalog = httpFromStaging('GET', '/api/products');
+          const products = catalog?.status === 200 ? parseProducts(catalog.body) : null;
+          setStagingPage(products ? { status: 'ok', products } : { status: 'error' });
+        }
+      }
       if (normalized === STORE_URL) {
         const html = httpFromBrowser('GET', '/');
         if (!html) setStorePage({ status: 'down' });
@@ -769,7 +803,7 @@ export function DockerDesktop({
       }
       reportOne({ type: 'browser.visit', url: normalized });
     },
-    [httpFromBrowser, reportOne, report, server],
+    [httpFromBrowser, httpFromStaging, reportOne, report, server],
   );
 
   const renderOther = useCallback(
@@ -812,6 +846,29 @@ export function DockerDesktop({
         color: '#e0803a',
         render: () => <Store page={storePage} openProduct={openProduct} buy={buy} />,
       },
+      ...(staging
+        ? [
+            {
+              title: 'Lumen · Tienda (staging)',
+              url: LUMEN.sites.staging,
+              color: '#c2410c',
+              render: () => (
+                <Store
+                  page={stagingPage}
+                  openProduct={(id) =>
+                    httpFromStaging('GET', `/api/products/${id}`)?.status === 200
+                  }
+                  buy={(): CheckoutResult => {
+                    const response = httpFromStaging('POST', '/api/checkout');
+                    if (!response) return undefined;
+                    return { status: response.status, ...orderOf(response.body) };
+                  }}
+                  staging
+                />
+              ),
+            },
+          ]
+        : []),
       ...WIKI_PAGES.map((page) => ({
         title: page.title,
         url: page.url,
@@ -826,7 +883,17 @@ export function DockerDesktop({
         ),
       })),
     ],
-    [storePage, openProduct, buy, reportOne, wikiEdits, clock],
+    [
+      storePage,
+      openProduct,
+      buy,
+      reportOne,
+      wikiEdits,
+      clock,
+      staging,
+      stagingPage,
+      httpFromStaging,
+    ],
   );
 
   // --- Apps -------------------------------------------------------------------------------------
@@ -879,19 +946,58 @@ export function DockerDesktop({
 
   // --- Primer Día: the Map and the act card ------------------------------------------------
 
-  const mapModel = useMemo(
-    () =>
-      lumenMap({
+  // Two servers (Act 6 on): the Map draws the Terminal's, unless the user picked the other one
+  // while the Terminal stayed where it was.
+  const terminalHost: HostKey =
+    terminalWs?.connected && hostKey(terminalWs.at ?? terminalWs.server.hostname) === 'staging'
+      ? 'staging'
+      : 'prod';
+  const [mapPick, setMapPick] = useState<{ host: HostKey; from: HostKey } | null>(null);
+  const mapHosts = useMemo(
+    (): HostKey[] => (staging && !playground ? hostsReached(state.events) : ['prod']),
+    [staging, playground, state.events],
+  );
+  const mapHost: HostKey =
+    mapPick && mapPick.from === terminalHost && mapHosts.includes(mapPick.host)
+      ? mapPick.host
+      : mapHosts.includes(terminalHost)
+        ? terminalHost
+        : 'prod';
+  const mapModel = useMemo(() => {
+    const layers = playground ? new Set(pg.mapLayers) : revealed(dockerChapter, state);
+    if (!staging || playground) {
+      return lumenMap({
         world: server.world,
         events: state.events,
-        layers: playground ? new Set(dockerPlayground.mapLayers) : revealed(dockerChapter, state),
+        layers,
         progress: state,
         ...envFileOf(server.files),
-      }),
+        fs: server.files,
+      });
+    }
+    const events = eventsOn(state.events, mapHost);
+    if (mapHost === 'staging') {
+      // staging-01 is discovered from scratch: its boxes appear as the Terminal shows them.
+      return lumenMap({
+        world: staging.docker.world,
+        events,
+        layers: new Set(['compose', 'storage']),
+        progress: state,
+        host: 'staging',
+        fs: staging.docker.files,
+      });
+    }
+    return lumenMap({
+      world: server.world,
+      events,
+      layers,
+      progress: state,
+      ...envFileOf(server.files),
+      fs: server.files,
+    });
     // `world` changes on every tick (meters, the restart loop): the Map follows it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [server, state, playground, world],
-  );
+  }, [server, staging, state, playground, world, mapHost]);
 
   // An envelope that pulses with a notice: Primer Día points at the Map, outside the story.
   const [guideFocus, setGuideFocus] = useState<{ tab: TabId; seq: number }>();
@@ -956,7 +1062,7 @@ export function DockerDesktop({
             onOutput={terminalOutput}
             stop={stop}
             onInterrupted={interrupted}
-            actId={playground ? dockerPlayground.id : act.id}
+            actId={playground ? pg.id : act.id}
             others={others}
             onWorkstation={onWorkstation}
           />
@@ -1023,7 +1129,7 @@ export function DockerDesktop({
               mission !== undefined && (state.hints[mission.id] ?? 0) < mission.hints.length
             }
             onHint={hint}
-            manual={(playground ? dockerPlayground.manual : state.manual).flatMap((id) => {
+            manual={(playground ? pg.manual : state.manual).flatMap((id) => {
               const entry = manualEntry(id);
               return entry ? [entry] : [];
             })}
@@ -1038,6 +1144,14 @@ export function DockerDesktop({
             map={
               <SystemMap
                 model={mapModel}
+                hosts={{
+                  options: mapHosts.map((h) => ({
+                    id: h,
+                    label: h === 'staging' ? 'staging-01' : 'prod-01',
+                  })),
+                  value: mapHost,
+                  onPick: (id) => setMapPick({ host: id as HostKey, from: terminalHost }),
+                }}
                 emptyText="Todavía no descubriste nada. Lo que veas en la Terminal va a aparecer acá."
               />
             }
@@ -1045,10 +1159,19 @@ export function DockerDesktop({
             playground={
               playground
                 ? {
-                    notices: dockerPlayground.notices,
-                    resetConfirm: dockerPlayground.resetConfirm,
-                    onReset: () =>
-                      server.reset(dockerPlayground.initialState(), filesOf(dockerPlayground.id)),
+                    notices:
+                      pgMilestone < milestone
+                        ? [newerPlayground(milestone), ...pg.notices]
+                        : pg.notices,
+                    resetConfirm: playgroundAt(milestone).resetConfirm,
+                    onReset: () => {
+                      // The reset goes to the furthest milestone, a later day: the clock follows.
+                      const next = playgroundAt(milestone);
+                      const snapshot = next.initialState();
+                      clock.advanceTo(snapshot.now);
+                      server.reset(snapshot, filesOf(next.id));
+                      setPgMilestone(milestone);
+                    },
                     onExit: onLogout,
                   }
                 : undefined
@@ -1059,6 +1182,14 @@ export function DockerDesktop({
     ],
     [
       server,
+      clock,
+      milestone,
+      pg,
+      pgMilestone,
+      setPgMilestone,
+      mapHost,
+      mapHosts,
+      terminalHost,
       others,
       onWorkstation,
       stagingSlug,

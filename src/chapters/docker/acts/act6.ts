@@ -1297,7 +1297,7 @@ export const act6: Act<DockerWorld, LumenEvent> = {
     'Este acto asume que ya sabés moverte por `prod-01` (`ssh`, `cd`, `ls -la`, `cat`), usar `docker ps`, `logs`, `exec`, `inspect` (con `-f`) y `docker run`, que la configuración vive en el `compose.yaml` y el `.env` de `/srv/lumen` y se aplica con `docker compose up -d` (que recrea lo que cambió), y que `docker compose down` baja y borra los contenedores del proyecto. Que una imagen tiene capas que no se editan, y que la API ya corre la v2 (`d2f6b18`).',
   // Every entry up to Act 5 is available from the start of Act 6.
   manual: MANUAL.filter((e) => e.act <= 5).map((e) => e.id),
-  mapStart: ['all', 'env-file', 'resources', 'images', 'act5', 'deploy'],
+  mapStart: ['all', 'env-file', 'resources', 'images', 'act5', 'deploy', 'storage'],
   mapReveal: ['act6'],
   reactions: [dockerOnNotebook, sshFromProd, literalPassword, volumeInUse, editsFiles, storeDown],
   // First match answers: each host's form before the general one.

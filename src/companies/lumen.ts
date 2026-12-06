@@ -34,6 +34,7 @@ export const LUMEN = {
   },
   sites: {
     store: 'https://lumen.example',
+    staging: 'https://staging.lumen.example',
     wiki: 'https://wiki.lumen.example',
   },
 } as const satisfies Company;

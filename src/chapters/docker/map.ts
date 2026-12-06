@@ -36,6 +36,9 @@ import type { LumenEvent } from './events';
 import { act3Envelope, envelopes, type MapProgress } from './mapEnvelope';
 import { act3Pieces } from './map3';
 import { act4Pieces } from './map4';
+import { act6Pieces } from './map6';
+import type { HostKey } from './acts/servers';
+import type { VirtualFS } from '../../simulators/shell';
 
 const COLUMN = 206;
 const ROW = { images: 0, containers: 210, volumes: 420 };
@@ -78,6 +81,10 @@ export interface LumenMapInput {
   composeFile?: string;
   /** The apps' behaviors (Act 3: memory bars). Default: Lumen's. */
   behaviors?: Behaviors;
+  /** The host drawn (Act 6 on: prod-01 or staging-01). Default: prod-01. */
+  host?: HostKey;
+  /** That host's disk (Act 6: the backups and the dumps). */
+  fs?: VirtualFS;
 }
 
 const ENV_NODE = 'file:/srv/lumen/.env';
@@ -151,7 +158,10 @@ export function lumenMap({
   envFile,
   composeFile,
   behaviors = lumenBehaviors,
+  host = 'prod',
+  fs,
 }: LumenMapInput): MapModel {
+  const hostname = host === 'staging' ? 'staging-01' : 'prod-01';
   const all = layers.has('all');
   const found = new Set<string>();
   for (const e of events) if (e.type === 'entity.discovered') found.add(`${e.kind}:${e.id}`);
@@ -247,7 +257,7 @@ export function lumenMap({
         nodes.push({
           id: portId(p.hostPort),
           kind: 'port',
-          label: `prod-01 :${p.hostPort}`,
+          label: `${hostname} :${p.hostPort}`,
           detail: `${p.hostIp}:${p.hostPort} → ${c.name}:${p.containerPort}`,
           x: PORT_X,
           y: ROW.containers + 90 * nodes.filter((n) => n.kind === 'port').length,
@@ -482,6 +492,19 @@ export function lumenMap({
       edges,
       frames,
     );
+  }
+
+  if (layers.has('storage') && fs) {
+    act6Pieces({ world, events, host, fs, ...(progress ? { progress } : {}) }, nodes, edges);
+    // The files and volumes are on the machine too: its frame takes them in.
+    const inside = nodes
+      .filter((n) => n.kind !== 'client' && n.kind !== 'external')
+      .map((n) => n.id);
+    const machine = frames.find((f) => f.kind === 'host');
+    if (machine) machine.nodes = inside;
+    else if (inside.length) {
+      frames.push({ id: `host:${hostname}`, kind: 'host', label: hostname, nodes: inside });
+    }
   }
 
   const cards = progress && envFile !== undefined ? envelopes(world, progress, envFile) : [];

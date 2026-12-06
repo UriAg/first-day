@@ -1550,9 +1550,18 @@
 /* ---------- Store (lumen.example) ---------- */
 
 .store {
+  position: relative;
   min-height: 100%;
   background: #fffaf5;
   color: #2b2118;
+}
+/* staging.lumen.example: the same store, marked as the test copy. */
+.store__ribbon {
+  padding: 3px 24px;
+  background: #c2410c;
+  color: #fff;
+  font: 700 11px/1.4 ui-monospace, 'Cascadia Mono', Menlo, monospace;
+  letter-spacing: 0.12em;
 }
 .store__bar {
   display: flex;

@@ -131,9 +131,9 @@ function alterUser(world: DockerWorld, password: string): DockerWorld {
   };
 }
 
-function prodMachine(): Machine {
+/** Act 5's canonical end: Nico's push of the lockfile fix, the pull, the build and the deploy. */
+function act5EndMachine(): Machine {
   let m = act5Built();
-  // Act 5's canonical end: Nico's push of the lockfile fix, the pull, the build and the deploy.
   m = { ...m, world: applyWorldEffect(m.world, 'git.push-d2f6b18') };
   m = to(m, ACT5_END.pull);
   m = sh(m, `cd ${API_DIR}`);
@@ -142,7 +142,29 @@ function prodMachine(): Machine {
   m = to(m, ACT5_END.envEdit);
   m = { ...m, host: { ...m.host, fs: applyEffect(m.host.fs, 'env.api-tag-d2f6b18', m.world.now) } };
   m = sh(to(m, ACT5_END.deploy), 'cd /srv/lumen');
-  m = sh(m, 'docker compose up -d api worker');
+  return sh(m, 'docker compose up -d api worker');
+}
+
+let act5EndCache: Machine | undefined;
+const act5End = (): Machine => (act5EndCache ??= act5EndMachine());
+
+/** The Playground after Act 5 (section 6, D126): Thursday 15:30, before the night. */
+export const PLAYGROUND5_START = at(11, 15, 30);
+export const PLAYGROUND5_ID = 'playground-act5';
+
+function playground5Machine(): Machine {
+  const m = to(act5End(), PLAYGROUND5_START);
+  const host = ubuntu({ ...m.host, cwd: m.host.home, history: [] });
+  return { ...m, host: { ...host, env: { ...host.env, PWD: host.home } } };
+}
+
+let playground5Cache: Machine | undefined;
+const playground5 = (): Machine => (playground5Cache ??= playground5Machine());
+export const playground5World = (): DockerWorld => playground5().world;
+registerServerFiles(PLAYGROUND5_ID, () => flatten(playground5().host.fs));
+
+function prodMachine(): Machine {
+  let m = act5End();
   // Thursday night: the rotation.
   m = to(m, NIGHT.alterUser);
   m = { ...m, world: alterUser(m.world, ROTATED_DB_PASSWORD) };
