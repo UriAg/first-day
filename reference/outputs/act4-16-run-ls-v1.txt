@@ -1,0 +1,11 @@
+$ docker run --rm lumen-api:test1 ls -la /app
+total 32
+drwxr-xr-x    1 root     root          4096 Dec  6 01:43 .
+drwxr-xr-x    1 root     root          4096 Dec  6 01:44 ..
+drwxr-xr-x    2 root     root          4096 Dec  6 01:43 dist
+drwxr-xr-x    3 root     root          4096 Dec  6 01:43 node_modules
+-rw-r--r--    1 root     root           502 Dec  6 01:43 package-lock.json
+-rwxr-xr-x    1 root     root           169 Dec  6 01:43 package.json
+drwxr-xr-x    2 root     root          4096 Dec  6 01:43 src
+-rwxr-xr-x    1 root     root             3 Dec  6 01:43 tsconfig.json
+[exit 0]

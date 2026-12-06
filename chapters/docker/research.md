@@ -168,7 +168,7 @@ It is probably too much for an MVP. One option is to make Acts 1 to 3 the first 
 
 ## 8. Post-MVP acts (4–7)
 
-Scope: the outline in `script.md` section 5. For each act: what is really used, the exact outputs where a source gives them, the beginner misconceptions and a confidence level. Target engine: **Docker Engine 29.x with Compose v2**.
+Scope: the outline in `script.md` section 6. For each act: what is really used, the exact outputs where a source gives them, the beginner misconceptions and a confidence level. Target engine: **Docker Engine 29.x with Compose v2**.
 
 **Confidence legend:**
 

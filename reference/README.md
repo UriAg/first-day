@@ -59,3 +59,24 @@ worker gets `--memory-swap 256m` (equal to its limit) and dies about 8 s after e
 - `act3-29` shows Docker Desktop's kernel (`OS: Linux ...-WSL2`) and its 6 CPUs (six nginx
   workers): prod-01 would show Ubuntu's kernel and two workers. `act3-33` is curl from Windows
   through Docker Desktop's forwarding; `act3-34` is curl inside the Docker VM (`--network host`).
+
+## Act 4 captures
+
+`capture-act4.sh` (after `capture.sh`) writes `outputs/act4-*.txt`. It makes build contexts in
+`.act4-work/` (ignored by git) shaped like the script's v1, A (`COPY . .` with a 644 `.env` from
+`.env.example`) and B (multi-stage with `.dockerignore`), and changes `compose.yaml` to
+`lumen-api:${API_TAG:-latest}` with `API_TAG` in `.env` for the deploy captures (restored at the end).
+
+- Builds (`act4-01` to `act4-04`): BuildKit's terminal frame and `--progress=plain`. Docker Desktop
+  adds `exporting attestation manifest` and `exporting manifest list` lines (provenance, a Desktop
+  default); a plain Engine on Ubuntu may not print them.
+- `compose up -d --wait` (no services) fails as soon as a one-off service finishes, even with exit 0:
+  `container lumen-migrations exited (0)`, exit 1 (`act4-26`). The deploys use
+  `up -d --wait api worker`: healthy in ~34 s (first healthcheck at 30 s, `act4-27`); unhealthy
+  ends with `container lumen-api is unhealthy`, exit 1, after ~95 s (`act4-28`).
+- The deploy images (`good`, `broken`) add a capture-only `COPY` of `worker.js` and `migrate.js` to
+  `/app`, where the reference compose runs them; `broken` answers 503 on `/health`.
+- The health log (`act4-29`): `ExitCode` 22 and curl's progress meter in `Output`.
+- `act4-34` (Ctrl+C during the wait) did not capture an interrupt: BusyBox's `timeout -s INT` did
+  not stop Compose, which waited until `unhealthy`. Not captured.
+- `act4-37`: the path in the error was the capture machine's folder; it was replaced with `/srv/lumen/nope.env`.

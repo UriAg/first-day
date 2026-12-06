@@ -28,3 +28,6 @@ reference/.env
 # Playwright
 test-results/
 playwright-report/
+
+# Act 4 capture build contexts (capture-act4.sh)
+reference/.act4-work/

@@ -1,0 +1,31 @@
+$ time docker compose up -d --wait api worker; echo "exit $?"; docker compose ps -a --format '{{.Name}} {{.Status}}'
+ Container lumen-db Running 
+ Container lumen-redis Running 
+ Container lumen-api Recreate 
+ Container lumen-worker Recreate 
+ Container lumen-worker Recreated 
+ Container lumen-api Recreated 
+ Container lumen-worker Starting 
+ Container lumen-api Starting 
+ Container lumen-api Started 
+ Container lumen-worker Started 
+ Container lumen-db Waiting 
+ Container lumen-api Waiting 
+ Container lumen-worker Waiting 
+ Container lumen-redis Waiting 
+ Container lumen-redis Healthy 
+ Container lumen-db Healthy 
+ Container lumen-worker Healthy 
+ Container lumen-api Healthy 
+
+real	0m34.381s
+user	0m0.015s
+sys	0m0.075s
+exit 0
+lumen-api Up 30 seconds (healthy)
+lumen-db Up 10 minutes
+lumen-migrations Exited (0) 35 seconds ago
+lumen-redis Up 10 minutes
+lumen-web Up 10 minutes
+lumen-worker Up 30 seconds
+[exit 0]

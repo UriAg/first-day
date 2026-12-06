@@ -1,0 +1,22 @@
+$ docker compose up -d; docker compose ps --format '{{.Name}} {{.Image}}'
+ Container lumen-redis Running 
+ Container lumen-db Running 
+ Container lumen-web Running 
+ Container lumen-api Recreate 
+ Container lumen-migrations Recreate 
+ Container lumen-worker Recreate 
+ Container lumen-migrations Recreated 
+ Container lumen-worker Recreated 
+ Container lumen-api Recreated 
+ Container lumen-worker Starting 
+ Container lumen-migrations Starting 
+ Container lumen-api Starting 
+ Container lumen-worker Started 
+ Container lumen-migrations Started 
+ Container lumen-api Started 
+lumen-api lumen-api:broken
+lumen-db mysql:8.0
+lumen-redis redis:7.2
+lumen-web lumen-web:4f2a91c
+lumen-worker lumen-api:broken
+[exit 0]

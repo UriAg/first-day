@@ -1,0 +1,8 @@
+$ docker compose config --images
+lumen-api:latest
+lumen-api:latest
+lumen-api:latest
+redis:7.2
+mysql:8.0
+lumen-web:4f2a91c
+[exit 0]

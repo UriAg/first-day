@@ -1,0 +1,12 @@
+$ docker compose config --images; echo ---; docker compose config | grep -n 'image: lumen-api'
+mysql:8.0
+lumen-web:4f2a91c
+lumen-api:broken
+lumen-api:broken
+lumen-api:broken
+redis:7.2
+---
+12:    image: lumen-api:broken
+58:    image: lumen-api:broken
+101:    image: lumen-api:broken
+[exit 0]

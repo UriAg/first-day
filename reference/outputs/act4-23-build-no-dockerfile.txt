@@ -1,0 +1,8 @@
+$ mkdir -p .act4-work/empty && cd .act4-work/empty && docker build -t x .
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 2B done
+#1 DONE 0.0s
+ERROR: failed to build: failed to solve: failed to read dockerfile: open Dockerfile: no such file or directory
+[exit 1]

@@ -1,0 +1,54 @@
+$ docker build -t lumen-api:test1 .act4-work/v1
+#0 building with "desktop-linux" instance using docker driver
+
+#1 [internal] load build definition from Dockerfile
+#1 transferring dockerfile: 267B done
+#1 DONE 0.0s
+
+#2 [internal] load metadata for docker.io/library/node:20-alpine
+#2 DONE 0.3s
+
+#3 [internal] load .dockerignore
+#3 transferring context: 2B done
+#3 DONE 0.0s
+
+#4 [1/8] FROM docker.io/library/node:20-alpine@sha256:fb4cd12c85ee03686f6af5362a0b0d56d50c58a04632e6c0fb8363f609372293
+#4 resolve docker.io/library/node:20-alpine@sha256:fb4cd12c85ee03686f6af5362a0b0d56d50c58a04632e6c0fb8363f609372293 0.0s done
+#4 DONE 0.0s
+
+#5 [internal] load build context
+#5 transferring context: 187B done
+#5 DONE 0.0s
+
+#6 [3/8] WORKDIR /app
+#6 CACHED
+
+#7 [4/8] COPY package.json ./
+#7 CACHED
+
+#8 [5/8] RUN npm install
+#8 CACHED
+
+#9 [7/8] COPY src ./src
+#9 CACHED
+
+#10 [2/8] RUN apk add --no-cache curl
+#10 CACHED
+
+#11 [6/8] COPY tsconfig.json ./
+#11 CACHED
+
+#12 [8/8] RUN npm run build
+#12 CACHED
+
+#13 exporting to image
+#13 exporting layers done
+#13 exporting manifest sha256:63c79c6cd3abddf6d13cf879f3d1dc1dd46e7afd885899f2d906340efc45baa4 done
+#13 exporting config sha256:cf175161072b3394f9400e415f8fce5f1c5d7d508d283da2db59371591511b77 done
+#13 exporting attestation manifest sha256:3056c24e153dfdccd15ac1252528e11615571f077dd8f0b101893a7fc10df710
+#13 exporting attestation manifest sha256:3056c24e153dfdccd15ac1252528e11615571f077dd8f0b101893a7fc10df710 0.0s done
+#13 exporting manifest list sha256:627df32f5ec5837e3c2c0b20abdcb99b40881b2d1ec477f0345798f177ba631f 0.0s done
+#13 naming to docker.io/library/lumen-api:test1 done
+#13 unpacking to docker.io/library/lumen-api:test1 done
+#13 DONE 0.1s
+[exit 0]

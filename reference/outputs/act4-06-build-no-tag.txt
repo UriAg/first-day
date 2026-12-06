@@ -1,0 +1,7 @@
+$ docker build -q .act4-work/a; docker build .act4-work/a 2>&1 | tail -4
+sha256:92de758af1afda15dd942694032848389165f760c0118c83b1eb5fd168c66479
+#12 exporting manifest list sha256:ed49717503f48cce135b77930f386bb0e21f7173f1babb1b67d5f3bcfb91b769 0.0s done
+#12 naming to moby-dangling@sha256:ed49717503f48cce135b77930f386bb0e21f7173f1babb1b67d5f3bcfb91b769 done
+#12 unpacking to moby-dangling@sha256:ed49717503f48cce135b77930f386bb0e21f7173f1babb1b67d5f3bcfb91b769 done
+#12 DONE 0.1s
+[exit 0]

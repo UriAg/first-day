@@ -1,0 +1,3 @@
+$ docker compose --env-file nope.env config
+couldn't find env file: /srv/lumen/nope.env
+[exit 1]
