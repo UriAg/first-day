@@ -24,3 +24,7 @@ Thumbs.db
 # Reference stack: capture.sh creates it from .env.example
 reference/.env
 *.tsbuildinfo
+
+# Playwright
+test-results/
+playwright-report/

@@ -1,5 +1,6 @@
 import { coursesByTopic, type Course } from '../chapters/catalog';
 import { companies } from '../companies';
+import type { ActChoice } from '../desktop/jumpToAct';
 import './catalog.css';
 
 interface CatalogProps {
@@ -10,6 +11,9 @@ interface CatalogProps {
   playgrounds?: ReadonlySet<string>;
   onStart: (course: Course) => void;
   onPlayground?: (course: Course) => void;
+  /** Acts each course lets the user jump to, by slug. */
+  acts?: Readonly<Record<string, ActChoice[]>>;
+  onJump?: (course: Course, act: number) => void;
 }
 
 /**
@@ -17,7 +21,15 @@ interface CatalogProps {
  * desktop that come next: it shows what can be learned, which company each course happens in
  * and with which role. Picking one turns on that company's notebook.
  */
-export function Catalog({ courses, started, playgrounds, onStart, onPlayground }: CatalogProps) {
+export function Catalog({
+  courses,
+  started,
+  playgrounds,
+  onStart,
+  onPlayground,
+  acts,
+  onJump,
+}: CatalogProps) {
   return (
     <main className="catalog">
       <header className="catalog__header">
@@ -32,6 +44,10 @@ export function Catalog({ courses, started, playgrounds, onStart, onPlayground }
           Cada curso es tu primer día en una empresa ficticia: te dan una notebook, te escribe tu
           equipo y hay problemas reales para resolver.
         </p>
+        <p className="catalog__small-screen" role="note">
+          Primer Día está pensado para una computadora, con teclado y una pantalla de al menos 1024
+          px de ancho. Acá vas a poder mirar, pero escribir en la Terminal va a ser incómodo.
+        </p>
       </header>
 
       {coursesByTopic(courses).map(({ topic, courses: items }) => (
@@ -45,6 +61,9 @@ export function Catalog({ courses, started, playgrounds, onStart, onPlayground }
                   started={started?.has(course.slug) ?? false}
                   onStart={onStart}
                   {...(onPlayground && playgrounds?.has(course.slug) ? { onPlayground } : {})}
+                  {...(onJump && (acts?.[course.slug]?.length ?? 0) > 1
+                    ? { acts: acts?.[course.slug] ?? [], onJump }
+                    : {})}
                 />
               </li>
             ))}
@@ -62,11 +81,15 @@ function CourseCard({
   started,
   onStart,
   onPlayground,
+  acts,
+  onJump,
 }: {
   course: Course;
   started: boolean;
   onStart: (course: Course) => void;
   onPlayground?: (course: Course) => void;
+  acts?: ActChoice[];
+  onJump?: (course: Course, act: number) => void;
 }) {
   const action = started ? 'Seguir' : 'Empezar';
   const available = course.status === 'available';
@@ -118,9 +141,52 @@ function CourseCard({
           Playground
         </button>
       )}
+      {available && acts && onJump && (
+        <ActPicker course={course} acts={acts} started={started} onJump={onJump} />
+      )}
     </article>
   );
 }
+
+/** "Elegir acto": start at the beginning or jump to a later act, with what that act assumes. */
+function ActPicker({
+  course,
+  acts,
+  started,
+  onJump,
+}: {
+  course: Course;
+  acts: ActChoice[];
+  started: boolean;
+  onJump: (course: Course, act: number) => void;
+}) {
+  return (
+    <details className="catalog__acts">
+      <summary>Elegir acto</summary>
+      <p className="catalog__notice">
+        Cada acto empieza como si hubieras hecho los anteriores.
+        {started && ' Si elegís uno, tu progreso actual en este curso se reinicia.'}
+      </p>
+      <ol>
+        {acts.map((act, i) => (
+          <li key={act.index}>
+            <button
+              type="button"
+              className="catalog__secondary"
+              onClick={() => onJump(course, act.index)}
+            >
+              {i === 0 ? `Desde el principio: ${act.title}` : act.title}
+            </button>
+            {act.assumes && <p>{plain(act.assumes)}</p>}
+          </li>
+        ))}
+      </ol>
+    </details>
+  );
+}
+
+/** The script's inline `code` marks, without the backticks. */
+const plain = (text: string) => text.replaceAll('`', '');
 
 const slug = (text: string) =>
   text

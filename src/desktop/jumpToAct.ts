@@ -1,0 +1,82 @@
+/**
+ * "Jump to an act" from the catalog: the course starts again at that act, as if the earlier ones
+ * had been played. Its saved progress, server and message times are replaced; the Playground's
+ * server is not touched.
+ */
+import {
+  clearProgress,
+  createEngine,
+  saveProgress,
+  startAct,
+  type Chapter,
+  type EngineEvent,
+} from '../engine';
+import { forgetTimes } from './chatTimes';
+import { forgetServer } from './serverState';
+import { storage } from './storage';
+
+/** An act the catalog offers to jump to. `index` is its place in `chapter.acts`. */
+export interface ActChoice {
+  index: number;
+  title: string;
+  /** What it assumes the user already knows (none for the first act). */
+  assumes?: string;
+}
+
+/**
+ * The acts to jump to: the first one (with the acts that flow into it, as the Prologue flows
+ * into Act 1) and every act that starts on its own.
+ */
+export function actChoices<W, E extends EngineEvent>(chapter: Chapter<W, E>): ActChoice[] {
+  return chapter.acts.flatMap((act, index): ActChoice[] => {
+    if (index > 0 && chapter.acts[index - 1]?.flowsIntoNext) return [];
+    const next = act.flowsIntoNext ? chapter.acts[index + 1] : undefined;
+    const title = next ? next.title : act.title;
+    return [{ index, title, ...(act.assumes ? { assumes: act.assumes } : {}) }];
+  });
+}
+
+/** Leaves the course saved at the start of act `index` (0: from the beginning, nothing saved). */
+export function jumpToAct<W, E extends EngineEvent>(chapter: Chapter<W, E>, index: number): void {
+  const store = storage();
+  if (!store) return;
+  clearProgress(store, chapter.slug);
+  forgetServer(chapter.slug);
+  forgetTimes(chapter.slug);
+  clearJump(chapter.slug);
+  if (index === 0) return;
+  // A fresh engine has already started the first act: its welcome would read as this morning's
+  // chat, so the jumped act starts with an empty one and its own messages arrive as new.
+  const state = startAct(chapter, { ...createEngine(chapter), transcript: [] }, index);
+  const now = chapter.clock?.(state.initial);
+  if (now === undefined) return;
+  saveProgress(store, chapter.slug, state, [], now);
+  try {
+    store.setItem(jumpKey(chapter.slug), String(index));
+  } catch {
+    // Without the mark the act still starts; it just opens like a resumed one.
+  }
+}
+
+const jumpKey = (slug: string) => `primer-dia.jumped.${slug}`;
+
+/**
+ * The act the user just jumped to, until the desktop has opened it once: its first messages play
+ * as new ones and Primer Día says what the act assumes. Null when the course was resumed.
+ */
+export function jumpedTo(slug: string): number | null {
+  try {
+    const act = Number(storage()?.getItem(jumpKey(slug)) ?? NaN);
+    return Number.isInteger(act) ? act : null;
+  } catch {
+    return null;
+  }
+}
+
+export function clearJump(slug: string): void {
+  try {
+    storage()?.removeItem(jumpKey(slug));
+  } catch {
+    // Nothing to clear.
+  }
+}

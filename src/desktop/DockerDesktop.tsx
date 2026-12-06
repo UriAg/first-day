@@ -16,6 +16,7 @@ import { lumenBehaviors } from '../chapters/docker/apps/lumen';
 import { baseDirs, baseFiles, baseMeta, serverFiles } from '../chapters/docker/world/files';
 import { applyEffect, COMPOSE_PATH, ENV_PATH, readFile } from '../chapters/docker/world/effects';
 import { createFS, type VirtualFS } from '../simulators/shell';
+import { clearJump, jumpedTo } from './jumpToAct';
 import { loadServer, PLAYGROUND_SLUG, saveServer } from './serverState';
 import {
   lastLoginOf,
@@ -383,8 +384,21 @@ export function DockerDesktop({
 
   const [focusedApp, setFocusedApp] = useState<string | null>(null);
   const focusedRef = useRef<string | null>(null);
-  const [chatOpened, setChatOpened] = useState(missions.resume !== undefined);
-  const [notifications, setNotifications] = useState<DesktopNotification[]>([]);
+  // Jumped to this act from the catalog: it opens like a new act, not like a resumed one.
+  const [jumped] = useState(() =>
+    playground || !missions.resume ? null : jumpedTo(dockerChapter.slug),
+  );
+  useEffect(() => {
+    if (jumped !== null) clearJump(dockerChapter.slug);
+  }, [jumped]);
+  const resumed = missions.resume !== undefined && jumped === null;
+  const [chatOpened, setChatOpened] = useState(resumed);
+  const [notifications, setNotifications] = useState<DesktopNotification[]>(() => {
+    const act = jumped === null ? undefined : dockerChapter.acts[jumped];
+    if (!act) return [];
+    const body = act.assumes ? `${act.title}. ${act.assumes.replaceAll('`', '')}` : act.title;
+    return [{ id: `act-${act.id}`, appId: GUIDE_ID, title: 'Primer Día', body }];
+  });
 
   // Another act: its own server (unless the previous act flows into it, keeping the world), and
   // Primer Día tells the jump ("Al día siguiente").
@@ -425,7 +439,7 @@ export function DockerDesktop({
   }, []);
   const chat = useChatPlayback(state.transcript, {
     chatOpened,
-    startAt: missions.resume ? state.transcript.length : 0,
+    startAt: resumed ? state.transcript.length : 0,
     time: () => formatTime(new Date(clock.now())),
     timeOf: (seq) => chatTimes.current?.[seq],
     onDeliver,
