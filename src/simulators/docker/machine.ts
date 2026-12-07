@@ -275,7 +275,8 @@ function measuredLogs(world: DockerWorld, output: OutputChunk[]): SimEvent[] {
       /^\S+\t(\/var\/lib\/docker\/containers\/[0-9a-f]{64}(?:\/[0-9a-f]{64}-json\.log)?)$/.exec(
         line,
       );
-    const ls = /^-[rwx-]{9}\s.*\s([0-9a-f]{64})-json\.log$/.exec(line);
+    // `ls -l` of the folder prints the file's name; of the file's path, the whole path.
+    const ls = /^-[rwx-]{9}\s.*\s(?:\S*\/)?([0-9a-f]{64})-json\.log$/.exec(line);
     const c = du
       ? containerOfPath(world, du[1] ?? '')
       : ls

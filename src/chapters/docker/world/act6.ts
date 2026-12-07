@@ -410,7 +410,10 @@ export function flatten(fs: VirtualFS): {
     const abs = `/${path}`;
     if (node.kind === 'dir') dirs.push(abs);
     else files[abs] = node.content;
-    const m: NodeMeta = {};
+    // A stand-in's declared `size` (a backup, a dump) travels too: `createFS` applies the meta
+    // as given, so the disk built from these files counts the same bytes (Act 8's `df`).
+    const m: NodeMeta & { size?: number } = {};
+    if (node.kind === 'file' && node.size !== undefined) m.size = node.size;
     if (node.mode !== undefined) m.mode = node.mode;
     if (node.owner !== undefined) m.owner = node.owner;
     if (node.group !== undefined) m.group = node.group;

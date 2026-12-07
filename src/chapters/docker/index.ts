@@ -11,6 +11,7 @@ import { act4 } from './acts/act4';
 import { act5 } from './acts/act5';
 import { act6 } from './acts/act6';
 import { act7 } from './acts/act7';
+import { act8 } from './acts/act8';
 import { prologue } from './acts/prologue';
 import type { LumenEvent } from './events';
 import { dockerPlayground } from './playground';
@@ -22,7 +23,7 @@ export const dockerChapter: Chapter<DockerWorld, LumenEvent> = {
   title: 'Docker',
   // Reactions that wait (M2.3's nudges, the store being down) count the server's simulated time.
   clock: (world) => world.now,
-  acts: [prologue, act1, act2, act3, act4, act5, act6, act7],
+  acts: [prologue, act1, act2, act3, act4, act5, act6, act7, act8],
   playground: dockerPlayground,
 };
 
@@ -54,6 +55,7 @@ export {
   PLAYGROUND_RUN_ATTACHED,
   dockerPlayground,
   dockerPlayground5,
+  dockerPlayground8,
   newerPlayground,
   playgroundAt,
   playgroundMilestone,
@@ -69,6 +71,8 @@ export {
 } from './events';
 export { lumenMap, type LumenMapInput } from './map';
 export { serverFiles } from './world/files';
+export { stagingFor } from './world/act6';
+export { PROD_SUDOER, prodSudoer } from './world/act8';
 export {
   COMPOSE_PATH,
   ENV_PATH,
@@ -79,5 +83,22 @@ export {
 } from './world/effects';
 export { lumenBuildHooks } from './apps/build';
 
-/** The act that comes next in the script but is not implemented yet. */
-export const NEXT_ACT_SOON = 'Acto 8 — No space left on device';
+/**
+ * The act that comes next in the script but is not implemented yet. Act 8 is the chapter's last
+ * (script, section 11): there is none, so the label is the chapter's end (see `CHAPTER_END`).
+ */
+export const NEXT_ACT_SOON = 'Volver al catálogo';
+
+/**
+ * Primer Día's card after Act 8, the chapter's end (script, section 11, "Act close": the
+ * engine's `state.finished`): a closing line and three buttons.
+ */
+export const CHAPTER_END = {
+  line: 'Terminaste «Primer día en Lumen».',
+  review: 'Repasar el Manual',
+  playground: 'Ir al Playground',
+  catalog: 'Volver al catálogo',
+} as const;
+
+/** Every act is implemented: the chapter ends with its last act (Act 8). */
+export const isLastAct = (index: number): boolean => index === dockerChapter.acts.length - 1;

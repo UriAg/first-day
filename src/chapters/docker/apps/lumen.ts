@@ -177,8 +177,52 @@ function retryLines(ctx: AppContext, from: number, to: number, error: string): v
   }
 }
 
+// --- Act 8: `LOG_LEVEL: debug` and a database waiting for disk -----------------------------------
+
+/**
+ * Bytes per second the API writes at debug level (section 11, D159: every request, every recos
+ * call and every SQL query, about 100 KB/s).
+ */
+export const DEBUG_LOG_RATE = 107_000;
+
+/** The API runs with `LOG_LEVEL=debug`. */
+export const debugLevel = (env: readonly string[]): boolean => env.includes('LOG_LEVEL=debug');
+
+/** How long the API waits for a query before it gives up (section 11, chapter data). */
+export const QUERY_TIMEOUT = 10_000;
+
+// script gap: the SQL of the debug lines is elided in the script (`SELECT … 2ms`); plausible
+// queries for each request.
+const DEBUG_SQL: Record<string, string> = {
+  products: 'SELECT id, sku, name, price, stock FROM products ORDER BY id',
+  product: 'SELECT id, sku, name, price, stock FROM products WHERE id = ?',
+  checkout: 'INSERT INTO orders (customer_id, total, coupon, status) VALUES (?, ?, ?, ?)',
+};
+
+/** At debug level, the lines a request adds before its HTTP line (recos's call, the query). */
+function debugLines(ctx: AppContext, method: string, path: string, recos?: number): void {
+  if (!debugLevel(ctx.container.config.env)) return;
+  const now = ctx.world.now;
+  if (recos !== undefined) {
+    const url = envValue(ctx.container.config.env, 'RECOS_URL') ?? 'http://recos:4000';
+    ctx.log(nestLine(now, 'RecosClient', `GET ${url}/recs?product=${recos} 200 3ms`, 'DEBUG'));
+  }
+  const sql =
+    method === 'POST' && path === '/checkout'
+      ? DEBUG_SQL.checkout
+      : /^\/products\/\d+$/.test(path)
+        ? DEBUG_SQL.product
+        : path === '/products'
+          ? DEBUG_SQL.products
+          : undefined;
+  if (sql)
+    ctx.log(nestLine(now, 'Database', `${sql} ${1 + Math.floor(noise(now) * 3)}ms`, 'DEBUG'));
+}
+
 const api: AppBehavior = {
   listens: [3000],
+  // At debug level it writes every request, recos call and query (Act 8).
+  logRate: (ctx) => (debugLevel(ctx.container.config.env) ? DEBUG_LOG_RATE : 0),
   // NestJS's shutdown hooks: it exits cleanly on SIGTERM, well before Docker's timeout.
   stop: { after: 400, exitCode: 0 },
   onStart(ctx) {
@@ -206,13 +250,29 @@ const api: AppBehavior = {
     if (req.path === '/health') return json(200, { status: 'ok' });
     const hasKey = paymentKeyOf(ctx.container.config.env) !== '';
     const result = apiHandle(req.method, req.path, ctx.world.now, hasKey);
-    for (const line of result.logs) ctx.log(line.text, line.stream);
+    debugLines(ctx, req.method, req.path);
     // A paid order is a row in the database and queues its confirmation email for the worker.
     if (result.response.status === 201) {
+      const db = ctx.mysql('db');
+      db?.insert('lumen', 'orders');
+      if (db?.stalled()) {
+        // MySQL waits for disk (Act 8, D160): the query hangs until the API's timeout. The
+        // simulator answers at once; the store's «Comprar» waits `QUERY_TIMEOUT` before showing it.
+        // script gap: the API's error line for the timeout is not given.
+        const now = ctx.world.now;
+        ctx.log(
+          nestLine(now, 'CheckoutService', `Query timeout after ${QUERY_TIMEOUT}ms`, 'ERROR'),
+          'stderr',
+        );
+        ctx.log(nestLine(now, 'HTTP', `POST /checkout 500 ${QUERY_TIMEOUT + 3}ms`));
+        return json(500, INTERNAL_ERROR);
+      }
+      for (const line of result.logs) ctx.log(line.text, line.stream);
       const order = (JSON.parse(result.response.body) as { order: number }).order;
-      ctx.mysql('db')?.insert('lumen', 'orders');
       ctx.redis('redis')?.rpush(EMAIL_QUEUE, emailItem(order));
+      return result.response;
     }
+    for (const line of result.logs) ctx.log(line.text, line.stream);
     return result.response;
   },
 };
@@ -312,6 +372,7 @@ const apiV21: AppBehavior = {
       return json(500, INTERNAL_ERROR);
     }
     const ms = 6 + Math.floor(noise(now) * 30);
+    debugLines(ctx, req.method, req.path, id);
     ctx.log(nestLine(now, 'HTTP', `GET ${req.path} 200 ${ms}ms`));
     return json(200, { ...productOf(id), recommendations: asked.recs });
   },

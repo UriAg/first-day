@@ -16,18 +16,19 @@ function nestDate(time: number): string {
 /**
  * ANSI colors of Nest's ConsoleLogger (cli-colors.util): the level paints the pid, the level and
  * the message; the context is always yellow. Nest 10 colors unless NO_COLOR is set, even without a
- * TTY, so the escape codes are in the container's real logs and `docker logs` shows them.
+ * TTY, so the escape codes are in the container's real logs and `docker logs` shows them. `DEBUG`
+ * is bright magenta (Act 8's `LOG_LEVEL: debug`).
  */
 const ESC = '\x1b';
 const paint = (code: number, text: string) => `${ESC}[${code}m${text}${ESC}[39m`;
-const LEVEL_COLOR = { LOG: 32, WARN: 33, ERROR: 31 } as const;
+const LEVEL_COLOR = { LOG: 32, WARN: 33, ERROR: 31, DEBUG: 95 } as const;
 
 /** `[Nest] 1  - 12/05/2025, 6:20:14 PM     LOG [Context] message`, with Nest's colors. */
 export function nestLine(
   time: number,
   context: string,
   message: string,
-  level: 'LOG' | 'WARN' | 'ERROR' = 'LOG',
+  level: keyof typeof LEVEL_COLOR = 'LOG',
 ): string {
   const color = LEVEL_COLOR[level];
   return (

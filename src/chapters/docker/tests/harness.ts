@@ -51,6 +51,13 @@ import { act4World, act5World } from '../world/act4';
 import { applyEffect, applyWorldEffect } from '../world/effects';
 import { act6Prod, applyStagingEffect, isStagingEffect, stagingHost } from '../world/act6';
 import { act7Prod, staging7Host } from '../world/act7';
+import {
+  PLAYGROUND8_ID,
+  act8Prod,
+  playground8Prod,
+  playground8StagingHost,
+  staging8Host,
+} from '../world/act8';
 import { serverFiles } from '../world/files';
 import {
   LAST_LOGIN,
@@ -866,3 +873,86 @@ export const EXPECTED7: Record<string, Action[]> = {
 /** Act 7 positioned at the start of a mission, the previous ones by their expected paths. */
 export const reach7 = (id: string, paths: Record<string, Action[]> = {}): Play =>
   reachIn(startAct7(), EXPECTED7, id, paths);
+
+// --- Act 8 --------------------------------------------------------------------------------------
+
+/** The notebook with both aliases; `dev` is not a sudoer there (D146). */
+const notebook8 = () => ({
+  ...createShell({
+    user: 'dev',
+    host: NOTEBOOK_HOST,
+    home: '/home/dev',
+    fs: createFS(notebookFilesWithStaging, notebookDirs, notebookMeta),
+  }),
+  sudoer: false,
+});
+
+/** Act 8's workstation: prod-01 (with `sudo`) and staging-01 on Wednesday 09:30. */
+export const workstation8 = (): Workstation =>
+  createWorkstation(notebook8(), act8Prod(), PROD_01, lastLoginOf('act8'), NOTEBOOK_ADDRESS, [
+    staging8Host(),
+  ]);
+
+export const startAct8 = (): Play =>
+  withEffects({
+    ws: workstation8(),
+    state: startAct(dockerChapter, { ...createEngine(dockerChapter), transcript: [] }, 8),
+    output: '',
+    exitCode: 0,
+  });
+
+/** The Playground after Act 8: both hosts as the act left them (no engine runs there). */
+export const playground8Workstation = (): Workstation =>
+  createWorkstation(
+    notebook8(),
+    playground8Prod(),
+    PROD_01,
+    lastLoginOf(PLAYGROUND8_ID),
+    NOTEBOOK_ADDRESS,
+    [playground8StagingHost()],
+  );
+
+/** The expected path of each Act 8 mission, as the script gives it. */
+export const EXPECTED8: Record<string, Action[]> = {
+  'M8.1': [
+    'ssh prod-01',
+    'df -h',
+    'docker system df',
+    'sudo du -xh -d 1 /var/lib/docker',
+    'sudo du -h -d 1 /var/lib/docker/containers',
+    "docker inspect -f '{{.Id}}' lumen-api",
+    { answer: ['m81-what', 'api-log'] },
+  ],
+  'M8.2': [
+    'cd /srv/lumen',
+    'docker compose up -d',
+    { wait: 6_000 },
+    'df -h',
+    { answer: ['m82-daemon', 'until-recreated'] },
+  ],
+  'M8.3': [
+    'docker images',
+    'docker images -a',
+    'docker image prune',
+    'y',
+    'docker rmi lumen-api:9c1d2e0 lumen-api:c5a09f3 lumen-recos:dev',
+    'docker builder prune -a',
+    'y',
+    'docker system df',
+    { answer: ['m83-prune', 'unused'] },
+  ],
+  'M8.challenge': [
+    'cd /srv/build/lumen/api',
+    'docker build -t lumen-api:3d8f0a6 .',
+    'docker volume ls',
+    'docker volume prune',
+    'y',
+    'docker images lumen-api',
+    { answer: ['ch8-rollback', 'kept'] },
+  ],
+  'M8.wiki': [{ answer: ['w14-disk', 'measure'] }, { answer: ['w15-logging', 'logging'] }],
+};
+
+/** Act 8 positioned at the start of a mission, the previous ones by their expected paths. */
+export const reach8 = (id: string, paths: Record<string, Action[]> = {}): Play =>
+  reachIn(startAct8(), EXPECTED8, id, paths);

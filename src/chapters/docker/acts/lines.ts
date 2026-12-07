@@ -73,10 +73,40 @@ export function withoutAssignments(words: string[]): string[] {
   return at === -1 ? [] : words.slice(at);
 }
 
-/** Every `docker …` call of the line, as words starting with `docker`. */
+/** Options of `sudo` that take a value (`-u root`). */
+const SUDO_VALUE_FLAGS = new Set([
+  '-u',
+  '--user',
+  '-g',
+  '--group',
+  '-C',
+  '-D',
+  '-h',
+  '-p',
+  '-r',
+  '-t',
+]);
+
+/** A command's words without a `sudo` (and its options) in front (Act 8: `sudo docker …`). */
+export function withoutSudo(words: string[]): string[] {
+  if (words[0] !== 'sudo') return words;
+  let i = 1;
+  for (; i < words.length; i++) {
+    const w = words[i] ?? '';
+    if (w === '--') {
+      i++;
+      break;
+    }
+    if (!w.startsWith('-')) break;
+    if (SUDO_VALUE_FLAGS.has(w)) i++;
+  }
+  return words.slice(i);
+}
+
+/** Every `docker …` call of the line, as words starting with `docker` (a `sudo` in front, too). */
 export const dockerCalls = (line: string): string[][] =>
   rawWords(line)
-    .map(withoutAssignments)
+    .map((w) => withoutSudo(withoutAssignments(w)))
     .filter((w) => w[0] === 'docker');
 
 // --- docker ---
