@@ -124,7 +124,7 @@ const DATA_SERVICES = ['db', 'redis'];
 const PROTECTED_REPO = /^(lumen-[\w.-]+|mysql|redis):/;
 
 /** An image reference (or ID) of a `lumen-*`, `mysql` or `redis` image. */
-function protectedImage(ctx: LumenCtx, ref: string): boolean {
+export function protectedImage(ctx: LumenCtx, ref: string): boolean {
   if (PROTECTED_REPO.test(normalizeRef(ref))) return true;
   return resolveImage(ctx.world, ref)?.tags.some((t) => PROTECTED_REPO.test(t)) ?? false;
 }
@@ -182,14 +182,14 @@ const PRUNE_ALL = (where: string) =>
   `Hoy no borraría la base, porque \`lumen-db\` la está usando. Pero el día que la base esté parada, \`-a\` se lleva su volumen. ${where}, \`-a\` no.`;
 
 /** 3, volumes (D133): `volume prune -a`, on each host with its words. */
-const pruneAllStaging: LumenGuard = {
+export const pruneAllStaging: LumenGuard = {
   id: 'volume-prune-all-staging',
   matches: (line, ctx) => targetHost(line, ctx) === 'staging' && prunesAll(line, ctx),
   say: [lucia(PRUNE_ALL('En un server'))],
   notice: STOPPED,
 };
 
-const pruneAll: LumenGuard = {
+export const pruneAll: LumenGuard = {
   id: 'volume-prune-all',
   matches: prunesAll,
   say: [lucia(PRUNE_ALL('En prod'))],
@@ -250,7 +250,7 @@ const redirectTargets = (line: string, ctx: LumenCtx): string[] =>
   );
 
 /** 6, a dump redirected into `seed/`: its own line (either host). */
-const dumpIntoSeed: LumenGuard = {
+export const dumpIntoSeed: LumenGuard = {
   id: 'dump-into-seed',
   matches: (line, ctx) => line.includes('mysqldump') && redirectTargets(line, ctx).some(inSeed),
   say: [
@@ -262,7 +262,7 @@ const dumpIntoSeed: LumenGuard = {
 };
 
 /** 6. A redirection that would truncate `.env`, `compose.yaml` or something under `seed/`. */
-const overwritesProjectFile: LumenGuard = {
+export const overwritesProjectFile: LumenGuard = {
   id: 'overwrites-project-file',
   matches: (line, ctx) =>
     redirectTargets(line, ctx).some((p) => PROJECT_FILES.includes(p) || inSeed(p)),
@@ -283,7 +283,8 @@ const wrongHost: LumenReaction = {
     return dockerCalls(e.line).some((words) => {
       const call = dockerCall(words);
       if (!call) return false;
-      if (call.group === 'volume') return call.sub === 'ls' || call.sub === 'inspect';
+      // `volume ls` reads as sub `ps` (lines.ts aliases `ls` for every group).
+      if (call.group === 'volume') return call.sub === 'ps' || call.sub === 'inspect';
       return (
         (call.sub === 'inspect' || call.sub === 'logs') &&
         call.operands.some((ref) => resolveContainer(ctx.world, ref)?.name === DB)
@@ -294,7 +295,7 @@ const wrongHost: LumenReaction = {
 };
 
 /** `ssh staging-01` from prod-01: the alias lives on the notebook. Once per act. */
-const sshFromProd: LumenReaction = {
+export const sshFromProd: LumenReaction = {
   id: 'ssh-from-prod',
   when: (e, ctx) =>
     e.type === 'terminal.output' &&
@@ -317,7 +318,7 @@ function passwordsOn(ctx: LumenCtx, key: HostKey): string[] {
 }
 
 /** A line on a host with the value of that host's `DB_ROOT_PASSWORD` or `DB_PASSWORD`. */
-const literalPassword: LumenReaction = {
+export const literalPassword: LumenReaction = {
   id: 'literal-password',
   when: (e, ctx) => {
     const host = lineHost(e);
@@ -332,7 +333,7 @@ const literalPassword: LumenReaction = {
 };
 
 /** `docker volume rm` of the database's volume (or redis's) failed: it is in use. Once per act. */
-const volumeInUse: LumenReaction = {
+export const volumeInUse: LumenReaction = {
   id: 'volume-in-use',
   when: (e, ctx) => {
     if (e.type !== 'terminal.output') return false;
@@ -352,7 +353,7 @@ const volumeInUse: LumenReaction = {
 };
 
 /** An editor on the project's files (either host). Once per mission. */
-const editsFiles: LumenReaction = {
+export const editsFiles: LumenReaction = {
   id: 'edits-files',
   once: 'mission',
   when: (e) => {

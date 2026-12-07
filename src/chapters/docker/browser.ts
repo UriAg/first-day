@@ -173,3 +173,44 @@ export function browseServer(
     visit: { type: 'browser.visit', url: shown, outcome: 'page', status, served },
   };
 }
+
+/**
+ * A product page of the Browser's store (Act 7): the page asks the API for the product through
+ * lumen-web (`GET /api/products/<id>`). The new world, the simulator's events, the API's answer,
+ * and the `store.product` event the desktop reports: the status (null if nothing answered on port
+ * 80) and whether the answer brought recos's block (`recommendations`).
+ */
+export function storeProduct(
+  world: DockerWorld,
+  product: number,
+  behaviors: Behaviors = lumenBehaviors,
+  client = { address: NOTEBOOK_ADDRESS, agent: BROWSER_AGENT },
+): {
+  world: DockerWorld;
+  events: SimEvent[];
+  body?: string;
+  visit: Extract<DesktopEvent, { type: 'store.product' }>;
+} {
+  const result = worldRequest(world, behaviors, 80, {
+    method: 'GET',
+    path: `/api/products/${product}`,
+    host: 'lumen.example',
+    client,
+  });
+  const status = result.response?.status ?? null;
+  let recommendations = false;
+  if (status === 200 && result.response) {
+    try {
+      const body = JSON.parse(result.response.body) as { recommendations?: unknown };
+      recommendations = Array.isArray(body.recommendations);
+    } catch {
+      recommendations = false;
+    }
+  }
+  return {
+    world: result.world,
+    events: result.events,
+    ...(result.response ? { body: result.response.body } : {}),
+    visit: { type: 'store.product', product, status, recommendations },
+  };
+}

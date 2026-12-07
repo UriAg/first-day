@@ -9,7 +9,9 @@
  */
 import {
   DEFAULT_HOST,
+  alpineImage,
   hexId,
+  shortId,
   type Host,
   type Image,
   type RootFs,
@@ -122,8 +124,20 @@ const LATEST_PULL = {
   digest: '6a3df739b6312289e87d70947d900669c1b3087474ece5814b9c01bbf2e6dde3',
 };
 
+/**
+ * `alpine` (section 7, "The simulated registry also has `alpine` (`latest` and `3.20`)", used in
+ * Act 7). script gap: versions, dates and sizes are not given; releases of the autumn, one layer
+ * each (an Alpine image is its minirootfs), pulled act3-21-style.
+ */
+function alpine(tags: string[], version: string, created: number, size: number): Image {
+  const image = alpineImage({ tags, version, created, size });
+  return { ...image, layers: [shortId(hexId(`layer/alpine/${version}`))] };
+}
+
 /** What `docker run` and `docker pull` can download. */
 export const REGISTRY: Image[] = [
+  alpine(['alpine:latest'], '3.22.2', Date.UTC(2025, 9, 8, 18, 4, 11), 8_312_000),
+  alpine(['alpine:3.20'], '3.20.8', Date.UTC(2025, 9, 8, 18, 1, 47), 7_805_000),
   nginxImage('latest', 'nginx', Date.UTC(2025, 10, 19, 17, 4, 2), 160_734_208, LATEST_PULL),
   nginxImage('alpine', 'nginx-alpine', Date.UTC(2025, 10, 19, 17, 9, 30), 52_662_771),
   nginxImage('1.27', 'nginx-1.27', Date.UTC(2025, 3, 16, 12, 3, 5), 192_043_512),
@@ -187,7 +201,21 @@ export const NODE_20_ALPINE: Image = {
       '/root': { mode: '700' },
       '/tmp': { mode: '1777' },
     },
-    binaries: [...COMMON, 'ash', 'ps', 'wget', 'hostname', 'whoami', 'id', 'node', 'npm', 'npx'],
+    binaries: [
+      ...COMMON,
+      'ash',
+      'ps',
+      'wget',
+      // BusyBox's `nslookup` and musl's `getent` (section 10, C7-09).
+      'nslookup',
+      'getent',
+      'hostname',
+      'whoami',
+      'id',
+      'node',
+      'npm',
+      'npx',
+    ],
   },
   history: NODE_HISTORY.map(([createdBy, size]) => ({
     created: NODE_BUILT,

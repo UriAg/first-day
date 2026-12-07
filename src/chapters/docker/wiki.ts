@@ -113,6 +113,25 @@ export const WIKI_EDITS: Record<string, WikiEditDef> = {
     line: '- **Backups automáticos.** Por ahora son a mano (ver el runbook) y viven en `/srv/backups` de prod-01, o sea, en el mismo server: si se muere el disco, se mueren con él. Está en la lista, arriba de todo.',
     mode: 'before',
   },
+  // Act 7's close (section 10, "W12"): three edits, highlighted together. Rule 3 replaces W9's
+  // line (or the original one, on a page without W9).
+  'wiki.w12': {
+    anchor: '3. **Nunca `docker compose down` en prod**',
+    line: '3. **Para aplicar un cambio o deployar, `docker compose up -d`: nunca `down` en prod.** `down` baja _todo_, y Compose levanta solo lo que le nombres. Y **`down -v` en ningún server sin un backup**: `-v` borra los volúmenes, o sea, los datos.',
+    mode: 'replace',
+  },
+  // "Dónde corre", a new bullet after the path (W2's line, or the original TODO).
+  'wiki.w12-project': {
+    anchor: '- Ruta del proyecto en el servidor:',
+    line: '- Proyecto de Compose: `lumen`, fijado con `name: lumen` en el `compose.yaml`. Todo `compose.yaml` del server lleva su propio `name:` (el de prueba del repo es `lumen-dev`).',
+    mode: 'after',
+  },
+  // "Cómo está armado", a new row after `worker` (the diagram is not changed).
+  'wiki.w12-recos': {
+    anchor: '| `worker`',
+    line: '| `recos` | Recomendaciones de productos (la API le pregunta por cada producto) | Node |',
+    mode: 'after',
+  },
 };
 
 export const WIKI_EFFECTS = Object.keys(WIKI_EDITS);
@@ -127,16 +146,26 @@ export const MVP_WIKI_EFFECTS = ['wiki.w1', 'wiki.w2', 'wiki.w3', 'wiki.w4'];
  */
 const CLOSES: { before: string[]; effects: string[]; at: number }[] = [
   {
-    before: ['act4', 'act5', 'act6'],
+    before: ['act4', 'act5', 'act6', 'act7'],
     effects: MVP_WIKI_EFFECTS,
     at: Date.UTC(2025, 11, 10, 9, 30),
   },
   {
-    before: ['act6'],
+    before: ['act6', 'act7'],
     effects: ['wiki.w5', 'wiki.w6', 'wiki.w7', 'wiki.w8'],
     at: Date.UTC(2025, 11, 11, 15, 30),
   },
+  // Act 6's close. script gap: its time is not given; Act 7 shows "Última edición: hace 3 días"
+  // on Monday 09:40, which takes 72 hours: Friday 09:40.
+  {
+    before: ['act7'],
+    effects: ['wiki.w9', 'wiki.w11', 'wiki.w10'],
+    at: Date.UTC(2025, 11, 12, 9, 40),
+  },
 ];
+
+/** Act 7's close: the user's rule 3 and Lucía's two lines, together (section 10, W12). */
+export const W12_EFFECTS = ['wiki.w12', 'wiki.w12-project', 'wiki.w12-recos'];
 
 export const canonicalWikiEdits = (actId: string): WikiEdit[] =>
   CLOSES.filter((c) => c.before.includes(actId)).flatMap((c) =>

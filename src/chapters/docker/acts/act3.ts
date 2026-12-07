@@ -130,7 +130,7 @@ const STORE_LINE = lucia(
 );
 
 /** 4. `stop`, `kill`, `pause` or `rm` of `lumen-web` or `lumen-api`, plain or with Compose. */
-const touchesStore = (line: string, ctx: LumenCtx): boolean =>
+export const touchesStore = (line: string, ctx: LumenCtx): boolean =>
   dockerCalls(line).some((words) => {
     const compose = composeCall(words);
     if (compose) {

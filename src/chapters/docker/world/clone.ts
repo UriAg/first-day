@@ -451,3 +451,174 @@ export function cloneGit(): GitWorld {
     repos: [{ path: CLONE, branch: 'main', remoteUrl: REMOTE, head, fetched: head, owner: 'dev' }],
   };
 }
+
+// --- Act 7: recos (Friday 12 December) -----------------------------------------------------------
+
+/** Nico's Friday commits (section 10, "Friday afternoon: recos") and Monday's rename. */
+export const RECOS_SHORT = {
+  recos: 'a41c6d2',
+  v21: '7b3e5a0',
+  rename: '5f0d9e3',
+} as const;
+
+/** The monorepo's root `compose.yaml` as Nico pushed it (section 10, verbatim). */
+export const ROOT_COMPOSE = `# Para probar recos en el server, contra la API de prod (Nico)
+services:
+  recos:
+    build: ./recos
+    image: lumen-recos:dev
+    environment:
+      API_URL: http://api:3000
+`;
+
+/** `5f0d9e3`: the same file with its own project name on its first line (M7.3). */
+export const ROOT_COMPOSE_RENAMED = `name: lumen-dev\n${ROOT_COMPOSE}`;
+
+// script gap: recos's files are named ("a small Node service: package.json, package-lock.json,
+// server.js, Dockerfile, .dockerignore") but not given. A dependency-free service on Node's own
+// `http` and `fetch`, so its image has no npm step; its behavior is the script's ("recos at
+// runtime"): port 4000, `/health`, `/recs?product=<id>` with four IDs, the catalog every 5 minutes.
+const RECOS_PACKAGE_JSON = `${JSON.stringify(
+  {
+    name: 'lumen-recos',
+    version: '1.0.0',
+    private: true,
+    description: 'Recomendaciones de productos para la tienda',
+    main: 'server.js',
+    scripts: { start: 'node server.js' },
+  },
+  null,
+  2,
+)}\n`;
+
+const RECOS_LOCKFILE = `${JSON.stringify(
+  {
+    name: 'lumen-recos',
+    version: '1.0.0',
+    lockfileVersion: 3,
+    requires: true,
+    packages: { '': { name: 'lumen-recos', version: '1.0.0' } },
+  },
+  null,
+  2,
+)}\n`;
+
+const RECOS_SERVER = `// recos: recomendaciones de productos (Nico).
+// Sin dependencias: el http y el fetch de Node.
+const http = require('node:http');
+
+const API_URL = process.env.API_URL || 'http://localhost:3000';
+const PORT = 4000;
+const EVERY = 5 * 60 * 1000;
+
+let catalog = [];
+
+async function refresh() {
+  try {
+    const res = await fetch(\`\${API_URL}/products\`);
+    catalog = await res.json();
+    console.log(\`LOG [Recos] catalog refreshed: \${catalog.length} products\`);
+  } catch (err) {
+    console.warn(\`WARN [Recos] catalog refresh failed: \${err.cause?.message ?? err.message}\`);
+  }
+}
+
+// Cuatro productos por producto, siempre los mismos.
+function recommendations(product) {
+  return [1, 2, 3, 4].map((i) => 100 + ((product * 7 + i * 31) % 240));
+}
+
+http
+  .createServer((req, res) => {
+    const url = new URL(req.url, 'http://recos');
+    res.setHeader('Content-Type', 'application/json');
+    if (url.pathname === '/health') return res.end(JSON.stringify({ status: 'ok' }));
+    if (url.pathname === '/recs') {
+      const product = Number(url.searchParams.get('product'));
+      return res.end(JSON.stringify({ product, recommendations: recommendations(product) }));
+    }
+    res.statusCode = 404;
+    res.end(JSON.stringify({ error: 'not found' }));
+  })
+  .listen(PORT);
+
+refresh();
+setInterval(refresh, EVERY);
+`;
+
+const RECOS_DOCKERFILE = `FROM node:20-alpine
+WORKDIR /app
+COPY package.json server.js ./
+ENV NODE_ENV=production
+USER node
+EXPOSE 4000
+CMD ["node", "server.js"]
+`;
+
+const RECOS_DOCKERIGNORE = 'node_modules\n';
+
+// script gap: what `7b3e5a0` changes in the API's code is described ("makes the API ask recos for
+// each product page, at the URL in RECOS_URL"), not given: one new client file.
+const RECOS_CLIENT = `// lumen-api 7b3e5a0
+// Recomendaciones para la página de producto: le pregunta a recos, en RECOS_URL.
+import { Injectable, Logger } from '@nestjs/common';
+
+@Injectable()
+export class RecosClient {
+  private readonly logger = new Logger(RecosClient.name);
+
+  async for(product: number): Promise<number[]> {
+    try {
+      const res = await fetch(\`\${process.env.RECOS_URL}/recs?product=\${product}\`);
+      return (await res.json()).recommendations;
+    } catch (err) {
+      this.logger.error(err.cause?.message ?? err.message);
+      throw err;
+    }
+  }
+}
+`;
+
+/** The API's `.env.example` with Nico's line (his notebook's value). */
+export const ENV_EXAMPLE_V21 = `${ENV_EXAMPLE}RECOS_URL=http://localhost:4000\n`;
+
+/** Friday afternoon's two commits, with what each brings to the clone. */
+export const RECOS_COMMITS: GitCommit[] = [
+  commit(
+    RECOS_SHORT.recos,
+    SHORT.lockfile,
+    NICO,
+    Date.UTC(2025, 11, 12, 15, 52, 10),
+    'recos: servicio de recomendaciones',
+    {
+      'recos/package.json': { content: RECOS_PACKAGE_JSON },
+      'recos/package-lock.json': { content: RECOS_LOCKFILE },
+      'recos/server.js': { content: RECOS_SERVER },
+      'recos/Dockerfile': { content: RECOS_DOCKERFILE },
+      'recos/.dockerignore': { content: RECOS_DOCKERIGNORE },
+      'compose.yaml': { content: ROOT_COMPOSE },
+    },
+  ),
+  commit(
+    RECOS_SHORT.v21,
+    RECOS_SHORT.recos,
+    NICO,
+    Date.UTC(2025, 11, 12, 16, 18, 44),
+    'api: recomendaciones en la página de producto (v2.1)',
+    {
+      'api/.env.example': { content: ENV_EXAMPLE_V21 },
+      'api/src/recos/recos.client.ts': { content: RECOS_CLIENT },
+    },
+  ),
+];
+
+/** Nico's push in M7.3 (`5f0d9e3`): its author date is the push's moment minus 2 minutes. */
+export const renameCommit = (pushedAt: number): GitCommit =>
+  commit(
+    RECOS_SHORT.rename,
+    RECOS_SHORT.v21,
+    NICO,
+    pushedAt - 120_000,
+    'recos: el compose de prueba con nombre propio (lumen-dev)',
+    { 'compose.yaml': { content: ROOT_COMPOSE_RENAMED } },
+  );

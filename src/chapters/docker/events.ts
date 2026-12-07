@@ -28,6 +28,12 @@ export type DesktopEvent =
     }
   /** A purchase from the Browser's store: the HTTP status, or null if the site did not answer. */
   | { type: 'store.checkout'; status: number | null }
+  /**
+   * A product page of the Browser's store (Act 7): `GET /api/products/<id>` through lumen-web. The
+   * HTTP status (null if the site did not answer), and whether the page showed recos's block (the
+   * API's answer had `recommendations`).
+   */
+  | { type: 'store.product'; product: number; status: number | null; recommendations: boolean }
   /** Charla is in front and every message so far has arrived. */
   | { type: 'chat.caughtUp' }
   /** Ctrl+C stopped a command that held a Terminal (a `logs -f`, an `up --wait`). */

@@ -126,6 +126,8 @@ function buildApp({ files, workdir }: RunStepContext): RunStepResult {
   const front = name === 'lumen-web';
   const script = front ? 'vite build' : 'tsc -p tsconfig.json';
   const dist = `${workdir}/dist`;
+  // v2.1 (`7b3e5a0`) adds the recos client: `tsc` compiles it like every other source file.
+  const recos = !front && files[`${workdir}/src/recos/recos.client.ts`] !== undefined;
   const out: Record<string, string> = front
     ? {
         [`${dist}/index.html`]: '<!doctype html>\n<div id="app"></div>\n',
@@ -137,9 +139,13 @@ function buildApp({ files, workdir }: RunStepContext): RunStepResult {
           `"use strict";\n// ${f}\nObject.defineProperty(exports, "__esModule", { value: true });\n`,
         ]),
       );
+  if (recos) {
+    out[`${dist}/recos/recos.client.js`] =
+      '"use strict";\n// recos.client\nObject.defineProperty(exports, "__esModule", { value: true });\n';
+  }
   return {
     files: out,
-    dirs: front ? [dist, `${dist}/assets`] : [dist],
+    dirs: front ? [dist, `${dist}/assets`] : recos ? [dist, `${dist}/recos`] : [dist],
     output: [
       { at: 512, text: '' },
       { at: 512, text: `> ${name}@${project.version ?? '1.0.0'} build` },
@@ -157,13 +163,18 @@ export function dbpoolVersion(image: Pick<Image, 'rootfs'>): string | undefined 
   return readJson(text)?.version;
 }
 
-/** The API's programs: what a container runs decides which app comes alive. */
-const apiApps = (broken: boolean): NonNullable<Image['apps']> => [
-  { cmd: ['node', 'dist/main.js'], behavior: broken ? 'api-v2' : 'api' },
+/**
+ * The API's programs: what a container runs decides which app comes alive. v2.1 (with the recos
+ * client) asks recos on each product page; its worker behaves as v2's (section 10).
+ */
+const apiApps = (broken: boolean, recos = false): NonNullable<Image['apps']> => [
+  { cmd: ['node', 'dist/main.js'], behavior: broken ? 'api-v2' : recos ? 'api-v21' : 'api' },
   { cmd: ['node', 'dist/worker.js'], behavior: broken ? 'worker-v2' : 'worker' },
   // The migration tool opens its own connection, not through dbpool-lite: unaffected.
   { cmd: ['node', 'dist/migrate.js'], behavior: 'migrations' },
 ];
+
+const isRecos = (text: string | undefined): boolean => readJson(text)?.name === 'lumen-recos';
 
 export const lumenBuildHooks: BuildHooks = {
   run(ctx) {
@@ -176,6 +187,15 @@ export const lumenBuildHooks: BuildHooks = {
   },
   image(image) {
     const files = image.rootfs.files;
+    if (files['/app/server.js'] !== undefined && isRecos(files['/app/package.json'])) {
+      // recos (Act 7): node:20-alpine plus its two files.
+      const size = 135_000_000 + 4_096;
+      return {
+        apps: [{ cmd: ['node', 'server.js'], behavior: 'recos' }],
+        size,
+        contentSize: Math.round(size / 3.2),
+      };
+    }
     if (files['/app/package.json'] === undefined || files['/app/dist/main.js'] === undefined) {
       return {};
     }
@@ -184,6 +204,7 @@ export const lumenBuildHooks: BuildHooks = {
     // the folder about 205 MB; a multi-stage final stage about 190 MB.
     const whole = Object.keys(files).some((p) => p.startsWith('/app/src/'));
     const size = (whole ? 205 : 190) * MB + Object.keys(files).length * 1_000;
-    return { apps: apiApps(version === '2.4.0'), size, contentSize: Math.round(size / 4.1) };
+    const recos = files['/app/dist/recos/recos.client.js'] !== undefined;
+    return { apps: apiApps(version === '2.4.0', recos), size, contentSize: Math.round(size / 4.1) };
   },
 };
