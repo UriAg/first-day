@@ -26,6 +26,8 @@ import { inspectContainer, inspectImage, inspectNetwork } from './inspect';
 import type { CommandEnv, DockerCommand, Out } from './output';
 import { TemplateError, compileTemplate, goJson, goMap, unescapeFormat } from './template';
 import type { Container, DockerWorld, Image } from './types';
+import { findNetwork } from './network-model';
+import { serviceNames } from './yaml';
 import { commandLine, findContainer, findImage } from './world';
 
 // --- Shared helpers ---
@@ -71,7 +73,7 @@ ${verb} '${path} --help' for more information
  * Renders rows with a `--format`. `table` adds the header row and aligns with tabwriter, as the
  * CLI does. Returns false (after writing the error) if the template is not supported.
  */
-function renderFormat(
+export function renderFormat(
   format: string,
   rows: Record<string, unknown>[],
   headers: Record<string, string>,
@@ -498,8 +500,13 @@ export function inspectCommand(fixedType?: string): DockerCommand {
     if (missing.length) {
       const noun = type === 'container' || type === 'image' ? `such ${type}` : 'such object';
       for (const ref of missing) {
+        // TODO(reference): capture `docker network inspect` of a missing network on Engine 29.
         out.err(
-          type === 'image' ? `Error: No such image: ${ref}\n` : `Error: No ${noun}: ${ref}\n`,
+          type === 'image'
+            ? `Error: No such image: ${ref}\n`
+            : type === 'network'
+              ? `Error response from daemon: network ${ref} not found\n`
+              : `Error: No ${noun}: ${ref}\n`,
         );
       }
       return 1;
@@ -536,7 +543,7 @@ function inspectOne(
     }
   }
   if (type === undefined || type === 'network') {
-    const network = world.networks.find((n) => n.name === ref || n.id.startsWith(ref));
+    const network = findNetwork(world, ref);
     if (network) {
       out.discovered('network', network.name);
       return inspectNetwork(world, network);
@@ -674,8 +681,9 @@ const COMPOSE_PS_SPEC: CommandSpec = {
     { long: 'services' },
     { long: 'format', value: true },
     { long: 'no-trunc' },
+    { long: 'orphans' },
   ],
-  unsupported: ['filter', 'status', 'orphans'],
+  unsupported: ['filter', 'status'],
 };
 
 const COMPOSE_HEADERS = {
@@ -708,14 +716,9 @@ export interface ComposeOptions {
 }
 
 /**
- * Compose looks for a compose file in the current directory and its parents. The project name is
- * the `name:` of the file or, if missing, the name of its directory.
+ * The project and, when there is one, its compose file (absolute path and content). Compose looks
+ * for the file in the current directory and its parents.
  */
-function resolveProject(env: CommandEnv, options: ComposeOptions, out: Out): string | undefined {
-  return resolveCompose(env, options, out)?.project;
-}
-
-/** The project and, when there is one, its compose file (absolute path and content). */
 export function resolveCompose(
   env: CommandEnv,
   options: ComposeOptions,
@@ -778,29 +781,96 @@ export function resolveCompose(
     options.projectDirectory !== undefined
       ? normalizePath(options.projectDirectory, shell.cwd, shell.home)
       : fileDir;
-  if (options.project) return { project: options.project, dir, ...(file ? { file } : {}) };
+  // The project's name, the first that is set: `-p`, `COMPOSE_PROJECT_NAME` (the shell's, or the
+  // project's `.env`), the file's top-level `name:`, the folder's name normalized.
+  const fromEnv = (): string | undefined => {
+    const exported = shell.env.COMPOSE_PROJECT_NAME;
+    if (exported) return exported;
+    if (options.envFiles?.length) return projectEnv(env, options.envFiles).COMPOSE_PROJECT_NAME;
+    return projectEnv(env, [`${dir === '/' ? '' : dir}/.env`]).COMPOSE_PROJECT_NAME;
+  };
+  const explicit = options.project || fromEnv();
+  if (explicit) {
+    if (!validProjectName(explicit)) {
+      out.err(`${invalidProjectName(explicit)}\n`);
+      return undefined;
+    }
+    return { project: explicit, dir, ...(file ? { file } : {}) };
+  }
   if (!file) {
     out.err('no configuration file provided: not found\n');
     return undefined;
   }
-  const named = /^name:\s*["']?([a-z0-9][a-z0-9_-]*)["']?\s*$/m.exec(file.content);
-  if (named?.[1]) return { project: named[1], dir, file };
-  const project = (dir.slice(dir.lastIndexOf('/') + 1) || '/')
+  const named = topLevelName(file.content);
+  if (named !== undefined) {
+    if (!validProjectName(named)) {
+      out.err(`${invalidProjectName(named)}\n`);
+      return undefined;
+    }
+    return { project: named, dir, file };
+  }
+  return { project: normalizeProjectName(dir.slice(dir.lastIndexOf('/') + 1)), dir, file };
+}
+
+/** The variables of `.env` files (read from the current folder), for Compose's own settings. */
+function projectEnv(env: CommandEnv, paths: string[]): Record<string, string> {
+  const vars: Record<string, string> = {};
+  for (const path of paths) {
+    const found = lookup(env.shell.fs, env.shell.cwd, path, env.shell.user);
+    if (found.ok && found.node.kind === 'file') {
+      for (const raw of found.node.content.split('\n')) {
+        const m = /^\s*(?:export\s+)?COMPOSE_PROJECT_NAME\s*=\s*["']?([^"'#\s]*)["']?/.exec(raw);
+        if (m?.[1] !== undefined) vars.COMPOSE_PROJECT_NAME = m[1];
+      }
+    }
+  }
+  return vars;
+}
+
+/** The file's top-level `name:` (a key at column 0), unquoted. */
+function topLevelName(content: string): string | undefined {
+  const m = /^name:[ \t]*(?:"([^"]*)"|'([^']*)'|([^#\n]*?))[ \t]*(?:#.*)?$/m.exec(content);
+  if (!m) return undefined;
+  const value = m[1] ?? m[2] ?? m[3] ?? '';
+  return value === '' ? undefined : value;
+}
+
+/** Compose's rule for a project name: lowercase letters, digits, `-` and `_`, not first. */
+export const validProjectName = (name: string): boolean => /^[a-z0-9][a-z0-9_-]*$/.test(name);
+
+const invalidProjectName = (name: string): string =>
+  `invalid project name "${name}": must consist only of lowercase alphanumeric characters, hyphens, and underscores as well as start with a letter or number`;
+
+/**
+ * A folder's name as a project name (Compose's `NormalizeProjectName`): lowercased, without the
+ * characters a project name cannot have, and without leading `-` or `_`.
+ */
+export function normalizeProjectName(folder: string): string {
+  return folder
     .toLowerCase()
-    .replace(/[^a-z0-9_-]/g, '');
-  return { project, dir, file };
+    .replace(/[^a-z0-9_-]/g, '')
+    .replace(/^[_-]+/, '');
 }
 
 export function composePs(options: ComposeOptions): DockerCommand {
   return (args, env, out) => {
     const flags = parseOrFail(args, COMPOSE_PS_SPEC, out);
     if (typeof flags === 'number') return flags;
-    const project = resolveProject(env, options, out);
-    if (project === undefined) return 1;
+    const resolved = resolveCompose(env, options, out);
+    if (resolved === undefined) return 1;
+    const { project } = resolved;
     const { world } = env;
     const services = flags.operands;
+    // Orphans (the project's containers whose service the file does not have) are listed unless
+    // `--orphans=false` (act7-04/05).
+    const declared = resolved.file ? serviceNames(resolved.file.content) : undefined;
+    const isOrphan = (c: Container) =>
+      declared !== undefined &&
+      !declared.includes(c.config.labels['com.docker.compose.service'] ?? '');
+    const withOrphans = !flags.values.has('orphans') || flagBool(flags, 'orphans');
     const containers = world.containers
       .filter((c) => c.config.labels['com.docker.compose.project'] === project)
+      .filter((c) => withOrphans || !isOrphan(c))
       .filter((c) => flagBool(flags, 'all') || LISTED.has(c.state.status))
       .filter(
         (c) =>
@@ -845,6 +915,10 @@ export function composePs(options: ComposeOptions): DockerCommand {
       return 1;
     for (const c of containers) discoverContainer(out, c);
     out.discovered('file', 'compose.yaml');
+    const orphans = containers.filter(isOrphan).map((c) => c.name);
+    if (orphans.length) {
+      out.events.push({ type: 'compose.orphans', project, containers: orphans, action: 'listed' });
+    }
     return 0;
   };
 }
@@ -875,15 +949,18 @@ export const composeLs: DockerCommand = (args, env, out) => {
     return 1;
   }
   const all = flagBool(flags, 'all');
-  const projects = new Map<string, { states: Map<string, number>; files: string }>();
+  const projects = new Map<string, { states: Map<string, number>; files: Set<string> }>();
   for (const c of env.world.containers) {
     const name = c.config.labels['com.docker.compose.project'];
     if (!name || (!all && !LISTED.has(c.state.status))) continue;
-    const project = projects.get(name) ?? {
-      states: new Map<string, number>(),
-      files: c.config.labels['com.docker.compose.project.config_files'] ?? '',
-    };
+    const project = projects.get(name) ?? { states: new Map<string, number>(), files: new Set() };
     project.states.set(c.state.status, (project.states.get(c.state.status) ?? 0) + 1);
+    // Every config file the project's containers were created from: two folders with the same
+    // project name show both (act7-07).
+    for (const file of (c.config.labels['com.docker.compose.project.config_files'] ?? '').split(
+      ',',
+    ))
+      if (file) project.files.add(file);
     projects.set(name, project);
   }
   const names = [...projects.keys()].sort();
@@ -897,7 +974,8 @@ export const composeLs: DockerCommand = (args, env, out) => {
       .sort(([a], [b]) => (a < b ? -1 : 1))
       .map(([state, count]) => `${state}(${count})`)
       .join(', ');
-    return [name, states, project?.files ?? ''];
+    // Compose joins them in the daemon's order, which varies: sorted here.
+    return [name, states, [...(project?.files ?? [])].sort().join(',')];
   });
   // Compose's tabwriter: minimum width 20, padding 3.
   const table = [['NAME', 'STATUS', 'CONFIG FILES'], ...rows];

@@ -108,11 +108,15 @@ export function hostCurl(
       );
       if (container) {
         const gateway = networkOf(world, container.config.networks[0]?.name ?? 'bridge')?.gateway;
-        return httpRequest(world, behaviors, container, 'localhost', port, {
-          ...req,
-          host: hostHeader,
-          client: { address: gateway ?? '', agent: HOST_CURL_AGENT },
-        });
+        return withHost(
+          httpRequest(world, behaviors, container, 'localhost', port, {
+            ...req,
+            host: hostHeader,
+            client: { address: gateway ?? '', agent: HOST_CURL_AGENT },
+          }),
+          host,
+          port,
+        );
       }
       if (!host.includes('.')) {
         return {

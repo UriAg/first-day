@@ -40,7 +40,13 @@ export {
   serviceContainer,
   type ServiceModel,
 } from './compose-project';
-export { lowestFreeIp, RESTART_FIRST_WAIT, RESTART_MAX_WAIT, RESTART_RESET_RUN } from './daemon';
+export {
+  DEFAULT_BRIDGE,
+  lowestFreeIp,
+  RESTART_FIRST_WAIT,
+  RESTART_MAX_WAIT,
+  RESTART_RESET_RUN,
+} from './daemon';
 export { advanceWorldEvents } from './clock';
 export { DEFAULT_HOST, MIB, memoryAt, memoryCeiling, memorySwapOf, parseRam } from './memory';
 export { redisClient, storeKey, withRedis } from './redis';
@@ -86,3 +92,21 @@ export {
 } from './build';
 export { parseDockerfile, parseDockerignore, type Instruction } from './dockerfile';
 export type { WaitState } from './compose-wait';
+export { ALPINE_BINARIES, alpineImage, type AlpineRelease } from './alpine';
+export {
+  HOST_NETWORK,
+  NONE_NETWORK,
+  allNetworks,
+  endpointsOf,
+  findNetwork,
+  isPredefined,
+} from './network-model';
+export {
+  EMBEDDED_DNS,
+  FALLBACK_NAMESERVERS,
+  hasEmbeddedDns,
+  lookupName,
+  nameserverOf,
+  type Lookup,
+} from './dns';
+export { normalizeProjectName, validProjectName } from './commands';

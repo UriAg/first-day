@@ -12,6 +12,7 @@ import {
 import { cp } from './cp';
 import { exec } from './exec';
 import { volume } from './volumes';
+import { network } from './network';
 import { composeConfig, composeExec, composeLogs } from './compose';
 import {
   composeDown,
@@ -167,6 +168,7 @@ const SUBCOMMANDS: Record<string, DockerCommand> = {
   history: historyCommand(),
   push,
   volume,
+  network,
   cp,
 };
 

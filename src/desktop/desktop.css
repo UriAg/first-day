@@ -1560,7 +1560,11 @@
   padding: 3px 24px;
   background: #c2410c;
   color: #fff;
-  font: 700 11px/1.4 ui-monospace, 'Cascadia Mono', Menlo, monospace;
+  font:
+    700 11px/1.4 ui-monospace,
+    'Cascadia Mono',
+    Menlo,
+    monospace;
   letter-spacing: 0.12em;
 }
 .store__bar {

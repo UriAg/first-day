@@ -15,6 +15,7 @@ import type { CommandEnv, DockerCommand, ExecSession, Out } from './output';
 import { pullOnTimeline, withTag } from './pull';
 import { Timeline } from './timeline';
 import type { ContainerConfig, DockerWorld, Image, Mount, PortBinding } from './types';
+import { findNetwork } from './network-model';
 import { findImage } from './world';
 
 const RUN_SPEC: CommandSpec = {
@@ -29,6 +30,7 @@ const RUN_SPEC: CommandSpec = {
     { long: 'memory-swap', value: true },
     { long: 'rm' },
     { long: 'entrypoint', value: true },
+    { long: 'network', value: true },
     // Real flags the simulator does not run yet: parsed so the message is honest.
     { long: 'interactive', short: 'i' },
     { long: 'tty', short: 't' },
@@ -38,7 +40,9 @@ const RUN_SPEC: CommandSpec = {
     { long: 'label', short: 'l', value: true },
   ],
   unsupported: [
-    'network',
+    'net',
+    'network-alias',
+    'ip',
     'env-file',
     'hostname',
     'mount',
@@ -306,6 +310,24 @@ export const run: DockerCommand = (args, env: CommandEnv, out) => {
       tl.now,
     );
   }
+  // The daemon checks the network when it creates the container (after the pull).
+  const networkFlag = flagValue(flags, 'network') ?? 'bridge';
+  if (networkFlag === 'host' || networkFlag === 'none' || networkFlag.startsWith('container:')) {
+    out.write(
+      'stderr',
+      simulatorMessage(
+        `docker run --network ${networkFlag} todavía no está disponible: probá con --network <red>`,
+      ),
+      tl.now,
+    );
+    return 125;
+  }
+  const network = networkFlag === 'default' ? undefined : findNetwork(tl.world, networkFlag);
+  if (networkFlag !== 'default' && !network) {
+    // TODO(reference): capture `docker run --network nada` on Engine 29.
+    return fail(out, `Error response from daemon: network ${networkFlag} not found`, tl.now);
+  }
+  const networkName = network?.name ?? 'bridge';
   if (memory > 0 && memory < MIN_MEMORY) {
     return fail(out, `Error response from daemon: ${MIN_MEMORY_ERROR}`, tl.now);
   }
@@ -359,7 +381,7 @@ export const run: DockerCommand = (args, env: CommandEnv, out) => {
         restartPolicy: restart.policy,
         memoryLimit: memory,
         ...(autoRemove ? { autoRemove } : {}),
-        networks: [{ name: 'bridge', aliases: [] }],
+        networks: [{ name: networkName, aliases: [] }],
       },
       detach,
       interactive,
@@ -397,7 +419,7 @@ export const run: DockerCommand = (args, env: CommandEnv, out) => {
         memoryLimit: memory,
         ...(swap !== undefined ? { memorySwap: swap } : {}),
         ...(autoRemove ? { autoRemove } : {}),
-        networks: [{ name: 'bridge', aliases: [] }],
+        networks: [{ name: networkName, aliases: [] }],
       },
       ...(behavior ? { behavior } : {}),
     },

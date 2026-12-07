@@ -65,6 +65,11 @@ export function bindContext(
     log(text, stream = 'stdout', at = time()) {
       pending.push({ id: container.id, line: { time: at, stream, text } });
     },
+    lookup(host) {
+      if (host === 'localhost' || host === '127.0.0.1') return '127.0.0.1';
+      const target = resolveHost(cell.world, self(), host);
+      return target?.ipAddress || null;
+    },
     request(host, port, req) {
       flush();
       const result = httpRequest(cell.world, behaviors, self(), host, port, req);

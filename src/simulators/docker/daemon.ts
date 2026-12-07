@@ -43,7 +43,7 @@ export const RESTART_MAX_WAIT = 60_000;
 /** A run at least this long resets the wait to the first one. */
 export const RESTART_RESET_RUN = 10_000;
 
-const ipToNumber = (ip: string): number =>
+export const ipToNumber = (ip: string): number =>
   ip.split('.').reduce((n, part) => n * 256 + Number(part), 0);
 const numberToIp = (n: number): string =>
   [24, 16, 8, 0].map((shift) => Math.floor(n / 2 ** shift) % 256).join('.');
@@ -140,6 +140,13 @@ export function startContainer(
   if (!container) return { ok: false, error: `No such container: ${id}`, world, events: [] };
   if (HOLDS_NETWORK.has(container.state.status)) return { ok: true, world, events: [] };
   if (container.state.status === 'restarting' && manual) return { ok: true, world, events: [] };
+
+  // Its network was removed while it was stopped (`docker network rm` only refuses endpoints).
+  // TODO(reference): capture `docker start` of a container whose network was removed.
+  const wanted = container.config.networks[0]?.name ?? 'bridge';
+  if (!networkOf(world, wanted) && !['host', 'none'].includes(wanted)) {
+    return { ok: false, error: `network ${wanted} not found`, world, events: [] };
+  }
 
   for (const binding of container.config.ports) {
     const holder = world.containers.find(

@@ -32,6 +32,8 @@ import type {
   SimEvent,
 } from './types';
 import { imageOf, resolveHost } from './world';
+import { isIPv4, lookupEvent, lookupName } from './dns';
+import { getent, nslookup, wget } from './net-tools';
 
 const EXEC_SPEC: CommandSpec = {
   path: 'docker exec',
@@ -300,13 +302,40 @@ export function runInContainer(
       };
     };
 
+  const netTool =
+    (name: string, tool: typeof getent): ExternalCommand =>
+    (args, _stdin, shellState) => {
+      const self = current.containers.find((c) => c.id === session.containerId);
+      if (!self || !binaries.has(name)) return notFound(name, shellState);
+      const result = tool(args, { world: current, behaviors, self });
+      current = result.world;
+      events.push(...result.events);
+      return {
+        state: shellState,
+        stdout: result.stdout,
+        stderr: result.stderr,
+        exitCode: result.exitCode,
+      };
+    };
+
   const externals: Record<string, ExternalCommand> = {
     curl: (args, _stdin, shellState) => {
       const self = current.containers.find((c) => c.id === session.containerId);
       if (!self || !binaries.has('curl')) return notFound('curl', shellState);
-      const result = curl(args, (host, port, req) =>
-        httpRequest(current, behaviors, self, host, port, req),
-      );
+      const result = curl(args, (host, port, req) => {
+        if (host !== 'localhost' && !isIPv4(host)) {
+          const found = lookupName(current, self, host);
+          if (found.kind !== 'outside') events.push(lookupEvent(self, host, found));
+        }
+        const r = httpRequest(current, behaviors, self, host, port, req);
+        // The curl of Alpine's current images (act3-34's wording).
+        return r.failure === 'refused'
+          ? {
+              ...r,
+              error: `curl: (7) Failed to connect to ${host}:${port} after 0 ms: Could not connect to server`,
+            }
+          : r;
+      });
       current = result.world ?? current;
       events.push(...result.events);
       return {
@@ -329,6 +358,9 @@ export function runInContainer(
         exitCode: result.exitCode,
       };
     },
+    getent: netTool('getent', getent),
+    nslookup: netTool('nslookup', nslookup),
+    wget: netTool('wget', wget),
     mysql: mysqlProgram('mysql'),
     mysqldump: mysqlProgram('mysqldump'),
     npm: (args, _stdin, shellState) =>
@@ -537,6 +569,11 @@ export interface HttpResult {
   response: HttpResponse | null;
   /** curl's error when there is no response. */
   error?: string;
+  /**
+   * Why there is no response: the name does not resolve, nothing listens on the port, or an
+   * address the simulation has nothing at (`error` is then the simulator's message).
+   */
+  failure?: 'resolve' | 'refused' | 'unreachable';
   events: SimEvent[];
 }
 
@@ -551,11 +588,23 @@ export function httpRequest(
   depth = 0,
 ): HttpResult {
   const target = resolveHost(world, from, host);
+  if (!target && /^\d+\.\d+\.\d+\.\d+$/.test(host)) {
+    return {
+      world,
+      response: null,
+      error: simulatorMessage(
+        `en ${host} no hay ningún contenedor en la red de ${from.name}: usá el nombre del servicio`,
+      ).trimEnd(),
+      failure: 'unreachable',
+      events: [],
+    };
+  }
   if (!target)
     return {
       world,
       response: null,
       error: `curl: (6) Could not resolve host: ${host}`,
+      failure: 'resolve',
       events: [],
     };
   const behavior = target.behavior ? behaviors[target.behavior] : undefined;
@@ -566,6 +615,7 @@ export function httpRequest(
       world,
       response: null,
       error: `curl: (7) Failed to connect to ${host} port ${port} after 0 ms: Couldn't connect to server`,
+      failure: 'refused',
       events: [],
     };
   }
