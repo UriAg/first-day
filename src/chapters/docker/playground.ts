@@ -14,10 +14,11 @@ import {
 } from '../../engine';
 import type { DockerWorld } from '../../simulators/docker';
 import { MANUAL } from './manual';
-import { MVP_WIKI_EFFECTS, WIKI_EFFECTS } from './wiki';
+import { ALL_WIKI_EFFECTS, MVP_WIKI_EFFECTS, WIKI_EFFECTS } from './wiki';
 import { PLAYGROUND_ID } from './world/files';
 import { PLAYGROUND_START, playgroundWorld } from './world/act3';
 import { PLAYGROUND5_ID, PLAYGROUND5_START, playground5World } from './world/act6';
+import { PLAYGROUND8_ID, PLAYGROUND8_START, playground8World } from './world/act8';
 
 /** Primer Día's strip on entering (dismissible). */
 export const PLAYGROUND_INTRO =
@@ -42,8 +43,8 @@ export type DockerPlayground = Playground<DockerWorld> & {
   start: number;
 };
 
-/** The acts whose end opens a Playground (D126): Act 3's, then Act 5's. */
-export type PlaygroundMilestone = 3 | 5;
+/** The acts whose end opens a Playground (D126): Act 3's, Act 5's, then Act 8's. */
+export type PlaygroundMilestone = 3 | 5 | 8;
 
 export const dockerPlayground: DockerPlayground = {
   /** Its server's files and saved state go by this id (`serverFiles(PLAYGROUND_ID)`). */
@@ -82,21 +83,85 @@ export const dockerPlayground5: DockerPlayground = {
     '¿Volver al estado del final del Acto 5? Se pierde lo que hiciste en el Playground.',
 };
 
+/** Primer Día's strip on entering the Playground after Act 8 (dismissible). */
+export const PLAYGROUND8_INTRO =
+  'Playground: prod-01 y staging-01, como quedaron al final del Acto 8. Probá lo que quieras: acá nada llega a los clientes. «Reiniciar el servidor» los deja como al final del Acto 8.';
+
+export const PLAYGROUND8_IDEAS =
+  'Ideas para probar: `docker compose down` y `up -d` en staging: ¿qué pasa con el volumen de redis? · `docker run --rm alpine nslookup db` con y sin `--network lumen_default` · un backup de staging y `down -v` · `docker system df -v`';
+
+/**
+ * The Playground after Act 8 (script, section 11, "The Playground after Act 8"; D126): both
+ * hosts, which reset together. staging-01's snapshot: `stagingFor(PLAYGROUND8_ID)`; `dev` is a
+ * sudoer on prod-01 (`prodSudoer`).
+ */
+export const dockerPlayground8: DockerPlayground = {
+  id: PLAYGROUND8_ID,
+  milestone: 8,
+  start: PLAYGROUND8_START,
+  initialState: playground8World,
+  manual: MANUAL.map((e) => e.id),
+  // The whole Map: every act's pieces (Acts 6 to 8 included).
+  mapLayers: [
+    'all',
+    'env-file',
+    'act3',
+    'resources',
+    'images',
+    'act5',
+    'deploy',
+    'storage',
+    'act6',
+    'act6-storage',
+    'act6-backups',
+    'act6-restore',
+    'act7',
+    'act7-missing',
+    'act7-dns',
+    'act7-project',
+    'act8',
+    'act8-disk',
+    'act8-logs',
+    'act8-pins',
+    'act8-done',
+  ],
+  effects: ALL_WIKI_EFFECTS,
+  notices: [PLAYGROUND8_INTRO, PLAYGROUND8_IDEAS],
+  resetConfirm:
+    '¿Volver al estado del final del Acto 8? Se pierde lo que hiciste en el Playground.',
+};
+
 export const playgroundAt = (milestone: PlaygroundMilestone): DockerPlayground =>
-  milestone === 5 ? dockerPlayground5 : dockerPlayground;
+  milestone === 8 ? dockerPlayground8 : milestone === 5 ? dockerPlayground5 : dockerPlayground;
+
+/** The act is done in this progress (its close reached, or a later act started). */
+function actDone<W, E extends EngineEvent>(
+  chapter: Chapter<W, E>,
+  state: EngineState<W, E>,
+  id: string,
+): boolean {
+  const index = chapter.acts.findIndex((a) => a.id === id);
+  if (index < 0) return false;
+  return (
+    state.act > index ||
+    (state.act === index && (state.actDone || state.finished)) ||
+    (currentAct(chapter, state).id === id && state.finished)
+  );
+}
+
+/** The Playground opens once Act 3 is done (D126): its first milestone. */
+export const playgroundOpen = <W, E extends EngineEvent>(
+  chapter: Chapter<W, E>,
+  state: EngineState<W, E>,
+): boolean => actDone(chapter, state, 'act3');
 
 /** The furthest milestone the progress completed (Act 3's while Act 5 is not done). */
 export function playgroundMilestone<W, E extends EngineEvent>(
   chapter: Chapter<W, E>,
   state: EngineState<W, E>,
 ): PlaygroundMilestone {
-  const act5 = chapter.acts.findIndex((a) => a.id === 'act5');
-  if (act5 < 0) return 3;
-  const done =
-    state.act > act5 ||
-    (state.act === act5 && (state.actDone || state.finished)) ||
-    (currentAct(chapter, state).id === 'act5' && state.finished);
-  return done ? 5 : 3;
+  if (actDone(chapter, state, 'act8')) return 8;
+  return actDone(chapter, state, 'act5') ? 5 : 3;
 }
 
 /** The strip when the saved Playground is from an earlier milestone (D126). */

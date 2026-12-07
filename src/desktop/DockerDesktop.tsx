@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LUMEN } from '../companies';
 import {
   NEXT_ACT_SOON,
+  CHAPTER_END,
+  isLastAct,
   WIKI_PAGES,
   browseServer,
   dockerChapter,
@@ -18,7 +20,7 @@ import {
   type LumenEvent,
 } from '../chapters/docker';
 import { lumenBuildHooks } from '../chapters/docker/apps/build';
-import { lumenBehaviors, stagingBehaviors } from '../chapters/docker/apps/lumen';
+import { QUERY_TIMEOUT, lumenBehaviors, stagingBehaviors } from '../chapters/docker/apps/lumen';
 import {
   hostKey,
   lumenView,
@@ -27,6 +29,7 @@ import {
 } from '../chapters/docker/acts/servers';
 import { eventsOn, hostsReached } from '../chapters/docker/map6';
 import { applyStagingEffect, isStagingEffect, stagingFor } from '../chapters/docker/world/act6';
+import { prodSudoer } from '../chapters/docker/world/act8';
 import { baseDirs, baseFiles, baseMeta, serverFiles } from '../chapters/docker/world/files';
 import {
   applyEffect,
@@ -37,7 +40,13 @@ import {
 } from '../chapters/docker/world/effects';
 import { createFS, type VirtualFS } from '../simulators/shell';
 import { clearJump, jumpedTo } from './jumpToAct';
-import { loadPlayground, loadServer, PLAYGROUND_SLUG, saveServer } from './serverState';
+import {
+  forgetServer,
+  loadPlayground,
+  loadServer,
+  PLAYGROUND_SLUG,
+  saveServer,
+} from './serverState';
 import {
   lastLoginOf,
   NOTEBOOK_ADDRESS,
@@ -270,13 +279,17 @@ function TerminalApp({
   others,
   onWorkstation,
 }: TerminalAppProps) {
+  // From Act 8 `dev` may use `sudo` on prod-01; on the notebook it is not in the sudoers file.
+  const sudoer = prodSudoer(actId);
+  const sudo = (s: boolean) => (sudoer === undefined ? {} : { sudoer: s });
   const session = useShellSession({
     server,
     ...SESSION,
     // From Act 6 the notebook's `~/.ssh/config` has the `staging-01` alias too.
     local: stagingFor(actId)
-      ? { ...SESSION.local, files: notebookFilesWithStaging }
-      : SESSION.local,
+      ? { ...SESSION.local, files: notebookFilesWithStaging, ...sudo(false) }
+      : { ...SESSION.local, ...sudo(false) },
+    remote: { ...SESSION.remote, ...sudo(sudoer ?? false) },
     ssh: { ...SESSION.ssh, lastLogin: lastLoginOf(actId) },
     onEvents,
     onOutput,
@@ -435,9 +448,10 @@ export function DockerDesktop({
 
   // staging-01 (Act 6 on): a second server with its own world and disk, saved apart.
   const stagingSlug = `${serverSlug}-staging`;
+  // The Playground after Act 8 has it too (D126), saved with the Playground's milestone.
   const [staging, setStaging] = useState<OtherServer | null>(() =>
     playground
-      ? null
+      ? stagingServer(pg.id, stagingSlug, pgMilestone, 0, 0)
       : stagingServer(
           currentAct(dockerChapter, state).id,
           stagingSlug,
@@ -522,7 +536,7 @@ export function DockerDesktop({
       });
       if (staging) {
         saveServer(stagingSlug, {
-          act: state.act,
+          act: playground ? pgMilestone : state.act,
           world: staging.docker.world,
           files: staging.docker.files,
           effectSeq: staging.docker.effectSeq,
@@ -856,8 +870,14 @@ export function DockerDesktop({
     const response = httpFromBrowser('POST', '/api/checkout');
     reportOne({ type: 'store.checkout', status: response?.status ?? null });
     if (!response) return undefined;
-    return { status: response.status, ...orderOf(response.body) };
-  }, [httpFromBrowser, reportOne]);
+    // MySQL waiting for disk (Act 8): the order's query hangs until the API gives up.
+    const stalled = Object.values(server.world.mysql ?? {}).some((d) => d.diskWait);
+    return {
+      status: response.status,
+      ...orderOf(response.body),
+      ...(stalled && response.status === 500 ? { waitMs: QUERY_TIMEOUT } : {}),
+    };
+  }, [httpFromBrowser, reportOne, server]);
 
   const openLink = useCallback(
     (url: string, ctx: AppContext) => {
@@ -1066,15 +1086,17 @@ export function DockerDesktop({
         const entry = state.manual.includes(id) ? manualEntry(id) : undefined;
         return entry && entry.act === state.act ? [entry] : [];
       }),
-      next: following ? { label: following.title, onNext: next } : { label: NEXT_ACT_SOON },
+      next: following
+        ? { label: following.title, onNext: next }
+        : isLastAct(state.act)
+          ? { label: CHAPTER_END.catalog, onNext: onLogout, end: true }
+          : { label: NEXT_ACT_SOON },
+      ...(state.finished ? { line: CHAPTER_END.line } : {}),
       ...(state.finished && onPlayground
-        ? {
-            line: 'Terminaste los tres primeros actos de «Primer día en Lumen».',
-            extra: { label: 'Ir al Playground', onClick: onPlayground },
-          }
+        ? { extra: { label: CHAPTER_END.playground, onClick: onPlayground } }
         : {}),
     };
-  }, [act, state, next, onPlayground]);
+  }, [act, state, next, onPlayground, onLogout]);
 
   const apps = useMemo<AppDefinition[]>(
     () => [
@@ -1203,6 +1225,9 @@ export function DockerDesktop({
                       const snapshot = next.initialState();
                       clock.advanceTo(snapshot.now);
                       server.reset(snapshot, filesOf(next.id));
+                      // staging-01 resets with it (or goes, before Act 8's milestone).
+                      forgetServer(stagingSlug);
+                      setStaging(stagingServer(next.id, stagingSlug, milestone, 0, 0));
                       setPgMilestone(milestone);
                     },
                     onExit: onLogout,

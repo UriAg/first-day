@@ -3,7 +3,8 @@
  * of the app, so the catalog loads it in the background (`App`) and shows first.
  */
 import { createElement, type ReactNode } from 'react';
-import { dockerChapter } from '../chapters/docker';
+import { dockerChapter, playgroundOpen } from '../chapters/docker';
+import type { EngineState } from '../engine';
 import { ACT1_START } from '../chapters/docker/world/act1';
 import { PLAYGROUND_START } from '../chapters/docker/world/act3';
 import { DockerDesktop } from './DockerDesktop';
@@ -14,6 +15,8 @@ export interface CourseDesktop {
   start: number;
   /** Where its Playground's clock starts, if it has one. */
   playgroundStart?: number;
+  /** Whether a saved progress opens the Playground. */
+  playgroundOpen?: (engine: EngineState<never, never>) => boolean;
   /** Acts the catalog lets the user jump to, and how to leave the course saved at one. */
   acts?: ActChoice[];
   jump?: (act: number) => void;
@@ -27,6 +30,7 @@ export const DESKTOPS: CourseDesktops = {
   docker: {
     start: ACT1_START,
     playgroundStart: PLAYGROUND_START,
+    playgroundOpen: (engine) => playgroundOpen(dockerChapter, engine),
     acts: actChoices(dockerChapter),
     jump: (act) => jumpToAct(dockerChapter, act),
     render: (logout, playground) =>

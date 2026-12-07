@@ -12,6 +12,7 @@
 import { simulatorMessage, normalizePath, walk, type NodeMeta, type VirtualFS } from '../shell';
 import { headAt } from '../git';
 import { advanceWorldEvents } from './clock';
+import { freeBytes } from './disk';
 import { ignored, parseDockerfile, parseDockerignore, type Instruction } from './dockerfile';
 import { hexId, humanSize, shortId } from './format';
 import { fullRef, lookupRegistry, withTag } from './pull';
@@ -41,6 +42,12 @@ export interface RunStepContext {
   now: number;
   /** The build context folder on the host. */
   context: string;
+  /**
+   * Bytes free on the server's disk when the step runs (Infinity without a disk model). A step
+   * that writes more than that gets ENOSPC: its program fails and says so its own way (the
+   * chapter's output and exit code).
+   */
+  freeBytes: number;
 }
 
 export type RunStepResult =
@@ -207,6 +214,8 @@ function layerSize(files: Record<string, string>, dirs: string[]): number {
 // --- Hashing ---
 
 const hash = (...parts: string[]): string => hexId(parts.join('\u0000'));
+/** The digest of an image's platform manifest (its ID is the manifest list's, containerd store). */ export const manifestDigest =
+  (id: string): string => hash(id, 'manifest');
 
 // --- Context ---
 
@@ -545,6 +554,8 @@ export function buildImage(
     request.noCache ? undefined : layers.find((l) => l.key === key);
   let newLayers = 0;
   const cachedSteps: string[] = [];
+  // New layers take the disk's free space as they are made.
+  let free = freeBytes(world);
   let last: { fs: ImageFs; config: ImageConfig; history: HistoryEntry[]; stage: Stage } | undefined;
 
   for (const stage of stages) {
@@ -659,6 +670,7 @@ export function buildImage(
             env,
             now: t,
             context,
+            freeBytes: free,
           });
           if (!result) {
             return {
@@ -685,6 +697,15 @@ export function buildImage(
             result.duration,
           );
           if (result.size !== undefined) layer.size = result.size;
+          if (layer.size > free) {
+            // What the step writes does not fit: its process gets ENOSPC and fails.
+            // TODO(reference): BuildKit's chain when a step runs out of space (C8-09).
+            return {
+              error: `process "/bin/sh -c ${command}" did not complete successfully: exit code: 1`,
+              logs: [],
+              duration: result.duration,
+            };
+          }
           return { layer, logs: result.output ?? [] };
         };
       }
@@ -693,6 +714,10 @@ export function buildImage(
       if (layer) {
         vertex.cached = true;
         cachedSteps.push(name);
+        // BuildKit keeps when each record was last used and how many times.
+        const used = layers.findIndex((l) => l.key === stepKey);
+        const found = layers[used];
+        if (found) layers[used] = { ...found, lastUsed: t, usage: (found.usage ?? 1) + 1 };
       } else {
         const made = make();
         if ('simulator' in made) return fail({ simulator: made.simulator }, t);
@@ -710,6 +735,7 @@ export function buildImage(
         };
         vertex.end = t + layer.duration;
         t = vertex.end;
+        free -= layer.size;
         const replaced = layers.findIndex((l) => l.key === stepKey);
         if (replaced === -1) layers.push(layer);
         else layers[replaced] = layer;
@@ -735,7 +761,7 @@ export function buildImage(
   const layersMs = newLayers ? 100 + 100 * newLayers : 20;
   const unpackMs = newLayers ? 100 + 50 * newLayers : 20;
   const id = newId(world, `${context}/${request.tags.join(',')}/${t}`);
-  const manifest = hash(id, 'manifest');
+  const manifest = manifestDigest(id);
   const configDigest = hash(id, 'config');
   const attestation = hash(id, 'attestation');
   const names = request.tags.length

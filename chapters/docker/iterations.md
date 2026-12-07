@@ -491,3 +491,22 @@ D126–D165 in the script (sections 9–11, list at the end of section 11). The 
 - B8 simulator fix (D165): a build over an existing tag must remove the previous image, and the Map's "sin nombre" node only appears for builds without `-t` or `docker tag` moves.
 - Chapter data to check in playtest: the API's 10 s query timeout and MySQL's 60 s recovery.
 - Large simulator work for Acts 6–8 (section 7): shell redirections and stdin, a second host, volumes, a MySQL model, networks and DNS, a disk model, `[y/N]` prompts.
+
+## Playtest — Acts 4–8 (B8–B11, 2026-12-07)
+
+What was played, and how far it goes:
+
+- **Engine, end to end:** each act's expected path (`EXPECTED4`…`EXPECTED8` in the scenario harness) plays from the act's snapshot to its close, then to the next act. Act 8 also has a run of its hidden countdown with nothing done (about 51 simulated minutes from 312M to a full disk). Each mission's alternative paths, guards and wrong answers have their own scenario tests (1328 tests in total).
+- **Browser, by act:**
+  - Act 6: the two servers on the Map, the dumps, and the staging store.
+  - Act 7: the ghosts, Nico's stray and its chip, the orphan volume, and the product error page.
+  - Act 8: `sudo` on prod-01 (and its refusal on staging-01), and the disk meter splitting as `df`, `system df` and `du` run.
+  - The chapter's end card.
+  - The Playground: the strip for a newer milestone, then the reset to Act 8 with both servers, Wednesday 10:00, rotation in effect and the disk at 45%.
+- **Not done yet:** a full play in the browser of Acts 4–8 with the three profiles (Novice, Practitioner, Breaker). It is the first item of the polish pass with Uri.
+
+Found and fixed while playing:
+
+- The Playground had stopped opening after Act 3: the catalog waited for the whole chapter (`finished`). It now opens once Act 3 is done (D126).
+- A saved course more than a week after Monday restarted its clock (Acts 7 and 8 are 7 to 9 days in): the limit is now a month.
+- The Playground had prod-01 only; after Act 8 it gets staging-01 too, saved and reset with it.

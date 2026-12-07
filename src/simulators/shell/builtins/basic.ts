@@ -256,6 +256,10 @@ const HELP_LINES: [string, string][] = [
   ['grep [-ivncABC] patrón [archivo...]', 'buscar las líneas con un patrón'],
   ['head [-n N] [archivo...]', 'primeras líneas (10 por defecto)'],
   ['tail [-n N] [archivo...]', 'últimas líneas (10 por defecto)'],
+  ['du [-shxc] [-d N] [ruta...]', 'cuánto ocupa cada carpeta en el disco'],
+  ['truncate -s TAMAÑO archivo...', 'cambiar el tamaño (-s 0 lo vacía)'],
+  ['rm [-f] archivo...', 'borrar archivos'],
+  ['sudo comando...', 'correr un comando como root'],
   ['echo [texto...]', 'imprimir texto (expande $VARIABLES)'],
   ['whoami, hostname', 'tu usuario y el nombre del servidor'],
   ['printenv [VAR...], env', 'ver las variables de entorno'],
@@ -287,7 +291,8 @@ export const help: Builtin = (args, ctx, io) => {
   text +=
     '\nPodés encadenar comandos con | (pipe), && y ;.\n' +
     'Con 2>&1 antes del |, los errores también pasan por el pipe.\n' +
-    'Todavía no hay otras redirecciones (>, <), comodines (*) ni subshells.\n';
+    'También andan las redirecciones (>, >>, <, 2>) y los comodines (*, ?, [...]).\n' +
+    'Todavía no hay subshells ni llaves ({a,b}).\n';
   io.out(text);
   return { exitCode: 0 };
 };

@@ -250,6 +250,15 @@ export function containerSpec(
         }
       : undefined;
   const behavior = behaviorFor(image, cmd);
+  const logging = asMap(config.logging);
+  const logOptions = asMap(logging.options);
+  const logConfig =
+    config.logging === undefined
+      ? undefined
+      : {
+          type: typeof logging.driver === 'string' ? logging.driver : 'json-file',
+          config: Object.fromEntries(Object.entries(logOptions).map(([k, v]) => [k, String(v)])),
+        };
 
   const spec: ContainerSpec = {
     name: service.containerName,
@@ -294,6 +303,7 @@ export function containerSpec(
       networks: [
         { name: `${project.name}_default`, aliases: [service.containerName, service.name] },
       ],
+      ...(logConfig ? { logConfig } : {}),
     },
     ...(behavior ? { behavior } : {}),
   };

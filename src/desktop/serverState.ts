@@ -53,7 +53,7 @@ export function loadPlayground(slug: string): SavedServer | null {
     const saved = JSON.parse(raw) as { version?: number } & Partial<SavedServer>;
     if (saved.version !== VERSION || !saved.world || !saved.files) return null;
     return {
-      act: saved.act === 5 ? 5 : 3,
+      act: saved.act === 5 || saved.act === 8 ? saved.act : 3,
       world: saved.world,
       files: saved.files,
       effectSeq: 0,

@@ -112,6 +112,11 @@ const THURSDAY_NIGHT_LOGIN = { time: Date.UTC(2025, 11, 11, 22, 39, 48), from: '
 // from his address on the VPN (Act 6's staging gap uses the same one).
 const MONDAY_DEPLOY_LOGIN = { time: Date.UTC(2025, 11, 15, 9, 35, 41), from: '10.8.0.31' };
 
+// script gap: Act 8's last logins are not given. Nico's, to pull and build the v2.2 (09:11),
+// from his address on the VPN; for the Playground after Act 8, the user's own session of the act.
+const WEDNESDAY_BUILD_LOGIN = { time: Date.UTC(2025, 11, 17, 9, 10, 22), from: '10.8.0.31' };
+const WEDNESDAY_CLEANUP_LOGIN = { time: Date.UTC(2025, 11, 17, 9, 30, 41), from: NOTEBOOK_ADDRESS };
+
 /** What `ssh prod-01` shows as the last login when an act (or the Playground) starts. */
 export const lastLoginOf = (actId: string) => {
   if (actId === 'prologue' || actId === 'act1') return LAST_LOGIN;
@@ -122,5 +127,7 @@ export const lastLoginOf = (actId: string) => {
   if (actId === 'playground-act5') return THURSDAY_AFTERNOON_LOGIN;
   if (actId === 'act6') return THURSDAY_NIGHT_LOGIN;
   if (actId === 'act7') return MONDAY_DEPLOY_LOGIN;
+  if (actId === 'act8') return WEDNESDAY_BUILD_LOGIN;
+  if (actId === 'playground-act8') return WEDNESDAY_CLEANUP_LOGIN;
   return MONDAY_LOGIN;
 };

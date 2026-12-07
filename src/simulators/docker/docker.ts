@@ -28,6 +28,7 @@ import { pullCommand, rmiCommand } from './pull';
 import { run } from './run';
 import { stats } from './stats';
 import { updateCommand } from './update';
+import { builderPrune, containerPrune, imagePrune, system } from './system';
 import type { CommandEnv, DockerCommand, Out } from './output';
 
 /** Real docker commands the simulator does not implement yet (they get an honest message). */
@@ -170,6 +171,7 @@ const SUBCOMMANDS: Record<string, DockerCommand> = {
   volume,
   network,
   cp,
+  system,
 };
 
 /** Real commands the scenario does not simulate: `simulador: <command> todavía no está disponible.` */
@@ -199,6 +201,7 @@ const MANAGEMENT: Record<string, Record<string, DockerCommand>> = {
     kill,
     stats,
     update: updateCommand('docker container update'),
+    prune: containerPrune,
   },
   image: {
     ls: images,
@@ -211,6 +214,7 @@ const MANAGEMENT: Record<string, Record<string, DockerCommand>> = {
     tag: tagCommand('docker image tag'),
     history: historyCommand('docker image history'),
     push,
+    prune: imagePrune,
   },
 };
 
@@ -320,11 +324,13 @@ export function docker(args: string[], env: CommandEnv, out: Out): number {
   if (sub === 'buildx') {
     const [action, ...actionArgs] = rest;
     if (action === 'build' || action === 'b') return build(actionArgs, env, out);
+    if (action === 'prune') return builderPrune(actionArgs, env, out);
     return notSimulated(out, `docker buildx${action ? ` ${action}` : ''}`);
   }
   if (sub === 'builder') {
     const [action, ...actionArgs] = rest;
     if (action === 'build') return build(actionArgs, env, out);
+    if (action === 'prune') return builderPrune(actionArgs, env, out);
     return notSimulated(out, `docker builder${action ? ` ${action}` : ''}`);
   }
   const command = SUBCOMMANDS[sub];
@@ -336,7 +342,7 @@ export function docker(args: string[], env: CommandEnv, out: Out): number {
     if (groupCommand) return groupCommand(actionArgs, env, out);
     if (sub === 'container' && action && NOT_SIMULATED.has(action))
       return notSimulated(out, `docker container ${action}`);
-    if (sub === 'image' && action && ['save', 'load', 'prune', 'import'].includes(action))
+    if (sub === 'image' && action && ['save', 'load', 'import'].includes(action))
       return notSimulated(out, `docker image ${action}`);
     return notYet(out, `docker ${sub}${action ? ` ${action}` : ''}`);
   }

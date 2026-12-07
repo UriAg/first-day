@@ -39,6 +39,7 @@ const MAILS = '| Algo raro con los mails';
 const W4_START = '| Un contenedor queda en `Restarting`';
 const W7_START = '| Deploy de la API |';
 const W8_START = '| Un deploy queda `unhealthy` |';
+const W10_START = '| Backup de la base |';
 
 /** The page's line that starts with `start`, with `from` replaced by `to` (W5 edits a sentence). */
 const editedLine = (start: string, from: string, to: string): string =>
@@ -132,6 +133,25 @@ export const WIKI_EDITS: Record<string, WikiEditDef> = {
     line: '| `recos` | Recomendaciones de productos (la API le pregunta por cada producto) | Node |',
     mode: 'after',
   },
+  // Act 8's close (section 11, "Act close: the Wiki update"). W13 is Lucía's, after the version
+  // line (W6's, W1's or the original one).
+  'wiki.w13': {
+    anchor: '- **Versión en producción:**',
+    line: '- **Imágenes guardadas:** de cada imagen, la que corre y las dos versiones anteriores que anduvieron, con su commit en el tag (para volver atrás). Lo de prueba (como `lumen-recos:dev`) y las demás se borran con `docker rmi`. Nunca `image prune -a` ni `system prune -a`: se llevan las de volver.',
+    mode: 'after',
+  },
+  // "A new runbook row" (D151: the table's last row).
+  'wiki.w14': {
+    anchor: [W10_START, W8_START, W7_START, W4_START, MAILS],
+    line: '| Disco lleno | Medí: `df -h`, `docker system df` y los logs (`sudo du -h -d 1 /var/lib/docker/containers`: `system df` no los cuenta). Logs: `logging` en el `compose.yaml` y `docker compose up -d`; de emergencia, `sudo truncate -s 0` del log, nunca `rm`. Si la base se quedó esperando disco, tarda hasta un minuto en darse cuenta de que volvió. Imágenes: `docker image prune` y `docker rmi` de las que no guardamos. Caché: `docker builder prune -a`. |',
+    mode: 'after',
+  },
+  // "Convenciones", a new last bullet: after the secrets line.
+  'wiki.w15': {
+    anchor: '- **Configuración y secretos:**',
+    line: '- **Logs:** todo servicio lleva `logging` (`json-file`, `max-size: "10m"`, `max-file: "3"`). Docker no rota solo. `LOG_LEVEL: debug` en prod, solo un rato y avisando.',
+    mode: 'after',
+  },
 };
 
 export const WIKI_EFFECTS = Object.keys(WIKI_EDITS);
@@ -146,26 +166,37 @@ export const MVP_WIKI_EFFECTS = ['wiki.w1', 'wiki.w2', 'wiki.w3', 'wiki.w4'];
  */
 const CLOSES: { before: string[]; effects: string[]; at: number }[] = [
   {
-    before: ['act4', 'act5', 'act6', 'act7'],
+    before: ['act4', 'act5', 'act6', 'act7', 'act8'],
     effects: MVP_WIKI_EFFECTS,
     at: Date.UTC(2025, 11, 10, 9, 30),
   },
   {
-    before: ['act6', 'act7'],
+    before: ['act6', 'act7', 'act8'],
     effects: ['wiki.w5', 'wiki.w6', 'wiki.w7', 'wiki.w8'],
     at: Date.UTC(2025, 11, 11, 15, 30),
   },
   // Act 6's close. script gap: its time is not given; Act 7 shows "Última edición: hace 3 días"
   // on Monday 09:40, which takes 72 hours: Friday 09:40.
   {
-    before: ['act7'],
+    before: ['act7', 'act8'],
     effects: ['wiki.w9', 'wiki.w11', 'wiki.w10'],
     at: Date.UTC(2025, 11, 12, 9, 40),
+  },
+  // Act 7's close. script gap: Act 8 shows "Última edición: hace 2 días" on Wednesday 09:30, but
+  // Act 7 starts on Monday 09:40, so its close is less than 48 hours before: Monday 10:25, the
+  // canonical end of its challenge and Wiki close ("hace 1 día" by the page's own count).
+  {
+    before: ['act8'],
+    effects: ['wiki.w12', 'wiki.w12-project', 'wiki.w12-recos'],
+    at: Date.UTC(2025, 11, 15, 10, 25),
   },
 ];
 
 /** Act 7's close: the user's rule 3 and Lucía's two lines, together (section 10, W12). */
 export const W12_EFFECTS = ['wiki.w12', 'wiki.w12-project', 'wiki.w12-recos'];
+
+/** Every edit up to Act 8's close: the page as the Playground after Act 8 keeps it (W1–W15). */
+export const ALL_WIKI_EFFECTS = WIKI_EFFECTS;
 
 export const canonicalWikiEdits = (actId: string): WikiEdit[] =>
   CLOSES.filter((c) => c.before.includes(actId)).flatMap((c) =>

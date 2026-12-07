@@ -18,7 +18,14 @@ export type ProductResult =
   { status: 'ok'; recommendations?: number[] } | { status: 'error' } | null;
 
 /** What a purchase got: the HTTP status (and order number), or nothing if the site did not answer. */
-export type CheckoutResult = { status: number; order?: number } | undefined;
+export type CheckoutResult =
+  | {
+      status: number;
+      order?: number;
+      /** The answer took this long on the server (a query that waited until the API's timeout). */
+      waitMs?: number;
+    }
+  | undefined;
 
 interface StoreProps {
   page: StorePage | undefined;
@@ -62,10 +69,15 @@ export function Store({ page, openProduct, buy, staging = false }: StoreProps) {
     setPurchase({ state: 'processing' });
     setTimeout(() => {
       const result = buy();
-      if (!result) setPurchase({ state: 'unreachable' });
-      else if (result.status === 201 && result.order !== undefined) {
-        setPurchase({ state: 'paid', order: result.order });
-      } else setPurchase({ state: 'failed', status: result.status });
+      const settle = () => {
+        if (!result) setPurchase({ state: 'unreachable' });
+        else if (result.status === 201 && result.order !== undefined) {
+          setPurchase({ state: 'paid', order: result.order });
+        } else setPurchase({ state: 'failed', status: result.status });
+      };
+      // A slow answer keeps «Procesando…» as long as the server took.
+      if (result?.waitMs) setTimeout(settle, result.waitMs);
+      else settle();
     }, PROCESSING_MS);
   };
 

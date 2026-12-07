@@ -59,6 +59,8 @@ const RUN_SPEC: CommandSpec = {
     'read-only',
     'memory-reservation',
     'pids-limit',
+    'log-driver',
+    'log-opt',
   ],
   interspersed: false,
 };

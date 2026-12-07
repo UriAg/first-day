@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { machineOf } from '../../../simulators/ssh';
 import { CHALLENGE7, M71, M72, M73, WIKI7 } from '../acts/act7';
 import { STAGING } from '../acts/servers';
-import { NEXT_ACT_SOON, dockerChapter } from '../index';
+import { dockerChapter } from '../index';
 import { readFile } from '../world/effects';
 import { serverFiles } from '../world/files';
 import { stagingFor } from '../world/act6';
@@ -165,10 +165,10 @@ describe('Act 7 snapshot', () => {
     expect(page).toContain('Última edición: hace 3 días');
   });
 
-  it('Act 7 follows Act 6; the next one is still to come', () => {
+  it('Act 7 follows Act 6; Act 8 comes after it', () => {
     const ids = dockerChapter.acts.map((a) => a.id);
     expect(ids.indexOf('act7')).toBe(ids.indexOf('act6') + 1);
-    expect(NEXT_ACT_SOON).toBe('Acto 8 — No space left on device');
+    expect(ids.indexOf('act8')).toBe(ids.indexOf('act7') + 1);
     expect(serverFiles('act7').files['/srv/lumen/.env']).toMatch(/^API_TAG=7b3e5a0$/m);
   });
 });

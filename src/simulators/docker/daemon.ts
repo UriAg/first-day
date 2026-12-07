@@ -20,6 +20,7 @@ import { nodeAt, type VirtualFS } from '../shell';
 import { containerView } from './container-fs';
 import { bindContext } from './context';
 import { hexId } from './format';
+import { closeLog, openLog } from './logs';
 import { MYSQL_INITDB, mysqlEntrypoint, mysqlStoreKey } from './mysql';
 import type { Behaviors, Container, DockerWorld, Image, Network, SimEvent } from './types';
 import { anonymousVolumesOf, dropVolumes, provisionVolumes } from './volumes';
@@ -190,7 +191,13 @@ export function startContainer(
         delete state.restartDelay;
         delete state.manuallyStopped;
       }
-      return { ...c, ipAddress: lowestFreeIp(world, network, id), state, process: {} };
+      // The daemon opens the log file again (a removed one starts afresh).
+      return {
+        ...openLog(c, now),
+        ipAddress: lowestFreeIp(world, network, id),
+        state,
+        process: {},
+      };
     }),
   };
 
@@ -311,7 +318,8 @@ export function exitContainer(
   const restarts = policyRestarts(container, exitCode);
   const wait = nextWait(container.state.restartDelay, now - container.state.startedAt);
   const next = replace(world, id, (c) => {
-    const rest = { ...c, ipAddress: '', logs: c.logs.filter((l) => l.time <= now) };
+    // The daemon closes the log file: a removed one lets its bytes go.
+    const rest = closeLog({ ...c, ipAddress: '', logs: c.logs.filter((l) => l.time <= now) });
     delete rest.process;
     const state = {
       ...c.state,

@@ -1,7 +1,8 @@
 /**
- * Word expansion at execution time: `~`, `$VAR` and word splitting of unquoted variables,
- * like bash with the default IFS.
+ * Word expansion at execution time: `~`, `$VAR`, word splitting of unquoted variables (bash's
+ * default IFS) and pathname expansion of unquoted `*`, `?` and `[…]` (see `glob.ts`).
  */
+import { QUOTED, expandGlob, hasGlob, literal } from './glob';
 import { unsupported, type ParseError, type Word } from './tokenizer';
 import type { ShellState } from './types';
 
@@ -24,25 +25,33 @@ function tildeValue(user: string, state: ShellState): string | null {
   return null;
 }
 
+/** Text that matches only itself in a glob pattern (a slash is never a glob character). */
+const quote = (text: string): string => [...text].map((c) => (c === '/' ? c : QUOTED + c)).join('');
+
 export function expandWord(word: Word, state: ShellState, substitute?: Substitute): ExpandResult {
   const fields: string[] = [];
+  // The field as a glob pattern: unquoted text is active, the rest is marked as quoted.
   let current = '';
   let started = false;
 
   const close = () => {
-    if (started) fields.push(current);
+    if (started) {
+      const matches = hasGlob(current) ? expandGlob(current, state) : undefined;
+      if (matches) fields.push(...matches);
+      else fields.push(literal(current));
+    }
     current = '';
     started = false;
   };
 
   for (const segment of word.segments) {
     if (segment.kind === 'tilde') {
-      current += tildeValue(segment.user, state) ?? '~' + segment.user;
+      current += quote(tildeValue(segment.user, state) ?? '~' + segment.user);
       started = true;
       continue;
     }
     if (segment.kind === 'text') {
-      current += segment.text;
+      current += segment.quoted ? quote(segment.text) : segment.text;
       started = true;
       continue;
     }
@@ -60,25 +69,16 @@ export function expandWord(word: Word, state: ShellState, substitute?: Substitut
       value =
         segment.name === '?' ? String(state.lastExit ?? 0) : (variable(state, segment.name) ?? '');
     }
-    const shown = segment.kind === 'subst' ? `$(${segment.line})` : `$${segment.name}`;
     if (segment.quoted) {
-      current += value;
+      current += quote(value);
       started = true;
       continue;
-    }
-    if (/[*?[]/.test(value)) {
-      // bash would do pathname expansion on the result: we do not simulate it.
-      return {
-        ok: false,
-        error: unsupported(
-          `${shown} contiene comodines (*, ?, [) y su expansión todavía no está disponible; usá "${shown}"`,
-        ),
-      };
     }
     const pieces = value.split(IFS);
     pieces.forEach((piece, index) => {
       if (index > 0) close();
       if (piece !== '') {
+        // An unquoted expansion's text is a pattern too (bash globs $x when x='*').
         current += piece;
         started = true;
       }

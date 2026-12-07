@@ -269,12 +269,11 @@ describe('docker build: errors', () => {
     expect(text(plain(r.machine, 'docker images --filter dangling=true'))).toContain('<untagged>');
   });
 
-  it('--secret, save, load, builder prune and other buildx commands are not simulated', () => {
+  it('--secret, save, load and other buildx commands are not simulated', () => {
     for (const line of [
       'docker build --secret id=x .',
       'docker save demo-api:x',
       'docker load',
-      'docker builder prune',
       'docker buildx ls',
     ]) {
       const r = plain(buildMachine(), line);

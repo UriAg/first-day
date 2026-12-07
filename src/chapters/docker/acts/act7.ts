@@ -171,7 +171,7 @@ export function composeTarget(
 }
 
 /** Each Compose call of a line, with its target (following any `cd` earlier in the line). */
-function composeTargets(
+export function composeTargets(
   line: string,
   ctx: LumenCtx,
 ): { call: ComposeCall; target: ComposeTarget }[] {
@@ -533,7 +533,7 @@ const networkInUse: LumenReaction = {
 };
 
 /** Compose v1 (D150): `docker-compose: command not found`. */
-const composeV1: LumenReaction = {
+export const composeV1: LumenReaction = {
   id: 'compose-v1',
   when: (e) =>
     e.type === 'terminal.output' && printed(e).includes('docker-compose: command not found'),
@@ -552,7 +552,7 @@ const envTag7 = (ctx: LumenCtx): string => {
 };
 
 /** Act 5's: a Compose `config` or `up` whose result the session's exported `API_TAG` changed. */
-const exportedApiTag: LumenReaction = {
+export const exportedApiTag: LumenReaction = {
   id: 'exported-api-tag',
   once: 'mission',
   when: (e, ctx) => {

@@ -10,8 +10,11 @@
  */
 import { bindContext } from './context';
 import { exitContainer, scheduledRestart } from './daemon';
+import { freeBytes } from './disk';
 import { httpRequest } from './exec';
+import { growLog } from './logs';
 import { nextOom } from './memory';
+import { diskWaitStarted, nextDiskRetry, retryDisk, serverOf } from './mysql';
 import { steadyOom } from './usage';
 import type { Behaviors, Container, DockerWorld, SimEvent } from './types';
 
@@ -49,6 +52,8 @@ function nextEvent(
     consider(steadyOom(world, behaviors, c, from));
     consider(nextProbe(c, from));
   }
+  // A MySQL server waiting for disk checks again every minute.
+  for (const data of Object.values(world.mysql ?? {})) consider(nextDiskRetry(data, from));
   return next;
 }
 
@@ -124,6 +129,15 @@ function happenAt(
     current = applied.world;
     events.push(...applied.events);
   };
+  for (const [key, data] of Object.entries(world.mysql ?? {})) {
+    if (!data.diskWait || nextDiskRetry(data, time - 1) !== time) continue;
+    const server = serverOf(current, key);
+    const retried = retryDisk(current, key, time);
+    current = retried.world;
+    if (retried.resumed && server) {
+      events.push({ type: 'mysql.disk-wait', container: server.name, state: 'resumed' });
+    }
+  }
   for (const c of world.containers) {
     const live = current.containers.find((x) => x.id === c.id);
     if (!live) continue;
@@ -193,7 +207,53 @@ function tick(world: DockerWorld, behaviors: Behaviors, to: number): DockerWorld
     behavior.onTick(bound.ctx, from, to);
     bound.flush();
   }
-  return cell.world;
+  return writeLogStreams(cell.world, behaviors, from, to);
+}
+
+/**
+ * What apps print besides their lines (`AppBehavior.logRate`) goes to their `json-file` logs, as
+ * far as the disk has room: past that, the daemon cannot write and the output is lost.
+ */
+function writeLogStreams(
+  world: DockerWorld,
+  behaviors: Behaviors,
+  from: number,
+  to: number,
+): DockerWorld {
+  if (!world.host?.disk || to <= from) return world;
+  let current = world;
+  let free: number | undefined;
+  for (const c of world.containers) {
+    const behavior = c.behavior ? behaviors[c.behavior] : undefined;
+    if (!behavior?.logRate || c.state.status !== 'running') continue;
+    const rate = behavior.logRate(bindContext({ world: current }, behaviors, c, () => to).ctx);
+    if (rate <= 0) continue;
+    // Whole bytes, without drift: what was written by `to` minus what was written by `from`.
+    const since = c.state.startedAt;
+    const wanted =
+      Math.floor(((to - since) * rate) / 1000) - Math.floor(((from - since) * rate) / 1000);
+    free ??= freeBytes(current);
+    const bytes = Math.min(wanted, free);
+    if (bytes <= 0) continue;
+    free -= bytes;
+    const live = current.containers.find((x) => x.id === c.id) ?? c;
+    const grown = growLog(live, bytes, from, from + Math.ceil((bytes / wanted) * (to - from)));
+    current = {
+      ...current,
+      containers: current.containers.map((x) =>
+        x.id === c.id
+          ? {
+              ...x,
+              logFile: grown.files,
+              ...(grown.cutoff !== undefined
+                ? { logs: x.logs.filter((l) => l.time >= (grown.cutoff ?? 0)) }
+                : {}),
+            }
+          : x,
+      ),
+    };
+  }
+  return current;
 }
 
 /** Advances simulated time by `ms`, with what happened by itself on the way. */
@@ -217,6 +277,7 @@ export function advanceWorldEvents(
       next = sooner;
       ticked = tick(current, behaviors, next);
     }
+    events.push(...diskWaitStarted(current, ticked));
     current = happenAt(ticked, behaviors, next, events);
     if (next === target) return { world: current, events };
   }

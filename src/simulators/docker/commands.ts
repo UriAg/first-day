@@ -2,6 +2,7 @@
  * Read-only docker commands: `ps`, `images`, `inspect`, `logs` and `compose ps`.
  * Output copies the Docker CLI (Engine 27, Compose v2). See technical design §2.3.
  */
+import { openLog, readableLogs } from './logs';
 import { lookup, normalizePath, simulatorMessage } from '../shell';
 import {
   flagBool,
@@ -234,7 +235,7 @@ function psFilter(world: DockerWorld, spec: string, out: Out): Filter | null {
  * The CLI marshals this context to JSON as a map, so `{{json .}}` lists the keys sorted and also
  * has LocalVolumes and Size (always 0B without `--size`).
  */
-function psRow(world: DockerWorld, c: Container, noTrunc: boolean): Record<string, unknown> {
+export function psRow(world: DockerWorld, c: Container, noTrunc: boolean): Record<string, unknown> {
   const command = commandLine(c);
   return goMap({
     ID: noTrunc ? c.id : shortId(c.id),
@@ -647,7 +648,21 @@ export const logs: DockerCommand = (args, env, out) => {
     return 1;
   }
 
-  let lines = container.logs.filter((l) => l.time >= since && l.time <= until);
+  const readable = readableLogs(container, tailArg !== 'all');
+  if (!readable.ok) {
+    out.err(readable.error);
+    return 1;
+  }
+  if (container.logFile?.removed === 'closed' && container.state.status !== 'running') {
+    // Reading a stopped container's logs opens its file, which creates it again (empty).
+    out.world = {
+      ...out.world,
+      containers: out.world.containers.map((c) =>
+        c.id === container.id ? openLog(c, world.now) : c,
+      ),
+    };
+  }
+  let lines = readable.lines.filter((l) => l.time >= since && l.time <= until);
   if (tail !== Infinity) lines = tail <= 0 ? [] : lines.slice(-tail);
   const timestamps = flagBool(flags, 'timestamps');
   for (const line of lines) out.write(line.stream, formatLogLine(line, timestamps));

@@ -59,7 +59,36 @@ export const WORLD_EFFECTS: Record<string, FileEdit> = {
   'compose.name-lumen': { path: COMPOSE_PATH, edit: nameLumen },
   /** The challenge's trigger: recos in prod's `compose.yaml`, and `RECOS_URL` by its name. */
   'compose.recos-service': { path: COMPOSE_PATH, edit: (c) => addRecosService(nameLumen(c)) },
+  /**
+   * M8.2's trigger: Lucía removes `LOG_LEVEL: debug` from `api` and gives `api`, `worker`, `web`
+   * and `recos` a `logging` block (section 11, "The edit").
+   */
+  'compose.logging': { path: COMPOSE_PATH, edit: addLogging },
 };
+
+/** The `logging` block of M8.2's edit, verbatim. */
+export const LOGGING_BLOCK = `    logging:
+      driver: json-file
+      options:
+        max-size: '10m'
+        max-file: '3'
+`;
+
+/** The services Lucía gives rotation to (the database and redis are left as they are). */
+export const ROTATED_SERVICES = ['api', 'worker', 'web', 'recos'];
+
+/**
+ * script gap: where the block goes inside each service is not given; after its `container_name`,
+ * the same place in the four.
+ */
+function addLogging(content: string): string {
+  let next = content.replace(/^ {6}LOG_LEVEL: debug\n/m, '');
+  for (const service of ROTATED_SERVICES) {
+    const line = new RegExp(`^( {4}container_name: lumen-${service}\\n)(?! {4}logging:)`, 'm');
+    next = next.replace(line, (m) => `${m}${LOGGING_BLOCK}`);
+  }
+  return next;
+}
 
 /** `name: lumen` and a blank line on top (once). */
 function nameLumen(content: string): string {

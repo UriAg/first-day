@@ -56,8 +56,29 @@ function lockedVersions(text: string | undefined): Record<string, string> {
   return out;
 }
 
+/**
+ * Bytes npm writes while it installs the API's dependencies (its download cache plus the unpacked
+ * `node_modules`, before the layer is committed). script gap (chapter data): the script only says
+ * the v2.2 build ran out of space in `npm ci` with about 440 MB free; a peak above that makes it so.
+ */
+export const NPM_INSTALL_PEAK = 520_000_000;
+
+/**
+ * npm's own failure when the disk fills while it installs (ENOSPC). TODO(reference): C8-09, the
+ * exact lines and exit code of npm 10 on a full disk (errno -28: exit code 228).
+ */
+export const NPM_ENOSPC = [
+  'npm error code ENOSPC',
+  'npm error syscall write',
+  'npm error errno -28',
+  'npm error nospc ENOSPC: no space left on device, write',
+  'npm error nospc There appears to be insufficient space on your system to finish.',
+  'npm error nospc Clear up some disk space and try again.',
+];
+export const NPM_ENOSPC_EXIT = 228;
+
 /** `npm install` (resolves now) or `npm ci` (the lockfile, or fails without one). */
-function install({ command, files, workdir, now }: RunStepContext): RunStepResult {
+function install({ command, files, workdir, now, freeBytes }: RunStepContext): RunStepResult {
   const project = readJson(files[`${workdir}/package.json`]);
   if (!project) {
     // npm's own error without a package.json (ENOENT), short.
@@ -79,6 +100,14 @@ function install({ command, files, workdir, now }: RunStepContext): RunStepResul
         },
       ],
       duration: 500,
+    };
+  }
+  if (freeBytes < NPM_INSTALL_PEAK) {
+    // The disk fills while npm downloads and unpacks: it stops with ENOSPC (C8-09).
+    return {
+      exitCode: NPM_ENOSPC_EXIT,
+      output: NPM_ENOSPC.map((text) => ({ at: 6_400, text })),
+      duration: 6_600,
     };
   }
   const locked = ci ? lockedVersions(lockText) : {};

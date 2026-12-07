@@ -3,7 +3,7 @@
  * words, single and double quotes, `\`, `|`, `&&`, `;`, `~`, `$VAR`, `${VAR}` and the usual
  * redirections (`<`, `>`, `>>`, `2>`, `2>>`, `&>`, `&>>`, `2>&1`, `>&2`).
  *
- * What bash understands but the simulator does not yet (redirections, `||`, globs, subshells…)
+ * What bash understands but the simulator does not yet (redirections, `||`, braces, subshells…)
  * is NOT interpreted some other way: parsing fails with an honest simulator message.
  * Variable expansion happens later, when each command runs (see expand.ts), because in bash
  * `cd /x && echo $PWD` expands `$PWD` only when `echo` runs.
@@ -90,7 +90,6 @@ const MSG = {
   subshell:
     'las subshells y la sustitución de comandos con comillas invertidas todavía no están disponibles; probá con $(comando)',
   substitution: 'falta cerrar el $( … ); en esta terminal cada comando va en una sola línea',
-  glob: "los comodines (*, ?, [...]) todavía no están disponibles; si querés el carácter literal, ponelo entre comillas: 'texto*'",
   brace: 'la expansión de llaves ({a,b}) todavía no está disponible',
   history:
     'la expansión del historial (!) todavía no está disponible; si querés el carácter literal, ponelo entre comillas simples',
@@ -423,12 +422,11 @@ function matchingParen(line: string, start: number): number {
 }
 
 /**
- * Detects globs and braces in the unquoted part of a word. Quoted characters are replaced by a
- * marker, so `'*'` or `a','b` do not count.
+ * Detects braces in the unquoted part of a word (globs are expanded when the command runs, see
+ * `glob.ts`). Quoted characters are replaced by a marker, so `a','b` does not count.
  */
 function checkPatterns(segments: Segment[], fail: (e: ParseError) => never): void {
   const unquoted = segments.map((s) => (s.kind === 'text' && !s.quoted ? s.text : '\0')).join('');
-  if (/[*?]/.test(unquoted) || /\[[^\]]*\]/.test(unquoted)) fail(unsupported(MSG.glob));
   if (/\{[^{}]*(,|\.\.)[^{}]*\}/.test(unquoted)) fail(unsupported(MSG.brace));
 }
 

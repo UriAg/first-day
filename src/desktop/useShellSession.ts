@@ -26,6 +26,8 @@ export interface MachineFiles {
   files: Record<string, string>;
   dirs?: string[];
   meta?: Record<string, NodeMeta>;
+  /** `dev` may use `sudo` (true), is not in the sudoers file (false); missing: no `sudo`. */
+  sudoer?: boolean;
 }
 
 export interface ShellSessionOptions {
@@ -113,8 +115,10 @@ export function toTimed(
   });
 }
 
-const shellOf = ({ host, files, dirs, meta }: MachineFiles) =>
-  createShell({ user: USER, host, home: HOME, fs: createFS(files, dirs, meta) });
+const shellOf = ({ host, files, dirs, meta, sudoer }: MachineFiles) => ({
+  ...createShell({ user: USER, host, home: HOME, fs: createFS(files, dirs, meta) }),
+  ...(sudoer === undefined ? {} : { sudoer }),
+});
 
 /**
  * One terminal window: a shell on the notebook, from which `ssh` reaches the server. The

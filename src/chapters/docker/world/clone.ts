@@ -622,3 +622,31 @@ export const renameCommit = (pushedAt: number): GitCommit =>
     'recos: el compose de prueba con nombre propio (lumen-dev)',
     { 'compose.yaml': { content: ROOT_COMPOSE_RENAMED } },
   );
+
+// --- Act 8: the v2.2 (Wednesday 17 December) -----------------------------------------------------
+
+/** Nico's v2.2 commit (section 11, "Wednesday 09:12: the failed build"). */
+export const V22_SHORT = '3d8f0a6';
+
+// script gap: what `3d8f0a6` changes is described ("cupones por categoría", "touches `api/src/`
+// only"), not given: one new source file.
+const CATEGORY_COUPONS = `// lumen-api 3d8f0a6
+// Cupones por categoría: un cupón puede valer solo para los productos de una categoría.
+export interface CategoryCoupon {
+  code: string;
+  category: string;
+  percent: number;
+}
+
+export const appliesTo = (coupon: CategoryCoupon, product: { category: string }): boolean =>
+  coupon.category === product.category;
+`;
+
+export const V22_COMMIT: GitCommit = commit(
+  V22_SHORT,
+  RECOS_SHORT.rename,
+  NICO,
+  Date.UTC(2025, 11, 17, 9, 5, 51),
+  'api: cupones por categoría (v2.2)',
+  { 'api/src/coupons/category.ts': { content: CATEGORY_COUPONS } },
+);
