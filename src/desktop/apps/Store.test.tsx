@@ -5,12 +5,15 @@ import { Store, type CheckoutResult } from './Store';
 
 const page = {
   status: 'ok' as const,
-  products: [{ id: 1, name: 'Lámpara Nórdica', price: 4590000 }],
+  products: [
+    { id: 1, name: 'Lámpara Nórdica', price: 4590000 },
+    { id: 2, name: 'Velador Luna', price: 24500 },
+  ],
 };
 
 function buyWith(result: CheckoutResult) {
   const buy = vi.fn(() => result);
-  render(<Store page={page} openProduct={() => true} buy={buy} />);
+  render(<Store page={page} openProduct={() => ({ status: 'ok' })} buy={buy} />);
   fireEvent.click(screen.getByRole('button', { name: /Lámpara Nórdica/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Comprar' }));
   expect(screen.getByRole('button', { name: 'Procesando…' })).toHaveProperty('disabled', true);
@@ -45,5 +48,37 @@ describe('the store checkout', () => {
   it('no answer: the store error, not the payment one', () => {
     buyWith(undefined);
     expect(screen.getByRole('alert').textContent).not.toContain('pago');
+  });
+});
+
+describe('a product page (Act 7)', () => {
+  it("the API's error: the store's product error, and back to the catalog", () => {
+    render(<Store page={page} openProduct={() => ({ status: 'error' })} buy={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: /Lámpara Nórdica/ }));
+    expect(screen.getByRole('alert').textContent).toBe(
+      'No pudimos cargar este producto. Probá de nuevo en unos minutos.',
+    );
+    expect(screen.queryByRole('button', { name: 'Comprar' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '← Volver' }));
+    expect(screen.getByRole('list', { name: 'Productos' })).toBeTruthy();
+  });
+
+  it("recos's picks under the product, by name", () => {
+    render(
+      <Store
+        page={page}
+        openProduct={() => ({ status: 'ok', recommendations: [2] })}
+        buy={vi.fn()}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Lámpara Nórdica/ }));
+    const recos = screen.getByRole('complementary', { name: 'También te puede gustar' });
+    expect(recos.textContent).toContain('Velador Luna');
+  });
+
+  it('the site does not answer: the catalog stays', () => {
+    render(<Store page={page} openProduct={() => null} buy={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: /Lámpara Nórdica/ }));
+    expect(screen.getByRole('list', { name: 'Productos' })).toBeTruthy();
   });
 });

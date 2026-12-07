@@ -1320,6 +1320,7 @@ export const act7: Act<DockerWorld, LumenEvent> = {
     'act6-storage',
     'act6-backups',
     'act6-restore',
+    'act7',
   ],
   mapReveal: ['act7'],
   reactions: [

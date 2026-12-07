@@ -1555,6 +1555,35 @@
   background: #fffaf5;
   color: #2b2118;
 }
+/* Act 7: recos's picks under a product. */
+.store__recos {
+  margin-top: 28px;
+  padding-top: 16px;
+  border-top: 1px solid #f0e2d0;
+}
+.store__recos h3 {
+  margin: 0 0 12px;
+  font-size: 15px;
+}
+.store__recos ul {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.store__recos li {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+}
+.store__recos .store__image {
+  height: 64px;
+  font-size: 22px;
+}
+
 /* staging.lumen.example: the same store, marked as the test copy. */
 .store__ribbon {
   padding: 3px 24px;

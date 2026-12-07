@@ -339,3 +339,42 @@ Uri asked Claude to finish the whole Docker chapter on its own.
   - The writable "capa de escritura" slab on container boxes (optional in the script).
   - Captures that need a real Ubuntu host (C6-14, C8-01, C8-04, C8-05, C8-09, C8-10, C8-14).
   - From B8: the tag move animation.
+
+## B10 — Networks and projects (Act 7) (2026-12-07)
+
+- **Done:**
+  - **Simulator:**
+    - Compose project names: `-p`, then `COMPOSE_PROJECT_NAME`, then `name:`, then the folder.
+    - Label adoption across folders.
+    - Orphans: the warning (plain and in a terminal), `compose ps` listing them, and `--remove-orphans`.
+    - With a file, `down`/`stop`/`start`/`restart` act only on that file's services.
+    - `down` with a network still in use.
+    - `docker network ls/inspect/rm`, and `run --network`.
+    - The embedded DNS on Compose networks, and none on `bridge`.
+    - `getent`, `nslookup` and `wget` inside containers.
+    - The alpine image.
+
+    Checked byte for byte against the act7 captures.
+  - **Content:**
+    - Act 7 complete: M7.1 the missing web, M7.2 recos on `localhost`, M7.3 Nico's stray in project `lumen`, the challenge with recos as a prod service and Nico's recall question, and the W12 close.
+    - 13 guards spoken by Nico.
+    - The recos and API v2.1 apps.
+    - The `store.product` event.
+  - **Browser:** product pages, with the store's product error ("No pudimos cargar este producto…") or recos's "También te puede gustar" block, for prod and staging.
+  - **Map (Act 7):**
+    - Missing services as dashed ghosts ("no existe"), only once the file's services were seen.
+    - Nico's stray outside the project frame from its first listing. When its labels are seen, a red chip with its project and folder, and the frame becomes "proyecto lumen · 2 carpetas".
+    - The legend keeps only the file's services.
+    - `RECOS_URL` on the API once read, and "↺ localhost = la API misma" after M7.2's question.
+    - The last line's DNS arrows, or "sin DNS" from the default bridge.
+    - The orphan volume, "anónimo · sin contenedor".
+  - **Fix in Act 6:** `docker volume ls` now counts as evidence for its question (`lines.ts` maps `ls` to `ps`).
+  - **Tests:** 1218 in total.
+- **Decisions (and why):**
+  - **The network stays a frame around its members** (Act 1's), and the stray joins it, instead of a separate band with plugs: the frame already says who is attached, and a second drawing of the same fact would crowd a Map that already holds the bench, the stacks and the shelf.
+  - **The `RECOS_URL` row and the `localhost` loop are badges on the API box**, not a row in Act 5's envelope and a self-edge: a self-loop does not draw well in the Map's library.
+  - **A DNS arrow lasts until the next command** instead of 6 s: the events have no time of their own.
+- **Pending:**
+  - `docker network connect/disconnect` (one network per container); the script promises them in the Playground.
+  - The content's script gaps (`// script gap:` in `acts/act7.ts`, `world/act7.ts`, `apps/lumen.ts`); among them, `compose up --build` is not simulated (recos's image is built beforehand).
+  - The simulator's `TODO(reference)` items listed in `networks.test.ts` (outputs not captured yet).

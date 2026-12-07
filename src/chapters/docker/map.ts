@@ -37,6 +37,7 @@ import { act3Envelope, envelopes, type MapProgress } from './mapEnvelope';
 import { act3Pieces } from './map3';
 import { act4Pieces } from './map4';
 import { act6Pieces } from './map6';
+import { act7Pieces } from './map7';
 import type { HostKey } from './acts/servers';
 import type { VirtualFS } from '../../simulators/shell';
 
@@ -496,6 +497,22 @@ export function lumenMap({
 
   if (layers.has('storage') && fs) {
     act6Pieces({ world, events, host, fs, ...(progress ? { progress } : {}) }, nodes, edges);
+    if (layers.has('act7')) {
+      act7Pieces(
+        { world, events, layers, fs, ...(progress ? { answers: progress.answers } : {}) },
+        nodes,
+        edges,
+        frames,
+      );
+      // The legend is the file's services: Nico's stray is in the project, not in the file.
+      const frame = frames.find((f) => f.id === 'project:lumen');
+      if (legend && frame) {
+        legend = {
+          ...legend,
+          items: legend.items.filter((item) => item.nodes.every((n) => frame.nodes.includes(n))),
+        };
+      }
+    }
     // The files and volumes are on the machine too: its frame takes them in.
     const inside = nodes
       .filter((n) => n.kind !== 'client' && n.kind !== 'external')

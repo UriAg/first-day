@@ -14,6 +14,7 @@ import {
   wikiSource,
   lumenMap,
   manualEntry,
+  storeProduct,
   type LumenEvent,
 } from '../chapters/docker';
 import { lumenBuildHooks } from '../chapters/docker/apps/build';
@@ -73,7 +74,13 @@ import { formatTime } from './clock';
 import { Browser, type Site } from './apps/Browser';
 import { Chat, type ChatConversation } from './apps/Chat';
 import { Guide, type ActCard, type TabId } from './apps/Guide';
-import { Store, type CheckoutResult, type Product, type StorePage } from './apps/Store';
+import {
+  Store,
+  type CheckoutResult,
+  type Product,
+  type ProductResult,
+  type StorePage,
+} from './apps/Store';
 import { ServerPage } from './apps/ServerPage';
 import { serverPageTitle, type ServerPageView } from './apps/serverPageView';
 import { Wiki } from './apps/Wiki';
@@ -114,6 +121,20 @@ const personOf = (id: string) => PEOPLE.find((p) => p.id === id) ?? LUCIA;
 const conversationOf = (m: { from: string; to?: string }) =>
   m.from === 'me' ? (m.to ?? LUCIA.id) : m.from;
 const STORE_URL = normalizeUrl(LUMEN.sites.store);
+
+/** recos's picks in a product's answer (Act 7's API v2.1), if it brought them. */
+function recommendationsOf(body: string | undefined): { recommendations?: number[] } {
+  try {
+    const parsed = JSON.parse(body ?? '') as { recommendations?: unknown };
+    return Array.isArray(parsed.recommendations)
+      ? {
+          recommendations: parsed.recommendations.filter((r): r is number => typeof r === 'number'),
+        }
+      : {};
+  } catch {
+    return {};
+  }
+}
 const STAGING_URL = normalizeUrl(LUMEN.sites.staging);
 /** The notebook's browser, as nginx logs it. */
 const BROWSER_AGENT =
@@ -817,9 +838,18 @@ export function DockerDesktop({
     [serverPage],
   );
 
+  // A product page (Act 7 reads it: the product error, recos's picks).
   const openProduct = useCallback(
-    (id: number) => httpFromBrowser('GET', `/api/products/${id}`)?.status === 200,
-    [httpFromBrowser],
+    (id: number): ProductResult => {
+      const result = storeProduct(server.world, id, server.behaviors);
+      server.replaceWorld(result.world);
+      report([...result.events, result.visit]);
+      const { status } = result.visit;
+      if (status === null) return null;
+      if (status !== 200) return { status: 'error' };
+      return { status: 'ok', ...recommendationsOf(result.body) };
+    },
+    [server, report],
   );
 
   const buy = useCallback((): CheckoutResult => {
@@ -855,9 +885,12 @@ export function DockerDesktop({
               render: () => (
                 <Store
                   page={stagingPage}
-                  openProduct={(id) =>
-                    httpFromStaging('GET', `/api/products/${id}`)?.status === 200
-                  }
+                  openProduct={(id): ProductResult => {
+                    const response = httpFromStaging('GET', `/api/products/${id}`);
+                    if (!response) return null;
+                    if (response.status !== 200) return { status: 'error' };
+                    return { status: 'ok', ...recommendationsOf(response.body) };
+                  }}
                   buy={(): CheckoutResult => {
                     const response = httpFromStaging('POST', '/api/checkout');
                     if (!response) return undefined;
