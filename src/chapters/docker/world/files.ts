@@ -263,6 +263,19 @@ export const ACT_FILES: Record<
   act5: { files: act5Files, dirs: act4Dirs, meta: act5Meta },
 };
 
+type ServerFiles = (typeof ACT_FILES)[string];
+
+/**
+ * Acts whose server files come from a snapshot built on the simulator (Act 6 on): their world
+ * module registers them, and they are built the first time they are asked for.
+ */
+const BUILT: Record<string, () => ServerFiles> = {};
+
+export function registerServerFiles(actId: string, build: () => ServerFiles): void {
+  let cached: ServerFiles | undefined;
+  BUILT[actId] = () => (cached ??= build());
+}
+
 /** The server's files for an act (the Prologue and Act 1 share the base). */
-export const serverFiles = (actId: string) =>
-  ACT_FILES[actId] ?? { files: baseFiles, dirs: baseDirs, meta: baseMeta };
+export const serverFiles = (actId: string): ServerFiles =>
+  BUILT[actId]?.() ?? ACT_FILES[actId] ?? { files: baseFiles, dirs: baseDirs, meta: baseMeta };

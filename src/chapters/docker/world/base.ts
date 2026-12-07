@@ -5,7 +5,9 @@
  * details for Act 2". IDs and sizes are implementation data: deterministic and consistent.
  */
 import {
+  ANONYMOUS_LABEL,
   COMPOSE_VERSION,
+  anonymousName,
   composeServices,
   hexId,
   parseDotenv,
@@ -25,8 +27,15 @@ const nov = (day: number, h: number, m: number, s = 0, ms = 0) =>
 
 /** Friday 18:20: `docker compose up -d` with the 4f2a91c images. */
 export const DEPLOY = at(5, 18, 20, 11, 402);
-/** When redis and db were created (not touched by later deploys). */
-export const BASE_UP = nov(14, 17, 5, 3, 118);
+/**
+ * When redis and db were created (not touched by later deploys): Monday 17 November (script,
+ * section 9: redis's anonymous volume is from that day), early enough that Monday 8 December's
+ * 09:40 already shows `Up 3 weeks`.
+ */
+export const BASE_UP = nov(17, 8, 5, 3, 118);
+
+/** The day Lumen first went up on prod-01: `lumen_dbdata` and MySQL's data directory (section 9). */
+export const FIRST_UP = Date.UTC(2025, 2, 4, 14, 22, 9);
 
 export const PROJECT = 'lumen';
 export const PROJECT_DIR = '/srv/lumen';
@@ -201,8 +210,9 @@ export const IMAGES: Image[] = [
   apiImage(['lumen-api:9c1d2e0'], nov(21, 16, 31, 2), 236_907_118, '9c1d2e0'),
   webImage(['lumen-web:4f2a91c', 'lumen-web:latest'], at(5, 17, 56, 12), 52_318_664),
   webImage(['lumen-web:9c1d2e0'], nov(21, 16, 33, 40), 52_207_190),
-  // Patch versions as of the world's date (December 2025). The reference stack, captured later,
-  // runs newer patches (7.2.17, 8.0.46) with the same output formats.
+  // Redis: the patch version as of the world's date (December 2025); the reference stack, captured
+  // later, runs 7.2.17 with the same output formats. MySQL: 8.0.46, the version Act 6's captures
+  // and the script's outputs show (section 9).
   image(
     ['redis:7.2'],
     Date.UTC(2025, 9, 3, 19, 42, 10),
@@ -217,6 +227,8 @@ export const IMAGES: Image[] = [
       entrypoint: ['docker-entrypoint.sh'],
       workingDir: '/data',
       exposedPorts: ['6379/tcp'],
+      // D134: the image declares it; Lumen's compose.yaml mounts nothing there.
+      volumes: ['/data'],
     },
     {
       shell: 'dash',
@@ -261,12 +273,13 @@ export const IMAGES: Image[] = [
         'PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin',
         'GOSU_VERSION=1.17',
         'MYSQL_MAJOR=8.0',
-        'MYSQL_VERSION=8.0.44-1.el9',
-        'MYSQL_SHELL_VERSION=8.0.44-1.el9',
+        'MYSQL_VERSION=8.0.46-1.el9',
+        'MYSQL_SHELL_VERSION=8.0.46-1.el9',
       ],
       cmd: ['mysqld'],
       entrypoint: ['docker-entrypoint.sh'],
       exposedPorts: ['3306/tcp', '33060/tcp'],
+      volumes: ['/var/lib/mysql'],
     },
     {
       shell: 'bash',
@@ -285,6 +298,8 @@ export const IMAGES: Image[] = [
         'hostname',
         'whoami',
         'id',
+        'rm',
+        'wc',
         'mysql',
         'mysqld',
         'mysqldump',
@@ -293,7 +308,7 @@ export const IMAGES: Image[] = [
         '/etc/os-release':
           'NAME="Oracle Linux Server"\nVERSION="9.6"\nID="ol"\nVERSION_ID="9.6"\nPRETTY_NAME="Oracle Linux Server 9.6"\n',
       },
-      dirs: ['/var/lib/mysql', '/tmp', '/root'],
+      dirs: ['/var/lib/mysql', '/docker-entrypoint-initdb.d', '/tmp', '/root'],
       meta: {
         '/var/lib/mysql': { owner: 'mysql', group: 'mysql' },
         '/root': { mode: '550' },
@@ -365,20 +380,35 @@ export function composeContainer(def: ServiceDef): Container {
       protocol: 'tcp' as const,
     };
   });
-  const mounts = (Array.isArray(config.volumes) ? config.volumes : []).map((v) => {
+  const mounts: Container['config']['mounts'] = (
+    Array.isArray(config.volumes) ? config.volumes : []
+  ).map((v) => {
     const volume = v as Record<string, unknown>;
     return {
       type: 'volume' as const,
       name: `${PROJECT}_${String(volume.source)}`,
       destination: String(volume.target),
       readOnly: false,
+      mode: 'rw',
     };
   });
+  // The image's `VOLUME`s nothing mounts get an anonymous volume (redis's `/data`, D134).
+  const id = hexId(`container/${name}/${def.created}`);
+  for (const path of img.config.volumes ?? []) {
+    if (mounts.some((m) => m.destination === path)) continue;
+    mounts.push({
+      type: 'volume',
+      name: anonymousName(id, path),
+      destination: path,
+      readOnly: false,
+      mode: '',
+    });
+  }
   const restart = String(config.restart ?? 'no') as Container['config']['restartPolicy']['name'];
   const healthcheck = config.healthcheck !== undefined;
   const memory = typeof config.mem_limit === 'string' ? Number(config.mem_limit) || 0 : 0;
   return {
-    id: hexId(`container/${name}/${def.created}`),
+    id,
     name,
     image: ref,
     imageId: img.id,
@@ -464,10 +494,23 @@ export const lumenNetwork = (): Network => ({
 export const lumenVolume = (): Volume => ({
   name: 'lumen_dbdata',
   driver: 'local',
-  created: BASE_UP - 500,
+  created: FIRST_UP,
+  // Compose's four labels (C6-07), the hash as Compose computes it for this volume.
   labels: {
+    'com.docker.compose.config-hash': hexId(`compose-volume/${PROJECT}/dbdata`),
     'com.docker.compose.project': PROJECT,
     'com.docker.compose.version': COMPOSE_VERSION,
     'com.docker.compose.volume': 'dbdata',
   },
 });
+
+/** The anonymous volumes the daemon created for a container (its image's `VOLUME`s). */
+export const anonymousVolumes = (container: Container): Volume[] =>
+  container.config.mounts
+    .filter((m) => m.type === 'volume' && m.mode === '')
+    .map((m) => ({
+      name: m.name,
+      driver: 'local',
+      created: container.created,
+      labels: { [ANONYMOUS_LABEL]: '' },
+    }));

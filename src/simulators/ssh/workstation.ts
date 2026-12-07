@@ -1,7 +1,10 @@
 /**
- * The user's workstation: a local shell (the notebook) that reaches a server with `ssh`, like a
- * real first day. While connected, every line goes to the server's machine (with its Docker and
+ * The user's workstation: a local shell (the notebook) that reaches servers with `ssh`, like a
+ * real first day. While connected, every line goes to that server's machine (with its Docker and
  * its `exec -it` sessions); `exit`, `logout` or Ctrl+D close the connection and come back.
+ * The main server is `remote` (prod-01); `others` are more servers the notebook reaches
+ * (staging-01), each a machine of its own with its own daemon, files and clock. The servers do
+ * not reach each other by name (only the notebook has the aliases).
  * Pure: every function returns a new `Workstation`.
  */
 import { git } from '../git';
@@ -10,6 +13,7 @@ import {
   complete as completeMachine,
   interrupt as interruptMachine,
   isStreaming as machineStreaming,
+  pendingQuestion,
   poll as pollMachine,
   prompt as machinePrompt,
   run as runMachine,
@@ -41,16 +45,28 @@ export interface SshServer {
   welcome: string;
 }
 
+/** Another server the notebook reaches (staging-01). */
+export interface RemoteHost {
+  server: SshServer;
+  machine: Machine;
+  /** For `Last login:`; updated on each connection. */
+  lastLogin: { time: number; from: string };
+}
+
 export interface Workstation {
   local: ShellState;
-  /** The server's machine. Its `host` is the login shell while connected. */
+  /** The main server's machine (prod-01). Its `host` is the login shell while connected. */
   remote: Machine;
   server: SshServer;
   connected: boolean;
-  /** For `Last login:`; updated on each connection. */
+  /** For `Last login:` on the main server; updated on each connection. */
   lastLogin: { time: number; from: string };
   /** The notebook's address on the VPN, shown in the next `Last login:`. */
   localAddress: string;
+  /** More servers the notebook reaches. */
+  others?: RemoteHost[];
+  /** While connected to one of `others`: its hostname. Unset: the main server. */
+  at?: string;
 }
 
 /** Where a line ran: the notebook, the server, or a container shell (`docker exec -it`). */
@@ -58,21 +74,64 @@ export type Place = 'notebook' | 'server' | 'container';
 
 export type WorkstationEvent =
   | SimEvent
-  /** Every line the user ran, wherever it ran. */
-  | { type: 'shell.line'; place: Place; line: string; cwd: string; exitCode: number }
+  /**
+   * Every line the user ran, wherever it ran. `host`: the server's hostname (absent on the
+   * notebook).
+   */
+  | {
+      type: 'shell.line';
+      place: Place;
+      line: string;
+      cwd: string;
+      exitCode: number;
+      host?: string;
+      /** The line was the answer to a command's `[y/N]` question: that command's argv. */
+      answering?: string[];
+    }
   /** An interactive `ssh` session opened. */
   | { type: 'ssh.connected'; host: string; user: string };
 
+/** The machine of the server the user is on (the main one when on the notebook). */
+export function activeMachine(ws: Workstation): Machine {
+  if (ws.at === undefined) return ws.remote;
+  return ws.others?.find((o) => o.server.hostname === ws.at)?.machine ?? ws.remote;
+}
+
+/** The machine of a server by its hostname, or undefined. */
+export function machineOf(ws: Workstation, hostname: string): Machine | undefined {
+  if (hostname === ws.server.hostname) return ws.remote;
+  return ws.others?.find((o) => o.server.hostname === hostname)?.machine;
+}
+
+/** A new workstation with `machine` as the machine of the server `hostname`. */
+export function withMachine(ws: Workstation, hostname: string, machine: Machine): Workstation {
+  if (hostname === ws.server.hostname) return { ...ws, remote: machine };
+  return {
+    ...ws,
+    others: (ws.others ?? []).map((o) => (o.server.hostname === hostname ? { ...o, machine } : o)),
+  };
+}
+
+/** Hostname of the server the user is connected to; undefined on the notebook. */
+export const hostOf = (ws: Workstation): string | undefined =>
+  ws.connected ? (ws.at ?? ws.server.hostname) : undefined;
+
+const setActive = (ws: Workstation, machine: Machine): Workstation =>
+  withMachine(ws, ws.at ?? ws.server.hostname, machine);
+
 export const placeOf = (ws: Workstation): Place =>
-  !ws.connected ? 'notebook' : ws.remote.sessions.length > 0 ? 'container' : 'server';
+  !ws.connected ? 'notebook' : activeMachine(ws).sessions.length > 0 ? 'container' : 'server';
 
 const cwdOf = (ws: Workstation): string => {
   if (!ws.connected) return ws.local.cwd;
-  return ws.remote.sessions.at(-1)?.state.cwd ?? ws.remote.host.cwd;
+  const machine = activeMachine(ws);
+  return machine.sessions.at(-1)?.state.cwd ?? machine.host.cwd;
 };
 
 export interface WorkstationResult {
   workstation: Workstation;
+  /** The server the line ran on (absent: the notebook). */
+  host?: string;
   output: OutputChunk[];
   exitCode: number;
   clear: boolean;
@@ -87,35 +146,54 @@ export function createWorkstation(
   server: SshServer,
   lastLogin: Workstation['lastLogin'],
   localAddress: string,
+  others?: RemoteHost[],
 ): Workstation {
   // The notebook's bash has no command-not-found handler: it prints `bash: x: command not found`.
   const notebook: ShellState = { notFound: 'bash', ...local };
-  return { local: notebook, remote, server, connected: false, lastLogin, localAddress };
+  return {
+    local: notebook,
+    remote,
+    server,
+    connected: false,
+    lastLogin,
+    localAddress,
+    ...(others?.length ? { others } : {}),
+  };
 }
 
 export const prompt = (ws: Workstation): string =>
-  ws.connected ? machinePrompt(ws.remote) : promptText(ws.local);
+  ws.connected ? machinePrompt(activeMachine(ws)) : promptText(ws.local);
 
 export const isStreaming = (ws: Workstation): boolean =>
-  ws.connected && machineStreaming(ws.remote);
+  ws.connected && machineStreaming(activeMachine(ws));
 
 export function interrupt(ws: Workstation): Workstation {
-  return ws.connected ? { ...ws, remote: interruptMachine(ws.remote) } : ws;
+  return ws.connected ? setActive(ws, interruptMachine(activeMachine(ws))) : ws;
 }
 
 export function poll(ws: Workstation): { workstation: Workstation; output: OutputChunk[] } {
   if (!ws.connected) return { workstation: ws, output: [] };
-  const result = pollMachine(ws.remote);
-  return { workstation: { ...ws, remote: result.machine }, output: result.output };
+  const result = pollMachine(activeMachine(ws));
+  return { workstation: setActive(ws, result.machine), output: result.output };
 }
 
+/**
+ * Time passes on every server (each world keeps its own clock); only the one the user is on
+ * prints to the Terminal.
+ */
 export function advance(
   ws: Workstation,
   ms: number,
 ): { workstation: Workstation; output: OutputChunk[] } {
-  const result = advanceMachine(ws.remote, ms);
-  const next = { ...ws, remote: result.machine };
-  return { workstation: next, output: ws.connected ? result.output : [] };
+  const main = advanceMachine(ws.remote, ms);
+  let output = ws.connected && ws.at === undefined ? main.output : [];
+  const others = ws.others?.map((o) => {
+    const result = advanceMachine(o.machine, ms);
+    if (ws.connected && ws.at === o.server.hostname) output = result.output;
+    return { ...o, machine: result.machine };
+  });
+  const next: Workstation = { ...ws, remote: main.machine, ...(others ? { others } : {}) };
+  return { workstation: next, output };
 }
 
 // --- ssh ---
@@ -169,10 +247,10 @@ function configAliases(local: ShellState): string[] {
 }
 
 type SshTarget =
-  | { ok: true; user: string; hostname: string; command: string[] }
+  | { ok: true; user: string; hostname: string; command: string[]; server: SshServer }
   | { ok: false; stderr: string; exitCode: number };
 
-function parseSsh(args: string[], local: ShellState, server: SshServer): SshTarget {
+function parseSsh(args: string[], local: ShellState, servers: SshServer[]): SshTarget {
   let user: string | undefined;
   let port: string | undefined;
   let i = 0;
@@ -210,7 +288,8 @@ function parseSsh(args: string[], local: ShellState, server: SshServer): SshTarg
   user ??= config.user ?? local.user;
   port ??= config.port ?? '22';
 
-  if (hostname !== server.hostname) {
+  const server = servers.find((s) => s.hostname === hostname);
+  if (!server) {
     return {
       ok: false,
       stderr: `ssh: Could not resolve hostname ${host.toLowerCase()}: Name or service not known\n`,
@@ -231,8 +310,33 @@ function parseSsh(args: string[], local: ShellState, server: SshServer): SshTarg
       exitCode: 255,
     };
   }
-  return { ok: true, user, hostname, command: args.slice(i + 1) };
+  return { ok: true, user, hostname, command: args.slice(i + 1), server };
 }
+
+/**
+ * `ssh` typed on a server: the aliases live in the notebook's `~/.ssh/config`, so no name
+ * resolves from there. ⚠️ Wording not verified (script C6-14).
+ */
+const sshFromServer: ExternalCommand = (args, _stdin, state) => {
+  const destination = args.find(
+    (a, i) => !a.startsWith('-') && !['-l', '-p', '-i'].includes(args[i - 1] ?? ''),
+  );
+  if (destination === undefined) {
+    return {
+      state,
+      stdout: '',
+      stderr: simulatorMessage('uso: ssh [-l usuario] [-p puerto] [usuario@]servidor [comando]'),
+      exitCode: 255,
+    };
+  }
+  const host = destination.slice(destination.lastIndexOf('@') + 1).toLowerCase();
+  return {
+    state,
+    stdout: '',
+    stderr: `ssh: Could not resolve hostname ${host}: Temporary failure in name resolution\n`,
+    exitCode: 255,
+  };
+};
 
 /**
  * A fresh login shell on the server: in home, with its history and files. Variables set or
@@ -256,20 +360,31 @@ const chunks = (stdout: string, stderr = ''): OutputChunk[] => [
 
 /** Runs a line where the user is: on the notebook or on the server. */
 export function run(ws: Workstation, line: string): WorkstationResult {
+  const asking = ws.connected ? pendingQuestion(activeMachine(ws)) : undefined;
   const result = ws.connected ? runRemote(ws, line) : runLocal(ws, line);
-  if (line.trim() === '') return result;
+  const host = hostOf(ws);
+  const withHost = host !== undefined ? { ...result, host } : result;
+  if (line.trim() === '') return withHost;
   const events: WorkstationEvent[] = [
-    { type: 'shell.line', place: placeOf(ws), line, cwd: cwdOf(ws), exitCode: result.exitCode },
+    {
+      type: 'shell.line',
+      place: placeOf(ws),
+      line,
+      cwd: cwdOf(ws),
+      exitCode: result.exitCode,
+      ...(host !== undefined ? { host } : {}),
+      ...(asking ? { answering: asking.argv } : {}),
+    },
     ...result.events,
   ];
   if (!ws.connected && result.workstation.connected) {
     events.push({
       type: 'ssh.connected',
-      host: ws.server.hostname,
-      user: result.workstation.remote.host.user,
+      host: hostOf(result.workstation) ?? ws.server.hostname,
+      user: activeMachine(result.workstation).host.user,
     });
   }
-  return { ...result, events };
+  return { ...withHost, events };
 }
 
 function runRemote(ws: Workstation, line: string): WorkstationResult {
@@ -278,8 +393,12 @@ function runRemote(ws: Workstation, line: string): WorkstationResult {
     loggedOut = true;
     return { state, stdout: '', stderr: '', exitCode: 0 };
   };
-  const result = runMachine(ws.remote, line, { exit: leave, logout: leave });
-  const next: Workstation = { ...ws, remote: result.machine };
+  const result = runMachine(activeMachine(ws), line, {
+    ssh: sshFromServer,
+    exit: leave,
+    logout: leave,
+  });
+  const next = setActive(ws, result.machine);
   if (!loggedOut) {
     return {
       workstation: next,
@@ -291,7 +410,7 @@ function runRemote(ws: Workstation, line: string): WorkstationResult {
     };
   }
   return {
-    workstation: { ...next, connected: false },
+    workstation: disconnect(next),
     output: [...result.output, ...closing(ws)],
     exitCode: 0,
     clear: result.clear,
@@ -300,9 +419,15 @@ function runRemote(ws: Workstation, line: string): WorkstationResult {
   };
 }
 
+function disconnect(ws: Workstation): Workstation {
+  const next = { ...ws, connected: false };
+  delete next.at;
+  return next;
+}
+
 /** What bash and the ssh client print when the session ends. */
 const closing = (ws: Workstation): OutputChunk[] =>
-  chunks('logout\n', `Connection to ${ws.server.hostname} closed.\n`);
+  chunks('logout\n', `Connection to ${hostOf(ws) ?? ws.server.hostname} closed.\n`);
 
 function runLocal(ws: Workstation, line: string): WorkstationResult {
   let next = ws;
@@ -310,7 +435,7 @@ function runLocal(ws: Workstation, line: string): WorkstationResult {
   const events: WorkstationEvent[] = [];
 
   const ssh: ExternalCommand = (args, _stdin, state) => {
-    const target = parseSsh(args, state, ws.server);
+    const target = parseSsh(args, state, [ws.server, ...(ws.others ?? []).map((o) => o.server)]);
     events.push({
       type: 'command.executed',
       raw: ['ssh', ...args].join(' '),
@@ -322,7 +447,8 @@ function runLocal(ws: Workstation, line: string): WorkstationResult {
     if (target.command.length > 0) {
       // `ssh prod-01 docker ps`: runs one command in a fresh login and comes back.
       // No terminal is allocated for a remote command: programs print their plain output.
-      const result = runMachine(login(next.remote), target.command.join(' '), {}, { tty: false });
+      const machine = machineOf(next, target.hostname) ?? next.remote;
+      const result = runMachine(login(machine), target.command.join(' '), {}, { tty: false });
       if (machineStreaming(result.machine)) {
         // Real ssh would stream until Ctrl+C; the simulator only runs one-shot commands that end.
         return {
@@ -345,26 +471,42 @@ function runLocal(ws: Workstation, line: string): WorkstationResult {
         };
       }
       // The command's effects on the server stay: the world and the files (a `git pull`).
-      next = {
-        ...next,
-        remote: {
-          ...next.remote,
-          world: result.machine.world,
-          host: { ...next.remote.host, fs: result.machine.host.fs },
-        },
-      };
+      next = withMachine(next, target.hostname, {
+        ...machine,
+        world: result.machine.world,
+        host: { ...machine.host, fs: result.machine.host.fs },
+      });
       events.push(...result.events);
       return { state, stdout: '', stderr: '', exitCode: result.exitCode, output: result.output };
     }
 
+    const other = next.others?.find((o) => o.server.hostname === target.hostname);
+    const last = other ? other.lastLogin : next.lastLogin;
     const welcome =
-      ws.server.welcome + `Last login: ${loginDate(ws.lastLogin.time)} from ${ws.lastLogin.from}\n`;
-    next = {
-      ...next,
-      connected: true,
-      remote: login(next.remote),
-      lastLogin: { time: next.remote.world.now, from: ws.localAddress },
-    };
+      target.server.welcome + `Last login: ${loginDate(last.time)} from ${last.from}\n`;
+    if (other) {
+      next = {
+        ...next,
+        connected: true,
+        at: target.hostname,
+        others: (next.others ?? []).map((o) =>
+          o === other
+            ? {
+                ...o,
+                machine: login(o.machine),
+                lastLogin: { time: o.machine.world.now, from: ws.localAddress },
+              }
+            : o,
+        ),
+      };
+    } else {
+      next = {
+        ...next,
+        connected: true,
+        remote: login(next.remote),
+        lastLogin: { time: next.remote.world.now, from: ws.localAddress },
+      };
+    }
     return { state, stdout: welcome, stderr: '', exitCode: 0 };
   };
 
@@ -407,9 +549,9 @@ export function endOfInput(ws: Workstation): WorkstationResult {
   if (!ws.connected) {
     return { workstation: ws, output: [], exitCode: 0, clear: false, close: true, events: [] };
   }
-  if (ws.remote.sessions.length > 0) return runRemote(ws, 'exit');
+  if (activeMachine(ws).sessions.length > 0) return runRemote(ws, 'exit');
   return {
-    workstation: { ...ws, connected: false },
+    workstation: disconnect(ws),
     output: closing(ws),
     exitCode: 0,
     clear: false,
@@ -420,7 +562,7 @@ export function endOfInput(ws: Workstation): WorkstationResult {
 
 /** Tab: on the server, Docker's completion; on the notebook, commands, ssh hosts and paths. */
 export function complete(ws: Workstation, before: string): Completion | null {
-  if (ws.connected) return completeMachine(ws.remote, before);
+  if (ws.connected) return completeMachine(activeMachine(ws), before);
   const { words, current } = splitWords(before);
   const [command, ...args] = words;
   if (command === undefined) {
@@ -431,7 +573,11 @@ export function complete(ws: Workstation, before: string): Completion | null {
   if (command === 'ssh' && args.filter((a) => !a.startsWith('-')).length === 0) {
     const at = current.lastIndexOf('@');
     const prefix = at === -1 ? '' : current.slice(0, at + 1);
-    const hosts = [...configAliases(ws.local), ws.server.hostname].map((h) => prefix + h);
+    const hosts = [
+      ...configAliases(ws.local),
+      ws.server.hostname,
+      ...(ws.others ?? []).map((o) => o.server.hostname),
+    ].map((h) => prefix + h);
     return finish(current, hosts);
   }
   return completePath(ws.local, current, command === 'cd');

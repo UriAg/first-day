@@ -5,12 +5,19 @@
  * updated (W1–W4). The desktop runs it from this definition and saves its server apart from the
  * acts' progress.
  */
-import type { Playground } from '../../engine';
+import {
+  currentAct,
+  type Chapter,
+  type EngineEvent,
+  type EngineState,
+  type Playground,
+} from '../../engine';
 import type { DockerWorld } from '../../simulators/docker';
 import { MANUAL } from './manual';
-import { MVP_WIKI_EFFECTS } from './wiki';
+import { MVP_WIKI_EFFECTS, WIKI_EFFECTS } from './wiki';
 import { PLAYGROUND_ID } from './world/files';
-import { playgroundWorld } from './world/act3';
+import { PLAYGROUND_START, playgroundWorld } from './world/act3';
+import { PLAYGROUND5_ID, PLAYGROUND5_START, playground5World } from './world/act6';
 
 /** Primer Día's strip on entering (dismissible). */
 export const PLAYGROUND_INTRO =
@@ -27,9 +34,22 @@ export const PLAYGROUND_IDEAS =
 export const PLAYGROUND_RUN_ATTACHED =
   'Sin `-d`, el contenedor quedó pegado a la terminal. `Ctrl+C` lo frena.';
 
-export const dockerPlayground: Playground<DockerWorld> & { id: string } = {
+export type DockerPlayground = Playground<DockerWorld> & {
+  id: string;
+  /** The act whose canonical end it starts from (D126). */
+  milestone: PlaygroundMilestone;
+  /** Its clock's start: the snapshot's time. */
+  start: number;
+};
+
+/** The acts whose end opens a Playground (D126): Act 3's, then Act 5's. */
+export type PlaygroundMilestone = 3 | 5;
+
+export const dockerPlayground: DockerPlayground = {
   /** Its server's files and saved state go by this id (`serverFiles(PLAYGROUND_ID)`). */
   id: PLAYGROUND_ID,
+  milestone: 3,
+  start: PLAYGROUND_START,
   initialState: playgroundWorld,
   manual: MANUAL.filter((e) => e.act <= 3).map((e) => e.id),
   // The whole Map: every box, the project frame, the `.env` node and Act 3's pieces.
@@ -39,3 +59,46 @@ export const dockerPlayground: Playground<DockerWorld> & { id: string } = {
   resetConfirm:
     '¿Volver al estado del final del Acto 3? Se pierde lo que hiciste en el Playground.',
 };
+
+/** Primer Día's strip on entering the Playground after Act 5 (dismissible). */
+export const PLAYGROUND5_INTRO =
+  'Playground: prod-01 como quedó al final del Acto 5, con la v2 andando. Probá lo que quieras: acá nada llega a los clientes. «Reiniciar el servidor» lo deja como al final del Acto 5.';
+
+export const PLAYGROUND5_IDEAS =
+  'Ideas para probar: deployá la `c5a09f3` con `--wait` y mirá cómo queda `unhealthy`; después volvé · `docker build --no-cache` y compará el tiempo · `docker history lumen-api:d2f6b18` · `docker run --rm lumen-api:c5a09f3 npm ls dbpool-lite`';
+
+/** The Playground after Act 5 (script, section 6, "The Playground after Act 5"; D126, D162). */
+export const dockerPlayground5: DockerPlayground = {
+  id: PLAYGROUND5_ID,
+  milestone: 5,
+  start: PLAYGROUND5_START,
+  initialState: playground5World,
+  manual: MANUAL.filter((e) => e.act <= 5).map((e) => e.id),
+  // Acts 4 and 5's pieces too: the build bench, layer stacks, tag chips, the version envelope.
+  mapLayers: ['all', 'env-file', 'act3', 'resources', 'images', 'act5', 'deploy'],
+  effects: WIKI_EFFECTS.filter((e) => /^wiki\.w[1-8]$/.test(e)),
+  notices: [PLAYGROUND5_INTRO, PLAYGROUND5_IDEAS],
+  resetConfirm:
+    '¿Volver al estado del final del Acto 5? Se pierde lo que hiciste en el Playground.',
+};
+
+export const playgroundAt = (milestone: PlaygroundMilestone): DockerPlayground =>
+  milestone === 5 ? dockerPlayground5 : dockerPlayground;
+
+/** The furthest milestone the progress completed (Act 3's while Act 5 is not done). */
+export function playgroundMilestone<W, E extends EngineEvent>(
+  chapter: Chapter<W, E>,
+  state: EngineState<W, E>,
+): PlaygroundMilestone {
+  const act5 = chapter.acts.findIndex((a) => a.id === 'act5');
+  if (act5 < 0) return 3;
+  const done =
+    state.act > act5 ||
+    (state.act === act5 && (state.actDone || state.finished)) ||
+    (currentAct(chapter, state).id === 'act5' && state.finished);
+  return done ? 5 : 3;
+}
+
+/** The strip when the saved Playground is from an earlier milestone (D126). */
+export const newerPlayground = (milestone: PlaygroundMilestone): string =>
+  `Hay un Playground más nuevo: «Reiniciar el servidor» te lleva al final del Acto ${milestone}.`;

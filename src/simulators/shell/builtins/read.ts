@@ -10,7 +10,9 @@ export const READ_ERROR_TEXT: Record<ReadError, string> = {
   EISDIR: 'Is a directory',
 };
 
-export type ReadResult = { ok: true; content: string } | { ok: false; error: ReadError };
+/** `size`: the file's real bytes when its content is a shorter stand-in (`FileNode.size`). */
+export type ReadResult =
+  { ok: true; content: string; size?: number } | { ok: false; error: ReadError };
 
 /** Reads a file like open() + read() would: a directory opens but fails to read. */
 export function readFile(state: ShellState, path: string): ReadResult {
@@ -18,5 +20,6 @@ export function readFile(state: ShellState, path: string): ReadResult {
   if (!found.ok) return found;
   if (!canAccess(found.node, state.user, 'r')) return { ok: false, error: 'EACCES' };
   if (found.node.kind === 'dir') return { ok: false, error: 'EISDIR' };
-  return { ok: true, content: found.node.content };
+  const { content, size } = found.node;
+  return size === undefined ? { ok: true, content } : { ok: true, content, size };
 }

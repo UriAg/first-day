@@ -17,19 +17,26 @@ import {
 } from '../../../engine';
 import {
   advance as advanceMachine,
+  cancelQuestion,
   createMachine,
+  pendingQuestion as machineQuestion,
   worldRequest,
   type DockerWorld,
+  type SimEvent,
 } from '../../../simulators/docker';
 import { createFS, createShell } from '../../../simulators/shell';
 import {
+  activeMachine,
   createWorkstation,
   interrupt,
   isStreaming,
+  machineOf,
   poll,
   run,
+  withMachine,
   type Workstation,
 } from '../../../simulators/ssh';
+import { STAGING, lumenView } from '../acts/servers';
 import type { OutputChunk } from '../../../simulators/shell';
 import { lumenBuildHooks } from '../apps/build';
 import { lumenBehaviors } from '../apps/lumen';
@@ -42,14 +49,17 @@ import { act3World } from '../world/act3';
 import { browseServer } from '../browser';
 import { act4World, act5World } from '../world/act4';
 import { applyEffect, applyWorldEffect } from '../world/effects';
+import { act6Prod, applyStagingEffect, isStagingEffect, stagingHost } from '../world/act6';
 import { serverFiles } from '../world/files';
 import {
   LAST_LOGIN,
   NOTEBOOK_ADDRESS,
   NOTEBOOK_HOST,
   PROD_01,
+  lastLoginOf,
   notebookDirs,
   notebookFiles,
+  notebookFilesWithStaging,
   notebookMeta,
 } from '../world/notebook';
 
@@ -72,7 +82,8 @@ export function workstation(world: DockerWorld = act1World(), actId = 'act1'): W
   return createWorkstation(
     shell(NOTEBOOK_HOST, notebookFiles, notebookDirs, notebookMeta),
     createMachine(
-      shell('prod-01', server.files, server.dirs, server.meta),
+      // Ubuntu: `dev`'s umask is 002.
+      { ...shell('prod-01', server.files, server.dirs, server.meta), umask: '002' },
       world,
       lumenBehaviors,
       lumenBuildHooks,
@@ -92,11 +103,17 @@ function withEffects(play: Play): Play {
   let applied = play.appliedSeq ?? 0;
   for (const entry of play.state.transcript) {
     if (entry.kind !== 'effect' || entry.seq <= applied) continue;
+    applied = entry.seq;
+    const staging = machineOf(ws, STAGING);
+    if (isStagingEffect(entry.effect)) {
+      if (staging)
+        ws = syncClocks(withMachine(ws, STAGING, applyStagingEffect(staging, entry.effect))).ws;
+      continue;
+    }
     const host = ws.remote.host;
     const fs = applyEffect(host.fs, entry.effect, ws.remote.world.now);
     const world = applyWorldEffect(ws.remote.world, entry.effect);
     ws = { ...ws, remote: { ...ws.remote, world, host: { ...host, fs } } };
-    applied = entry.seq;
   }
   return applied === (play.appliedSeq ?? 0) ? play : { ...play, ws, appliedSeq: applied };
 }
@@ -123,7 +140,7 @@ const showed = (play: Play, line: string | null, output: OutputChunk[]): Play =>
     ? play
     : {
         ...play,
-        state: observe(dockerChapter, play.state, play.ws.remote.world, [
+        state: observe(dockerChapter, play.state, lumenView(play.ws), [
           {
             type: 'terminal.output',
             line,
@@ -131,6 +148,27 @@ const showed = (play: Play, line: string | null, output: OutputChunk[]): Play =>
           },
         ]),
       };
+
+/**
+ * One clock for every server: a command that took its time on one of them (a dump, Nico's wipe)
+ * moves the others' clocks to the same moment.
+ */
+function syncClocks(ws: Workstation): { ws: Workstation; events: SimEvent[] } {
+  const machines = [ws.remote, ...(ws.others ?? []).map((o) => o.machine)];
+  const now = Math.max(...machines.map((m) => m.world.now));
+  let next = ws;
+  const events: SimEvent[] = [];
+  for (const [hostname, machine] of [
+    [ws.server.hostname, ws.remote] as const,
+    ...(ws.others ?? []).map((o) => [o.server.hostname, o.machine] as const),
+  ]) {
+    if (machine.world.now >= now) continue;
+    const moved = advanceMachine(machine, now - machine.world.now);
+    next = withMachine(next, hostname, moved.machine);
+    events.push(...moved.events);
+  }
+  return { ws: next, events };
+}
 
 /** A `logs -f` holding the Terminal prints what arrived since. */
 function pollStream(play: Play): Play {
@@ -141,10 +179,20 @@ function pollStream(play: Play): Play {
 
 /** A line typed in the Terminal: the guards first, as the desktop does, then the simulator. */
 export function sh(play: Play, line: string): Play {
-  const stop = guard(dockerChapter, play.state, play.ws.remote.world, line);
+  const stop = guard(dockerChapter, play.state, lumenView(play.ws), line);
   if (stop) {
+    // A stopped answer to a `[y/N]` question: the question ends without it, as the desktop does.
+    const asked = play.ws.connected && machineQuestion(activeMachine(play.ws));
+    const ws = asked
+      ? withMachine(
+          play.ws,
+          play.ws.at ?? play.ws.server.hostname,
+          cancelQuestion(activeMachine(play.ws)),
+        )
+      : play.ws;
     return {
       ...play,
+      ws,
       state: blocked(play.state, stop.say),
       output: stop.notice ?? '',
       exitCode: 1,
@@ -154,10 +202,14 @@ export function sh(play: Play, line: string): Play {
   if (isStreaming(play.ws)) play = ctrlC(play);
   const ws = play.ws;
   const result = run(ws, line);
+  const synced = syncClocks(result.workstation);
   const ran: Play = {
     ...play,
-    ws: result.workstation,
-    state: observe(dockerChapter, play.state, result.workstation.remote.world, result.events),
+    ws: synced.ws,
+    state: observe(dockerChapter, play.state, lumenView(synced.ws), [
+      ...result.events,
+      ...synced.events,
+    ]),
     output: result.output.map((c) => c.text).join(''),
     exitCode: result.exitCode,
   };
@@ -181,14 +233,27 @@ export function wait(play: Play, ms: number): Play {
   for (let left = ms; left > 0; left -= 1_000) {
     const step = Math.min(1_000, left);
     const result = advanceMachine(next.ws.remote, step);
-    const advanced = { ...next.ws, remote: result.machine };
+    let advanced: Workstation = { ...next.ws, remote: result.machine };
+    let output = next.ws.at === undefined ? result.output : [];
+    const events: SimEvent[] = [...result.events];
+    // Every other server's clock goes on too (staging-01); the Terminal shows the one it is on.
+    for (const other of next.ws.others ?? []) {
+      // To prod-01's time (a server ahead after a slow command waits for the clock).
+      const moved = advanceMachine(
+        other.machine,
+        Math.max(0, result.machine.world.now - other.machine.world.now),
+      );
+      advanced = withMachine(advanced, other.server.hostname, moved.machine);
+      events.push(...moved.events);
+      if (next.ws.at === other.server.hostname) output = moved.output;
+    }
     next = {
       ...next,
       ws: advanced,
-      state: observe(dockerChapter, next.state, advanced.remote.world, result.events),
+      state: observe(dockerChapter, next.state, lumenView(advanced), events),
     };
     // What a stream holding the Terminal printed meanwhile (the advance already polled it).
-    if (next.ws.connected) next = showed(next, null, result.output);
+    if (next.ws.connected) next = showed(next, null, output);
     next = pollStream(withEffects(next));
   }
   return next;
@@ -205,7 +270,7 @@ export function visit(play: Play, url: string): Play {
   let next: Play = {
     ...play,
     ws,
-    state: observe(dockerChapter, play.state, result.world, result.events),
+    state: observe(dockerChapter, play.state, lumenView(ws), result.events),
   };
   next = desk(next, result.visit);
   return pollStream(next);
@@ -222,7 +287,7 @@ export function buy(play: Play): Play {
   let next: Play = {
     ...play,
     ws,
-    state: observe(dockerChapter, play.state, result.world, result.events),
+    state: observe(dockerChapter, play.state, lumenView(ws), result.events),
   };
   next = desk(next, { type: 'store.checkout', status: result.response?.status ?? null });
   return pollStream(next);
@@ -232,7 +297,7 @@ export function buy(play: Play): Play {
 export const desk = (play: Play, ...events: (DesktopEvent | LumenEvent)[]): Play =>
   withEffects({
     ...play,
-    state: observe(dockerChapter, play.state, play.ws.remote.world, events),
+    state: observe(dockerChapter, play.state, lumenView(play.ws), events),
   });
 
 /** The Browser loads a page of the store (it reaches lumen-web, which proxies /api/ to api). */
@@ -245,7 +310,7 @@ export function browse(play: Play, ...paths: string[]): Play {
       client: { address: NOTEBOOK_ADDRESS, agent: 'Mozilla/5.0 (X11; Ubuntu; Linux x86_64)' },
     });
     const ws = { ...next.ws, remote: { ...next.ws.remote, world: result.world } };
-    next = { ...next, ws, state: observe(dockerChapter, next.state, result.world, result.events) };
+    next = { ...next, ws, state: observe(dockerChapter, next.state, lumenView(ws), result.events) };
   }
   return pollStream(desk(next, { type: 'browser.visit', url: 'https://lumen.example' }));
 }
@@ -277,7 +342,7 @@ export function otherTerminal(play: Play, ...lines: string[]): Play {
 export const reply = (play: Play, questionId: string, optionId: string): Play =>
   withEffects({
     ...play,
-    state: answer(dockerChapter, play.state, play.ws.remote.world, questionId, optionId),
+    state: answer(dockerChapter, play.state, lumenView(play.ws), questionId, optionId),
   });
 
 /** Lines of the chat since `since` (a transcript length). */
@@ -290,7 +355,7 @@ export const missionId = (play: Play): string | undefined =>
   currentMission(dockerChapter, play.state)?.id;
 
 export const pending = (play: Play) =>
-  pendingQuestion(dockerChapter, play.state, play.ws.remote.world);
+  pendingQuestion(dockerChapter, play.state, lumenView(play.ws));
 
 /** An action of a path: a Terminal line, an answer, a desktop event or a store visit. */
 export type Action =
@@ -624,3 +689,97 @@ export const reach4 = (id: string, paths: Record<string, Action[]> = {}): Play =
 /** Act 5 positioned at the start of a mission, the previous ones by their expected paths. */
 export const reach5 = (id: string, paths: Record<string, Action[]> = {}): Play =>
   reachIn(startAct5(), EXPECTED5, id, paths);
+
+// --- Act 6 --------------------------------------------------------------------------------------
+
+/**
+ * Act 6's workstation: the notebook with the `staging-01` alias, prod-01 and staging-01 as the
+ * snapshot built them (their disks, clocks and Ubuntu's umask).
+ */
+export function workstation6(): Workstation {
+  const notebook = createShell({
+    user: 'dev',
+    host: NOTEBOOK_HOST,
+    home: '/home/dev',
+    fs: createFS(notebookFilesWithStaging, notebookDirs, notebookMeta),
+  });
+  return createWorkstation(notebook, act6Prod(), PROD_01, lastLoginOf('act6'), NOTEBOOK_ADDRESS, [
+    stagingHost(),
+  ]);
+}
+
+export const startAct6 = (): Play =>
+  withEffects({
+    ws: workstation6(),
+    state: startAct(dockerChapter, { ...createEngine(dockerChapter), transcript: [] }, 6),
+    output: '',
+    exitCode: 0,
+  });
+
+/** The restore test's commands (M6.3's expected path). */
+export const DUMP6 =
+  'docker exec lumen-db sh -c \'exec mysqldump --single-transaction -uroot -p"$MYSQL_ROOT_PASSWORD" --databases lumen\' > /srv/backups/lumen-2025-12-12.sql';
+export const RESTORE6 =
+  'docker exec -i restore-test sh -c \'exec mysql -uroot -p"$MYSQL_ROOT_PASSWORD"\' < /srv/backups/lumen-2025-12-12.sql';
+export const COUNT6 = (container: string) =>
+  `docker exec ${container} sh -c 'exec mysql -uroot -p"$MYSQL_ROOT_PASSWORD" -e "SELECT COUNT(*) FROM lumen.orders"'`;
+export const STAGING_DUMP6 =
+  'docker exec lumen-db sh -c \'exec mysqldump --single-transaction -uroot -p"$MYSQL_ROOT_PASSWORD" --databases lumen\' > /srv/backups/staging.sql';
+export const STAGING_RESTORE6 =
+  'docker exec -i lumen-db sh -c \'exec mysql -uroot -p"$MYSQL_ROOT_PASSWORD"\' < /srv/backups/staging.sql';
+
+/** The expected path of each Act 6 mission, as the script gives it. */
+export const EXPECTED6: Record<string, Action[]> = {
+  'M6.1': [
+    'ssh staging-01',
+    'docker ps',
+    'docker volume ls',
+    'docker volume inspect lumen_dbdata',
+    { answer: ['m61-what', 'volume'] },
+    "docker inspect -f '{{json .Mounts}}' lumen-db",
+    { answer: ['m61-seed', 'seed'] },
+  ],
+  'M6.2': [
+    'exit',
+    'ssh prod-01',
+    'ls -la /srv/backups',
+    { wait: 11_000 },
+    DUMP6,
+    { wait: 5_000 },
+    'ls -lh /srv/backups',
+    'head -5 /srv/backups/lumen-2025-12-12.sql',
+    'tail -1 /srv/backups/lumen-2025-12-12.sql',
+    { answer: ['m62-where', 'outside'] },
+  ],
+  'M6.3': [
+    'docker run -d --name restore-test -e MYSQL_ROOT_PASSWORD=prueba -v restore_test:/var/lib/mysql mysql:8.0',
+    { wait: 20_000 },
+    'docker logs restore-test',
+    RESTORE6,
+    { wait: 25_000 },
+    COUNT6('restore-test'),
+    // The store keeps selling meanwhile: prod's count is higher than the backup's.
+    { wait: 55_000 },
+    COUNT6('lumen-db'),
+    { answer: ['m63-snapshot', 'at-backup'] },
+    'docker rm -f restore-test',
+    'docker volume rm restore_test',
+    'docker volume ls',
+  ],
+  'M6.challenge': [
+    'exit',
+    'ssh staging-01',
+    STAGING_DUMP6,
+    { wait: 25_000 },
+    { wait: 20_000 },
+    STAGING_RESTORE6,
+    { wait: 5_000 },
+    COUNT6('lumen-db'),
+    { answer: ['ch6-caro', 'restored'] },
+  ],
+  'M6.wiki': [{ answer: ['w10-backup', 'exec-dump'] }],
+};
+
+/** Act 6 positioned at the start of a mission, the previous ones by their expected paths. */
+export const reach6 = (id: string, paths: Record<string, Action[]> = {}): Play =>
+  reachIn(startAct6(), EXPECTED6, id, paths);

@@ -223,6 +223,19 @@ function lines<W, E extends EngineEvent>(
   return typeof what === 'function' ? what(context(state, world), event) : what;
 }
 
+/** World effects, in order, in the transcript: the caller applies them when it gets there. */
+function recordEffects<W, E extends EngineEvent>(
+  state: EngineState<W, E>,
+  effects: readonly string[] = [],
+): EngineState<W, E> {
+  let next = state;
+  for (const effect of effects) {
+    const seq = next.seq + 1;
+    next = { ...next, seq, transcript: [...next.transcript, { kind: 'effect', seq, effect }] };
+  }
+  return next;
+}
+
 function mark<W, E extends EngineEvent>(
   state: EngineState<W, E>,
   marker:
@@ -305,14 +318,7 @@ function openMission<W, E extends EngineEvent>(
     missionId: mission.id,
     starts: { ...state.starts, [mission.id]: state.events.length },
   };
-  for (const effect of mission.effects ?? []) {
-    const seq = opened.seq + 1;
-    opened = {
-      ...opened,
-      seq,
-      transcript: [...opened.transcript, { kind: 'effect', seq, effect }],
-    };
-  }
+  opened = recordEffects(opened, mission.effects);
   opened = unlock(say(opened, lines(mission.trigger, opened, world)), mission.manualOnOpen);
   return sayAsk(opened, mission.questions?.[0]);
 }
@@ -475,7 +481,7 @@ function fire<W, E extends EngineEvent>(
   event?: E,
 ): EngineState<W, E> {
   const fired = state.fired.includes(key) ? state.fired : [...state.fired, key];
-  const next = { ...state, fired };
+  const next = recordEffects({ ...state, fired }, reaction.effects);
   return unlock(say(next, lines(reaction.say, next, world, event)), reaction.unlocks);
 }
 
@@ -547,16 +553,7 @@ export function answer<W, E extends EngineEvent>(
       },
     ],
   };
-  if (correct) {
-    for (const effect of option.effects ?? []) {
-      const at = next.seq + 1;
-      next = {
-        ...next,
-        seq: at,
-        transcript: [...next.transcript, { kind: 'effect', seq: at, effect }],
-      };
-    }
-  }
+  if (correct) next = recordEffects(next, option.effects);
   next = say(next, lines(option.reply, next, world));
   if (!correct) {
     const tried = next.attempts[questionId] ?? [];

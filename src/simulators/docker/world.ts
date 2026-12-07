@@ -37,7 +37,10 @@ export function findImage(world: DockerWorld, ref: string): Image | undefined {
 }
 
 export function imageOf(world: DockerWorld, container: Container): Image | undefined {
-  return world.images.find((img) => img.id === container.imageId);
+  return (
+    world.images.find((img) => img.id === container.imageId) ??
+    world.retiredImages?.find((img) => img.id === container.imageId)
+  );
 }
 
 /**

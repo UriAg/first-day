@@ -42,6 +42,27 @@ export function loadServer(slug: string, act: number, seq: number): SavedServer 
   }
 }
 
+/**
+ * The Playground's saved server, whatever milestone it is from (D126): `act` holds the
+ * milestone (0, from before there were milestones, is Act 3's).
+ */
+export function loadPlayground(slug: string): SavedServer | null {
+  try {
+    const raw = storage()?.getItem(key(slug));
+    if (!raw) return null;
+    const saved = JSON.parse(raw) as { version?: number } & Partial<SavedServer>;
+    if (saved.version !== VERSION || !saved.world || !saved.files) return null;
+    return {
+      act: saved.act === 5 ? 5 : 3,
+      world: saved.world,
+      files: saved.files,
+      effectSeq: 0,
+    };
+  } catch {
+    return null;
+  }
+}
+
 export function saveServer(slug: string, server: SavedServer): void {
   try {
     storage()?.setItem(key(slug), JSON.stringify({ version: VERSION, ...server }));

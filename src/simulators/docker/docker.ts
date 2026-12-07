@@ -9,7 +9,9 @@ import {
   ps,
   type ComposeOptions,
 } from './commands';
+import { cp } from './cp';
 import { exec } from './exec';
+import { volume } from './volumes';
 import { composeConfig, composeExec, composeLogs } from './compose';
 import {
   composeDown,
@@ -164,6 +166,8 @@ const SUBCOMMANDS: Record<string, DockerCommand> = {
   tag: tagCommand(),
   history: historyCommand(),
   push,
+  volume,
+  cp,
 };
 
 /** Real commands the scenario does not simulate: `simulador: <command> todavía no está disponible.` */

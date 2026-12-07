@@ -297,3 +297,45 @@ Uri asked Claude to finish the whole Docker chapter on its own.
   - Simulator details: `COPY /app/node_modules` measures 205 kB against the script's 41.6 MB; `npm install` does not rewrite `package-lock.json`.
   - Map: the tag chip's move animation and the faded build stage of multi-stage images.
   - A user who jumps to Act 4 or 5 does not see W1–W4 in the Wiki.
+
+## B9 — Volumes and backups (Act 6) (2026-12-06)
+
+- **Done:**
+  - **Script v0.10** (iteration 9): Acts 6–8 written out (D126–D165), checked against captures on Engine 29.10.1 inside an isolated Docker-in-Docker (`reference/capture-act6.sh`, `capture-act7.sh`, `capture-act8.sh`, `reference/outputs/act6-*`, `act7-*`, `act8-*`).
+  - **Simulator:**
+    - Shell redirections and stdin, created before the command runs.
+    - Per-exec TTY: stderr merged, CRLF, `cannot attach stdin…`.
+    - `[y/N]` prompts.
+    - staging-01 as a second host.
+    - Named, anonymous and bind volumes, with `.Mounts`.
+    - A MySQL model with the `mysql`/`mysqldump` clients and valid, empty and tainted dumps.
+    - `docker cp`.
+    - D165: a `build -t` over an existing tag removes the old image.
+  - **Content:**
+    - Act 6 complete (M6.1–M6.wiki), with the challenge's second wipe by Nico.
+    - Wiki W9–W11, and the Wiki edits made on a jump (D127).
+    - Scenario tests.
+  - **Desktop:**
+    - staging-01 runs as a second server: shared clock, saved apart, with its story effects.
+    - The engine sees both servers and the Terminal's host.
+    - A `[y/N]` question is drawn as the prompt; an answer the guide stops cancels it.
+  - **Map (Act 6):**
+    - A host switch (prod-01 · staging-01), revealed on the first `ssh staging-01`. The Map follows the Terminal's host unless the user picks the other one.
+    - staging-01 is discovered from scratch. Each host shows only its own discoveries (`eventsOn`).
+    - The storage shelf: anonymous volumes as "anónimo · xxxx", age badges after `volume inspect`, and dashed mount edges with the path inside (read-only binds say so).
+    - The ghost of yesterday's `lumen_dbdata` after M6.1's first answer.
+    - The server's files: `/srv/backups` and each dump with its size, empty ones greyed, and one "mysqldump" arrow to the newest. A dump left inside a container gets a red chip.
+    - The restore test's "restaurado" arrow and the "pedidos: N" counts.
+    - The host frame takes in the files and volumes.
+  - **Browser:** `staging.lumen.example`, the same store with a STAGING strip, served by staging-01's containers.
+  - **Playground milestones (D126):** the Playground opens at the furthest milestone completed: Act 3's end, or Act 5's (Thursday 15:30, the v2 on `d2f6b18`, Manual up to Act 5, Wiki W1–W8, Acts 4 and 5's Map). A save from an earlier milestone is kept, with Primer Día's "Hay un Playground más nuevo" strip, until «Reiniciar el servidor», which moves the clock to the new milestone's day.
+  - **Last logins:** `ssh prod-01` now shows the previous session of each act (Acts 4–6 used to show Monday's).
+  - **Tests:** 1121 in total.
+- **Decisions (and why):**
+  - **The staging store's requests stay out of the engine's events:** those are prod-01's (the Map's traffic, missions that read the store's logs). staging-01's own logs still get the lines.
+  - **One "mysqldump" arrow, to the newest dump:** with an arrow per dump, the Map filled with crossing lines; the older dumps came the same way.
+  - **The saved Playground keeps its milestone in the save's `act` field** (0 from before milestones reads as Act 3's).
+- **Pending:**
+  - The writable "capa de escritura" slab on container boxes (optional in the script).
+  - Captures that need a real Ubuntu host (C6-14, C8-01, C8-04, C8-05, C8-09, C8-10, C8-14).
+  - From B8: the tag move animation.

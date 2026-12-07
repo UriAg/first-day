@@ -16,12 +16,26 @@ export class Io {
     this.write('stderr', text);
   }
 
-  /** `at`: simulated time the text appears (see `OutputChunk.at`). */
-  write(stream: OutputChunk['stream'], text: string, at?: number): void {
+  /**
+   * `at`: simulated time the text appears (see `OutputChunk.at`). `bytes`: what the text stands
+   * for, if it is a shorter stand-in (see `OutputChunk.bytes`).
+   */
+  write(stream: OutputChunk['stream'], text: string, at?: number, bytes?: number): void {
     if (text === '') return;
     const last = this.chunks[this.chunks.length - 1];
-    if (last?.stream === stream && last.at === at) last.text += text;
-    else this.chunks.push(at === undefined ? { stream, text } : { stream, text, at });
+    if (
+      last?.stream === stream &&
+      last.at === at &&
+      bytes === undefined &&
+      last.bytes === undefined
+    ) {
+      last.text += text;
+      return;
+    }
+    const chunk: OutputChunk = { stream, text };
+    if (at !== undefined) chunk.at = at;
+    if (bytes !== undefined) chunk.bytes = bytes;
+    this.chunks.push(chunk);
   }
 
   text(stream: OutputChunk['stream']): string {
@@ -41,6 +55,10 @@ export interface CommandContext {
   /** false if stderr goes into a pipe (`2>&1 |`). */
   stderrIsTTY: boolean;
   externals: Readonly<Record<string, ExternalCommand>>;
+  /** The line runs without any terminal (`ssh host cmd`, `docker exec` without `-t`). */
+  noTerminal?: boolean;
+  /** The answer typed to a question the command asked before (see `ExternalContext.answer`). */
+  answer?: string;
 }
 
 export interface CommandOutcome {

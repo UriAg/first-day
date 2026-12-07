@@ -7,14 +7,21 @@ import {
   createShell,
   execute,
   lookup,
+  nodeAt,
+  putNode,
   simulatorMessage,
   type ExternalCommand,
+  type OutputChunk,
   type ShellState,
+  type VirtualFS,
 } from '../shell';
 import { flagBool, flagValue, flagValues, parseFlags, type CommandSpec } from './args';
 import { shortId } from './format';
 import type { DockerCommand, ExecSession } from './output';
+import { advanceWorldEvents } from './clock';
+import { captureWrites, containerView } from './container-fs';
 import { bindContext } from './context';
+import { mysqlCli, mysqldumpCli } from './mysql-cli';
 import { redisCli } from './redis';
 import type {
   Behaviors,
@@ -57,7 +64,11 @@ function execUser(value: string | undefined, container: Container): string {
   return name === '0' ? 'root' : name === '1000' ? 'node' : name;
 }
 
-export function containerShell(world: DockerWorld, session: ExecSession): ShellState | undefined {
+export function containerShell(
+  world: DockerWorld,
+  session: ExecSession,
+  host?: VirtualFS,
+): ShellState | undefined {
   const container = world.containers.find((c) => c.id === session.containerId);
   if (!container) return undefined;
   const image = imageOf(world, container);
@@ -74,14 +85,46 @@ export function containerShell(world: DockerWorld, session: ExecSession): ShellS
     host: shortId(container.id),
     home,
     cwd: session.workdir,
-    fs: createFS(rootfs.files, [...(rootfs.dirs ?? []), session.workdir], rootfs.meta),
+    fs: createFS({}, []),
     env: { HOME: home, ...env },
   });
   // Alpine's tools are BusyBox's (`ls -l` columns); `now` dates old files with their year.
+  return withContainerFiles(
+    {
+      ...state,
+      name: 'sh',
+      ...(rootfs.shell === 'busybox' ? { toolset: 'busybox' as const } : {}),
+    },
+    world,
+    container,
+    host,
+    session.workdir,
+  );
+}
+
+/**
+ * The container's files as its processes see them now (image, writable layer, mounts), with the
+ * read-only and managed paths. Recomputed for every line: other processes (a restore, MySQL's
+ * init) change what is under the mounts.
+ */
+function withContainerFiles(
+  state: ShellState,
+  world: DockerWorld,
+  container: Container,
+  host: VirtualFS | undefined,
+  workdir?: string,
+): ShellState {
+  const view = containerView(world, container, host);
+  let fs = view.fs;
+  // The working directory exists in the process's view (Docker creates it).
+  if (workdir !== undefined && !nodeAt(fs, workdir))
+    fs = putNode(fs, workdir, { kind: 'dir', children: {} });
   return {
     ...state,
+    fs,
+    readOnly: view.readOnly,
+    managed: view.managed,
     now: world.now,
-    ...(rootfs.shell === 'busybox' ? { toolset: 'busybox' as const } : {}),
   };
 }
 
@@ -184,17 +227,32 @@ function processEnv(container: Container, user: string, extra: string[]): string
 
 export interface ContainerRun {
   world: DockerWorld;
-  output: { stream: 'stdout' | 'stderr'; text: string }[];
+  output: OutputChunk[];
   exitCode: number;
   events: SimEvent[];
   /** The line ran `exit`: the session ends. */
   exited?: boolean;
   clear?: boolean;
+  /** The host's files, if a writable bind mount changed them. */
+  host?: VirtualFS;
+}
+
+/** How a line runs inside a container. */
+export interface ContainerIo {
+  /** The process's stdin: `null` the terminal (default), a text (`exec -i … < file`), `''` none. */
+  stdin?: string | null;
+  /** A TTY is allocated (`-t`, an `exec -it` session). Default true. */
+  tty?: boolean;
+  /** The host's files, for bind mounts. */
+  host?: VirtualFS;
 }
 
 /**
- * Runs a shell line inside a container: the generic shell over the image filesystem, with `curl`
- * and `exit` as externals. Only the binaries the image has can run.
+ * Runs a shell line inside a container: the generic shell over the container's files (image,
+ * writable layer and mounts; see `container-fs.ts`), with `curl`, `redis-cli`, `mysql`,
+ * `mysqldump` and `exit` as externals. Only the binaries the image has can run. What the line
+ * writes lands in a volume, a writable bind mount (the host) or the container's layer; programs
+ * that take time (a dump, a restore) advance the world's clock.
  */
 export function runInContainer(
   world: DockerWorld,
@@ -202,20 +260,50 @@ export function runInContainer(
   session: ExecSession,
   state: ShellState,
   line: string,
-  tty = true,
+  io: ContainerIo = {},
 ): ContainerRun & { state: ShellState } {
   let current = world;
   const events: SimEvent[] = [];
   let exited = false;
+  let duration = 0;
   const container = world.containers.find((c) => c.id === session.containerId);
   const binaries = new Set(container ? (imageOf(world, container)?.rootfs.binaries ?? []) : []);
+  const notFound = (name: string, shellState: ShellState) => ({
+    state: shellState,
+    stdout: '',
+    stderr: `sh: ${name}: not found\n`,
+    exitCode: 127,
+  });
+
+  const mysqlProgram =
+    (name: 'mysql' | 'mysqldump'): ExternalCommand =>
+    (args, stdin, shellState, context) => {
+      const self = current.containers.find((c) => c.id === session.containerId);
+      if (!self || !binaries.has(name)) return notFound(name, shellState);
+      const client = {
+        world: current,
+        behaviors,
+        self,
+        stdin: context.stdinIsTTY ? null : stdin,
+        tty: context.stdoutIsTTY,
+      };
+      const result = name === 'mysql' ? mysqlCli(args, client) : mysqldumpCli(args, client);
+      current = result.world;
+      events.push(...result.events);
+      duration += result.duration;
+      return {
+        state: shellState,
+        stdout: '',
+        stderr: '',
+        exitCode: result.exitCode,
+        output: result.output,
+      };
+    };
 
   const externals: Record<string, ExternalCommand> = {
     curl: (args, _stdin, shellState) => {
       const self = current.containers.find((c) => c.id === session.containerId);
-      if (!self || !binaries.has('curl')) {
-        return { state: shellState, stdout: '', stderr: 'sh: curl: not found\n', exitCode: 127 };
-      }
+      if (!self || !binaries.has('curl')) return notFound('curl', shellState);
       const result = curl(args, (host, port, req) =>
         httpRequest(current, behaviors, self, host, port, req),
       );
@@ -230,16 +318,9 @@ export function runInContainer(
     },
     'redis-cli': (args, _stdin, shellState, context) => {
       const self = current.containers.find((c) => c.id === session.containerId);
-      if (!self || !binaries.has('redis-cli')) {
-        return {
-          state: shellState,
-          stdout: '',
-          stderr: 'sh: redis-cli: not found\n',
-          exitCode: 127,
-        };
-      }
+      if (!self || !binaries.has('redis-cli')) return notFound('redis-cli', shellState);
       // redis-cli formats its replies for a terminal only when its stdout is one.
-      const result = redisCli(current, behaviors, self, args, tty && context.stdoutIsTTY);
+      const result = redisCli(current, behaviors, self, args, context.stdoutIsTTY);
       current = result.world;
       return {
         state: shellState,
@@ -248,14 +329,16 @@ export function runInContainer(
         exitCode: result.exitCode,
       };
     },
+    mysql: mysqlProgram('mysql'),
+    mysqldump: mysqlProgram('mysqldump'),
     npm: (args, _stdin, shellState) =>
       binaries.has('npm')
         ? { state: shellState, ...npm(args, shellState) }
-        : { state: shellState, stdout: '', stderr: 'sh: npm: not found\n', exitCode: 127 },
+        : notFound('npm', shellState),
     node: (args, _stdin, shellState) =>
       binaries.has('node')
         ? { state: shellState, ...node(args, shellState) }
-        : { state: shellState, stdout: '', stderr: 'sh: node: not found\n', exitCode: 127 },
+        : notFound('node', shellState),
     exit: (args, _stdin, shellState) => {
       exited = true;
       const code = Number.parseInt(args[0] ?? '0', 10);
@@ -263,13 +346,25 @@ export function runInContainer(
     },
   };
 
-  const result = execute(line, state, externals);
+  const before = container ? withContainerFiles(state, world, container, io.host) : state;
+  const result = execute(line, before, externals, {
+    stdin: io.stdin === undefined ? null : io.stdin,
+    tty: io.tty ?? true,
+  });
+  const written = captureWrites(current, session.containerId, before.fs, result.state.fs, io.host);
+  current = written.world;
+  if (duration > 0) {
+    const advanced = advanceWorldEvents(current, behaviors, duration);
+    current = advanced.world;
+    events.push(...advanced.events);
+  }
   return {
     world: current,
     state: result.state,
     output: result.output ?? [],
     exitCode: result.exitCode,
     events,
+    ...(written.host && written.host !== io.host ? { host: written.host } : {}),
     ...(exited ? { exited } : {}),
     ...(result.clear ? { clear: true } : {}),
   };
@@ -331,9 +426,9 @@ export const exec: DockerCommand = (args, env, out) => {
   const interactive = flagBool(flags, 'interactive');
   const tty = flagBool(flags, 'tty');
   // The CLI only checks the terminal when it attaches stdin to a TTY (`-it`); `-t` alone works
-  // from a script (act3-32).
+  // from a script (act3-32) and with a redirected stdin (it is just not attached).
   if (tty && interactive && !env.context.stdinIsTTY) {
-    out.err('the input device is not a TTY\n');
+    out.err(STDIN_NOT_A_TERMINAL);
     return 1;
   }
 
@@ -358,8 +453,11 @@ export const exec: DockerCommand = (args, env, out) => {
     workdir,
     env: processEnv(container, user, flagValues(flags, 'env')),
   };
-  const state = containerShell(world, session);
+  const state = containerShell(world, session, env.shell.fs);
   if (!state) return 1;
+  // `-i` attaches the host's stdin (a terminal, a file, a pipe); without it the process reads
+  // nothing (act6-20).
+  const stdin = interactive ? (env.context.stdinIsTTY ? null : env.stdin) : '';
 
   if (SHELLS.has(program)) {
     const cIndex = argv.indexOf('-c');
@@ -379,6 +477,10 @@ export const exec: DockerCommand = (args, env, out) => {
       out.session = session;
       return 0;
     }
+    if (interactive && stdin !== null) {
+      // `docker exec -i c sh < script.sh`: the shell runs what it reads.
+      return runLine(stdin);
+    }
     if (interactive || tty) {
       out.err(
         simulatorMessage(
@@ -393,20 +495,40 @@ export const exec: DockerCommand = (args, env, out) => {
   return runLine(quoteArgv(argv));
 
   function runLine(line: string): number {
-    const result = runInContainer(
-      out.world,
-      env.behaviors,
-      session,
-      state as ShellState,
-      line,
+    const result = runInContainer(out.world, env.behaviors, session, state as ShellState, line, {
+      stdin: SHELLS.has(program) && argv.indexOf('-c') === -1 ? '' : stdin,
       tty,
-    );
+      host: out.fs ?? env.shell.fs,
+    });
     out.world = result.world;
     out.events.push(...result.events);
-    for (const chunk of result.output) out.write(chunk.stream, chunk.text);
+    if (result.host) out.fs = result.host;
+    for (const chunk of result.output) {
+      if (!tty) {
+        out.write(chunk.stream, chunk.text, undefined, chunk.bytes);
+        continue;
+      }
+      // With a TTY both streams go to the terminal device: the host gets them merged on stdout,
+      // with the terminal's CRLF line endings (act6-11). On a screen they look the same.
+      if (env.context.stdoutIsTTY) {
+        out.write('stdout', chunk.text, undefined, chunk.bytes);
+        continue;
+      }
+      const newlines = chunk.text.split('\n').length - 1;
+      out.write(
+        'stdout',
+        chunk.text.replace(/\r?\n/g, '\r\n'),
+        undefined,
+        chunk.bytes === undefined ? undefined : chunk.bytes + newlines,
+      );
+    }
     return result.exitCode;
   }
 };
+
+/** The CLI's check before attaching a stdin that is not a terminal to a TTY (act6-13, act6-21). */
+export const STDIN_NOT_A_TERMINAL =
+  'cannot attach stdin to a TTY-enabled container because stdin is not a terminal\n';
 
 // --- HTTP between containers ---
 

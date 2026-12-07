@@ -72,3 +72,23 @@ export function visits(from: number, to: number): Visit[] {
 export function orderNumber(time: number): number {
   return 10_000 + Math.floor((time - Date.UTC(2025, 10, 1)) / (17 * MINUTE));
 }
+
+// script gap: section 9 says `lumen.orders` "grows by one about every 2 minutes with the store's
+// deterministic traffic (the same purchases that feed queue:emails since Act 3)", but the visits
+// above give far fewer checkouts. The orders are a schedule of their own, one every 2 minutes, 90 s
+// into each slot (18342 at 09:30 gives 18347 by 09:41:07, as section 9 says); they only reach the
+// database (the email queue keeps its own counts from Act 3).
+const ORDER_EVERY = 2 * MINUTE;
+const ORDER_OFFSET = 90_000;
+
+/** Orders of the schedule placed at or before `t` (an absolute count, for differences). */
+export const ordersPlaced = (t: number): number => Math.floor((t - ORDER_OFFSET) / ORDER_EVERY);
+
+/** The times orders arrive in [from, to). */
+export function orderTimes(from: number, to: number): number[] {
+  const times: number[] = [];
+  for (let k = ordersPlaced(from - 1) + 1; k * ORDER_EVERY + ORDER_OFFSET < to; k++) {
+    times.push(k * ORDER_EVERY + ORDER_OFFSET);
+  }
+  return times;
+}

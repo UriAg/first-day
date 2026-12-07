@@ -64,7 +64,8 @@ describe('Act 4 on the Map', () => {
   });
 
   it('an image left with no tag keeps its box, "sin nombre"', () => {
-    const play = playAll(reach4('M4.2'), ['docker build -t lumen-api:b81e4d7 .']);
+    // A build without -t (D165: a build with -t removes the image it takes the tag from).
+    const play = playAll(reach4('M4.2'), ['docker build .']);
     const untagged = map(play).nodes.filter((n) => n.kind === 'image' && n.label === 'sin nombre');
     expect(untagged.length).toBe(1);
   });

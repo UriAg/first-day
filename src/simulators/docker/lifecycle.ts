@@ -41,7 +41,7 @@ function lifecycle(def: Lifecycle): DockerCommand {
       return argsError(out, def.spec.path, 'at least 1 argument', def.usage);
     }
     const step = def.step(flags);
-    const tl = new Timeline(out.world, env.behaviors);
+    const tl = new Timeline(out.world, env.behaviors, env.shell.fs);
     const errors: string[] = [];
     const failed: string[] = [];
     const refs = [...flags.operands];
@@ -149,7 +149,8 @@ export const rm: DockerCommand = lifecycle({
     }
     // -f kills it (SIGKILL, no grace period) and removes it.
     if (running) tl.kill(c.id);
-    tl.remove(c.id);
+    // -v: its anonymous volumes go too (never a named one).
+    tl.remove(c.id, flagBool(flags, 'volumes'));
     done();
   },
 });

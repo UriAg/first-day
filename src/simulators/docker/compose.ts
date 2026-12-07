@@ -15,7 +15,7 @@ import {
   resolveCompose,
   type ComposeOptions,
 } from './commands';
-import { exec } from './exec';
+import { STDIN_NOT_A_TERMINAL, exec } from './exec';
 import type { CommandEnv, DockerCommand, Out } from './output';
 import type { Container } from './types';
 
@@ -162,7 +162,13 @@ export function composeExec(options: ComposeOptions): DockerCommand {
       out.err(`service "${service}" is not running\n`);
       return 1;
     }
-    const tty = !flagBool(flags, 'no-TTY') && env.context.stdoutIsTTY;
+    // Compose allocates a TTY unless `-T` or its stdout is not a terminal (D161).
+    const tty = !flagBool(flags, 'no-TTY') && env.tty && env.context.stdoutIsTTY;
+    if (tty && !flagBool(flags, 'detach') && !env.context.stdinIsTTY) {
+      // The same check as `docker exec -it`, but Compose ends with 0 (act6-13).
+      out.err(STDIN_NOT_A_TERMINAL);
+      return 0;
+    }
     const forwarded = [
       ...(flagBool(flags, 'detach') ? ['-d'] : tty ? ['-it'] : ['-i']),
       ...(flagValue(flags, 'user') ? ['-u', flagValue(flags, 'user') ?? ''] : []),
@@ -456,14 +462,25 @@ export function normalizeService(service: YamlMap, projectDir: string): YamlMap 
         break;
       case 'volumes':
         out[key] = asList(value).map((v) => {
-          const [source = '', target = ''] = String(v).split(':');
+          if (typeof v !== 'string') return v;
+          const parts = v.split(':');
+          // `- /data`: only a path inside, an anonymous volume.
+          if (parts.length === 1) return { type: 'volume', target: v, volume: {} };
+          const [source = '', target = '', mode = ''] = parts;
+          const readOnly = mode.split(',').includes('ro') ? { read_only: 'true' } : {};
           if (source.startsWith('.') || source.startsWith('/')) {
             const abs = source.startsWith('/')
               ? source
-              : `${projectDir}/${source.replace(/^\.\//, '')}`;
-            return { type: 'bind', source: abs, target, bind: { create_host_path: 'true' } };
+              : `${projectDir}/${source.replace(/^\.\/?/, '')}`.replace(/\/$/, '');
+            return {
+              type: 'bind',
+              source: abs,
+              target,
+              ...readOnly,
+              bind: { create_host_path: 'true' },
+            };
           }
-          return { type: 'volume', source, target, volume: {} };
+          return { type: 'volume', source, target, ...readOnly, volume: {} };
         });
         break;
       default:

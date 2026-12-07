@@ -450,10 +450,12 @@ interface SystemMapProps {
   model: MapModel;
   /** Shown over the fog while nothing has been discovered. */
   emptyText: string;
+  /** More than one server (Act 6 on): which one the Map draws, and how to pick another. */
+  hosts?: { options: { id: string; label: string }[]; value: string; onPick: (id: string) => void };
 }
 
 /** The live diagram of the system: what has not been discovered yet stays in the fog. */
-export function SystemMap({ model, emptyText }: SystemMapProps) {
+export function SystemMap({ model, emptyText, hosts }: SystemMapProps) {
   const [picked, setPicked] = useState<string | null>(null);
   const highlighted = new Set(model.legend?.items.find((i) => i.id === picked)?.nodes ?? []);
   const highlightKey = [...highlighted].join(',');
@@ -534,6 +536,21 @@ export function SystemMap({ model, emptyText }: SystemMapProps) {
 
   return (
     <div className="system-map" role="img" aria-label="Mapa del sistema">
+      {hosts && hosts.options.length > 1 && (
+        <div className="system-map__legend" role="group" aria-label="Servidor">
+          <span className="system-map__legend-key">servidor:</span>
+          {hosts.options.map((o) => (
+            <button
+              key={o.id}
+              type="button"
+              aria-pressed={hosts.value === o.id}
+              onClick={() => hosts.onPick(o.id)}
+            >
+              {o.label}
+            </button>
+          ))}
+        </div>
+      )}
       {model.legend && (
         <div className="system-map__legend" role="group" aria-label={model.legend.title}>
           <strong>{model.legend.title}</strong>

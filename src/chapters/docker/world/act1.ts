@@ -24,8 +24,9 @@ import {
   composeContainer,
   imageId,
   lumenNetwork,
-  lumenVolume,
+  envVars,
 } from './base';
+import { passwordsOf, withVolumes } from './database';
 import { envFile } from './files';
 import { PROD01_HOST, REGISTRY } from './registry';
 
@@ -113,15 +114,16 @@ export function act1World(): DockerWorld {
     }),
   ];
 
-  return {
+  const world: DockerWorld = {
     now: ACT1_START,
     images: IMAGES,
     registry: REGISTRY,
     host: PROD01_HOST,
     containers,
     networks: [lumenNetwork()],
-    volumes: [lumenVolume()],
+    volumes: [],
   };
+  return withVolumes(world, containers, passwordsOf(envVars(envFile)));
 }
 
 export { imageId };

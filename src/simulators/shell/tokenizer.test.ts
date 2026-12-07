@@ -138,8 +138,9 @@ describe('tokenizer: bash syntax errors', () => {
 
 describe('tokenizer: unsupported features answer with an honest simulator message', () => {
   it.each([
-    ['echo hola >> out.txt', 'redirección'],
-    ['ls 2>/dev/null', 'redirección'],
+    ['cat << EOF', 'redirección'],
+    ['ls 3>/dev/null', 'redirección'],
+    ['ls >&3', 'redirección'],
     ['cat <<EOF', 'redirección'],
     ['ls || pwd', '||'],
     ['sleep 1 &', 'segundo plano'],

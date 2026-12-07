@@ -4,7 +4,7 @@ import { Catalog } from '../catalog/Catalog';
 import { companies } from '../companies';
 import { loadProgress } from '../engine';
 import type { CourseDesktops } from './courseDesktops';
-import { loadServer, PLAYGROUND_SLUG } from './serverState';
+import { loadPlayground, PLAYGROUND_SLUG } from './serverState';
 import { LoginScreen } from './LoginScreen';
 import { ClockContext, createSimClock } from './simClock';
 import { storage } from './storage';
@@ -61,7 +61,7 @@ export function App({ desktops: given }: { desktops?: CourseDesktops } = {}) {
   const clock = useMemo(() => {
     if (!course || !desktop) return undefined;
     if (playground && desktop.playgroundStart !== undefined) {
-      const saved = loadServer(PLAYGROUND_SLUG, 0, Number.MAX_SAFE_INTEGER)?.world.now;
+      const saved = loadPlayground(PLAYGROUND_SLUG)?.world.now;
       return createSimClock(resumeAt(desktop.playgroundStart, saved));
     }
     return createSimClock(resumeAt(desktop.start, savedNow(course.slug)));

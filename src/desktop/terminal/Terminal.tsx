@@ -91,7 +91,13 @@ export function Terminal({
 
     const editor = new LineEditor();
     editor.completer = (before) => handlers.current.complete?.(before) ?? null;
-    const view = () => ({ prompt: handlers.current.prompt(), cols: term.cols });
+    // A command waiting for an answer (`[y/N]`) leaves its question unfinished on the line and no
+    // prompt: the question is drawn as the prompt, so the answer is typed right after it.
+    let question = '';
+    const view = () => {
+      const prompt = handlers.current.prompt();
+      return { prompt: prompt === '' ? question : prompt, cols: term.cols };
+    };
     if (banner) term.write(toCrlf(banner) + '\r\n');
     term.write(editor.render(view()));
 
@@ -137,9 +143,13 @@ export function Terminal({
               term.write('\x1b[H\x1b[2J');
             }
             const finish = (output: string) => {
+              question = '';
               if (output) {
                 const out = toCrlf(output);
-                term.write(endsLine(out) ? out : out + '\r\n');
+                if (!endsLine(out) && handlers.current.prompt() === '') {
+                  question = out.slice(out.lastIndexOf('\n') + 1);
+                  term.write(out.slice(0, out.length - question.length));
+                } else term.write(endsLine(out) ? out : out + '\r\n');
               }
               if (!isBusy() && !result.close) term.write(editor.render(view()));
             };

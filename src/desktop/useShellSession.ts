@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react';
-import { createMachine } from '../simulators/docker';
+import { cancelQuestion, createMachine, pendingQuestion } from '../simulators/docker';
 import { createFS, createShell, type NodeMeta } from '../simulators/shell';
 import {
   complete as completeLine,
@@ -10,6 +10,9 @@ import {
   poll,
   prompt as workstationPrompt,
   run as runWorkstation,
+  activeMachine,
+  withMachine,
+  type RemoteHost,
   type SshServer,
   type Workstation,
   type WorkstationEvent,
@@ -49,6 +52,44 @@ export interface ShellSessionOptions {
    * mission guard stopped it; the explanation arrives through the chat), or null.
    */
   stop?: (line: string) => string | null;
+  /**
+   * Other servers the notebook reaches (staging-01 from Act 6): each one's starting machine and
+   * the shared `DockerServer` that holds its current world and disk. Read on every line, so a
+   * server that appears later (a new act) is reachable from terminals already open.
+   */
+  others?: () => OtherServer[];
+  /** The workstation after each line (the engine reads which server the Terminal is on). */
+  onWorkstation?: (ws: Workstation) => void;
+}
+
+export interface OtherServer {
+  host: RemoteHost;
+  docker: DockerServer;
+}
+
+/**
+ * The workstation with every server's current world and disk: prod-01's from `server`, the
+ * others' from theirs. A server in `others` the workstation did not have yet is added.
+ */
+export function withServers(
+  ws: Workstation,
+  server: DockerServer,
+  others: readonly OtherServer[],
+): Workstation {
+  const remote = {
+    ...ws.remote,
+    world: server.world,
+    host: { ...ws.remote.host, fs: server.files },
+  };
+  const hosts = others.map(({ host, docker }) => {
+    const known = ws.others?.find((o) => o.server.hostname === host.server.hostname) ?? host;
+    const machine = known.machine;
+    return {
+      ...known,
+      machine: { ...machine, world: docker.world, host: { ...machine.host, fs: docker.files } },
+    };
+  });
+  return { ...ws, remote, ...(hosts.length > 0 ? { others: hosts } : {}) };
 }
 
 const USER = 'dev';
@@ -88,34 +129,49 @@ export function useShellSession({
   onEvents,
   onOutput,
   stop,
+  others,
+  onWorkstation,
 }: ShellSessionOptions) {
-  const listeners = useRef({ onEvents, onOutput, stop });
+  const listeners = useRef({ onEvents, onOutput, stop, others, onWorkstation });
   useEffect(() => {
-    listeners.current = { onEvents, onOutput, stop };
-  }, [onEvents, onOutput, stop]);
+    listeners.current = { onEvents, onOutput, stop, others, onWorkstation };
+  }, [onEvents, onOutput, stop, others, onWorkstation]);
 
   const ref = useRef<Workstation | null>(null);
   ref.current ??= createWorkstation(
     shellOf(local),
-    createMachine(shellOf(remote), server.world, server.behaviors, server.hooks),
+    // The servers are Ubuntu: `dev`'s umask is 002 (a redirection's new file is -rw-rw-r--).
+    createMachine(
+      { ...shellOf(remote), umask: '002' },
+      server.world,
+      server.behaviors,
+      server.hooks,
+    ),
     ssh.server,
     ssh.lastLogin,
     ssh.address,
   );
 
   /** The workstation with the server's current world and disk (shared by every Terminal). */
-  const current = useCallback((): Workstation => {
-    const ws = ref.current as Workstation;
-    return {
-      ...ws,
-      remote: { ...ws.remote, world: server.world, host: { ...ws.remote.host, fs: server.files } },
-    };
-  }, [server]);
+  const current = useCallback(
+    (): Workstation =>
+      withServers(ref.current as Workstation, server, listeners.current.others?.() ?? []),
+    [server],
+  );
   const store = useCallback(
     (next: Workstation) => {
       server.replaceWorld(next.remote.world);
       server.replaceFiles(next.remote.host.fs);
+      for (const { host, docker } of listeners.current.others?.() ?? []) {
+        const machine = next.others?.find(
+          (o) => o.server.hostname === host.server.hostname,
+        )?.machine;
+        if (!machine) continue;
+        docker.replaceWorld(machine.world);
+        docker.replaceFiles(machine.host.fs);
+      }
       ref.current = next;
+      listeners.current.onWorkstation?.(next);
     },
     [server],
   );
@@ -147,7 +203,15 @@ export function useShellSession({
   const run = useCallback(
     (line: string, columns: number): TerminalRunResult => {
       const stopped = line.trim() === '' ? null : (listeners.current.stop?.(line) ?? null);
-      if (stopped !== null) return { output: stopped };
+      if (stopped !== null) {
+        // A stopped answer to a `[y/N]` question: the question ends without it.
+        const ws = current();
+        const machine = ws.connected ? activeMachine(ws) : undefined;
+        if (machine && pendingQuestion(machine)) {
+          store(withMachine(ws, ws.at ?? ws.server.hostname, cancelQuestion(machine)));
+        }
+        return { output: stopped };
+      }
       const ws = current();
       // `ls` lays out its columns by the real terminal width, like in bash.
       const withColumns = (env: Record<string, string>) => ({ ...env, COLUMNS: String(columns) });
@@ -158,7 +222,7 @@ export function useShellSession({
       };
       return toTerminal(runWorkstation(sized, line), line);
     },
-    [current, toTerminal],
+    [current, store, toTerminal],
   );
 
   const interrupt = useCallback(() => store(interruptWorkstation(current())), [current, store]);

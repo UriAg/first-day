@@ -2,9 +2,13 @@
  * The `AppContext` an app gets in each hook (start, tick, HTTP, usage): the same tools
  * everywhere, all changing one current world (`cell.world`) that the caller reads back.
  */
+import { nodeAt, type VirtualFS } from '../shell';
+import { containerView } from './container-fs';
 import { appendLogs, httpRequest } from './exec';
+import { mysqlClient, mysqlStoreKey, servesMysql } from './mysql';
 import { connectRedis } from './redis';
 import type { AppContext, Behaviors, Container, DockerWorld, LogLine, SimEvent } from './types';
+import { resolveHost } from './world';
 
 export interface WorldCell {
   world: DockerWorld;
@@ -37,7 +41,8 @@ function updateProcess(
 
 /**
  * A context for `container` over `cell`. `time` is when a line is logged by default; `events`
- * collects what the app's own requests cause (HTTP to other containers).
+ * collects what the app's own requests cause (HTTP to other containers). `host`: the host's
+ * files, for what the container reads through a bind mount.
  */
 export function bindContext(
   cell: WorldCell,
@@ -45,6 +50,7 @@ export function bindContext(
   container: Container,
   time: () => number,
   events?: SimEvent[],
+  host?: VirtualFS,
 ): BoundContext {
   const pending: { id: string; line: LogLine }[] = [];
   const flush = () => {
@@ -78,6 +84,29 @@ export function bindContext(
         host,
         port,
       );
+    },
+    mysql(host) {
+      flush();
+      const target = resolveHost(cell.world, self(), host);
+      const behavior = target?.behavior ? behaviors[target.behavior] : undefined;
+      const key = target ? mysqlStoreKey(target) : undefined;
+      if (!target || key === undefined) return null;
+      if (!servesMysql(cell.world, target, behavior?.datastore === 'mysql')) return null;
+      return mysqlClient(
+        () => cell.world,
+        (w) => {
+          cell.world = w;
+        },
+        key,
+      );
+    },
+    readFile(path) {
+      const node = nodeAt(containerView(cell.world, self(), host).fs, path);
+      return node?.kind === 'file' ? node.content : undefined;
+    },
+    list(path) {
+      const node = nodeAt(containerView(cell.world, self(), host).fs, path);
+      return node?.kind === 'dir' ? Object.keys(node.children).sort() : [];
     },
     setMemory(points) {
       updateProcess(cell, container.id, (p) => ({

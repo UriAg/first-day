@@ -1,5 +1,5 @@
 /** What a docker command produces. Commands are pure: they return a new world. */
-import type { ExternalContext, OutputChunk, ShellState } from '../shell';
+import type { AskInfo, ExternalContext, OutputChunk, ShellState, VirtualFS } from '../shell';
 import type { BuildHooks } from './build';
 import type { WaitState } from './compose-wait';
 import type { Behaviors, DockerWorld, EntityKind, SimEvent } from './types';
@@ -67,6 +67,10 @@ export class Out {
   world: DockerWorld;
   stream?: LogStream;
   session?: ExecSession;
+  /** The command stopped at a `[y/N]` question: the next line typed answers it. */
+  asked?: AskInfo;
+  /** The host's files after the command (`docker cp`, a writable bind mount), if they changed. */
+  fs?: VirtualFS;
 
   constructor(world: DockerWorld) {
     this.world = world;
@@ -81,11 +85,22 @@ export class Out {
   }
 
   /** `at`: the simulated time the text appears, for commands that take time. */
-  write(stream: OutputChunk['stream'], text: string, at?: number): void {
+  write(stream: OutputChunk['stream'], text: string, at?: number, bytes?: number): void {
     if (text === '') return;
     const last = this.chunks[this.chunks.length - 1];
-    if (last?.stream === stream && last.at === at) last.text += text;
-    else this.chunks.push(at === undefined ? { stream, text } : { stream, text, at });
+    if (
+      bytes === undefined &&
+      last?.stream === stream &&
+      last.at === at &&
+      last.bytes === undefined
+    ) {
+      last.text += text;
+      return;
+    }
+    const chunk: OutputChunk = { stream, text };
+    if (at !== undefined) chunk.at = at;
+    if (bytes !== undefined) chunk.bytes = bytes;
+    this.chunks.push(chunk);
   }
 
   discovered(kind: EntityKind, id: string): void {

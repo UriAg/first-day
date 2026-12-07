@@ -4,6 +4,7 @@
  * simulators come in as `externals` in `execute`.
  */
 export type {
+  AskInfo,
   DirNode,
   ExternalCommand,
   ExternalContext,
@@ -11,12 +12,33 @@ export type {
   FsNode,
   NodeMeta,
   OutputChunk,
+  PendingInput,
   ShellResult,
   ShellState,
   VirtualFS,
 } from './types';
-export { DEFAULT_MTIME, createFS, lookup, normalizePath, removeNode, walk, writeFile } from './fs';
+export {
+  DEFAULT_MTIME,
+  baseName,
+  byteLength,
+  createFS,
+  lookup,
+  nodeAt,
+  normalizePath,
+  parentPath,
+  putNode,
+  removeNode,
+  walk,
+  writeFile,
+} from './fs';
 export { simulatorMessage, splitLines } from './command';
 export { completePath, finish, splitWords, type Completion } from './complete';
-export { BUILTIN_NAMES, createShell, execute, promptText, type CreateShellOptions } from './shell';
+export {
+  BUILTIN_NAMES,
+  createShell,
+  execute,
+  promptText,
+  type CreateShellOptions,
+  type ExecuteOptions,
+} from './shell';
 export { parse, tokenize } from './tokenizer';

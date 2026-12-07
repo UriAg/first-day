@@ -38,6 +38,23 @@ export const notebookFiles: Record<string, string> = {
   '/etc/hostname': `${NOTEBOOK_HOST}\n`,
 };
 
+/**
+ * The notebook in Act 6: the `staging-01` alias in `~/.ssh/config` (section 9, D129) and its host
+ * key. script gap: the script says the alias exists "since Act 4's day", but staging-01 is only a
+ * server of the world from Act 6 on, so earlier acts keep the file without it.
+ */
+export const notebookFilesWithStaging: Record<string, string> = {
+  ...notebookFiles,
+  '/home/dev/.ssh/config': `${sshConfig}
+Host staging-01
+    HostName staging-01.lumen.example
+    User dev
+    IdentityFile ~/.ssh/id_ed25519
+`,
+  '/home/dev/.ssh/known_hosts': `${knownHosts}staging-01.lumen.example ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDemoLumenStaging01HostKeyDeMentira000
+`,
+};
+
 export const notebookDirs: string[] = [
   '/home/dev/Escritorio',
   '/home/dev/Descargas',
@@ -82,10 +99,23 @@ const MONDAY_LOGIN = { time: Date.UTC(2025, 11, 8, 17, 46, 12), from: NOTEBOOK_A
 const TUESDAY_LOGIN = { time: Date.UTC(2025, 11, 9, 9, 20, 31), from: NOTEBOOK_ADDRESS };
 const WEDNESDAY_LOGIN = { time: Date.UTC(2025, 11, 10, 9, 0, 31), from: NOTEBOOK_ADDRESS };
 
+// script gap: nor the sessions of Thursday (Act 4 at 09:30, Act 5 at 14:00) or Lucía's at night
+// (the rotation, from the team's VPN, before Act 6).
+const THURSDAY_LOGIN = { time: Date.UTC(2025, 11, 11, 9, 30, 31), from: NOTEBOOK_ADDRESS };
+const THURSDAY_AFTERNOON_LOGIN = {
+  time: Date.UTC(2025, 11, 11, 14, 0, 31),
+  from: NOTEBOOK_ADDRESS,
+};
+const THURSDAY_NIGHT_LOGIN = { time: Date.UTC(2025, 11, 11, 22, 39, 48), from: '10.8.0.14' };
+
 /** What `ssh prod-01` shows as the last login when an act (or the Playground) starts. */
 export const lastLoginOf = (actId: string) => {
   if (actId === 'prologue' || actId === 'act1') return LAST_LOGIN;
+  if (actId === 'act2') return MONDAY_LOGIN;
   if (actId === 'act3') return TUESDAY_LOGIN;
-  if (actId === 'playground') return WEDNESDAY_LOGIN;
+  if (actId === 'playground' || actId === 'act4') return WEDNESDAY_LOGIN;
+  if (actId === 'act5') return THURSDAY_LOGIN;
+  if (actId === 'playground-act5') return THURSDAY_AFTERNOON_LOGIN;
+  if (actId === 'act6') return THURSDAY_NIGHT_LOGIN;
   return MONDAY_LOGIN;
 };

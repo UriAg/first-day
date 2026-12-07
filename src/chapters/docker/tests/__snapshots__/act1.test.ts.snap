@@ -5,8 +5,8 @@ exports[`M1.1 — ¿Qué hay corriendo? > docker ps lists the 5 running services
 50ca56d46db0   lumen-web:4f2a91c   "/docker-entrypoint.…"   2 days ago    Up 2 days             0.0.0.0:80->80/tcp, [::]:80->80/tcp   lumen-web
 9fc3b88489dc   lumen-api:4f2a91c   "docker-entrypoint.s…"   2 days ago    Up 2 days             3000/tcp                              lumen-worker
 fcfef2c61214   lumen-api:4f2a91c   "docker-entrypoint.s…"   2 days ago    Up 2 days (healthy)   3000/tcp                              lumen-api
-ae6236247376   redis:7.2           "docker-entrypoint.s…"   3 weeks ago   Up 3 weeks            6379/tcp                              lumen-redis
-f8c6c8e0879e   mysql:8.0           "docker-entrypoint.s…"   3 weeks ago   Up 3 weeks            3306/tcp, 33060/tcp                   lumen-db
+57eb573e3067   redis:7.2           "docker-entrypoint.s…"   3 weeks ago   Up 3 weeks            6379/tcp                              lumen-redis
+90baa85aad9b   mysql:8.0           "docker-entrypoint.s…"   3 weeks ago   Up 3 weeks            3306/tcp, 33060/tcp                   lumen-db
 "
 `;
 
@@ -16,8 +16,8 @@ exports[`M1.2 — ¿Hay algo que no esté corriendo? > docker ps -a shows lumen-
 9fc3b88489dc   lumen-api:4f2a91c   "docker-entrypoint.s…"   2 days ago    Up 2 days               3000/tcp                              lumen-worker
 fcfef2c61214   lumen-api:4f2a91c   "docker-entrypoint.s…"   2 days ago    Up 2 days (healthy)     3000/tcp                              lumen-api
 c8b41a60b2f4   lumen-api:4f2a91c   "docker-entrypoint.s…"   2 days ago    Exited (0) 2 days ago                                         lumen-migrations
-ae6236247376   redis:7.2           "docker-entrypoint.s…"   3 weeks ago   Up 3 weeks              6379/tcp                              lumen-redis
-f8c6c8e0879e   mysql:8.0           "docker-entrypoint.s…"   3 weeks ago   Up 3 weeks              3306/tcp, 33060/tcp                   lumen-db
+57eb573e3067   redis:7.2           "docker-entrypoint.s…"   3 weeks ago   Up 3 weeks              6379/tcp                              lumen-redis
+90baa85aad9b   mysql:8.0           "docker-entrypoint.s…"   3 weeks ago   Up 3 weeks              3306/tcp, 33060/tcp                   lumen-db
 "
 `;
 

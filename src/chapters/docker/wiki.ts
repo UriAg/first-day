@@ -30,13 +30,15 @@ interface WikiEditDef {
   anchor: string | string[];
   /** The new line. */
   line: string;
-  mode: 'replace' | 'after';
+  /** It replaces the anchor's line, goes after it, or goes before it (a new first bullet). */
+  mode: 'replace' | 'after' | 'before';
 }
 
 const SLOW_SERVICE = '| Un servicio se cuelga y no responde |';
 const MAILS = '| Algo raro con los mails';
 const W4_START = '| Un contenedor queda en `Restarting`';
 const W7_START = '| Deploy de la API |';
+const W8_START = '| Un deploy queda `unhealthy` |';
 
 /** The page's line that starts with `start`, with `from` replaced by `to` (W5 edits a sentence). */
 const editedLine = (start: string, from: string, to: string): string =>
@@ -93,12 +95,62 @@ export const WIKI_EDITS: Record<string, WikiEditDef> = {
     line: '| Un deploy queda `unhealthy` | Mirá rápido `docker logs`. Volvé al commit anterior: `API_TAG=<anterior> docker compose up -d --wait api worker` y después `API_TAG=<anterior>` en el `.env`. Recién ahí, investigá. |',
     mode: 'after',
   },
+  // Act 6's close (section 9, "Act close: the Wiki update").
+  'wiki.w9': {
+    anchor: '3. **Nunca `docker compose down` en prod**',
+    line: '3. **Nunca `docker compose down` en prod** sin coordinarlo: baja _todo_, incluida la base. Y **`down -v` en ningún server sin un backup**: `-v` borra los volúmenes, o sea, los datos.',
+    mode: 'replace',
+  },
+  // "New runbook rows as the table's last row" (D151).
+  'wiki.w10': {
+    anchor: [W8_START, W7_START, W4_START, MAILS],
+    line: '| Backup de la base | En prod-01: `docker exec lumen-db sh -c \'exec mysqldump --single-transaction -uroot -p"$MYSQL_ROOT_PASSWORD" --databases lumen\' > /srv/backups/lumen-<fecha>.sql` (sin `-t`). Mirá que no pese 0 (`ls -lh`) y que empiece con `-- MySQL dump`. Cada tanto, probá restaurarlo en un MySQL aparte (`docker run` + `docker exec -i … < archivo`) y borralo al terminar. |',
+    mode: 'after',
+  },
+  // "A new first bullet" of "Lo que todavía no tenemos".
+  'wiki.w11': {
+    anchor: '- **Alertas automáticas.**',
+    line: '- **Backups automáticos.** Por ahora son a mano (ver el runbook) y viven en `/srv/backups` de prod-01, o sea, en el mismo server: si se muere el disco, se mueren con él. Está en la lista, arriba de todo.',
+    mode: 'before',
+  },
 };
 
 export const WIKI_EFFECTS = Object.keys(WIKI_EDITS);
 
 /** The MVP close's edits (Act 3): the page as the Playground keeps it. */
 export const MVP_WIKI_EFFECTS = ['wiki.w1', 'wiki.w2', 'wiki.w3', 'wiki.w4'];
+
+/**
+ * The edits an act starts with when the user jumps straight to it (D127): every earlier act's
+ * close, at its canonical time (the MVP close at the Playground's Wednesday 09:30, Act 5's close
+ * at Thursday 15:30). The desktop adds the ones its transcript does not have.
+ */
+const CLOSES: { before: string[]; effects: string[]; at: number }[] = [
+  {
+    before: ['act4', 'act5', 'act6'],
+    effects: MVP_WIKI_EFFECTS,
+    at: Date.UTC(2025, 11, 10, 9, 30),
+  },
+  {
+    before: ['act6'],
+    effects: ['wiki.w5', 'wiki.w6', 'wiki.w7', 'wiki.w8'],
+    at: Date.UTC(2025, 11, 11, 15, 30),
+  },
+];
+
+export const canonicalWikiEdits = (actId: string): WikiEdit[] =>
+  CLOSES.filter((c) => c.before.includes(actId)).flatMap((c) =>
+    c.effects.map((effect) => ({ effect, at: c.at })),
+  );
+
+/**
+ * The edits to show: the act's canonical ones the transcript lacks (a jump), then the
+ * transcript's own, in order.
+ */
+export function wikiEditsFor(actId: string, made: readonly WikiEdit[]): WikiEdit[] {
+  const have = new Set(made.map((e) => e.effect));
+  return [...canonicalWikiEdits(actId).filter((e) => !have.has(e.effect)), ...made];
+}
 
 export const isWikiEffect = (effect: string): boolean => effect in WIKI_EDITS;
 
@@ -139,10 +191,9 @@ export function wikiSource(edits: readonly WikiEdit[], now: number, source = onb
     const anchor = anchors.find((a) => lines.some((l) => l.startsWith(a)));
     const at = anchor === undefined ? -1 : lines.findIndex((l) => l.startsWith(anchor));
     if (at === -1) continue;
-    lines =
-      def.mode === 'replace'
-        ? [...lines.slice(0, at), def.line, ...lines.slice(at + 1)]
-        : [...lines.slice(0, at + 1), def.line, ...lines.slice(at + 1)];
+    const keep = def.mode === 'replace' ? at + 1 : at + (def.mode === 'after' ? 1 : 0);
+    const head = def.mode === 'after' ? at + 1 : at;
+    lines = [...lines.slice(0, head), def.line, ...lines.slice(keep)];
   }
   const last = Math.max(...known.map((e) => e.at));
   return lines

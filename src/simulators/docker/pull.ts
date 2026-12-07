@@ -66,6 +66,26 @@ function plausibleTag(tag: string, known: string[]): boolean {
   return words.every((w) => VARIANTS.has(w.replace(/[\d.]+$/, '')));
 }
 
+/** Edit distance (with swaps of neighbours) of at most 2, and not the same name. */
+function typoOf(name: string, known: string): boolean {
+  if (name === known || Math.abs(name.length - known.length) > 2) return false;
+  const d: number[][] = Array.from({ length: name.length + 1 }, (_, i) =>
+    Array.from({ length: known.length + 1 }, (_, j) => (i === 0 ? j : j === 0 ? i : 0)),
+  );
+  for (let i = 1; i <= name.length; i++) {
+    for (let j = 1; j <= known.length; j++) {
+      const row = d[i] as number[];
+      const prev = d[i - 1] as number[];
+      const cost = name[i - 1] === known[j - 1] ? 0 : 1;
+      row[j] = Math.min((prev[j] ?? 0) + 1, (row[j - 1] ?? 0) + 1, (prev[j - 1] ?? 0) + cost);
+      if (i > 1 && j > 1 && name[i - 1] === known[j - 2] && name[i - 2] === known[j - 1]) {
+        row[j] = Math.min(row[j] ?? 0, ((d[i - 2] as number[])[j - 2] ?? 0) + 1);
+      }
+    }
+  }
+  return (d[name.length]?.[known.length] ?? Infinity) <= 2;
+}
+
 export type Lookup =
   { ok: true; image: Image } | { ok: false; error: string } | { ok: false; simulator: string };
 
@@ -107,6 +127,18 @@ export function lookupRegistry(world: DockerWorld, ref: string): Lookup {
   const repos = [
     ...new Set((world.registry ?? []).flatMap((i) => i.tags).map((t) => splitRef(t)[0])),
   ];
+  const local = world.images.flatMap((i) => i.tags).map((t) => splitRef(t)[0]);
+  if (
+    !repo.includes('/') &&
+    [...repos, ...local].some((known) => !known.includes('/') && typoOf(repo, known))
+  ) {
+    // A name without a namespace is an official image (`library/…`), and the official ones are
+    // few: a misspelling of one (`myslq`) surely does not exist (act6-25).
+    return {
+      ok: false,
+      error: `Error response from daemon: pull access denied for ${repo}, repository does not exist or may require 'docker login'`,
+    };
+  }
   return {
     ok: false,
     simulator: `${repo} no está en el registro simulado de este escenario${repos.length ? `: probá con ${repos.join(', ')}` : ''}`,
@@ -219,7 +251,7 @@ export const pullCommand: DockerCommand = (args, env, out) => {
   const ref = flags.operands[0] ?? '';
   const tagged = withTag(ref);
   const quiet = flagBool(flags, 'quiet');
-  const tl = new Timeline(out.world, env.behaviors);
+  const tl = new Timeline(out.world, env.behaviors, env.shell.fs);
   if (!quiet && tagged !== ref)
     out.write(
       'stdout',

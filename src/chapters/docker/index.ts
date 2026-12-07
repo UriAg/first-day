@@ -9,6 +9,7 @@ import { act2 } from './acts/act2';
 import { act3 } from './acts/act3';
 import { act4 } from './acts/act4';
 import { act5 } from './acts/act5';
+import { act6 } from './acts/act6';
 import { prologue } from './acts/prologue';
 import type { LumenEvent } from './events';
 import { dockerPlayground } from './playground';
@@ -20,7 +21,7 @@ export const dockerChapter: Chapter<DockerWorld, LumenEvent> = {
   title: 'Docker',
   // Reactions that wait (M2.3's nudges, the store being down) count the server's simulated time.
   clock: (world) => world.now,
-  acts: [prologue, act1, act2, act3, act4, act5],
+  acts: [prologue, act1, act2, act3, act4, act5, act6],
   playground: dockerPlayground,
 };
 
@@ -32,6 +33,7 @@ export {
   editedAgo,
   isWikiEffect,
   wikiEditLine,
+  wikiEditsFor,
   wikiSource,
   type WikiEdit,
 } from './wiki';
@@ -49,6 +51,12 @@ export {
   PLAYGROUND_INTRO,
   PLAYGROUND_RUN_ATTACHED,
   dockerPlayground,
+  dockerPlayground5,
+  newerPlayground,
+  playgroundAt,
+  playgroundMilestone,
+  type DockerPlayground,
+  type PlaygroundMilestone,
 } from './playground';
 export {
   lucia,
@@ -70,4 +78,4 @@ export {
 export { lumenBuildHooks } from './apps/build';
 
 /** The act that comes next in the script but is not implemented yet. */
-export const NEXT_ACT_SOON = 'Acto 6 — ¿Dónde están los pedidos?';
+export const NEXT_ACT_SOON = 'Acto 7 — El deploy que tiró prod';

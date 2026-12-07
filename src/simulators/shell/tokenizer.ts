@@ -1,6 +1,7 @@
 /**
  * Tokenizer and parser for a command line, with the bash syntax the simulator supports:
- * words, single and double quotes, `\`, `|`, `&&`, `;`, `~`, `$VAR` and `${VAR}`.
+ * words, single and double quotes, `\`, `|`, `&&`, `;`, `~`, `$VAR`, `${VAR}` and the usual
+ * redirections (`<`, `>`, `>>`, `2>`, `2>>`, `&>`, `&>>`, `2>&1`, `>&2`).
  *
  * What bash understands but the simulator does not yet (redirections, `||`, globs, subshells…)
  * is NOT interpreted some other way: parsing fails with an honest simulator message.
@@ -21,17 +22,22 @@ export interface Word {
 
 export type Operator = '|' | '&&' | ';';
 
-/** `2>&1`: the only redirection the simulator supports (stderr goes where stdout goes). */
+/** A redirection to or from a file: it takes the next word as its target. */
+export type FileRedirectOp = '<' | '>' | '>>' | '2>' | '2>>' | '&>' | '&>>';
+/** A descriptor copy: `2>&1` (stderr goes where stdout goes) or `>&2` (the other way). */
+export type DupRedirectOp = '2>&1' | '>&2';
+export type RedirectOp = FileRedirectOp | DupRedirectOp;
+
 export type Token =
   | { type: 'word'; word: Word }
   | { type: 'op'; op: Operator }
-  | { type: 'redirect'; redirect: '2>&1' | '<' | '>' };
+  | { type: 'redirect'; redirect: RedirectOp };
 
-/** `< file` (stdin from a file) or `> file` (stdout to a file), with its target word. */
-export interface Redirect {
-  op: '<' | '>';
-  target: Word;
-}
+/**
+ * A redirection, in the order written: bash applies them left to right before the command runs
+ * (`> f 2>&1` sends both to `f`; `2>&1 > f` sends stderr where stdout was before).
+ */
+export type Redirect = { op: FileRedirectOp; target: Word } | { op: DupRedirectOp };
 
 /** `NAME=value` before the command (or alone: a shell variable). */
 export interface Assignment {
@@ -41,7 +47,7 @@ export interface Assignment {
 
 export interface SimpleCommand {
   words: Word[];
-  /** `2>&1`: the command's stderr goes where its stdout goes (the pipe, if there is one). */
+  /** It has a `2>&1` (also listed in `redirects`, where its position matters). */
   mergeStderr?: boolean;
   /** Redirections in the order written: bash applies them left to right before running. */
   redirects?: Redirect[];
@@ -76,7 +82,8 @@ function syntaxError(token: string): ParseError {
 }
 
 const MSG = {
-  redirect: 'esa redirección todavía no está disponible; funcionan 2>&1 y < archivo',
+  redirect:
+    'esa redirección todavía no está disponible; funcionan <, >, >>, 2>, 2>>, &>, 2>&1 y >&2',
   loneRedirect: 'una redirección sin comando todavía no está disponible',
   or: 'el operador || todavía no está disponible; usá && o ;',
   background: 'ejecutar en segundo plano (&) todavía no está disponible',
@@ -283,31 +290,62 @@ function tokenizeOrThrow(line: string): Token[] {
 
     if (c === '`') fail(unsupported(MSG.subshell));
     if (c === '(' || c === ')') fail(unsupported(MSG.subshell));
-    if (c === '>' && isFdTwo(segments) && line.startsWith('>&1', i)) {
-      const after = line[i + 3];
-      if (after === undefined || META.test(after)) {
-        // `2>&1`: the `2` read so far is the descriptor, not a word.
-        segments = null;
-        tokens.push({ type: 'redirect', redirect: '2>&1' });
-        i += 3;
-        continue;
-      }
+    if (c === '&' && line[i + 1] === '>') {
+      // `&>file` and `&>>file`: stdout and stderr to the same file.
+      endWord();
+      const append = line[i + 2] === '>';
+      if (line[i + (append ? 3 : 2)] === '&') fail(unsupported(MSG.redirect));
+      tokens.push({ type: 'redirect', redirect: append ? '&>>' : '&>' });
+      i += append ? 3 : 2;
+      continue;
     }
     if (c === '<' || c === '>') {
-      const after = line[i + 1];
-      // `>>`, `<<`, `>&`, `<&`, `<(`, `>|` and a descriptor before it (`2>file`) are not simulated.
-      if (
-        after === c ||
-        after === '&' ||
-        after === '(' ||
-        after === '|' ||
-        (segments !== null && isDigits(segments))
-      ) {
+      // A number glued before it is the descriptor (`2>file`), not a word.
+      const fd: string | null = segments !== null && isDigits(segments) ? fdOf(segments) : null;
+      if (fd !== null && fd !== '1' && fd !== '2' && !(fd === '0' && c === '<')) {
         fail(unsupported(MSG.redirect));
       }
+      const after = line[i + 1];
+      if (c === '<') {
+        // `<<`, `<<<`, `<&`, `<(` and `<>` are not simulated.
+        if (after === '<' || after === '&' || after === '(' || after === '>') {
+          fail(unsupported(MSG.redirect));
+        }
+        if (fd !== null && fd !== '0') fail(unsupported(MSG.redirect));
+        segments = fd !== null ? null : segments;
+        endWord();
+        tokens.push({ type: 'redirect', redirect: '<' });
+        i++;
+        continue;
+      }
+      if (after === '&') {
+        // `2>&1` and `>&2` / `1>&2`; other descriptor copies are not simulated.
+        const target = line[i + 2];
+        const end = line[i + 3];
+        const ends = end === undefined || META.test(end);
+        if (fd === '2' && target === '1' && ends) {
+          segments = null;
+          tokens.push({ type: 'redirect', redirect: '2>&1' });
+          i += 3;
+          continue;
+        }
+        if ((fd === null || fd === '1') && target === '2' && ends) {
+          segments = fd !== null ? null : segments;
+          endWord();
+          tokens.push({ type: 'redirect', redirect: '>&2' });
+          i += 3;
+          continue;
+        }
+        fail(unsupported(MSG.redirect));
+      }
+      if (after === '(' || after === '|') fail(unsupported(MSG.redirect));
+      const append = after === '>';
+      if (append && (line[i + 2] === '>' || line[i + 2] === '&')) fail(unsupported(MSG.redirect));
+      segments = fd !== null ? null : segments;
       endWord();
-      tokens.push({ type: 'redirect', redirect: c });
-      i++;
+      const op: RedirectOp = fd === '2' ? (append ? '2>>' : '2>') : append ? '>>' : '>';
+      tokens.push({ type: 'redirect', redirect: op });
+      i += append ? 2 : 1;
       continue;
     }
 
@@ -355,6 +393,12 @@ function tokenizeOrThrow(line: string): Token[] {
   return tokens;
 }
 
+/** The descriptor a word of digits names (`2` in `2>file`). */
+function fdOf(segments: Segment[]): string {
+  const [only] = segments;
+  return only?.kind === 'text' ? only.text : '';
+}
+
 /** The word read so far is an unquoted number (a file descriptor before a redirection). */
 function isDigits(segments: Segment[]): boolean {
   const [only, ...rest] = segments;
@@ -376,12 +420,6 @@ function matchingParen(line: string, start: number): number {
     else if (ch === ')' && --depth === 0) return j;
   }
   return -1;
-}
-
-/** The word read so far is exactly an unquoted `2` (the start of `2>&1`). */
-function isFdTwo(segments: Segment[] | null): boolean {
-  const [only, ...rest] = segments ?? [];
-  return rest.length === 0 && only?.kind === 'text' && !only.quoted && only.text === '2';
 }
 
 /**
@@ -413,14 +451,19 @@ export function parse(line: string): ParseResult {
     ...(redirects.length ? { redirects } : {}),
     ...(assignments.length ? { assignments } : {}),
   });
-  const empty = () => words.length === 0 && redirects.length === 0 && assignments.length === 0;
+  const empty = () =>
+    words.length === 0 &&
+    redirects.every((r) => r.op === '2>&1' || r.op === '>&2') &&
+    assignments.length === 0;
+  const onlyDups = () => words.length === 0 && redirects.length > 0 && empty();
 
   const tokens = tokenized.tokens;
   for (let t = 0; t < tokens.length; t++) {
     const token = tokens[t] as Token;
     if (token.type === 'redirect') {
-      if (token.redirect === '2>&1') {
-        mergeStderr = true;
+      if (token.redirect === '2>&1' || token.redirect === '>&2') {
+        if (token.redirect === '2>&1') mergeStderr = true;
+        redirects.push({ op: token.redirect });
         continue;
       }
       // Like bash, a redirection needs a file name right after it.
@@ -435,7 +478,9 @@ export function parse(line: string): ParseResult {
                 ? target.op
                 : target.redirect === '2>&1'
                   ? '2'
-                  : target.redirect,
+                  : target.redirect === '>&2'
+                    ? '>&'
+                    : target.redirect,
           ),
         };
       }
@@ -461,7 +506,7 @@ export function parse(line: string): ParseResult {
     if (empty())
       return {
         ok: false,
-        error: mergeStderr ? unsupported(MSG.loneRedirect) : syntaxError(token.op),
+        error: onlyDups() ? unsupported(MSG.loneRedirect) : syntaxError(token.op),
       };
     commands.push(command());
     words = [];
@@ -476,7 +521,7 @@ export function parse(line: string): ParseResult {
     }
   }
 
-  if (empty() && mergeStderr) return { ok: false, error: unsupported(MSG.loneRedirect) };
+  if (onlyDups()) return { ok: false, error: unsupported(MSG.loneRedirect) };
   if (!empty()) {
     commands.push(command());
     items.push({ connector, pipeline: { commands } });

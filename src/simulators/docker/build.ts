@@ -814,14 +814,30 @@ export function buildImage(
   image.size = layerBytes || (base?.image.size ?? 0);
   image = { ...image, ...(hooks?.image?.(image) ?? {}) };
 
-  // Tags move to the new image; an image left without tags stays as <untagged>.
+  // Tags move to the new image. An image that loses its only tag this way is removed, not left
+  // as <untagged> (act8-23, D165); its content stays for the containers that still run on it.
+  // Only a build without -t leaves an <untagged> image.
   const refs = request.tags.map(withTag);
+  const replaced = current.images.filter(
+    (i) => i.id !== image.id && i.tags.length > 0 && i.tags.every((tag) => refs.includes(tag)),
+  );
+  const inUse = replaced.filter((i) => current.containers.some((c) => c.imageId === i.id));
   current = {
     ...current,
     images: [
-      ...current.images.map((i) => ({ ...i, tags: i.tags.filter((tag) => !refs.includes(tag)) })),
+      ...current.images
+        .filter((i) => !replaced.includes(i))
+        .map((i) => ({ ...i, tags: i.tags.filter((tag) => !refs.includes(tag)) })),
       { ...image, tags: refs },
     ],
+    ...(inUse.length
+      ? {
+          retiredImages: [
+            ...(current.retiredImages ?? []),
+            ...inUse.map((i) => ({ ...i, tags: [] })),
+          ],
+        }
+      : {}),
     buildCache: { layers, transfers: { ...cache.transfers, [context]: transfer } },
   };
   image = { ...image, tags: refs };

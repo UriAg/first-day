@@ -15,10 +15,12 @@ export { hexId, humanDuration, humanSize, rfc3339Nano, shortId } from './format'
 export {
   advance,
   advanceWorld,
+  cancelQuestion,
   createMachine,
   hostRequest,
   interrupt,
   isStreaming,
+  pendingQuestion,
   poll,
   prompt,
   run,
@@ -42,6 +44,28 @@ export { lowestFreeIp, RESTART_FIRST_WAIT, RESTART_MAX_WAIT, RESTART_RESET_RUN }
 export { advanceWorldEvents } from './clock';
 export { DEFAULT_HOST, MIB, memoryAt, memoryCeiling, memorySwapOf, parseRam } from './memory';
 export { redisClient, storeKey, withRedis } from './redis';
+export {
+  MYSQL_DATADIR,
+  MYSQL_INITDB,
+  dumpInfo,
+  dumpText,
+  mysqlStoreKey,
+  runSql,
+  seedMysql,
+  servesMysql,
+  withMysql,
+  type DumpInfo,
+} from './mysql';
+export {
+  ANONYMOUS_LABEL,
+  anonymousName,
+  anonymousVolumesOf,
+  isAnonymous,
+  usersOf,
+  volumeSize,
+} from './volumes';
+export { containerView, readInContainer } from './container-fs';
+export { STDIN_NOT_A_TERMINAL } from './exec';
 export { containerStats, type StatsRow } from './stats';
 export { publishedRequest, type Origin, type PublishedRequest } from './host';
 export { parseDotenv } from './compose';

@@ -150,6 +150,12 @@ export interface Reaction<W, E extends EngineEvent> {
   once?: 'act' | 'mission' | false;
   /** Manual entries it unlocks (for example, on the first connection to the server). */
   unlocks?: string[];
+  /**
+   * World effects when it fires (a character acts on the world once something holds: Nico wipes
+   * staging after the user's backup). Recorded in the transcript before its lines, like
+   * `Mission.effects`; the caller applies them.
+   */
+  effects?: string[];
 }
 
 /** Stops a dangerous line before it runs. */

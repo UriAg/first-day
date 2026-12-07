@@ -111,10 +111,10 @@ describe('redirections typed by mistake (a literal <placeholder>)', () => {
     expect(r.exitCode).toBe(r.stdout ? 0 : 1);
   });
 
-  it('> file does not write: the simulator says so and nothing runs', () => {
+  it('> into a folder the user cannot write: bash refuses before running it', () => {
     const r = execute('echo hola > out.txt', base);
     expect(r.stdout).toBe('');
-    expect(r.stderr).toMatch(/^simulador: escribir en archivos con >/);
-    expect(r.exitCode).toBe(2);
+    expect(r.stderr).toBe('bash: out.txt: Permission denied\n');
+    expect(r.exitCode).toBe(1);
   });
 });

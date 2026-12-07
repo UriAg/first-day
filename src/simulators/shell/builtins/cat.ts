@@ -57,7 +57,10 @@ export const cat: Builtin = (args, ctx, io) => {
     }
     const read = readFile(ctx.state, operand);
     if (read.ok) {
-      emit(read.content);
+      // A stand-in file (a dump) copied with `cat a > b` keeps its real size.
+      if (read.size !== undefined && !number)
+        io.write('stdout', read.content, undefined, read.size);
+      else emit(read.content);
     } else {
       io.err(`cat: ${quoteIfNeeded(operand)}: ${READ_ERROR_TEXT[read.error]}\n`);
       exitCode = 1;

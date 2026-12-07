@@ -7,6 +7,7 @@ import { hexId, rfc3339Nano, shortId } from './format';
 import { memorySwapOf } from './memory';
 import { GoStringer, goMap, goNilFields } from './template';
 import type { Container, DockerWorld, Image, Network } from './types';
+import { imageOf } from './world';
 
 const DOCKER_ROOT = '/var/lib/docker';
 
@@ -42,6 +43,11 @@ function networkPorts(container: Container) {
 }
 
 const ZERO_TIME = '0001-01-01T00:00:00Z';
+
+/** `VOLUME` paths as the API shows them: `{"/var/lib/mysql": {}}`, or null. */
+function volumesObject(paths: string[] | undefined): Record<string, unknown> | null {
+  return paths?.length ? goMap(Object.fromEntries(paths.map((p) => [p, {}]))) : null;
+}
 
 export function inspectContainer(
   world: DockerWorld,
@@ -155,27 +161,31 @@ export function inspectContainer(
       NanoCpus: 0,
       CpuShares: 0,
     },
-    Mounts: config.mounts.map((m) =>
-      m.type === 'volume'
-        ? {
-            Type: 'volume',
-            Name: m.name,
-            Source: `${DOCKER_ROOT}/volumes/${m.name}/_data`,
-            Destination: m.destination,
-            Driver: 'local',
-            Mode: 'z',
-            RW: !m.readOnly,
-            Propagation: '',
-          }
-        : {
-            Type: 'bind',
-            Source: m.name,
-            Destination: m.destination,
-            Mode: '',
-            RW: !m.readOnly,
-            Propagation: 'rprivate',
-          },
-    ),
+    // The daemon keeps mounts in a map: sorted by destination here, so the order is stable
+    // (act6-06 shows the bind at /docker-entrypoint-initdb.d before /var/lib/mysql).
+    Mounts: [...config.mounts]
+      .sort((a, b) => (a.destination < b.destination ? -1 : a.destination > b.destination ? 1 : 0))
+      .map((m) =>
+        m.type === 'volume'
+          ? {
+              Type: 'volume',
+              Name: m.name,
+              Source: `${DOCKER_ROOT}/volumes/${m.name}/_data`,
+              Destination: m.destination,
+              Driver: 'local',
+              Mode: m.mode ?? '',
+              RW: !m.readOnly,
+              Propagation: '',
+            }
+          : {
+              Type: 'bind',
+              Source: m.name,
+              Destination: m.destination,
+              Mode: m.mode ?? (m.readOnly ? 'ro' : 'rw'),
+              RW: !m.readOnly,
+              Propagation: 'rprivate',
+            },
+      ),
     Config: {
       Hostname: shortId(container.id),
       Domainname: '',
@@ -200,7 +210,7 @@ export function inspectContainer(
           }
         : {}),
       Image: container.image,
-      Volumes: null,
+      Volumes: volumesObject(imageOf(world, container)?.config.volumes),
       WorkingDir: config.workingDir,
       Entrypoint: config.entrypoint.length ? config.entrypoint : null,
       OnBuild: null,
@@ -263,7 +273,7 @@ export function inspectImage(image: Image): Record<string, unknown> {
       Env: config.env,
       Cmd: config.cmd,
       Image: '',
-      Volumes: null,
+      Volumes: volumesObject(config.volumes),
       WorkingDir: config.workingDir,
       Entrypoint: config.entrypoint.length ? config.entrypoint : null,
       OnBuild: null,

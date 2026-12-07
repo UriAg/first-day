@@ -10,6 +10,11 @@ export interface DockerWorld {
   /** Simulated "now". */
   now: number;
   images: Image[];
+  /**
+   * Images no longer listed (a `build -t` took their only tag and removed them) whose content
+   * containers still run on. Only `imageOf` sees them.
+   */
+  retiredImages?: Image[];
   containers: Container[];
   networks: Network[];
   volumes: Volume[];
@@ -32,6 +37,36 @@ export interface DockerWorld {
    * holds them because the remote's commits arrive as the story says (`pushCommit`).
    */
   git?: GitWorld;
+  /**
+   * MySQL data directories, by the volume mounted at `/var/lib/mysql` (see `mysql.ts`). A volume
+   * without an entry is an empty data directory: MySQL initializes it on its first start.
+   */
+  mysql?: Record<string, MysqlData>;
+}
+
+/** A MySQL data directory, as far as the chapters need it: users, databases and row counts. */
+export interface MysqlData {
+  /** When MySQL initialized it. */
+  initializedAt: number;
+  /** Server version that initialized it (`8.0.46`). */
+  version: string;
+  /** Accounts by name (`root`, `lumen`), with their password and the databases they can use. */
+  users: Record<string, { password: string; databases: string[] | '*' }>;
+  /** User databases (the system ones are implied), each with its tables. */
+  databases: Record<string, Record<string, MysqlTable>>;
+}
+
+export interface MysqlTable {
+  rows: number;
+  /**
+   * Bytes one row takes in a dump (`INSERT` text), which also sizes the data directory. Company
+   * data: the chapter decides it.
+   */
+  rowBytes: number;
+  /** The `CREATE TABLE` statement as `mysqldump` prints it. Missing: a generic one. */
+  schema?: string;
+  /** The highest id given so far (rows deleted keep it); missing: `rows`. */
+  lastId?: number;
 }
 
 export interface Host {
@@ -66,6 +101,11 @@ export interface ImageConfig {
   user: string;
   exposedPorts: string[];
   labels: Record<string, string>;
+  /**
+   * Paths the image declares with `VOLUME` (`/var/lib/mysql`): a container that mounts nothing
+   * there gets a new anonymous volume at creation.
+   */
+  volumes?: string[];
 }
 
 export interface Image {
@@ -171,6 +211,12 @@ export interface Mount {
   name: string;
   destination: string;
   readOnly: boolean;
+  /**
+   * `Mode` in `inspect`'s `.Mounts`, which depends on how the mount was asked for: `rw`/`ro` from
+   * Compose, `z` for `docker run -v name:/path`, `''` for an image's anonymous volume (act6-06/07).
+   * Missing: `''` for a volume, `rw`/`ro` for a bind.
+   */
+  mode?: string;
 }
 
 export interface Healthcheck {
@@ -289,6 +335,26 @@ export interface Container {
   ipAddress: string;
   /** Set while it runs (see `ProcessPlan`). */
   process?: ProcessPlan;
+  /**
+   * Its writable layer: what processes wrote outside its mounts (`/tmp/backup.sql`), over the
+   * image's files. It goes with the container.
+   */
+  layer?: ContainerLayer;
+}
+
+/** Changes a container made to its image's files (paths are absolute). */
+export interface ContainerLayer {
+  files: Record<string, LayerFile>;
+  /** Directories it created, with their metadata. */
+  dirs: Record<string, NodeMeta>;
+  /** Image paths it removed. */
+  removed: string[];
+}
+
+export interface LayerFile extends NodeMeta {
+  content: string;
+  /** Real bytes when `content` is a stand-in (see the shell's `FileNode.size`). */
+  size?: number;
 }
 
 export interface Network {
@@ -306,6 +372,11 @@ export interface Volume {
   driver: 'local';
   created: number;
   labels: Record<string, string>;
+  /**
+   * Files processes wrote into it that no datastore models (by path inside the volume). MySQL's
+   * and Redis's data are in `DockerWorld.mysql` and `.redis`, by the volume's name.
+   */
+  files?: Record<string, LayerFile>;
 }
 
 // --- Behaviors provided by the chapter (technical design §2.2) ---
@@ -343,6 +414,18 @@ export interface AppContext {
    * there answers Redis (no such host, not listening, not a Redis server).
    */
   redis(host: string, port?: number): RedisClient | null;
+  /**
+   * Connects to a MySQL server as this container (Docker DNS): null if nothing there answers
+   * MySQL right now (no such host, still initializing, not a MySQL server).
+   */
+  mysql(host: string): MysqlClient | null;
+  /**
+   * The content of a file at `path` inside this container, through its mounts (a bind mount
+   * reads the host's file): what an image's entrypoint reads (`/docker-entrypoint-initdb.d`).
+   * Entries of a folder with `list`. Undefined when the daemon cannot see it.
+   */
+  readFile(path: string): string | undefined;
+  list(path: string): string[];
   /** Replaces the memory plan of this container's process (see `ProcessPlan.memory`). */
   setMemory(points: MemoryPoint[]): void;
   /** This run's own data (see `ProcessPlan.memo`). */
@@ -359,6 +442,13 @@ export interface RedisClient {
   lrange(key: string, start: number, stop: number): string[];
   del(...keys: string[]): number;
   keys(pattern: string): string[];
+}
+
+/** What apps do with a MySQL database: count and add rows. */
+export interface MysqlClient {
+  count(database: string, table: string): number | undefined;
+  /** Adds `n` rows (default 1). False if the table does not exist. */
+  insert(database: string, table: string, n?: number): boolean;
 }
 
 /** What an app uses at a moment, for `docker stats`. */
@@ -384,10 +474,10 @@ export interface AppBehavior {
   /** Container ports this app listens on. */
   listens?: number[];
   /**
-   * The process is a Redis server (on `listens`): the simulator keeps its data and answers
-   * `redis-cli` and the apps' `ctx.redis` with it.
+   * The process is a Redis server (on `listens`) or a MySQL server: the simulator keeps its data
+   * and answers `redis-cli`, `mysql`, `mysqldump` and the apps' `ctx.redis`/`ctx.mysql` with it.
    */
-  datastore?: 'redis';
+  datastore?: 'redis' | 'mysql';
   /** What it uses now (`docker stats`). Default: a few MiB, no CPU, one process. */
   usage?(ctx: AppContext): ResourceUsage;
   /**
@@ -447,4 +537,18 @@ export type SimEvent =
       project: string;
       service: string;
     }
-  | { type: 'port.bind.failed'; port: number; container: string };
+  | { type: 'port.bind.failed'; port: number; container: string }
+  /** A volume appeared or went (any command: `run -v`, Compose, an image's anonymous volume). */
+  | { type: 'volume.created' | 'volume.removed'; name: string; anonymous: boolean }
+  /**
+   * `mysql` inside a container read SQL from its stdin (a dump): what it loaded, or why not.
+   * `tables`: the row counts per `db.table` after it, when it loaded.
+   */
+  | {
+      type: 'mysql.restored';
+      container: string;
+      ok: boolean;
+      tables?: Record<string, number>;
+    }
+  /** The user answered a question a command asked (`[y/N]`): `confirmed` for `y`/`Y`. */
+  | { type: 'prompt.answered'; argv: string[]; answer: string; confirmed: boolean };

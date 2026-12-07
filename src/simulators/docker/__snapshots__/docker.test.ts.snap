@@ -759,10 +759,11 @@ GET /items 200
 
 exports[`golden outputs > docker logs demo-app 2>/dev/null 1`] = `
 {
-  "exit": 2,
-  "stderr": "simulador: esa redirección todavía no está disponible; funcionan 2>&1 y < archivo
+  "exit": 0,
+  "stderr": "",
+  "stdout": "listening on :8080
+GET /items 200
 ",
-  "stdout": "",
 }
 `;
 

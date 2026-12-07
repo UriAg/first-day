@@ -88,14 +88,37 @@ describe('docker build: rules', () => {
     expect(two?.id).not.toBe(one?.id);
   });
 
-  it('a tag that moves to a new build leaves the old image untagged', () => {
+  it('a build with -t over a tag removes the image that had only that tag (act8-23, D165)', () => {
     const m = built(['docker build -t demo-api:x .']);
     const first = findImage(m.world, 'demo-api:x')?.id ?? '';
     const next = built(['docker build -t demo-api:x .'], m);
-    const old = next.world.images.find((i) => i.id === first);
-    expect(old?.tags).toEqual([]);
+    expect(next.world.images.some((i) => i.id === first)).toBe(false);
+    expect(text(plain(next, 'docker images -a'))).not.toContain('<untagged>');
+    expect(text(plain(next, 'docker images --filter dangling=true'))).not.toContain('<untagged>');
+  });
+
+  it('only a build without -t leaves an <untagged> image', () => {
+    const next = built(['docker build .']);
     expect(text(plain(next, 'docker images'))).not.toContain('<untagged>');
     expect(text(plain(next, 'docker images -a'))).toContain('<untagged>');
+    expect(text(plain(next, 'docker images --filter dangling=true'))).toContain('<untagged>');
+  });
+
+  it('docker tag moving the only tag leaves the previous image <untagged>', () => {
+    const m = built(['docker build -t demo-api:x .', 'docker build -t demo-api:y .']);
+    const r = plain(m, 'docker tag demo-api:y demo-api:x');
+    expect(r.exitCode).toBe(0);
+    expect(text(plain(r.machine, 'docker images --filter dangling=true'))).toContain('<untagged>');
+  });
+
+  it('a container keeps running on an image a build removed, and ps shows its short ID', () => {
+    const m = built(['docker build -t demo-api:x .']);
+    const first = findImage(m.world, 'demo-api:x')?.id ?? '';
+    const running = plain(m, 'docker run -d --name keeps demo-api:x').machine;
+    const next = built(['docker build -t demo-api:x .'], running);
+    const ps = text(plain(next, 'docker ps --format "{{.Names}} {{.Image}}"'));
+    expect(ps).toContain(`keeps ${first.slice(0, 12)}`);
+    expect(next.world.containers.find((c) => c.name === 'keeps')?.state.status).toBe('running');
   });
 
   it('a changed file invalidates its COPY and every step after it', () => {
