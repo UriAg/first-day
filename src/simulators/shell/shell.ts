@@ -62,6 +62,9 @@ const BUILTINS = new Map<string, Builtin>([
   ['truncate', truncate],
 ]);
 
+/** Text editors: not simulated; the user is told how to read a file instead. */
+const EDITORS = new Set(['nano', 'vi', 'vim']);
+
 /** Names of the builtins, for Tab completion. */
 export const BUILTIN_NAMES: readonly string[] = [...BUILTINS.keys()];
 
@@ -596,6 +599,15 @@ function runCommand(fields: string[], ctx: CommandContext, io: Io): PipelineOutc
         ...(result.asked ? { asked: result.asked } : {}),
       };
     }
+  }
+
+  if (EDITORS.has(name)) {
+    io.err(
+      simulatorMessage(
+        `${name} es un editor de texto: existe en un servidor real, pero esta terminal simulada no tiene editores. Para ver qué tiene un archivo, mostrá su contenido en la terminal (help lista los comandos que podés usar)`,
+      ),
+    );
+    return done(127);
   }
 
   if (NOT_SIMULATED.has(name)) {

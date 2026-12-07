@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { inline } from './markdownText';
 
 export interface ChatMessage {
   author: string;
   time: string;
   text: string;
+  /** The day it arrived, as the separator says it ("Hoy"); a new one opens a separator. */
+  day?: string;
 }
 
 export interface ChatConversation {
@@ -42,6 +44,9 @@ const PRESENCE_LABEL = { available: 'Disponible', busy: 'Ocupada', away: 'Ausent
 interface ChatProps {
   me: string;
   conversations: ChatConversation[];
+  /** The conversation shown, when the desktop decides it (a notification opens its own). */
+  activeId?: string;
+  onSelect?: (id: string) => void;
   /** A link in a message. The desktop decides which app opens it. */
   onOpenLink?: (url: string) => void;
 }
@@ -50,8 +55,10 @@ interface ChatProps {
  * Charla: the company chat, in the style of corporate messaging tools.
  * The messages come from the mission engine; answers are picked from options, never typed.
  */
-export function Chat({ me, conversations, onOpenLink }: ChatProps) {
-  const [activeId, setActiveId] = useState(conversations[0]?.id);
+export function Chat({ me, conversations, onOpenLink, ...props }: ChatProps) {
+  const [ownId, setOwnId] = useState(conversations[0]?.id);
+  const activeId = props.activeId ?? ownId;
+  const setActiveId = (id: string) => (props.onSelect ? props.onSelect(id) : setOwnId(id));
   const active = conversations.find((c) => c.id === activeId) ?? conversations[0];
   const listRef = useRef<HTMLOListElement>(null);
 
@@ -138,13 +145,20 @@ export function Chat({ me, conversations, onOpenLink }: ChatProps) {
           </header>
           <ol ref={listRef} className="chat__messages" aria-live="polite">
             {active.messages.map((m, i) => (
-              <li key={i} className={m.author === me ? 'own' : undefined}>
-                <div className="chat__meta">
-                  <strong>{m.author}</strong>
-                  <time>{m.time}</time>
-                </div>
-                <MessageText text={m.text} onOpenLink={onOpenLink} />
-              </li>
+              <Fragment key={i}>
+                {m.day && m.day !== active.messages[i - 1]?.day && (
+                  <li className="chat__day" role="separator" aria-label={m.day}>
+                    <span>{m.day}</span>
+                  </li>
+                )}
+                <li className={m.author === me ? 'own' : undefined}>
+                  <div className="chat__meta">
+                    <strong>{m.author}</strong>
+                    <time>{m.time}</time>
+                  </div>
+                  <MessageText text={m.text} onOpenLink={onOpenLink} />
+                </li>
+              </Fragment>
             ))}
             {active.typing && (
               <li className="chat__typing" aria-label={`${active.name} está escribiendo`}>

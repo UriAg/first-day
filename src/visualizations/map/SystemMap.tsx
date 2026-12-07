@@ -232,7 +232,7 @@ function EnvelopeNode({ data }: NodeProps<Node<EnvelopeData>>) {
       <button
         type="button"
         key={envelope.pulse}
-        className="map-envelope__badge"
+        className="map-envelope__badge nopan nodrag"
         aria-label={`Abrir: ${plain(envelope.title)}`}
         title={plain(envelope.title)}
         onClick={() => toggle(envelope.node)}
@@ -244,7 +244,7 @@ function EnvelopeNode({ data }: NodeProps<Node<EnvelopeData>>) {
   return (
     <section
       key={envelope.pulse}
-      className="map-envelope"
+      className="map-envelope nopan nodrag nowheel"
       aria-label={plain(envelope.title)}
       style={{ width: ENVELOPE.width }}
     >

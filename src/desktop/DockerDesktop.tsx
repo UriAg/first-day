@@ -79,7 +79,7 @@ import {
   type ChatTimes,
   type EffectTimes,
 } from './chatTimes';
-import { formatTime } from './clock';
+import { dayLabel, formatStamp, formatTime, parseStamp } from './clock';
 import { Browser, type Site } from './apps/Browser';
 import { Chat, type ChatConversation } from './apps/Chat';
 import { Guide, type ActCard, type TabId } from './apps/Guide';
@@ -97,7 +97,7 @@ import { normalizeUrl } from './apps/url';
 import { Desktop } from './Desktop';
 import { DockerServer } from './dockerServer';
 import { BrowserIcon, ChatIcon, GuideIcon, TerminalIcon } from './icons';
-import { useSimClock } from './simClock';
+import { useNow, useSimClock } from './simClock';
 import { markNoticeSeen, noticeSeen, storage } from './storage';
 import { Terminal } from './terminal/Terminal';
 import type { AppContext, AppDefinition, DesktopNotification } from './types';
@@ -129,6 +129,25 @@ const personOf = (id: string) => PEOPLE.find((p) => p.id === id) ?? LUCIA;
 /** The conversation a message belongs to: its author's, or, for an answer, the asker's. */
 const conversationOf = (m: { from: string; to?: string }) =>
   m.from === 'me' ? (m.to ?? LUCIA.id) : m.from;
+const actDays = new Map<number, string>();
+/** An act's first day: for messages of saves from before each message kept its day. */
+function actDay(index: number): string | undefined {
+  const known = actDays.get(index);
+  if (known) return known;
+  const act = dockerChapter.acts[index];
+  if (!act) return undefined;
+  const day = new Date(act.initialState().now).toISOString().slice(0, 10);
+  actDays.set(index, day);
+  return day;
+}
+
+/** Per conversation, the seq of its latest message from someone else. */
+const latestSeqs = (played: readonly PlayedMessage[]): Record<string, number> => {
+  const latest: Record<string, number> = {};
+  for (const m of played)
+    if (m.from !== 'me') latest[m.from] = Math.max(latest[m.from] ?? -1, m.seq);
+  return latest;
+};
 const STORE_URL = normalizeUrl(LUMEN.sites.store);
 
 /** recos's picks in a product's answer (Act 7's API v2.1), if it brought them. */
@@ -571,6 +590,13 @@ export function DockerDesktop({
 
   const [focusedApp, setFocusedApp] = useState<string | null>(null);
   const focusedRef = useRef<string | null>(null);
+  // The conversation Charla shows: a message is read only when it lands in front of the user.
+  const [activeChat, setActiveChatState] = useState<string>(LUCIA.id);
+  const activeChatRef = useRef<string>(LUCIA.id);
+  const setActiveChat = useCallback((id: string) => {
+    activeChatRef.current = id;
+    setActiveChatState(id);
+  }, []);
   // Jumped to this act from the catalog: it opens like a new act, not like a resumed one.
   const [jumped] = useState(() =>
     playground || !missions.resume ? null : jumpedTo(dockerChapter.slug),
@@ -613,23 +639,33 @@ export function DockerDesktop({
 
   const chatTimes = useRef<ChatTimes | null>(null);
   chatTimes.current ??= loadChatTimes(dockerChapter.slug);
-  const onDeliver = useCallback((message: PlayedMessage) => {
-    if (focusedRef.current === CHAT_ID || message.from === 'me') return;
-    setNotifications((prev) => [
-      ...prev,
-      {
-        id: `msg-${message.seq}`,
-        appId: CHAT_ID,
-        title: personOf(message.from).name,
-        body: message.text,
-      },
-    ]);
-  }, []);
+  // A message notifies unless its conversation is the one in front (Caro writing while the user
+  // reads Lucía's chat still notifies). Opening the notification shows its conversation.
+  const onDeliver = useCallback(
+    (message: PlayedMessage) => {
+      if (message.from === 'me') return;
+      const conversation = conversationOf(message);
+      if (focusedRef.current === CHAT_ID && activeChatRef.current === conversation) return;
+      setNotifications((prev) => [
+        ...prev,
+        {
+          id: `msg-${message.seq}`,
+          appId: CHAT_ID,
+          title: personOf(message.from).name,
+          body: message.text,
+          onOpen: () => setActiveChat(conversation),
+        },
+      ]);
+    },
+    [setActiveChat],
+  );
   const chat = useChatPlayback(state.transcript, {
     chatOpened,
     startAt: resumed ? state.transcript.length : 0,
-    time: () => formatTime(new Date(clock.now())),
-    timeOf: (seq) => chatTimes.current?.[seq],
+    time: () => formatStamp(new Date(clock.now())),
+    // A message of a save that did not keep its time shows the resume time, but no day: its
+    // separator falls back to its act's first day.
+    timeOf: (seq) => chatTimes.current?.[seq] ?? formatTime(new Date(clock.now())),
     onDeliver,
   });
   // Each message keeps the time it arrived (those of a save from before the times were kept get
@@ -642,14 +678,33 @@ export function DockerDesktop({
     chatTimes.current = times;
     saveChatTimes(dockerChapter.slug, times);
   }, [chat.played]);
-  const [readCount, setReadCount] = useState(() => chat.played.length);
-  const playedRef = useRef(chat.played.length);
+  // Per conversation, the last message read (its seq); a resumed course starts all read.
+  const [lastRead, setLastRead] = useState<Record<string, number>>(() => latestSeqs(chat.played));
+  const lastReadRef = useRef(lastRead);
+  const playedRef = useRef(chat.played);
   useEffect(() => {
-    playedRef.current = chat.played.length;
-  }, [chat.played.length]);
+    playedRef.current = chat.played;
+    lastReadRef.current = lastRead;
+  }, [chat.played, lastRead]);
 
   const chatInFront = focusedApp === CHAT_ID;
-  const unread = chatInFront ? 0 : chat.played.filter((m) => m.from !== 'me').length - readCount;
+  // What lands in the conversation in front is read.
+  const latestInFront = chatInFront ? latestSeqs(chat.played)[activeChat] : undefined;
+  if (latestInFront !== undefined && (lastRead[activeChat] ?? -1) < latestInFront)
+    setLastRead({ ...lastRead, [activeChat]: latestInFront });
+  const unreadBy = useMemo(
+    () =>
+      Object.fromEntries(
+        PEOPLE.map((p) => [
+          p.id,
+          chatInFront && activeChat === p.id
+            ? 0
+            : chat.played.filter((m) => m.from === p.id && m.seq > (lastRead[p.id] ?? -1)).length,
+        ]),
+      ),
+    [chatInFront, activeChat, chat.played, lastRead],
+  );
+  const unread = Object.values(unreadBy).reduce((n, count) => n + count, 0);
 
   // Charla in front with every message delivered: the chat was read ("Primeros pasos", item 1).
   useEffect(() => {
@@ -657,17 +712,24 @@ export function DockerDesktop({
       reportOne({ type: 'chat.caughtUp' });
   }, [chatInFront, chat.caughtUp, chat.played.length, reportOne]);
 
-  const onFocusChange = useCallback((appId: string | null) => {
-    const previous = focusedRef.current;
-    focusedRef.current = appId;
-    setFocusedApp(appId);
-    // Whatever arrived while the chat was in front is already read.
-    if (previous === CHAT_ID || appId === CHAT_ID) setReadCount(playedRef.current);
-    if (appId === CHAT_ID) {
-      setChatOpened(true);
-      setNotifications((prev) => prev.filter((n) => n.appId !== CHAT_ID));
-    }
-  }, []);
+  const onFocusChange = useCallback(
+    (appId: string | null) => {
+      const previous = focusedRef.current;
+      focusedRef.current = appId;
+      setFocusedApp(appId);
+      if (appId === CHAT_ID && previous !== CHAT_ID) {
+        setChatOpened(true);
+        // Opening Charla shows whoever wrote last, if that conversation has something new.
+        const last = playedRef.current.findLast((m) => m.from !== 'me');
+        if (last) {
+          const conversation = conversationOf(last);
+          if (last.seq > (lastReadRef.current[conversation] ?? -1)) setActiveChat(conversation);
+        }
+        setNotifications((prev) => prev.filter((n) => n.appId !== CHAT_ID));
+      }
+    },
+    [setActiveChat],
+  );
 
   // Entering the Playground, Primer Día says where its strips and buttons are.
   useEffect(() => {
@@ -951,6 +1013,7 @@ export function DockerDesktop({
 
   // --- Apps -------------------------------------------------------------------------------------
 
+  const today = useNow(60_000);
   const conversations = useMemo<ChatConversation[]>(
     () => [
       // One conversation per person who wrote (Lucía from the start; Caro from Act 2).
@@ -964,15 +1027,23 @@ export function DockerDesktop({
             subtitle: person.title,
             initials: person.initials,
             color: person.color,
-            messages: mine.map((m) => ({
-              author: m.from === 'me' ? LUMEN.user : person.name,
-              time: m.time,
-              text: m.text,
-            })),
+            messages: mine.map((m) => {
+              const { day, time } = parseStamp(m.time);
+              const date =
+                day ??
+                actDay(
+                  state.transcript.filter((e) => e.kind === 'act.completed' && e.seq < m.seq)
+                    .length,
+                );
+              return {
+                author: m.from === 'me' ? LUMEN.user : person.name,
+                time,
+                text: m.text,
+                ...(date ? { day: dayLabel(date, today) } : {}),
+              };
+            }),
             typing: chat.typing === person.id,
-            unread: chatInFront
-              ? 0
-              : chat.played.slice(readCount).filter((m) => m.from === person.id).length,
+            unread: unreadBy[person.id] ?? 0,
             presence: 'available',
             question: asker === person.id ? question : undefined,
           };
@@ -987,7 +1058,7 @@ export function DockerDesktop({
         messages: [],
       },
     ],
-    [chat.played, chat.typing, chatInFront, readCount, pending, question],
+    [chat.played, chat.typing, state.transcript, unreadBy, pending, question, today],
   );
 
   const terminalEvents = useCallback((events: WorkstationEvent[]) => report(events), [report]);
@@ -1151,6 +1222,8 @@ export function DockerDesktop({
           <Chat
             me={LUMEN.user}
             conversations={conversations}
+            activeId={activeChat}
+            onSelect={setActiveChat}
             onOpenLink={(url) => openLink(url, ctx)}
           />
         ),
@@ -1186,7 +1259,8 @@ export function DockerDesktop({
             onHint={hint}
             manual={(playground ? pg.manual : state.manual).flatMap((id) => {
               const entry = manualEntry(id);
-              return entry ? [entry] : [];
+              const group = entry && dockerChapter.acts[entry.act]?.title;
+              return entry ? [{ ...entry, ...(group ? { group } : {}) }] : [];
             })}
             // New: unlocked in this act and not opened yet (the Playground has no new ones).
             isNew={(id) =>
@@ -1246,6 +1320,8 @@ export function DockerDesktop({
     [
       server,
       clock,
+      activeChat,
+      setActiveChat,
       milestone,
       pg,
       pgMilestone,

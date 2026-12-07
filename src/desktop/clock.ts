@@ -26,6 +26,34 @@ export function formatTime(date: Date): string {
   }).format(date);
 }
 
+/** A chat message's stamp, kept per message: "2026-12-08 09:05" (day and time, UTC). */
+export function formatStamp(date: Date): string {
+  return `${date.toISOString().slice(0, 10)} ${formatTime(date)}`;
+}
+
+/** A stamp's parts; an old stamp has only the time. */
+export function parseStamp(stamp: string): { day?: string; time: string } {
+  const match = /^(\d{4}-\d{2}-\d{2}) (.+)$/.exec(stamp);
+  return match?.[1] ? { day: match[1], time: match[2] ?? '' } : { time: stamp };
+}
+
+/** The chat's day separator, like messaging apps: "Hoy", "Ayer", "Lunes 7 de diciembre". */
+export function dayLabel(day: string, today: Date): string {
+  const date = new Date(`${day}T00:00:00Z`);
+  const todayKey = today.toISOString().slice(0, 10);
+  if (day === todayKey) return 'Hoy';
+  if (day === new Date(today.getTime() - 86_400_000).toISOString().slice(0, 10)) return 'Ayer';
+  const text = new Intl.DateTimeFormat('es-AR', {
+    timeZone: 'UTC',
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+  })
+    .format(date)
+    .replace(',', '');
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 /** Long date on the login screen: "jueves, 3 de diciembre". */
 export function formatLongDate(date: Date): string {
   return new Intl.DateTimeFormat('es-AR', {

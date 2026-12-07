@@ -48,6 +48,9 @@ const COLUMNS: [string, string] = ['En el contenedor (al crearlo)', 'En el `.env
 const FROZEN =
   'El sobre se cerró al crear el contenedor. Lo que cambia en el `.env` le llega solo a un contenedor nuevo.';
 const FRESH = 'Contenedor nuevo, sobre nuevo: al día.';
+/** What the card is, from the first moment, without answering M2.3 (Uri, 2026-12-07). */
+const INTRO =
+  'El sobre: las variables que el contenedor recibió cuando se creó, al lado de lo que dice el `.env` hoy.';
 const NOTICE = (name: string) => `Mirá el sobre de \`${name}\` en el Mapa.`;
 
 /** M2.3's reaction that is also the envelope's "evidence after a restart" (branch A). */
@@ -163,13 +166,7 @@ export function envelopes(
     const explained = strips > 0 || closed;
     const caption = !def.guided
       ? undefined
-      : recreated
-        ? explained
-          ? `${FRESH} ${FROZEN}`
-          : FRESH
-        : explained
-          ? FROZEN
-          : undefined;
+      : [INTRO, recreated ? FRESH : '', explained ? FROZEN : ''].filter(Boolean).join(' ');
     const old = progress.initial.containers.find((c) => c.name === def.container);
     out.push({
       node: def.container,
@@ -177,7 +174,8 @@ export function envelopes(
       columns: COLUMNS,
       rows: rows(keys, container.config.env, file),
       ...(caption ? { caption } : {}),
-      open: !closed,
+      // The guided one stays open for the rest of the act: the Manual explains it at the close.
+      open: def.guided || !closed,
       ...(recreated && old
         ? {
             ghost: {

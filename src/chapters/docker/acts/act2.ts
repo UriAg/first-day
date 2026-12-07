@@ -306,7 +306,9 @@ const m21: LumenMission = {
     caro(
       'Ticket #1042: un cliente no puede pagar. Elige el producto, toca «Comprar» y le sale «No pudimos procesar tu pago». Ya van tres reclamos iguales desde anoche 😬',
     ),
-    lucia('Antes que nada, reproducilo vos en la tienda. Después contame qué dice la API.'),
+    lucia(
+      'Antes que nada, reproducilo vos en la tienda. Después fijate en los logs de la API qué pasa cuando alguien compra.',
+    ),
   ],
   goal: 'Reproducí el error del ticket en la tienda y buscá en los logs de la API qué pasa.',
   questions: [
@@ -314,6 +316,7 @@ const m21: LumenMission = {
       id: 'm21-found',
       ask: [lucia('¿Qué encontraste?')],
       gate: (ctx) => reproduced(ctx) && ctx.fired.includes(readKey('M2.1')),
+      askWhenOpen: true,
       disabledText:
         'Vas a poder responder cuando lo hayas reproducido en la tienda y lo hayas visto en los logs.',
       options: [
@@ -480,9 +483,11 @@ const composeConfig = happened<DockerWorld, LumenEvent>((e, ctx) => {
   return l?.kind === 'compose config' && l.project === PROJECT && l.event.exitCode === 0;
 }, 'mission');
 
-const readBoth = (ctx: LumenCtx) =>
-  ctx.missionEvents.some((e) => readsFile(e, COMPOSE_FILE)) &&
-  ctx.missionEvents.some((e) => readsFile(e, ENV_FILE));
+const readCompose = (ctx: LumenCtx) =>
+  ctx.missionEvents.some((e) => readsFile(e, COMPOSE_FILE)) || composeConfig(ctx);
+/** `compose config` prints the values already filled in from the `.env`. */
+const readEnv = (ctx: LumenCtx) =>
+  ctx.missionEvents.some((e) => readsFile(e, ENV_FILE)) || composeConfig(ctx);
 
 const m22: LumenMission = {
   id: 'M2.2',
@@ -491,7 +496,7 @@ const m22: LumenMission = {
   trigger: [
     lucia('Bueno, hipótesis: a la API le falta la key.'),
     lucia(
-      'Confirmala: ¿la variable está en el contenedor? Y si no está bien, ¿de dónde la tendría que sacar?',
+      'Confirmala: fijate si la variable está en el contenedor y, si no está bien, de dónde la tendría que sacar.',
     ),
   ],
   goal: 'Fijate si `lumen-api` tiene la key de pagos y de dónde la tendría que sacar.',
@@ -500,6 +505,7 @@ const m22: LumenMission = {
       id: 'm22-has-key',
       ask: [lucia('¿La API tiene la key de pagos?')],
       gate: lookedInsideApi,
+      askWhenOpen: true,
       disabledText: 'Vas a poder responder cuando lo hayas mirado adentro del contenedor.',
       options: [
         {
@@ -537,13 +543,15 @@ const m22: LumenMission = {
     {
       id: 'm22-source',
       ask: [lucia('¿Y de dónde sale ese valor?')],
-      gate: (ctx) => composeConfig(ctx) || readBoth(ctx),
+      // Each option appears with the file it comes from (teaching principle 12).
+      gate: (ctx) => readCompose(ctx) || readEnv(ctx),
       disabledText:
         'Vas a poder responder cuando hayas mirado de dónde sale la variable en el server.',
       options: [
         {
           id: 'env-empty',
           text: 'Del `.env` de `/srv/lumen`, y ahí la línea está vacía',
+          when: readEnv,
           correct: true,
           reply: [
             lucia(
@@ -554,6 +562,7 @@ const m22: LumenMission = {
         {
           id: 'compose-yaml',
           text: 'Está escrita en el `compose.yaml`',
+          when: readCompose,
           reply: [
             lucia(
               'El `compose.yaml` dice `PAYMENT_API_KEY: ${PAYMENT_API_KEY}`: el `${…}` es un hueco que Compose llena con lo que encuentra en el `.env` de la misma carpeta. ¿Y qué hay ahí?',
@@ -563,6 +572,7 @@ const m22: LumenMission = {
         {
           id: 'image',
           text: 'Viene adentro de la imagen',
+          when: readEnv,
           reply: [
             lucia(
               'La imagen trae algunas, como `NODE_ENV` o `PATH`, pero no secretos: la misma imagen corre en todos lados. Esta se la pone Compose al contenedor. Mirá el `compose.yaml`.',
@@ -572,6 +582,7 @@ const m22: LumenMission = {
         {
           id: 'env-fine',
           text: 'Del `.env`, y ahí la key está bien',
+          when: readEnv,
           reply: [lucia('Mirá de nuevo el `.env`: ¿qué hay después de `PAYMENT_API_KEY=`?')],
         },
       ],

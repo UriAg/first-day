@@ -130,9 +130,18 @@ describe('missing commands, non-simulated commands and paths', () => {
   });
 
   it('a real command that is not simulated says so, instead of claiming it does not exist', () => {
-    const r = execute('vim .env', base);
-    expect(r.stderr).toMatch(/^simulador: vim existe en un servidor real/);
+    const r = execute('curl localhost', base);
+    expect(r.stderr).toMatch(/^simulador: curl existe en un servidor real/);
     expect(r.exitCode).toBe(127);
+  });
+
+  it('an editor says there are none here and how to read a file instead', () => {
+    for (const editor of ['nano', 'vi', 'vim']) {
+      const r = execute(`${editor} compose.yaml`, base);
+      expect(r.stderr).toMatch(new RegExp(`^simulador: ${editor} es un editor de texto`));
+      expect(r.stderr).toMatch(/mostrá su contenido en la terminal/);
+      expect(r.exitCode).toBe(127);
+    }
   });
 
   it('running a path: missing, a directory or without execute permission', () => {

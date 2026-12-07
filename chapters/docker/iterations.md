@@ -526,3 +526,19 @@ Recorded as ideas, not implemented:
 
 - **Several monitors** (tabs that share the desktop: move a window across, Alt+Tab, Win+Shift+arrows). It needs the course state synced across tabs, through `BroadcastChannel` and storage events. Worth it after the chapter's playtest, as its own block.
 - **Free-text answers:** evidence-gated options cover the concern (an answer you could not have seen is never offered). We will reconsider free text for numeric answers if the playtest shows people guessing.
+
+## Polish — Uri's feedback on Acts 1–2, round 2 (2026-12-07)
+
+- **One question at a time, for real:** the first question of a mission is sent when its gate opens, so it follows the user's finding instead of Lucía's opening line. This covers M1.1, M1.3, M1.4, M1.6, M2.1, M2.2, M3.1 and M3.2; M1.2 already worked this way. It also fixes Act 2's «¿Qué encontraste?», which used to arrive right after the ticket.
+- **M1.7:** Lucía says what to do with the folder: show the content of the file that describes the system. A user who doesn't know `cat` can then ask their AI the right question. `nano`, `vi` and `vim` answer that the terminal has no editors and that a file is read by showing its content.
+- **M2.1:** «fijate en los logs de la API qué pasa cuando alguien compra».
+- **M2.2:** «Está escrita en el `compose.yaml`» appears once that file was read. The other three answers appear with the `.env`. `compose config` offers all four.
+- **Charla:**
+  - A message notifies unless its own conversation is in front, so Caro writing while you read Lucía notifies. The notification opens her conversation.
+  - A day separator works like messaging apps: «Hoy», «Ayer», then the date. Each message keeps its day; older saves fall back to their act's first day.
+- **Manual:** entries are grouped by act, newest act first.
+- **Map envelope:**
+  - React Flow turned off pointer events on non-selectable nodes, so the card's × and the ✉ badge could not be clicked. They take clicks now, and dragging anywhere else pans the Map.
+  - Every guided card first says what it is.
+  - In Act 2 it stays open after the close, next to the Manual entry that explains it.
+- **Not reproduced:** Lucía's late reply in M1.7 that did not notify. In the browser, a message delivered after switching to the Terminal notified. The per-conversation tracking above also covers the case where Charla was in front on another conversation.

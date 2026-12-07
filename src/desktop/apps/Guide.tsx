@@ -13,6 +13,19 @@ export interface ManualEntry {
   id: string;
   title: string;
   body: string;
+  /** The act that unlocked it ("Acto 2 — …"): the index groups entries by it. */
+  group?: string;
+}
+
+/** Entries grouped by `group`, newest group and newest entry first. */
+function groupsOf(manual: readonly ManualEntry[]): { label?: string; entries: ManualEntry[] }[] {
+  const groups: { label?: string; entries: ManualEntry[] }[] = [];
+  for (const e of manual) {
+    const last = groups.at(-1);
+    if (last && last.label === e.group) last.entries.push(e);
+    else groups.push({ ...(e.group ? { label: e.group } : {}), entries: [e] });
+  }
+  return groups.reverse().map((g) => ({ ...g, entries: [...g.entries].reverse() }));
 }
 
 interface GuideProps {
@@ -361,25 +374,32 @@ export function Guide({
           ) : manual.length === 0 ? (
             <p>Las entradas del manual se desbloquean a medida que aparecen en las misiones.</p>
           ) : (
-            <ul className="guide__index" aria-label="Entradas del manual">
-              {[...manual].reverse().map((e) => (
-                <li key={e.id}>
-                  <button
-                    type="button"
-                    className={isNew(e.id) ? 'guide__entry-link--new' : undefined}
-                    onClick={() => openEntry(e.id)}
-                  >
-                    {inline(e.title)}
-                    {isNew(e.id) && (
-                      <>
-                        {' '}
-                        <span className="guide__dot" role="img" aria-label="nueva" />
-                      </>
-                    )}
-                  </button>
-                </li>
+            <div className="guide__groups">
+              {groupsOf(manual).map((group) => (
+                <section key={group.label ?? ''} aria-label={group.label ?? 'Entradas del manual'}>
+                  {group.label && <h3 className="guide__group">{group.label}</h3>}
+                  <ul className="guide__index">
+                    {group.entries.map((e) => (
+                      <li key={e.id}>
+                        <button
+                          type="button"
+                          className={isNew(e.id) ? 'guide__entry-link--new' : undefined}
+                          onClick={() => openEntry(e.id)}
+                        >
+                          {inline(e.title)}
+                          {isNew(e.id) && (
+                            <>
+                              {' '}
+                              <span className="guide__dot" role="img" aria-label="nueva" />
+                            </>
+                          )}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
               ))}
-            </ul>
+            </div>
           ))}
       </div>
     </div>
