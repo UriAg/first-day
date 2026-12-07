@@ -14,6 +14,8 @@ export interface ProgressEvent {
   resource: string;
   status: string;
   done: boolean;
+  /** Compose reports it as a warning (`Network … Resource is still in use`). */
+  warning?: boolean;
 }
 
 const ESC = '\x1b';
@@ -36,6 +38,7 @@ interface Row {
   status: string;
   done: boolean;
   doneAt: number;
+  warning: boolean;
 }
 
 function rowsAt(events: ProgressEvent[], time: number): Row[] {
@@ -44,12 +47,20 @@ function rowsAt(events: ProgressEvent[], time: number): Row[] {
     if (e.at > time) break;
     let row = rows.find((r) => r.resource === e.resource);
     if (!row) {
-      row = { resource: e.resource, first: e.at, status: e.status, done: e.done, doneAt: e.at };
+      row = {
+        resource: e.resource,
+        first: e.at,
+        status: e.status,
+        done: e.done,
+        doneAt: e.at,
+        warning: false,
+      };
       rows.push(row);
     }
     row.status = e.status;
     row.done = e.done;
     row.doneAt = e.at;
+    row.warning = e.warning ?? false;
   }
   return rows;
 }
@@ -57,10 +68,14 @@ function rowsAt(events: ProgressEvent[], time: number): Row[] {
 function rowText(row: Row, width: number, columns: number, time: number): string {
   const elapsed = (row.done ? row.doneAt : time) - row.first;
   const timer = `${(elapsed / 1000).toFixed(1)}s`;
-  const icon = row.done
-    ? green('✔')
-    : yellow(SPINNER[Math.floor(elapsed / SPINNER_MS) % 10] ?? '⠋');
-  const status = row.done ? green(row.status) : row.status;
+  // A warning ends with a yellow `!`. TODO(reference): capture a TTY `down` whose network is
+  // still in use (C7-01 was captured plain only): the icon and the status's color.
+  const icon = row.warning
+    ? yellow('!')
+    : row.done
+      ? green('✔')
+      : yellow(SPINNER[Math.floor(elapsed / SPINNER_MS) % 10] ?? '⠋');
+  const status = row.warning ? yellow(row.status) : row.done ? green(row.status) : row.status;
   const visible = 1 + 1 + 1 + width + 1 + row.status.length;
   const pad = Math.max(1, columns - visible - timer.length);
   return ` ${icon} ${row.resource.padEnd(width)} ${status}${' '.repeat(pad)}${blue(timer)}`;

@@ -786,10 +786,57 @@ exports[`golden outputs > docker logs nope 1`] = `
 
 exports[`golden outputs > docker network inspect demo_default 1`] = `
 {
-  "exit": 1,
-  "stderr": "simulador: 'docker network' todavía no está disponible en este escenario
+  "exit": 0,
+  "stderr": "",
+  "stdout": "[
+    {
+        "Name": "demo_default",
+        "Id": "fe6d5336dff4b726583f1e38f097150fdc4cd47699a04de68303e4d442478203",
+        "Created": "2025-03-01T09:00:00.000848863Z",
+        "Scope": "local",
+        "Driver": "bridge",
+        "EnableIPv6": false,
+        "IPAM": {
+            "Driver": "default",
+            "Options": null,
+            "Config": [
+                {
+                    "Subnet": "172.20.0.0/16",
+                    "Gateway": "172.20.0.1"
+                }
+            ]
+        },
+        "Internal": false,
+        "Attachable": false,
+        "Ingress": false,
+        "ConfigFrom": {
+            "Network": ""
+        },
+        "ConfigOnly": false,
+        "Containers": {
+            "3cee1638301308f4251f4e006182c4179f24cb5460fa33ece6f7d6a826bf71d3": {
+                "Name": "demo-cache",
+                "EndpointID": "8612a3fa55c950a5661d37e7fd4eca5d2b7d8bc4393ad5c3aab32ec91a684a7f",
+                "MacAddress": "02:42:ac:14:00:02",
+                "IPv4Address": "172.20.0.2/16",
+                "IPv6Address": ""
+            },
+            "773f91580dabeed983b9ac79cf4711f1b7b03aea3c9b7dff0afb0a97735f2927": {
+                "Name": "demo-app",
+                "EndpointID": "740df60cda3e4a402337b9ca1ed51c3d310dc0024f17ab86b352e7888034a507",
+                "MacAddress": "02:42:ac:14:00:03",
+                "IPv4Address": "172.20.0.3/16",
+                "IPv6Address": ""
+            }
+        },
+        "Options": {},
+        "Labels": {
+            "com.docker.compose.network": "default",
+            "com.docker.compose.project": "demo"
+        }
+    }
+]
 ",
-  "stdout": "",
 }
 `;
 

@@ -93,7 +93,7 @@ function probe(world: DockerWorld, behaviors: Behaviors, c: Container): ProbeRes
   });
   const response = result.response;
   if (response === null) {
-    const error = `curl: (7) Failed to connect to ${url.host} port ${url.port} after 0 ms: Couldn't connect to server\n`;
+    const error = `curl: (7) Failed to connect to ${url.host}:${url.port} after 0 ms: Could not connect to server\n`;
     return { ok: false, exitCode: 7, output: CURL_METER + NOTHING + error };
   }
   if (response.status >= 400) {

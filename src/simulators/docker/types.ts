@@ -77,6 +77,12 @@ export interface Host {
   cpus: number;
   /** Bytes of swap. 0: a memory limit is the real ceiling, whatever `MemorySwap` says. */
   swap: number;
+  /**
+   * The DNS servers of the host's resolver configuration, which Docker copies into containers on
+   * the default `bridge` (they have no embedded DNS). Missing: Docker's own fallback when the
+   * host has no usable server, `8.8.8.8` and `8.8.4.4`.
+   */
+  nameservers?: string[];
 }
 
 /** Files of an image's root filesystem (for `docker exec`). */
@@ -407,6 +413,13 @@ export interface AppContext {
   container: Container;
   /** Writes a line to this container's logs, at `time` (default: the current simulated time). */
   log(text: string, stream?: 'stdout' | 'stderr', time?: number): void;
+  /**
+   * The address a name resolves to from this container, as its programs see it: `localhost` is
+   * `127.0.0.1`; other names go through Docker's embedded DNS (user-defined networks only). Null
+   * when it does not resolve: an app tells `ENOTFOUND` (null) from `ECONNREFUSED` (an address,
+   * but `request` got null).
+   */
+  lookup(host: string): string | null;
   /** Makes an HTTP request to another container, as this container (follows Docker DNS). */
   request(host: string, port: number, req: Omit<HttpRequest, 'from' | 'host'>): HttpResponse | null;
   /**
@@ -540,6 +553,32 @@ export type SimEvent =
   | { type: 'port.bind.failed'; port: number; container: string }
   /** A volume appeared or went (any command: `run -v`, Compose, an image's anonymous volume). */
   | { type: 'volume.created' | 'volume.removed'; name: string; anonymous: boolean }
+  /** A network appeared or went (Compose's `<project>_default`, `docker network rm`). */
+  | { type: 'network.created' | 'network.removed'; name: string }
+  /**
+   * A program inside a container looked a name up (`getent hosts`, `nslookup`, `wget`, `curl`):
+   * `to` is the container the name led to and `ip` its address; neither when it did not resolve.
+   * `network` is the network the answer came from (`bridge`: the default one, without DNS).
+   */
+  | {
+      type: 'dns.lookup';
+      from: string;
+      name: string;
+      network: string;
+      ok: boolean;
+      to?: string;
+      ip?: string;
+    }
+  /**
+   * Compose found containers of the project whose service is not in the file: `warned` (the
+   * warning of `up`), `removed` (`--remove-orphans`) or `listed` (`compose ps` showed them).
+   */
+  | {
+      type: 'compose.orphans';
+      project: string;
+      containers: string[];
+      action: 'warned' | 'removed' | 'listed';
+    }
   /**
    * `mysql` inside a container read SQL from its stdin (a dump): what it loaded, or why not.
    * `tables`: the row counts per `db.table` after it, when it loaded.

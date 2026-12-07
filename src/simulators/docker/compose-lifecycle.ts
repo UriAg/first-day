@@ -33,7 +33,10 @@ import { dropVolumes, isAnonymous } from './volumes';
 import type { OutputChunk } from '../shell';
 import { Out, type CommandEnv, type DockerCommand } from './output';
 import { writeProgress, type ProgressEvent } from './progress';
+import { composeWarning } from './logrus';
+import { activeEndpointsError } from './network-model';
 import { Timeline } from './timeline';
+import { asMap, parseYaml, serviceNames } from './yaml';
 import type { Behaviors, Container, DockerWorld, SimEvent } from './types';
 
 /** How long Compose's own steps take (implementation data, fitted to reference/outputs). */
@@ -235,6 +238,28 @@ const unknownService = (out: Out, name: string): number => {
   return 1;
 };
 
+/**
+ * The project's containers whose service the file does not have, in the daemon's list order
+ * (newest first, as `docker ps`), one-off containers aside.
+ */
+function orphansOf(world: DockerWorld, project: ComposeProject): Container[] {
+  return world.containers
+    .filter(
+      (c) =>
+        projectOf(c) === project.name &&
+        c.config.labels['com.docker.compose.oneoff'] !== 'True' &&
+        !project.services.some((s) => s.name === serviceOf(c)),
+    )
+    .sort((a, b) => b.created - a.created);
+}
+
+const orphanWarning = (orphans: Container[]): string =>
+  `Found orphan containers (${orphans.map((c) => c.name).join(', ')}) for this project. If you removed or renamed this service in your compose file, you can run this command with the --remove-orphans flag to clean it up.`;
+
+/** The top-level `volumes:` keys of a compose file. */
+const fileVolumes = (content: string): string[] =>
+  Object.keys(asMap(asMap(parseYaml(content)).volumes));
+
 // --- up ---
 
 const UP_SPEC: CommandSpec = {
@@ -246,6 +271,7 @@ const UP_SPEC: CommandSpec = {
     { long: 'timeout', short: 't', value: true },
     { long: 'wait' },
     { long: 'wait-timeout', value: true },
+    { long: 'remove-orphans' },
   ],
   unsupported: [
     'abort-on-container-exit',
@@ -265,7 +291,6 @@ const UP_SPEC: CommandSpec = {
     'pull',
     'quiet-build',
     'quiet-pull',
-    'remove-orphans',
     'renew-anon-volumes',
     'scale',
     'timestamps',
@@ -328,6 +353,7 @@ function up(
     const created = projectNetwork(tl.world, project.name);
     event(`Network ${created.name}`, 'Creating', false);
     tl.world = { ...tl.world, networks: [...tl.world.networks, created] };
+    tl.events.push({ type: 'network.created', name: created.name });
     tl.after(TIMING.network, () => event(`Network ${created.name}`, 'Created', true));
   }
   for (const v of project.volumes) {
@@ -355,6 +381,36 @@ function up(
     };
     event(`Volume ${name}`, 'Created', true);
   }
+
+  // Orphans: containers labelled with this project whose service the file does not have, wherever
+  // they were created from (act7-01/02). Compose warns about them, or removes them with
+  // `--remove-orphans`, before it converges the services.
+  const orphans = orphansOf(tl.world, project);
+  if (orphans.length && flagBool(flags, 'remove-orphans')) {
+    stopInReverseOrder(tl, orphans, events, timeout, (c) => {
+      event(`Container ${c.name}`, 'Removing', false);
+      tl.after(TIMING.remove, () => {
+        tl.remove(c.id);
+        event(`Container ${c.name}`, 'Removed', true);
+      });
+    });
+    tl.run();
+    tl.events.push({
+      type: 'compose.orphans',
+      project: project.name,
+      containers: orphans.map((c) => c.name),
+      action: 'removed',
+    });
+  } else if (orphans.length) {
+    composeWarning(env, out, orphanWarning(orphans), tl.now);
+    tl.events.push({
+      type: 'compose.orphans',
+      project: project.name,
+      containers: orphans.map((c) => c.name),
+      action: 'warned',
+    });
+  }
+  const phaseStart = tl.now;
 
   // Phase 1: converge each service's container to the configuration.
   const converged = new Barrier();
@@ -385,7 +441,8 @@ function up(
       project.services.indexOf(a) - project.services.indexOf(b),
   );
   for (const s of reportOrder) {
-    if (plans.get(s.name) === 'running') event(`Container ${s.containerName}`, 'Running', true);
+    const current = serviceContainer(tl.world, project.name, s.name);
+    if (plans.get(s.name) === 'running') event(`Container ${current?.name ?? ''}`, 'Running', true);
   }
   let phaseEnd = tl.now;
   const convergedOne = (s: ServiceModel) => {
@@ -432,8 +489,10 @@ function up(
   };
 
   const converge = (s: ServiceModel) => {
-    const resource = `Container ${s.containerName}`;
     const old = serviceContainer(tl.world, project.name, s.name);
+    // A recreation reports under the old container's name: a container adopted from another
+    // folder keeps its name until the new one replaces it (act7-01).
+    const resource = `Container ${old?.name ?? s.containerName}`;
     if (plans.get(s.name) === 'create' || !old) {
       event(resource, 'Creating', false);
       tl.after(TIMING.create, () =>
@@ -483,7 +542,7 @@ function up(
   function beginStarts() {
     if (startsBegun) return;
     startsBegun = true;
-    const begin = phaseEnd === tl.start ? tl.start : phaseEnd + TIMING.startPhase;
+    const begin = phaseEnd === phaseStart ? phaseStart : phaseEnd + TIMING.startPhase;
     tl.at(begin, () => {
       for (const s of order) {
         const c = serviceContainer(tl.world, project.name, s.name);
@@ -627,28 +686,42 @@ export function stopAttached(
 interface Members {
   project: string;
   containers: Container[];
+  /** The services the file declares; undefined with `-p` and no file. */
+  declared?: string[];
+  /** The volumes the file declares (its top-level `volumes:` keys). */
+  volumes?: string[];
 }
 
 /**
  * The project's containers (by label), for the selected services. Like Compose, `-p` alone is
- * enough: the file is only needed to know the project's name (reference act2-14).
+ * enough: then every container of the project counts (reference act2-14). With a file, only
+ * the containers of the services it declares: the project's other containers are orphans, which
+ * these commands leave alone unless `orphans` (`down --remove-orphans`).
  */
 function members(
   env: CommandEnv,
   options: ComposeOptions,
   names: string[],
   out: Out,
+  orphans = false,
 ): Members | number {
   const resolved = resolveCompose(env, options, out);
   if (!resolved) return 1;
+  const declared = resolved.file ? serviceNames(resolved.file.content) : undefined;
   const all = out.world.containers.filter((c) => projectOf(c) === resolved.project);
   for (const name of names) {
     if (!all.some((c) => serviceOf(c) === name)) return unknownService(out, name);
   }
   const containers = all
     .filter((c) => names.length === 0 || names.includes(serviceOf(c)))
+    .filter((c) => orphans || declared === undefined || declared.includes(serviceOf(c)))
     .sort((a, b) => (a.name < b.name ? -1 : 1));
-  return { project: resolved.project, containers };
+  return {
+    project: resolved.project,
+    containers,
+    ...(declared ? { declared } : {}),
+    ...(resolved.file ? { volumes: fileVolumes(resolved.file.content) } : {}),
+  };
 }
 
 /** Services a container depends on, from its label (`db:service_started:false,redis:…`). */
@@ -847,14 +920,17 @@ const DOWN_SPEC: CommandSpec = {
 };
 
 /**
- * Stops and removes the project's containers (dependents first), then its default network and,
- * with `-v`, its volumes. TODO(reference): capture `docker compose down` on Compose v5.
+ * Stops and removes the containers of the file's services (dependents first; the project's other
+ * containers only with `--remove-orphans`), then its default network and, with `-v`, its
+ * volumes. A network that other containers still use stays: Compose v5 reports it as a warning
+ * (`Resource is still in use`) and the command still exits 0 (act7-01). With nothing to remove
+ * it prints nothing (act7-20/21).
  */
 export function composeDown(options: ComposeOptions): DockerCommand {
   return (args, env, out) => {
     const flags = parse('down', DOWN_SPEC, args, env, out);
     if (typeof flags === 'number') return flags;
-    const found = members(env, options, flags.operands, out);
+    const found = members(env, options, flags.operands, out, flagBool(flags, 'remove-orphans'));
     if (typeof found === 'number') return found;
     const timeout = Number.parseInt(flagValue(flags, 'timeout') ?? '10', 10) || 10;
     const tl = new Timeline(out.world, env.behaviors, env.shell.fs);
@@ -870,7 +946,10 @@ export function composeDown(options: ComposeOptions): DockerCommand {
       if (removeVolumes && flags.operands.length === 0) {
         // act6-28: the volumes' lines come before the network's, removed in parallel.
         for (const v of world.volumes.filter(
-          (x) => x.labels['com.docker.compose.project'] === found.project,
+          (x) =>
+            x.labels['com.docker.compose.project'] === found.project &&
+            (found.volumes === undefined ||
+              found.volumes.includes(x.labels['com.docker.compose.volume'] ?? '')),
         )) {
           events.push({
             at: tl.now,
@@ -894,7 +973,20 @@ export function composeDown(options: ComposeOptions): DockerCommand {
       if (flags.operands.length === 0 && network) {
         events.push({ at: tl.now, resource: `Network ${name}`, status: 'Removing', done: false });
         tl.after(TIMING.network, () => {
+          // Compose v5 looks at the network's endpoints first: containers of other files (or
+          // orphans left running) keep it, and that is a warning, not an error.
+          if (activeEndpointsError(tl.world, network)) {
+            events.push({
+              at: tl.now,
+              resource: `Network ${name}`,
+              status: 'Resource is still in use',
+              done: true,
+              warning: true,
+            });
+            return;
+          }
           tl.world = { ...tl.world, networks: tl.world.networks.filter((n) => n.name !== name) };
+          tl.events.push({ type: 'network.removed', name });
           events.push({ at: tl.now, resource: `Network ${name}`, status: 'Removed', done: true });
         });
       }

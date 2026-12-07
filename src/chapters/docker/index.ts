@@ -10,6 +10,7 @@ import { act3 } from './acts/act3';
 import { act4 } from './acts/act4';
 import { act5 } from './acts/act5';
 import { act6 } from './acts/act6';
+import { act7 } from './acts/act7';
 import { prologue } from './acts/prologue';
 import type { LumenEvent } from './events';
 import { dockerPlayground } from './playground';
@@ -21,7 +22,7 @@ export const dockerChapter: Chapter<DockerWorld, LumenEvent> = {
   title: 'Docker',
   // Reactions that wait (M2.3's nudges, the store being down) count the server's simulated time.
   clock: (world) => world.now,
-  acts: [prologue, act1, act2, act3, act4, act5, act6],
+  acts: [prologue, act1, act2, act3, act4, act5, act6, act7],
   playground: dockerPlayground,
 };
 
@@ -43,6 +44,7 @@ export {
   PROD01_NAME,
   browseServer,
   isServerUrl,
+  storeProduct,
   parseUrl,
   type ServerPage,
 } from './browser';
@@ -78,4 +80,4 @@ export {
 export { lumenBuildHooks } from './apps/build';
 
 /** The act that comes next in the script but is not implemented yet. */
-export const NEXT_ACT_SOON = 'Acto 7 — El deploy que tiró prod';
+export const NEXT_ACT_SOON = 'Acto 8 — No space left on device';

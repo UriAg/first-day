@@ -20,6 +20,7 @@ import {
 import { resolveCompose, type ComposeOptions } from './commands';
 import { hexId } from './format';
 import type { CommandEnv, Out } from './output';
+import { composeWarning } from './logrus';
 import type { Container, DockerWorld, Healthcheck, Mount, Network, PortBinding } from './types';
 import { findImage } from './world';
 
@@ -109,7 +110,7 @@ export function loadProject(
     missing,
   );
   for (const name of missing)
-    out.err(`WARN[0000] The "${name}" variable is not set. Defaulting to a blank string.\n`);
+    composeWarning(env, out, `The "${name}" variable is not set. Defaulting to a blank string.`);
   return { name: resolved.project, dir: resolved.dir, file: resolved.file.path, services, volumes };
 }
 

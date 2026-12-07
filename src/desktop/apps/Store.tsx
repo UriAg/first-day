@@ -10,13 +10,20 @@ export interface Product {
 export type StorePage =
   { status: 'down' } | { status: 'error' } | { status: 'ok'; products: Product[] };
 
+/**
+ * What a product page got: the product (with recos's picks from Act 7), the store's product error
+ * (the API answered with an error), or nothing (the site did not answer).
+ */
+export type ProductResult =
+  { status: 'ok'; recommendations?: number[] } | { status: 'error' } | null;
+
 /** What a purchase got: the HTTP status (and order number), or nothing if the site did not answer. */
 export type CheckoutResult = { status: number; order?: number } | undefined;
 
 interface StoreProps {
   page: StorePage | undefined;
-  /** Opens a product: a request to the API through the store. false if it failed. */
-  openProduct: (id: number) => boolean;
+  /** Opens a product: a request to the API through the store. */
+  openProduct: (id: number) => ProductResult;
   /** Buys a product: `POST /api/checkout` through the store. */
   buy: () => CheckoutResult;
   /** The staging copy (staging-01, Act 6 on): the same store with a ribbon. */
@@ -42,10 +49,12 @@ const money = (cents: number) =>
  */
 export function Store({ page, openProduct, buy, staging = false }: StoreProps) {
   const [selected, setSelected] = useState<Product | null>(null);
+  const [detail, setDetail] = useState<ProductResult>(null);
   const [purchase, setPurchase] = useState<Purchase>({ state: 'idle' });
 
-  const show = (product: Product | null) => {
+  const show = (product: Product | null, result: ProductResult = null) => {
     setSelected(product);
+    setDetail(result);
     setPurchase({ state: 'idle' });
   };
 
@@ -101,6 +110,15 @@ export function Store({ page, openProduct, buy, staging = false }: StoreProps) {
             Seguir comprando
           </button>
         </section>
+      ) : selected && detail?.status === 'error' ? (
+        <section className="store__detail" aria-label={selected.name}>
+          <button type="button" className="store__back" onClick={() => show(null)}>
+            ← Volver
+          </button>
+          <p className="store__error" role="alert">
+            No pudimos cargar este producto. Probá de nuevo en unos minutos.
+          </p>
+        </section>
       ) : selected ? (
         <section className="store__detail" aria-label={selected.name}>
           <button type="button" className="store__back" onClick={() => show(null)}>
@@ -129,12 +147,36 @@ export function Store({ page, openProduct, buy, staging = false }: StoreProps) {
               No pudimos cargar los productos. Probá de nuevo en unos minutos.
             </p>
           )}
+          {detail?.status === 'ok' && detail.recommendations && (
+            <aside className="store__recos" aria-label="También te puede gustar">
+              <h3>También te puede gustar</h3>
+              <ul>
+                {detail.recommendations.map((id) => {
+                  const product = products.find((p) => p.id === id);
+                  return (
+                    <li key={id}>
+                      <span className="store__image" aria-hidden="true">
+                        {(product?.name ?? '?').charAt(0)}
+                      </span>
+                      <span>{product?.name ?? `Producto ${id}`}</span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </aside>
+          )}
         </section>
       ) : (
         <ul className="store__grid" aria-label="Productos">
           {products.map((p) => (
             <li key={p.id}>
-              <button type="button" onClick={() => show(openProduct(p.id) ? p : null)}>
+              <button
+                type="button"
+                onClick={() => {
+                  const result = openProduct(p.id);
+                  show(result ? p : null, result);
+                }}
+              >
                 <span className="store__image" aria-hidden="true">
                   {p.name.charAt(0)}
                 </span>

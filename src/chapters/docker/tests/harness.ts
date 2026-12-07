@@ -46,10 +46,11 @@ import { WIKI_ONBOARDING_URL } from '../wiki';
 import { act1World } from '../world/act1';
 import { act2World } from '../world/act2';
 import { act3World } from '../world/act3';
-import { browseServer } from '../browser';
+import { browseServer, storeProduct } from '../browser';
 import { act4World, act5World } from '../world/act4';
 import { applyEffect, applyWorldEffect } from '../world/effects';
 import { act6Prod, applyStagingEffect, isStagingEffect, stagingHost } from '../world/act6';
+import { act7Prod, staging7Host } from '../world/act7';
 import { serverFiles } from '../world/files';
 import {
   LAST_LOGIN,
@@ -293,6 +294,19 @@ export function buy(play: Play): Play {
   return pollStream(next);
 }
 
+/** A product page of the Browser's store (Act 7): through lumen-web, then the desktop's event. */
+export function product(play: Play, id: number): Play {
+  const result = storeProduct(play.ws.remote.world, id, lumenBehaviors);
+  const ws = { ...play.ws, remote: { ...play.ws.remote, world: result.world } };
+  let next: Play = {
+    ...play,
+    ws,
+    state: observe(dockerChapter, play.state, lumenView(ws), result.events),
+  };
+  next = desk(next, result.visit);
+  return pollStream(next);
+}
+
 /** Events from the desktop (Charla read, the Wiki, a Primer Día tab…). */
 export const desk = (play: Play, ...events: (DesktopEvent | LumenEvent)[]): Play =>
   withEffects({
@@ -366,6 +380,7 @@ export type Action =
   | { other: string[] }
   | { wait: number }
   | { visit: string }
+  | { product: number }
   | 'buy';
 
 export function act(play: Play, action: Action): Play {
@@ -376,6 +391,7 @@ export function act(play: Play, action: Action): Play {
   if ('browse' in action) return browse(play, ...action.browse);
   if ('wait' in action) return wait(play, action.wait);
   if ('visit' in action) return visit(play, action.visit);
+  if ('product' in action) return product(play, action.product);
   return otherTerminal(play, ...action.other);
 }
 
@@ -783,3 +799,70 @@ export const EXPECTED6: Record<string, Action[]> = {
 /** Act 6 positioned at the start of a mission, the previous ones by their expected paths. */
 export const reach6 = (id: string, paths: Record<string, Action[]> = {}): Play =>
   reachIn(startAct6(), EXPECTED6, id, paths);
+
+// --- Act 7 --------------------------------------------------------------------------------------
+
+/** Act 7's workstation: the notebook with both aliases, prod-01 and staging-01 on Monday 09:40. */
+export function workstation7(): Workstation {
+  const notebook = createShell({
+    user: 'dev',
+    host: NOTEBOOK_HOST,
+    home: '/home/dev',
+    fs: createFS(notebookFilesWithStaging, notebookDirs, notebookMeta),
+  });
+  return createWorkstation(notebook, act7Prod(), PROD_01, lastLoginOf('act7'), NOTEBOOK_ADDRESS, [
+    staging7Host(),
+  ]);
+}
+
+export const startAct7 = (): Play =>
+  withEffects({
+    ws: workstation7(),
+    state: startAct(dockerChapter, { ...createEngine(dockerChapter), transcript: [] }, 7),
+    output: '',
+    exitCode: 0,
+  });
+
+/** The rollback of M7.1 (Act 5's form). */
+export const ROLLBACK7 = 'API_TAG=d2f6b18 docker compose up -d --wait api worker';
+
+/** The expected path of each Act 7 mission, as the script gives it. */
+export const EXPECTED7: Record<string, Action[]> = {
+  'M7.1': [
+    'ssh prod-01',
+    'docker ps -a',
+    'cd /srv/lumen',
+    'docker compose up -d',
+    { answer: ['m71-web', 'down-removed'] },
+    { product: 1042 },
+    'docker logs lumen-api --tail 20',
+    ROLLBACK7,
+    { wait: 40_000 },
+    'docker volume inspect lumen_dbdata',
+    { answer: ['m71-orders', 'volume-kept'] },
+  ],
+  'M7.2': [
+    'docker exec lumen-api printenv RECOS_URL',
+    { answer: ['m72-url', 'by-name'] },
+    'docker exec lumen-api getent hosts recos',
+  ],
+  'M7.3': [
+    'docker network inspect lumen_default',
+    'docker inspect lumen-recos-1',
+    { answer: ['m73-why', 'same-project'] },
+  ],
+  'M7.challenge': [
+    'docker inspect lumen-recos-1',
+    'docker rm -f lumen-recos-1',
+    'docker compose up -d --wait api worker',
+    { wait: 40_000 },
+    { product: 1042 },
+    { answer: ['ch7-caro', 'seen'] },
+    { answer: ['ch7-nico', 'own-network'] },
+  ],
+  'M7.wiki': [{ answer: ['w12-rule', 'name-no-down'] }],
+};
+
+/** Act 7 positioned at the start of a mission, the previous ones by their expected paths. */
+export const reach7 = (id: string, paths: Record<string, Action[]> = {}): Play =>
+  reachIn(startAct7(), EXPECTED7, id, paths);

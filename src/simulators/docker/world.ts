@@ -54,8 +54,21 @@ export function resolveHost(
 ): Container | undefined {
   // Inside a container, localhost is the container itself.
   if (host === 'localhost' || host === '127.0.0.1') return from;
+  // An address needs no DNS: it reaches the container that holds it on a network both are on
+  // (the default bridge included).
+  if (/^\d+\.\d+\.\d+\.\d+$/.test(host)) {
+    const mine = new Set(from.config.networks.map((n) => n.name));
+    return world.containers.find(
+      (c) =>
+        c.state.status === 'running' &&
+        c.ipAddress === host &&
+        c.config.networks.some((n) => mine.has(n.name)),
+    );
+  }
   // The default bridge network has no DNS: only user-defined networks resolve names.
-  const shared = new Set(from.config.networks.map((n) => n.name).filter((n) => n !== 'bridge'));
+  const shared = new Set(
+    from.config.networks.map((n) => n.name).filter((n) => !['bridge', 'host', 'none'].includes(n)),
+  );
   return world.containers.find(
     (c) =>
       c.state.status === 'running' &&

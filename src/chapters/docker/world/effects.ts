@@ -11,7 +11,7 @@
 import { removeNode, type DirNode, type FsNode, type VirtualFS } from '../../../simulators/shell';
 import type { DockerWorld } from '../../../simulators/docker';
 import { pushCommit } from '../../../simulators/git';
-import { API_DIR, PUSHED, REMOTE } from './clone';
+import { API_DIR, PUSHED, REMOTE, renameCommit } from './clone';
 import { raiseWorkerMemory } from './files';
 
 /** The new payment provider key (M2.3) and mail password (challenge). Fictional demo values. */
@@ -53,7 +53,53 @@ export const WORLD_EFFECTS: Record<string, FileEdit> = {
   'env.api-tag-c5a09f3': { path: ENV_PATH, edit: (c) => setVar(c, 'API_TAG', 'c5a09f3') },
   'env.api-tag-4f2a91c': { path: ENV_PATH, edit: (c) => setVar(c, 'API_TAG', '4f2a91c') },
   'env.api-tag-d2f6b18': { path: ENV_PATH, edit: (c) => setVar(c, 'API_TAG', 'd2f6b18') },
+  /** Act 7: the challenge's tag (M7.1's rollback reuses `env.api-tag-d2f6b18`). */
+  'env.api-tag-7b3e5a0': { path: ENV_PATH, edit: (c) => setVar(c, 'API_TAG', '7b3e5a0') },
+  /** M7.3: Lucía's `name: lumen` as the file's first line (section 10). */
+  'compose.name-lumen': { path: COMPOSE_PATH, edit: nameLumen },
+  /** The challenge's trigger: recos in prod's `compose.yaml`, and `RECOS_URL` by its name. */
+  'compose.recos-service': { path: COMPOSE_PATH, edit: (c) => addRecosService(nameLumen(c)) },
 };
+
+/** `name: lumen` and a blank line on top (once). */
+function nameLumen(content: string): string {
+  return content.startsWith('name: lumen\n') ? content : `name: lumen\n\n${content}`;
+}
+
+/** Lucía's recos service (section 10, the challenge's `compose.yaml`), after the last service. */
+export const RECOS_SERVICE = `  recos:
+    image: lumen-recos:7b3e5a0
+    container_name: lumen-recos
+    environment:
+      API_URL: http://api:3000
+    restart: unless-stopped
+`;
+
+const REDIS_DEP = '      - redis\n';
+
+/**
+ * The challenge's edit: `RECOS_URL` by the service's name, `recos` among `api`'s dependencies, and
+ * the service itself. script gap: "# …" hides where recos goes among the services; after the
+ * last one (`db`), before the top-level `volumes:`.
+ */
+function addRecosService(content: string): string {
+  let next = content.replace(/^( {6}RECOS_URL: )http:\/\/localhost:4000$/m, '$1http://recos:4000');
+  if (!/^ {6}RECOS_URL:/m.test(next)) {
+    next = next.replace(
+      '      PAYMENT_API_KEY: ${PAYMENT_API_KEY}\n',
+      (m) => `${m}      RECOS_URL: http://recos:4000\n`,
+    );
+  }
+  // `api`'s depends_on: the first `- redis` after `container_name: lumen-api`.
+  const api = next.indexOf('container_name: lumen-api');
+  const redis = next.indexOf(REDIS_DEP, api);
+  if (api >= 0 && redis >= 0 && !next.slice(redis, redis + 40).includes('- recos')) {
+    const at = redis + REDIS_DEP.length;
+    next = `${next.slice(0, at)}      - recos\n${next.slice(at)}`;
+  }
+  if (!/^ {2}recos:$/m.test(next)) next = next.replace(/\n(volumes:\n)/, `\n${RECOS_SERVICE}\n$1`);
+  return next;
+}
 
 /** Lucía's August `.env` in the clone, deleted at Act 4's close. */
 export const STRAY_ENV_PATH = `${API_DIR}/.env`;
@@ -70,8 +116,16 @@ const PUSHES: Record<string, string> = {
   'git.push-d2f6b18': PUSHED.lockfile,
 };
 
+/** M7.3: Nico pushes `5f0d9e3` (`name: lumen-dev`), dated 2 minutes before the push. */
+export const PUSH_RENAME = 'git.push-5f0d9e3';
+
 /** Applies a world effect to the Docker world (Nico's pushes); others leave it unchanged. */
 export function applyWorldEffect(world: DockerWorld, effect: string): DockerWorld {
+  if (effect === PUSH_RENAME && world.git) {
+    const commit = renameCommit(world.now);
+    const git = { ...world.git, commits: { ...world.git.commits, [commit.sha]: commit } };
+    return { ...world, git: pushCommit(git, REMOTE, commit.sha) };
+  }
   const sha = PUSHES[effect];
   if (sha === undefined || !world.git) return world;
   return { ...world, git: pushCommit(world.git, REMOTE, sha) };

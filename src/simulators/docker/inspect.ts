@@ -7,6 +7,7 @@ import { hexId, rfc3339Nano, shortId } from './format';
 import { memorySwapOf } from './memory';
 import { GoStringer, goMap, goNilFields } from './template';
 import type { Container, DockerWorld, Image, Network } from './types';
+import { endpointsOf, isPredefined } from './network-model';
 import { imageOf } from './world';
 
 const DOCKER_ROOT = '/var/lib/docker';
@@ -76,13 +77,15 @@ export function inspectContainer(
           IPv6Gateway: '',
           GlobalIPv6Address: '',
           GlobalIPv6PrefixLen: 0,
-          DNSNames: running
-            ? [
-                container.name,
-                ...n.aliases.filter((a) => a !== container.name),
-                shortId(container.id),
-              ]
-            : null,
+          // The default bridge has no embedded DNS: no names. TODO(reference): a bridge capture.
+          DNSNames:
+            running && !isPredefined(n.name)
+              ? [
+                  container.name,
+                  ...n.aliases.filter((a) => a !== container.name),
+                  shortId(container.id),
+                ]
+              : null,
         },
       ];
     }),
@@ -299,9 +302,8 @@ export function inspectImage(image: Image): Record<string, unknown> {
 }
 
 export function inspectNetwork(world: DockerWorld, network: Network): Record<string, unknown> {
-  const containers = world.containers.filter(
-    (c) => c.state.status === 'running' && c.config.networks.some((n) => n.name === network.name),
-  );
+  const containers = endpointsOf(world, network.name);
+  const bits = network.subnet.split('/')[1] ?? '16';
   return {
     Name: network.name,
     Id: network.id,
@@ -312,7 +314,7 @@ export function inspectNetwork(world: DockerWorld, network: Network): Record<str
     IPAM: {
       Driver: 'default',
       Options: null,
-      Config: [{ Subnet: network.subnet, Gateway: network.gateway }],
+      Config: network.subnet ? [{ Subnet: network.subnet, Gateway: network.gateway }] : [],
     },
     Internal: false,
     Attachable: false,
@@ -327,7 +329,7 @@ export function inspectNetwork(world: DockerWorld, network: Network): Record<str
             Name: c.name,
             EndpointID: hexId(`${c.id}/endpoint`),
             MacAddress: macAddress(c.ipAddress),
-            IPv4Address: `${c.ipAddress}/16`,
+            IPv4Address: `${c.ipAddress}/${bits}`,
             IPv6Address: '',
           },
         ]),

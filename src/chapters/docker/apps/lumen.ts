@@ -46,6 +46,14 @@ const PRODUCTS = [
   { id: 203, name: 'Foco inteligente Brisa', price: 12300 },
 ];
 
+/** A product of the catalog by its ID (the ones the script does not list get a plain name). */
+const productOf = (id: number) =>
+  PRODUCTS.find((p) => p.id === id) ?? {
+    id,
+    name: `Producto ${id}`,
+    price: 9900 + (id % 7) * 1000,
+  };
+
 function json(status: number, body: unknown): HttpResponse {
   const text = JSON.stringify(body);
   return {
@@ -93,13 +101,7 @@ function apiHandle(
   }
   const product = /^\/products\/(\d+)$/.exec(path);
   if (method === 'GET' && product) {
-    const id = Number(product[1]);
-    const found = PRODUCTS.find((p) => p.id === id) ?? {
-      id,
-      name: `Producto ${id}`,
-      price: 9900 + (id % 7) * 1000,
-    };
-    return { response: json(200, found), logs: [log(200)] };
+    return { response: json(200, productOf(Number(product[1]))), logs: [log(200)] };
   }
   if (method === 'POST' && path === '/checkout') {
     if (!hasPaymentKey) {
@@ -249,6 +251,122 @@ const apiV2: AppBehavior = {
           error: 'Not Found',
           statusCode: 404,
         });
+  },
+};
+
+// --- v2.1 (`7b3e5a0`, Act 7): each product page asks recos, at RECOS_URL ---
+
+/** A variable of the container's environment (undefined when it is not set). */
+const envValue = (env: readonly string[], key: string): string | undefined =>
+  env.find((e) => e.startsWith(`${key}=`))?.slice(key.length + 1);
+
+/**
+ * The four recommendations for a product, or Node's error as the client logs it: `getaddrinfo
+ * ENOTFOUND <name>` when the name does not resolve from this container, `connect ECONNREFUSED
+ * <ip>:<port>` when nobody listens there (`localhost` is the API itself). The client fails fast
+ * (section 10, "Simplifications").
+ */
+function askRecos(ctx: AppContext, product: number): { recs: number[] } | { error: string } {
+  const value = envValue(ctx.container.config.env, 'RECOS_URL');
+  let url: URL;
+  try {
+    url = new URL(`${value ?? 'undefined'}/recs?product=${product}`);
+  } catch {
+    // script gap: an API without RECOS_URL is not given; fetch's own error for the URL.
+    return { error: 'Invalid URL' };
+  }
+  const port = Number(url.port || (url.protocol === 'https:' ? 443 : 80));
+  const address = ctx.lookup(url.hostname);
+  if (address === null) return { error: `getaddrinfo ENOTFOUND ${url.hostname}` };
+  const response = ctx.request(url.hostname, port, {
+    method: 'GET',
+    path: `${url.pathname}${url.search}`,
+  });
+  if (!response) return { error: `connect ECONNREFUSED ${address}:${port}` };
+  try {
+    const body = JSON.parse(response.body) as { recommendations?: unknown };
+    if (Array.isArray(body.recommendations)) return { recs: body.recommendations as number[] };
+  } catch {
+    // Not recos's answer: the page fails like a refused one would.
+  }
+  return { error: `Unexpected response from recos (${response.status})` };
+}
+
+/**
+ * v2.1: the API as `d2f6b18`, plus recos on every product page (section 10, "API v2.1 at
+ * runtime"). `/health` does not check recos; the catalog and the checkout work either way. With
+ * recos out of reach the page answers 500 and the client's error goes to stderr.
+ */
+const apiV21: AppBehavior = {
+  ...api,
+  onHttp(ctx, req) {
+    const product = /^\/products\/(\d+)$/.exec(req.path);
+    if (req.method !== 'GET' || !product) return api.onHttp?.(ctx, req) ?? json(404, {});
+    const id = Number(product[1]);
+    const now = ctx.world.now;
+    const asked = askRecos(ctx, id);
+    if ('error' in asked) {
+      const ms = 2 + Math.floor(noise(now) * 5);
+      ctx.log(nestLine(now, 'RecosClient', asked.error, 'ERROR'), 'stderr');
+      ctx.log(nestLine(now, 'HTTP', `GET ${req.path} 500 ${ms}ms`));
+      return json(500, INTERNAL_ERROR);
+    }
+    const ms = 6 + Math.floor(noise(now) * 30);
+    ctx.log(nestLine(now, 'HTTP', `GET ${req.path} 200 ${ms}ms`));
+    return json(200, { ...productOf(id), recommendations: asked.recs });
+  },
+};
+
+// --- recos (Act 7): Nico's recommendations service ---
+
+/** Every 5 minutes recos refreshes the catalog from `API_URL`. */
+export const RECOS_REFRESH_EVERY = 5 * 60_000;
+// script gap: the refresh's phase is not given. One falls 66 s into every fifth minute (x1:06, x6:06), so that
+// Monday's deploy window (09:36:05 to 09:36:21, no API) logs its one `ENOTFOUND api` at 09:36:06.
+const RECOS_REFRESH_OFFSET = 66_000;
+/** The catalog's size as recos logs it (section 10). */
+export const RECOS_CATALOG = 312;
+
+/** Four products for a product, always the same (section 10, "Simplifications"). */
+export const recommendationsFor = (product: number): number[] =>
+  [1, 2, 3, 4].map((i) => 100 + ((product * 7 + i * 31) % 240));
+
+function refreshCatalog(ctx: AppContext, t: number): void {
+  let url: URL;
+  try {
+    url = new URL(envValue(ctx.container.config.env, 'API_URL') ?? 'http://localhost:3000');
+  } catch {
+    return;
+  }
+  const port = Number(url.port || 80);
+  const address = ctx.lookup(url.hostname);
+  const fail = (error: string) =>
+    ctx.log(`WARN [Recos] catalog refresh failed: ${error}`, 'stderr', t);
+  if (address === null) return fail(`getaddrinfo ENOTFOUND ${url.hostname}`);
+  const response = ctx.request(url.hostname, port, { method: 'GET', path: '/products' });
+  if (!response) return fail(`connect ECONNREFUSED ${address}:${port}`);
+  ctx.log(`LOG [Recos] catalog refreshed: ${RECOS_CATALOG} products`, 'stdout', t);
+}
+
+const recos: AppBehavior = {
+  listens: [4000],
+  usage: (ctx) => steady(ctx, 41.6 * MIB, 0.1, 7, 6),
+  onTick(ctx, from, to) {
+    const first =
+      Math.ceil((from - RECOS_REFRESH_OFFSET) / RECOS_REFRESH_EVERY) * RECOS_REFRESH_EVERY +
+      RECOS_REFRESH_OFFSET;
+    for (let t = first; t < to; t += RECOS_REFRESH_EVERY) {
+      if (t >= from && t >= ctx.container.state.startedAt) refreshCatalog(ctx, t);
+    }
+  },
+  onHttp(_ctx, req) {
+    const url = new URL(req.path, 'http://recos');
+    if (url.pathname === '/health') return json(200, { status: 'ok' });
+    if (url.pathname === '/recs') {
+      const product = Number(url.searchParams.get('product'));
+      return json(200, { product, recommendations: recommendationsFor(product) });
+    }
+    return json(404, { error: 'not found' });
   },
 };
 
@@ -589,6 +707,8 @@ const db: AppBehavior = {
 export const lumenBehaviors: Behaviors = {
   api,
   'api-v2': apiV2,
+  'api-v21': apiV21,
+  recos,
   web,
   worker,
   'worker-v2': workerV2,
