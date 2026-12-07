@@ -355,6 +355,7 @@ Uri asked Claude to finish the whole Docker chapter on its own.
     - The alpine image.
 
     Checked byte for byte against the act7 captures.
+
   - **Content:**
     - Act 7 complete: M7.1 the missing web, M7.2 recos on `localhost`, M7.3 Nico's stray in project `lumen`, the challenge with recos as a prod service and Nico's recall question, and the W12 close.
     - 13 guards spoken by Nico.
