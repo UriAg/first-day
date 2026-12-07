@@ -80,13 +80,14 @@ describe('Act 2 snapshot (World details for Act 2)', () => {
     expect(missionId(play)).toBe('M2.1');
     expect(new Date(play.ws.remote.world.now).toISOString()).toMatch(/T09:20:00/);
     // After the Prologue's opening (the engine starts every chapter there).
-    expect(saidSince(play, 0).slice(-5)).toEqual([
+    expect(saidSince(play, 0).slice(-4)).toEqual([
       '¡Buen día! Te va a escribir Caro, de Soporte: tiene un ticket para vos.',
       '¡Hola! Soy Caro, de Soporte 👋',
       'Ticket #1042: un cliente no puede pagar. Elige el producto, toca «Comprar» y le sale «No pudimos procesar tu pago». Ya van tres reclamos iguales desde anoche 😬',
-      'Antes que nada, reproducilo vos en la tienda. Después contame qué dice la API.',
-      '¿Qué encontraste?',
+      'Antes que nada, reproducilo vos en la tienda. Después fijate en los logs de la API qué pasa cuando alguien compra.',
     ]);
+    // «¿Qué encontraste?» waits until the user reproduced it and read the logs.
+    expect(pending(play)?.asked).toBe(false);
     // Every Prologue and Act 1 entry is there from the start.
     const entries = MANUAL.filter((e) => e.act <= 1).map((e) => e.id);
     expect(act?.manual).toEqual(entries);
@@ -359,10 +360,25 @@ describe('M2.2 — Confirmá la hipótesis', () => {
     play = reply(play, 'm22-has-key', 'empty');
     expect(pending(play)?.question.id).toBe('m22-source');
     expect(pending(play)?.open).toBe(false);
+    // Each option appears with the file it comes from.
+    const offered = () => pending(play)?.options.map((o) => o.id);
     play = playAll(play, ['cat /srv/lumen/compose.yaml']);
-    expect(pending(play)?.open).toBe(false);
-    play = playAll(play, ['cat /srv/lumen/.env']);
     expect(pending(play)?.open).toBe(true);
+    expect(offered()).toEqual(['compose-yaml']);
+    play = playAll(play, ['cat /srv/lumen/.env']);
+    expect(offered()).toEqual(['env-empty', 'compose-yaml', 'image', 'env-fine']);
+  });
+
+  it('the .env alone offers the .env answers; compose config offers them all', () => {
+    const base = reply(
+      sh(reach2('M2.2'), 'docker exec lumen-api printenv'),
+      'm22-has-key',
+      'empty',
+    );
+    const envOnly = playAll(base, ['cat /srv/lumen/.env']);
+    expect(pending(envOnly)?.options.map((o) => o.id)).toEqual(['env-empty', 'image', 'env-fine']);
+    const config = playAll(base, ['cd /srv/lumen', 'docker compose config']);
+    expect(pending(config)?.options).toHaveLength(4);
   });
 
   for (const [name, look] of [

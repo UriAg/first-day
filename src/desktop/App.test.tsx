@@ -4,6 +4,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { PROGRESS_KEY } from '../engine';
 import { App } from './App';
 import { DESKTOPS } from './courseDesktops';
+import { dockerChapter } from '../chapters/docker';
+import { jumpToAct } from './jumpToAct';
 
 // xterm needs a canvas and real measurements: in jsdom it is replaced by a stub.
 vi.mock('./terminal/Terminal', () => ({
@@ -176,6 +178,56 @@ describe('desktop arrival (Prólogo)', () => {
     expect(screen.getByRole('button', { name: 'Abrir Charla (3 novedades)' })).toBeInTheDocument();
     fireEvent.click(within(taskbar()).getByRole('button', { name: 'Charla' }));
     expect(screen.getByRole('button', { name: 'Abrir Charla' })).toBeInTheDocument();
+  });
+});
+
+describe('Charla with two people (Act 2)', () => {
+  /** Starts Act 2 from the catalog's jump, logged in. */
+  function startAct2() {
+    jumpToAct(dockerChapter, 2);
+    render(<App desktops={DESKTOPS} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Seguir Docker' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Iniciar sesión' }));
+    wait(500);
+  }
+
+  it('Caro writing while Lucía’s chat is in front still notifies; the notification opens her chat', () => {
+    startAct2();
+    fireEvent.doubleClick(desktopIcon('Charla'));
+    const charla = screen.getByRole('dialog', { name: 'Charla' });
+    expect(
+      within(charla).getByRole('region', { name: 'Conversación con Lucía' }),
+    ).toBeInTheDocument();
+    // Notifications leave after a while: look as each message arrives.
+    const fromCaro = () =>
+      within(screen.getByRole('list', { name: 'Notificaciones' })).queryAllByText('Caro', {
+        selector: 'strong',
+      });
+    for (let i = 0; i < 60 && fromCaro().length === 0; i++) wait(500);
+    expect(fromCaro().length).toBeGreaterThan(0);
+    fireEvent.click(fromCaro()[0] as HTMLElement);
+    expect(
+      within(charla).getByRole('region', { name: 'Conversación con Caro' }),
+    ).toBeInTheDocument();
+  });
+
+  it('a day separator opens each day’s messages', () => {
+    startAct2();
+    fireEvent.doubleClick(desktopIcon('Charla'));
+    wait(30_000);
+    const charla = screen.getByRole('dialog', { name: 'Charla' });
+    expect(within(charla).getAllByRole('separator', { name: 'Hoy' })).toHaveLength(1);
+  });
+
+  it('the Manual groups its entries by act, newest act first', () => {
+    startAct2();
+    fireEvent.doubleClick(desktopIcon('Primer Día'));
+    fireEvent.click(screen.getByRole('tab', { name: /^Manual/ }));
+    const groups = screen
+      .getAllByRole('heading', { level: 3 })
+      .map((h) => h.textContent)
+      .filter((t) => t?.startsWith('Acto') || t === 'Prólogo');
+    expect(groups).toEqual(['Acto 1 — Reconocimiento', 'Prólogo']);
   });
 });
 

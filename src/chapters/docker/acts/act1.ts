@@ -58,6 +58,7 @@ const m11: LumenMission = {
       id: 'm11-running',
       ask: [lucia('¿Cuántos contenedores hay corriendo?')],
       gate: listed,
+      askWhenOpen: true,
       options: [
         {
           id: '5',
@@ -193,6 +194,7 @@ const m13: LumenMission = {
       id: 'm13-version',
       ask: [lucia('¿Qué versión de la API está corriendo?')],
       gate: looked(showsApiImage),
+      askWhenOpen: true,
       options: [
         {
           id: '4f2a91c',
@@ -261,6 +263,7 @@ const m14: LumenMission = {
       id: 'm14-policy',
       ask: [lucia('¿Qué política de reinicio (restart policy) tiene `lumen-api`?')],
       gate: looked(inspectsApi),
+      askWhenOpen: true,
       options: [
         {
           id: 'unless-stopped',
@@ -491,6 +494,7 @@ const m16: LumenMission = {
       id: 'm16-db-host',
       ask: [lucia('¿Qué host de base de datos usa la API?')],
       gate: lookedInside,
+      askWhenOpen: true,
       disabledText: 'Vas a poder responder cuando lo hayas mirado desde adentro del contenedor.',
       options: [
         {
@@ -606,7 +610,7 @@ const m17: LumenMission = {
       'Última de la recorrida: ¿cómo se levanta este sistema? Si mañana se reinicia el server, ¿qué lo vuelve a poner en pie?',
     ),
     lucia(
-      'La ruta del proyecto en la wiki es un TODO, ya sé 😅 Encontrá dónde vive el proyecto en el server y mirá su estado desde ahí.',
+      'La ruta del proyecto en la wiki es un TODO, ya sé 😅 Encontrá en qué carpeta del server vive el proyecto. Ahí vas a encontrar el archivo que describe todo el sistema: mostrá su contenido en la terminal y mirá el estado del proyecto desde esa carpeta.',
     ),
   ],
   goal: 'Encontrá dónde vive el proyecto en el server y mirá su estado desde ahí.',

@@ -25,6 +25,9 @@ const inProject = (id: string) => playAll(reach2(id), ['cd /srv/lumen']);
 const FROZEN =
   'El sobre se cerró al crear el contenedor. Lo que cambia en el `.env` le llega solo a un contenedor nuevo.';
 const FRESH = 'Contenedor nuevo, sobre nuevo: al día.';
+/** Every guided card first says what it is (Uri, 2026-12-07). */
+const INTRO =
+  'El sobre: las variables que el contenedor recibió cuando se creó, al lado de lo que dice el `.env` hoy.';
 
 describe('Act 2 on the Map', () => {
   it('starts with the whole map that Act 1 left', () => {
@@ -82,7 +85,7 @@ describe('Act 2 on the Map', () => {
       right: '••••9a2c',
       differs: true,
     });
-    expect(card?.caption).toBe(FROZEN);
+    expect(card?.caption).toBe(`${INTRO} ${FROZEN}`);
     expect(card?.pulse).toBe(1);
     expect(card?.notice).toBe('Mirá el sobre de `lumen-api` en el Mapa.');
   });
@@ -93,7 +96,7 @@ describe('Act 2 on the Map', () => {
     expect(card?.open).toBe(true);
     expect(card?.rows.find((r) => r.name === 'PAYMENT_API_KEY')?.differs).toBe(false);
     expect(card?.ghost?.rows.find((r) => r.name === 'PAYMENT_API_KEY')?.differs).toBe(true);
-    expect(card?.caption).toBe(FRESH);
+    expect(card?.caption).toBe(`${INTRO} ${FRESH}`);
     expect(card?.pulse).toBeUndefined();
     // The red badge goes away with the new container.
     expect(node(play, 'lumen-api')?.badges ?? []).not.toContainEqual(
@@ -101,7 +104,9 @@ describe('Act 2 on the Map', () => {
     );
     play = reply(play, 'm23-restart', 'same-container');
     card = envelope(play, 'lumen-api');
-    expect(card?.open).toBe(false);
+    // It stays open after the close, now with the explanation.
+    expect(card?.open).toBe(true);
+    expect(card?.caption).toBe(`${INTRO} ${FRESH} ${FROZEN}`);
     expect(card?.notice).toBe('Mirá el sobre de `lumen-api` en el Mapa.');
   });
 

@@ -79,8 +79,9 @@ describe('Prologue — Primeros pasos', () => {
     expect(go.said).toEqual([
       '¡Bien! Primera tarea, tranqui.',
       'Para arrancar, fijate qué hay corriendo en prod-01.',
-      '¿Cuántos contenedores hay corriendo?',
     ]);
+    // One question at a time: Lucía asks once the user has looked.
+    expect(after(go.play, ['docker ps']).said).toEqual(['¿Cuántos contenedores hay corriendo?']);
   });
 
   it('a one-shot `ssh prod-01 <command>` also checks the connection step', () => {
@@ -459,7 +460,8 @@ describe('M1.4 — La ficha técnica', () => {
 
   it('lost in the JSON: the second full inspect before answering, once', () => {
     const first = after(reach('M1.4'), ['docker inspect lumen-api']);
-    expect(first.said).toEqual([]);
+    // The look opens the question: Lucía asks it then.
+    expect(first.said).toEqual(['¿Qué política de reinicio (restart policy) tiene `lumen-api`?']);
     const second = after(first.play, ['docker inspect lumen-api']);
     expect(second.said).toEqual([LOST]);
     const third = after(second.play, ['docker inspect lumen-api']);
@@ -471,7 +473,7 @@ describe('M1.4 — La ficha técnica', () => {
       'docker inspect lumen-api',
       "docker inspect -f '{{.State.Health.Status}}' lumen-api",
     ]);
-    expect(filtered.said).toEqual([]);
+    expect(filtered.said).not.toContain(LOST);
     const answered = after(reach('M1.4'), [
       'docker inspect lumen-api',
       { answer: ['m14-policy', 'unless-stopped'] },
@@ -582,8 +584,8 @@ describe('M1.6 — Adentro del contenedor', () => {
     expect(saidSince(play, play.state.transcript.length - 3)).toEqual([
       'Ahora quiero saber con qué base de datos habla la API.',
       'Fijate desde adentro.',
-      ASK,
     ]);
+    // Asked once the user looked inside, not right after the opening.
     expect(isOpen(play)).toBe(false);
     expect(pending(play)?.disabledText).toBe(
       'Vas a poder responder cuando lo hayas mirado desde adentro del contenedor.',
@@ -620,6 +622,7 @@ describe('M1.6 — Adentro del contenedor', () => {
     expect(first.play.output).toBe('');
     expect(first.said).toEqual([
       'Sin `-it`, `sh` arranca, no tiene teclado del cual leer y termina al toque. Para quedarte adentro: `docker exec -it lumen-api sh`.',
+      ASK,
     ]);
     expect(after(first.play, ['docker exec lumen-worker sh']).said).toEqual([]);
   });

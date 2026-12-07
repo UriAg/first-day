@@ -387,6 +387,7 @@ const m31: LumenMission = {
       id: 'm31-found',
       ask: [lucia('¿Qué encontraste?')],
       gate: sawWorkerState,
+      askWhenOpen: true,
       // script gap: question 1 has no disabled text of its own; the default one is used.
       options: [
         {
@@ -544,6 +545,7 @@ const m32: LumenMission = {
       ask: [lucia('¿Qué lo mata?')],
       // Seen before the trigger, the options appear at once.
       gate: sawOomTrue,
+      askWhenOpen: true,
       disabledText: CAUSE_DISABLED,
       // The proof can no longer be seen: the fallback below asks again, with the other evidence.
       skip: fallbackOpen,

@@ -307,7 +307,13 @@
   }
 }
 
-/* The envelope: what a container got when it was created, next to the file on disk now. */
+/* The envelope: what a container got when it was created, next to the file on disk now. Its
+   node is neither draggable nor selectable, so React Flow turns its pointer events off: the
+   card and its button take them back (dragging on them does not pan the Map). */
+.map-envelope,
+.map-envelope__badge {
+  pointer-events: all;
+}
 .map-envelope {
   padding: 8px 10px;
   border: 1px solid #d9c9a3;
