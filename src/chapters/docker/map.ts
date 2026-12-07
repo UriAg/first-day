@@ -25,6 +25,7 @@ import type { Behaviors, Container, DockerWorld } from '../../simulators/docker'
 import type {
   MapBadge,
   MapEdge,
+  MapEnvelope,
   MapFrame,
   MapLegend,
   MapModel,
@@ -38,6 +39,7 @@ import { act3Pieces } from './map3';
 import { act4Pieces } from './map4';
 import { act6Pieces } from './map6';
 import { act7Pieces } from './map7';
+import { act8Pieces, diskGauge } from './map8';
 import type { HostKey } from './acts/servers';
 import type { VirtualFS } from '../../simulators/shell';
 
@@ -495,6 +497,7 @@ export function lumenMap({
     );
   }
 
+  let act8Cards: MapEnvelope[] = [];
   if (layers.has('storage') && fs) {
     act6Pieces({ world, events, host, fs, ...(progress ? { progress } : {}) }, nodes, edges);
     if (layers.has('act7')) {
@@ -513,6 +516,13 @@ export function lumenMap({
         };
       }
     }
+    if (layers.has('act8')) {
+      act8Cards = act8Pieces(
+        { world, events, layers, fs, ...(progress ? { progress } : {}) },
+        nodes,
+        frames,
+      );
+    }
     // The files and volumes are on the machine too: its frame takes them in.
     const inside = nodes
       .filter((n) => n.kind !== 'client' && n.kind !== 'external')
@@ -522,9 +532,13 @@ export function lumenMap({
     else if (inside.length) {
       frames.push({ id: `host:${hostname}`, kind: 'host', label: hostname, nodes: inside });
     }
+    const gauge = layers.has('act8') ? diskGauge({ world, events }) : undefined;
+    const hostFrame = frames.find((f) => f.kind === 'host');
+    if (gauge && hostFrame) hostFrame.gauge = gauge;
   }
 
   const cards = progress && envFile !== undefined ? envelopes(world, progress, envFile) : [];
+  cards.unshift(...act8Cards.filter((a) => !cards.some((c) => c.node === a.node)));
   const worker =
     progress && composeFile !== undefined ? act3Envelope(world, progress, composeFile) : null;
   if (worker) cards.push(worker);

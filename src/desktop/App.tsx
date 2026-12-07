@@ -3,7 +3,7 @@ import { courses, type Course } from '../chapters/catalog';
 import { Catalog } from '../catalog/Catalog';
 import { companies } from '../companies';
 import { loadProgress } from '../engine';
-import type { CourseDesktops } from './courseDesktops';
+import type { CourseDesktop, CourseDesktops } from './courseDesktops';
 import { loadPlayground, PLAYGROUND_SLUG } from './serverState';
 import { LoginScreen } from './LoginScreen';
 import { ClockContext, createSimClock } from './simClock';
@@ -17,22 +17,25 @@ function savedNow(slug: string): number | undefined {
   return loaded.status === 'ok' ? loaded.progress.now : undefined;
 }
 
-/** The course's acts are all done: its Playground is open. */
-function finished(slug: string): boolean {
+/** The course's saved progress opens its Playground (by default, once every act is done). */
+function playgroundOpen(slug: string, open?: CourseDesktop['playgroundOpen']): boolean {
   const store = storage();
   if (!store) return false;
   const loaded = loadProgress(store, slug);
-  return loaded.status === 'ok' && loaded.progress.engine.finished;
+  if (loaded.status !== 'ok') return false;
+  const engine = loaded.progress.engine;
+  return open ? open(engine as never) : engine.finished;
 }
 
 /**
  * Where the clock starts again. The world is rebuilt from the act's snapshot and simulates the
  * time in between, so a saved time that does not fit the course (before it starts, or more than
- * a week later: a broken save) starts at the beginning instead.
+ * a month later: a broken save) starts at the beginning instead. A course's story spans days
+ * (Lumen's, ten).
  */
 function resumeAt(start: number, saved: number | undefined): number {
-  const WEEK = 7 * 24 * 60 * 60 * 1000;
-  return saved !== undefined && saved >= start && saved - start <= WEEK ? saved : start;
+  const MONTH = 31 * 24 * 60 * 60 * 1000;
+  return saved !== undefined && saved >= start && saved - start <= MONTH ? saved : start;
 }
 
 /**
@@ -81,7 +84,10 @@ export function App({ desktops: given }: { desktops?: CourseDesktops } = {}) {
     );
     const playgrounds = new Set(
       courses
-        .filter((c) => desktops?.[c.slug]?.playgroundStart && finished(c.slug))
+        .filter((c) => {
+          const d = desktops?.[c.slug];
+          return d?.playgroundStart !== undefined && playgroundOpen(c.slug, d.playgroundOpen);
+        })
         .map((c) => c.slug),
     );
     const acts = Object.fromEntries(

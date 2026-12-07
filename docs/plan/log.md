@@ -379,3 +379,45 @@ Uri asked Claude to finish the whole Docker chapter on its own.
   - `docker network connect/disconnect` (one network per container); the script promises them in the Playground.
   - The content's script gaps (`// script gap:` in `acts/act7.ts`, `world/act7.ts`, `apps/lumen.ts`); among them, `compose up --build` is not simulated (recos's image is built beforehand).
   - The simulator's `TODO(reference)` items listed in `networks.test.ts` (outputs not captured yet).
+
+## B11 — The full disk (Act 8) and the chapter close (2026-12-07)
+
+- **Done:**
+  - **Simulator:**
+    - A byte-level disk: `df`, `du`, `ls -lh`, `truncate`.
+    - Globs, `sudo` (prod-01 only) and `sh -c`.
+    - json-file logs with `LogPath`/`LogConfig` and rotation set at creation.
+    - `rm` versus `truncate` of a live log.
+    - `system df [-v]`, and the prunes with their prompts.
+    - BuildKit's out-of-space failure, and MySQL waiting on a full disk.
+  - **Content:**
+    - Act 8 complete: M8.1 what filled the disk, M8.2 rotation everywhere, M8.3 the keep set and safe prunes, the challenge with Nico's v2.2 build and the rollback targets, and the W13–W15 close.
+    - The hidden countdown.
+    - The chapter's end (`CHAPTER_END`).
+    - The Playground's Act 8 milestone with both servers.
+  - **Map (Act 8, `map8.ts`):**
+    - The disk meter on prod-01's frame, from the first `df`. `system df` splits it into images, containers, volumes and build cache, with a hatched "sin explicar" segment. A measured log adds "logs" and the system. A log removed while Docker writes it stays hatched.
+    - Log badges, and "rota · 10m × 3" after M8.2.
+    - The envelopes of Lucía's edit (`LOG_LEVEL`, `logging`), red until the recreation.
+    - The build-cache block on the bench.
+    - "📌 para volver" pins after M8.3.
+    - The removed orphan, struck.
+    - The engine gained `MapFrame.gauge`.
+  - **Desktop:**
+    - `sudo` on prod-01 in Act 8 and its Playground; on the notebook and staging-01, sudo's refusal.
+    - «Comprar» waits for the API's timeout while MySQL waits for disk.
+    - The chapter's end card: «Terminaste "Primer día en Lumen"», with the Manual, the Playground and the catalog.
+    - The Playground after Act 8 with staging-01.
+  - **Fixes:**
+    - The catalog opens the Playground once Act 3 is done. It had been waiting for the chapter's end since Act 4 existed.
+    - A saved clock is kept up to a month after the course's start, not a week: Acts 7 and 8 are 7 to 9 days in.
+  - **Tests:** 1328 in total.
+- **Decisions (and why):**
+  - **The meter's size is the one `df -h` gives** ("20 GB", binary), and its parts are the ones `docker system df` and Lucía give (decimal). Each number is the one the user reads in the tool that shows it.
+  - **Logs are a badge on each box, not a second meter:** the Act 3 memory meter already lives inside the boxes.
+  - **"sistema" appears together with the first measured log:** before that, the unexplained part is the log plus the system, which is the act's first puzzle.
+- **Pending:**
+  - A full play in the browser of Acts 4–8 with the three profiles (the first item of the polish pass).
+  - The content's script gaps (`// script gap:` in `acts/act8.ts` and `world/act8.ts`): the size figures the simulator computes differ from the script's, `builder prune` without `-a`, and MySQL's "Disk is full" line.
+  - Captures that need a real Ubuntu host (C6-14, C8-01, C8-04, C8-05, C8-09, C8-10, C8-14).
+  - From earlier blocks: the writable-layer slab, the tag move animation, `network connect`/`disconnect` and `compose up --build`.

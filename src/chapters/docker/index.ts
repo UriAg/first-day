@@ -58,6 +58,7 @@ export {
   dockerPlayground8,
   newerPlayground,
   playgroundAt,
+  playgroundOpen,
   playgroundMilestone,
   type DockerPlayground,
   type PlaygroundMilestone,

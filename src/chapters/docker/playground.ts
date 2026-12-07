@@ -149,6 +149,12 @@ function actDone<W, E extends EngineEvent>(
   );
 }
 
+/** The Playground opens once Act 3 is done (D126): its first milestone. */
+export const playgroundOpen = <W, E extends EngineEvent>(
+  chapter: Chapter<W, E>,
+  state: EngineState<W, E>,
+): boolean => actDone(chapter, state, 'act3');
+
 /** The furthest milestone the progress completed (Act 3's while Act 5 is not done). */
 export function playgroundMilestone<W, E extends EngineEvent>(
   chapter: Chapter<W, E>,

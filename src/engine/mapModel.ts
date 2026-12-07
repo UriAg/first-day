@@ -118,6 +118,27 @@ export interface MapFrame {
    * sockets on its edge, and leaves `client` and `external` nodes outside.
    */
   kind: 'network' | 'project' | 'host';
+  /** A bar under the frame's label (a host's disk), split by what takes it. */
+  gauge?: MapGauge;
+}
+
+/** One part of a gauge; `hatched` marks a part nobody has explained yet. */
+export interface MapGaugeSegment {
+  label: string;
+  value: number;
+  /** The value as the bar says it ("8.4 GB"). */
+  text: string;
+  tone?: MapTone;
+  hatched?: boolean;
+}
+
+/** A horizontal bar of `total`, its segments left to right; what they leave is free. */
+export interface MapGauge {
+  label: string;
+  total: number;
+  segments: MapGaugeSegment[];
+  /** What is left, as the bar says it ("312 MB libres"). */
+  free: string;
 }
 
 /** A file next to the map whose entries point at boxes (the services of a compose.yaml). */

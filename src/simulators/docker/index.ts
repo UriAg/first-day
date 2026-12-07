@@ -124,6 +124,7 @@ export {
   dockerBytes,
   freeBytes,
   imageUsage,
+  layerBytes,
   withHostFiles,
   type CacheRecord,
   type DiskStatus,
@@ -135,6 +136,7 @@ export {
   logConfigOf,
   logDiskBytes,
   logFilesOf,
+  visibleLogBytes,
   logPath,
   rotationOf,
 } from './logs';

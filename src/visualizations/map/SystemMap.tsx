@@ -18,7 +18,14 @@ import {
 import '@xyflow/react/dist/style.css';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { boxHeight, boxWidth } from '../../engine/mapModel';
-import type { MapEdge, MapEnvelope, MapEnvelopeRow, MapModel, MapNode } from '../../engine';
+import type {
+  MapEdge,
+  MapEnvelope,
+  MapEnvelopeRow,
+  MapGauge,
+  MapModel,
+  MapNode,
+} from '../../engine';
 import './map.css';
 
 /** Size of a box, for the frames drawn around them. */
@@ -38,6 +45,8 @@ const handlesFor = (height: number, width: number = BOX.width): NodeHandle[] => 
 ];
 const BOX_HANDLES = handlesFor(BOX.height);
 const FRAME_PADDING = { network: 22, project: 52, host: 80 };
+/** Room a frame's gauge takes under its label. */
+const GAUGE_ROOM = 64;
 /** Which sides an edge leaves and enters by. */
 const ROUTES = {
   down: { sourceHandle: 'b', targetHandle: 't' },
@@ -61,7 +70,7 @@ type EnvelopeData = { envelope: MapEnvelope; open: boolean; toggle: (node: strin
 
 /** Where an envelope sits: to the right of its box, a little higher. */
 const ENVELOPE = { dx: BOX.width + 14, dy: -18, width: 270 };
-type FrameData = { label: string; kind: 'network' | 'project' | 'host' };
+type FrameData = { label: string; kind: 'network' | 'project' | 'host'; gauge?: MapGauge };
 type TrafficData = {
   kind: MapEdge['kind'];
   label?: string;
@@ -261,6 +270,41 @@ function FrameNode({ data }: NodeProps<Node<FrameData>>) {
   return (
     <div className={`map-frame map-frame--${data.kind}`}>
       <span className="map-frame__label">{data.label}</span>
+      {data.gauge && <Gauge gauge={data.gauge} />}
+    </div>
+  );
+}
+
+/** A frame's bar (a host's disk): its segments left to right, then the free part. */
+function Gauge({ gauge }: { gauge: MapGauge }) {
+  const share = (v: number) => `${Math.max(0, Math.min(100, (v / gauge.total) * 100))}%`;
+  const parts = gauge.segments.map((s, i) => ({
+    ...s,
+    className: `map-gauge__seg map-gauge__seg--${i % 6}${s.tone ? ` map-gauge__seg--${s.tone}` : ''}${s.hatched ? ' map-gauge__seg--hatched' : ''}`,
+  }));
+  const summary = [...gauge.segments.map((s) => `${s.label} ${s.text}`), gauge.free].join(', ');
+  return (
+    <div className="map-gauge" role="img" aria-label={`${gauge.label}: ${summary}`}>
+      <span className="map-gauge__label">{gauge.label}</span>
+      <span className="map-gauge__track">
+        {parts.map((p) => (
+          <span
+            key={p.label}
+            className={p.className}
+            style={{ width: share(p.value) }}
+            title={`${p.label} · ${p.text}`}
+          />
+        ))}
+      </span>
+      <span className="map-gauge__legend">
+        {parts.map((p) => (
+          <span key={p.label} className="map-gauge__item">
+            <i className={p.className} />
+            {p.label} {p.text}
+          </span>
+        ))}
+        <span className="map-gauge__item map-gauge__item--free">{gauge.free}</span>
+      </span>
     </div>
   );
 }
@@ -406,7 +450,8 @@ function frameNodes(model: MapModel): Node<FrameData>[] {
     if (members.length === 0) return [];
     const pad = FRAME_PADDING[frame.kind];
     const minX = Math.min(...members.map((n) => n.x)) - pad;
-    const minY = Math.min(...members.map((n) => n.y)) - pad - 14;
+    // A gauge goes under the label: the frame grows upwards to make room for it.
+    const minY = Math.min(...members.map((n) => n.y)) - pad - 14 - (frame.gauge ? GAUGE_ROOM : 0);
     const maxX = Math.max(...members.map((n) => n.x + boxWidth(n))) + pad;
     const maxY = Math.max(...members.map((n) => n.y + boxHeight(n))) + pad;
     return [
@@ -414,7 +459,11 @@ function frameNodes(model: MapModel): Node<FrameData>[] {
         id: `frame:${frame.id}`,
         type: 'frame',
         position: { x: minX, y: minY },
-        data: { label: frame.label, kind: frame.kind },
+        data: {
+          label: frame.label,
+          kind: frame.kind,
+          ...(frame.gauge ? { gauge: frame.gauge } : {}),
+        },
         width: maxX - minX,
         height: maxY - minY,
         measured: { width: maxX - minX, height: maxY - minY },

@@ -60,7 +60,11 @@ export interface ActCard {
   /** Manual entries unlocked in the act. */
   learned: ManualEntry[];
   /** The next act: its label and, if it is playable, how to start it. */
-  next: { label: string; onNext?: () => void };
+  next: {
+    label: string;
+    onNext?: () => void;
+    /** The chapter's end: no next act. */ end?: boolean;
+  };
   /** A closing line under the title ("Terminaste los tres primeros actos…"). */
   line?: string;
   /** Another way on (the Playground). */
@@ -260,7 +264,7 @@ export function Guide({
                     disabled={!actCard.next.onNext}
                     onClick={actCard.next.onNext}
                   >
-                    Seguir: {actCard.next.label}
+                    {actCard.next.end ? actCard.next.label : `Seguir: ${actCard.next.label}`}
                     {!actCard.next.onNext && <span className="guide__soon"> · Próximamente</span>}
                   </button>
                 </div>

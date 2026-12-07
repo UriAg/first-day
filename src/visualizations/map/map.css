@@ -722,3 +722,82 @@
   color: #fff;
   font-weight: 600;
 }
+
+/* A frame's bar (the host's disk, Act 8): segments, the free part, and a legend under it. */
+.map-gauge {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: min(560px, calc(100% - 20px));
+  margin: 0 10px;
+  font-size: 11px;
+  color: #3a2e1c;
+}
+.map-gauge__label {
+  font-weight: 700;
+}
+.map-gauge__track {
+  display: flex;
+  height: 14px;
+  border: 1px solid #3a2e1c;
+  border-radius: 4px;
+  background: #fffdf8;
+  overflow: hidden;
+}
+.map-gauge__seg {
+  display: inline-block;
+  height: 100%;
+  transition: width 600ms ease;
+}
+.map-gauge__track .map-gauge__seg + .map-gauge__seg {
+  border-left: 1px solid rgba(255, 255, 255, 0.7);
+}
+.map-gauge__seg--0 {
+  background: #5b4fbf;
+}
+.map-gauge__seg--1 {
+  background: #2f6c8f;
+}
+.map-gauge__seg--2 {
+  background: #2f7a4a;
+}
+.map-gauge__seg--3 {
+  background: #8a6d3b;
+}
+.map-gauge__seg--4 {
+  background: #a0527a;
+}
+.map-gauge__seg--5 {
+  background: #4f7d7a;
+}
+.map-gauge__seg--muted {
+  background: #9a8f7c;
+}
+.map-gauge__seg--error {
+  background: #b3261e;
+}
+.map-gauge__seg--hatched {
+  background: repeating-linear-gradient(-45deg, #c98a12 0 4px, #f6e3b8 4px 8px);
+}
+.map-gauge__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  font-family: ui-monospace, 'Cascadia Mono', Menlo, monospace;
+  font-size: 10px;
+}
+.map-gauge__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.map-gauge__item i {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+}
+.map-gauge__item--free {
+  color: #6b5a3c;
+}
