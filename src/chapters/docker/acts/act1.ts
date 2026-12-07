@@ -34,19 +34,29 @@ const API_IMAGE_USERS = [API, WORKER, 'lumen-migrations'];
 /** Any successful `docker ps` (any flags) or `docker compose ps` on project lumen. */
 const listed = looked((l) => l.kind === 'ps' || (l.kind === 'compose ps' && l.project === 'lumen'));
 
+/** A listing with the stopped containers too: where a sixth one shows up. */
+const listedAll = looked(
+  (l) =>
+    (l.kind === 'ps' && flag(l, 'all')) ||
+    (l.kind === 'compose ps' && l.project === 'lumen' && flag(l, 'all')),
+);
+
+/** `docker images` ran: the tags that are downloaded, `latest` among them. */
+const listedImages = looked((l) => l.kind === 'images' && !flag(l, 'quiet'));
+
 const m11: LumenMission = {
   id: 'M1.1',
   title: '¿Qué hay corriendo?',
   type: 'answer',
   trigger: [
     lucia('¡Bien! Primera tarea, tranqui.'),
-    lucia('Para arrancar, contame: ¿qué servicios están corriendo?'),
+    lucia('Para arrancar, fijate qué hay corriendo en prod-01.'),
   ],
   goal: 'Listá los contenedores que están corriendo en prod-01 y contale a Lucía cuántos son.',
   questions: [
     {
       id: 'm11-running',
-      ask: [lucia('¿Cuántos hay corriendo?')],
+      ask: [lucia('¿Cuántos contenedores hay corriendo?')],
       gate: listed,
       options: [
         {
@@ -62,6 +72,8 @@ const m11: LumenMission = {
         {
           id: '6',
           text: '6',
+          // Six containers only show up with the stopped ones (`ps -a`).
+          when: listedAll,
           reply: [
             lucia(
               'Seis contenedores hay, sí (y seis servicios en la wiki), pero ¿están todos corriendo? Mirá bien la columna STATUS.',
@@ -106,7 +118,7 @@ const m12: LumenMission = {
   title: '¿Hay algo que no esté corriendo?',
   type: 'answer',
   trigger: [
-    lucia('Perfecto. ¿Y hay algo que no esté corriendo?'),
+    lucia('Perfecto. Ahora fijate si hay algo que no esté corriendo.'),
     lucia('A veces lo que no está corriendo dice más.'),
   ],
   goal: 'Mirá también los contenedores que no están corriendo y contale a Lucía qué encontraste.',
@@ -141,7 +153,7 @@ const m12: LumenMission = {
           text: 'Sí: tendría que estar `Up` como los demás',
           reply: [
             lucia(
-              'No todos los contenedores son para quedarse corriendo. Fijate qué dice la wiki que hace `migrations`… y qué número tiene al lado del `Exited`.',
+              'No todos los contenedores son para quedarse corriendo. En la wiki, la tabla de servicios dice qué hace `migrations`: ¿se queda corriendo, o hace algo y termina? Y fijate qué número tiene al lado del `Exited`.',
             ),
           ],
         },
@@ -150,7 +162,7 @@ const m12: LumenMission = {
   ],
   hints: [
     '`docker ps` muestra solo lo que está corriendo. Los contenedores que terminaron siguen existiendo: hay que pedirle a Docker que los muestre también.',
-    '`docker ps -a` (de _all_) lista todos los contenedores, también los que terminaron. Mirá la columna STATUS.',
+    '`docker ps -a` (de _all_) lista todos los contenedores, también los que terminaron. Mirá la columna STATUS. En el Mapa, un contenedor que hizo su trabajo y terminó aparece como «tarea de una sola vez».',
     '`docker ps -a` muestra `lumen-migrations` con `Exited (0) 2 days ago`. `Exited` quiere decir que su proceso terminó, y el `0` es el código de salida: terminó bien. Es un trabajo que corre una vez en cada deploy y termina, así que no está roto.',
   ],
   closing: [],
@@ -174,7 +186,7 @@ const m13: LumenMission = {
   id: 'M1.3',
   title: '¿De qué está hecho cada uno?',
   type: 'answer',
-  trigger: [lucia('Otra: ¿qué versión de la API tenemos en prod?')],
+  trigger: [lucia('Otra: fijate qué versión de la API tenemos en prod.')],
   goal: 'Averiguá de qué imagen, y con qué tag, salió el contenedor de la API.',
   questions: [
     {
@@ -186,9 +198,12 @@ const m13: LumenMission = {
           id: '4f2a91c',
           text: '`4f2a91c`',
           correct: true,
-          reply: [
+          // `images` vs `ps` only for whoever listed the images; the rest, a pointer to them.
+          reply: (ctx) => [
             lucia(
-              '¡Ahí está! Y fijate dos cosas: `docker images` muestra tres tags de `lumen-api`, pero `images` es lo que hay descargado y `ps` es lo que corre. Y la wiki dice `9c1d2e0`… está vieja 😅 Manda el servidor.',
+              listedImages(ctx)
+                ? '¡Ahí está! Y fijate dos cosas: `docker images` muestra tres tags de `lumen-api`, pero `images` es lo que hay descargado y `ps` es lo que corre. Y la wiki dice `9c1d2e0`… está vieja 😅 Manda el servidor.'
+                : '¡Ahí está! `ps` te dice lo que corre; lo que hay descargado lo ves con `docker images`, y no siempre es lo mismo. Y la wiki dice `9c1d2e0`… está vieja 😅 Manda el servidor.',
             ),
             lucia(
               'Otra cosa: `worker` y `migrations` usan la misma imagen que la API. Una imagen, varios contenedores.',
@@ -208,6 +223,7 @@ const m13: LumenMission = {
         {
           id: 'latest',
           text: '`latest`',
+          when: listedImages,
           reply: [
             lucia(
               '`latest` es una etiqueta más: hoy apunta a la misma imagen que otra, pero mañana puede apuntar a cualquier cosa. Fijate con qué tag se creó el contenedor de la API.',
@@ -236,8 +252,8 @@ const m14: LumenMission = {
   title: 'La ficha técnica',
   type: 'answer',
   trigger: [
-    lucia('Ahora una de fondo: si la API se cae, ¿se levanta sola?'),
-    lucia('¿Y está sana ahora? Docker guarda la ficha completa de cada contenedor; ahí está todo.'),
+    lucia('Ahora una de fondo: quiero saber si la API se levanta sola si se cae, y si está sana.'),
+    lucia('Docker guarda la ficha completa de cada contenedor; ahí está todo.'),
   ],
   goal: 'Usá la ficha de `lumen-api` para ver su política de reinicio y cómo está de salud.',
   questions: [
@@ -465,7 +481,10 @@ const m16: LumenMission = {
   id: 'M1.6',
   title: 'Adentro del contenedor',
   type: 'answer',
-  trigger: [lucia('¿Con qué base de datos habla la API?'), lucia('Fijate desde adentro.')],
+  trigger: [
+    lucia('Ahora quiero saber con qué base de datos habla la API.'),
+    lucia('Fijate desde adentro.'),
+  ],
   goal: 'Mirá desde adentro del contenedor de la API con qué base de datos habla.',
   questions: [
     {
@@ -684,6 +703,7 @@ const challenge: LumenMission = {
         {
           id: 'latest-always',
           text: '`latest`, `always`',
+          when: listedImages,
           reply: [lucia('Revisá las dos: lo que dice el contenedor, no lo que uno supone.')],
         },
       ],

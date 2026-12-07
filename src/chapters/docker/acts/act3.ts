@@ -535,7 +535,7 @@ const m32: LumenMission = {
   type: 'answer',
   trigger: [
     lucia('Más de 500 reinicios, y ni una alerta 😬'),
-    lucia('Ahora lo importante: ¿qué lo mata?'),
+    lucia('Ahora lo importante: averiguá qué lo mata.'),
   ],
   goal: 'Averiguá qué mata a `lumen-worker` cada vez que arranca.',
   questions: [

@@ -252,18 +252,23 @@ describe('windows', () => {
     expect(
       within(screen.getByRole('list', { name: 'Notificaciones' })).getByText('Primer Día'),
     ).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Abrir Primer Día (0/5)' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Abrir Primer Día (0/4)' })).toBeInTheDocument();
     fireEvent.doubleClick(desktopIcon('Primer Día'));
     const steps = within(screen.getByRole('list', { name: 'Pasos' })).getAllByRole('listitem');
-    expect(steps).toHaveLength(5);
+    expect(steps).toHaveLength(4);
     fireEvent.click(screen.getByRole('tab', { name: /^Manual/ }));
-    fireEvent.click(screen.getByRole('button', { name: '¿Qué es Docker y para qué sirve?' }));
+    // Unlocked in this act and not read yet: marked as new until it is opened.
+    fireEvent.click(screen.getByRole('button', { name: '¿Qué es Docker y para qué sirve? nueva' }));
     expect(
       screen.getByRole('article', { name: '¿Qué es Docker y para qué sirve?' }),
     ).toHaveTextContent('daemon');
-    // Opening the Manual is one of the five steps.
+    fireEvent.click(screen.getByRole('button', { name: '← Volver al índice' }));
+    expect(
+      screen.getByRole('button', { name: '¿Qué es Docker y para qué sirve?' }),
+    ).toBeInTheDocument();
+    // Opening the Manual is one of the four steps.
     fireEvent.click(screen.getByRole('tab', { name: 'Misión' }));
-    expect(screen.getByRole('button', { name: 'Abrir Primer Día (1/5)' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Abrir Primer Día (1/4)' })).toBeInTheDocument();
   });
 
   it('the store makes real requests to prod-01, and the Wiki page renders from the repo', () => {

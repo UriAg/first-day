@@ -696,7 +696,7 @@ export function DockerDesktop({
           id: 'primeros-pasos',
           appId: GUIDE_ID,
           title: 'Primer Día',
-          body: 'Primeros pasos: cinco cositas para conocer tu escritorio. Las tenés en Primer Día.',
+          body: 'Primeros pasos: cuatro cositas para conocer tu escritorio. Las tenés en Primer Día.',
         },
       ]);
     }, 1_000);
@@ -1188,6 +1188,11 @@ export function DockerDesktop({
               const entry = manualEntry(id);
               return entry ? [entry] : [];
             })}
+            // New: unlocked in this act and not opened yet (the Playground has no new ones).
+            isNew={(id) =>
+              !playground && manualEntry(id)?.act === state.act && !noticeSeen(`manual:${id}`)
+            }
+            onOpenEntry={(id) => markNoticeSeen(`manual:${id}`)}
             onRestartAct={() => {
               restart();
               server.reset(act.initialState(), filesOf(act.id), state.seq);

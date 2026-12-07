@@ -95,13 +95,13 @@ Decided in iteration 3 so the simulator does not invent them. IDs, digests and e
 - **Connecting to the server** (decided in iteration 4): the Terminal opens on **the notebook** (`dev@lumen-nb:~$`), not on the server. The notebook has no Docker: there, `docker ps` answers `bash: docker: command not found`. IT left `~/.ssh/config` ready (alias `prod-01` → `prod-01.lumen.example`, user `dev`, key `~/.ssh/id_ed25519`) and the server's key in `known_hosts`, so `ssh prod-01` connects with no password and no fingerprint question. On connecting, Ubuntu's short welcome and the last login are shown, and the prompt changes to `dev@prod-01:~$`. `exit`, `logout` or `Ctrl+D` close the connection (`Connection to prod-01.lumen.example closed.`) and go back to the notebook. `ssh prod-01 <command>` runs one command on the server and comes back. **Every new Terminal window** (`Ctrl+Alt+T` or the panel icon) opens on the notebook again, as on a real desktop: each one needs its own `ssh prod-01`. Lesson: **your machine is not the server**; what you see depends on where the command runs, and the prompt tells you where you are.
 - The desktop tour is the **"Primeros pasos" checklist** (see the executable detail below): a short list in the Primer Día app, outside the story, that covers Charla, the Wiki in the Browser, the Terminal (`help`), `ssh prod-01` and the Manual. There are no modal tours or coach marks.
 - The Manual offers the entry **"¿Qué es Docker y para qué sirve?"** from the start, optional for those who already know.
-- **Validation:** read the Wiki (reached the end of the page), opened each app, ran `help` and connected to `prod-01` with `ssh`. Made concrete in the checklist below.
+- **Validation:** read Lucía's messages (which send the user to the Wiki), opened each app, ran `help` and connected to `prod-01` with `ssh`. Made concrete in the checklist below.
 
 #### Prologue — executable detail
 
 **Timeline after logging in**
 
-1. **+1 s:** a Primer Día notification (outside the story, Primer Día's visual style): _"Primeros pasos: cinco cositas para conocer tu escritorio. Las tenés en Primer Día."_ Clicking it opens Primer Día on the checklist. The Primer Día panel icon shows the progress (`0/5`).
+1. **+1 s:** a Primer Día notification (outside the story, Primer Día's visual style): _"Primeros pasos: cuatro cositas para conocer tu escritorio. Las tenés en Primer Día."_ Clicking it opens Primer Día on the checklist. The Primer Día panel icon shows the progress (`0/5`).
 2. **+4 s:** Lucía's first message (above), with notification and unread badge.
 3. **On opening Charla:** _escribiendo…_ and the two messages about `ssh prod-01` and the Wiki link.
 
@@ -112,16 +112,15 @@ Pacing rule for every Lucía line in the chapter: _escribiendo…_ lasts about 1
 | #   | Item (Spanish, as shown)                                        | Done when                                                                                     |
 | --- | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
 | 1   | _"Leé los mensajes de Lucía en Charla"_                         | Charla was opened and Lucía's three Prologue messages were delivered                          |
-| 2   | _"Leé la página de onboarding de la wiki hasta el final"_       | The Wiki page was scrolled to its last section ("Lo que todavía no tenemos") in the Browser   |
-| 3   | _"Abrí la Terminal y escribí `help`"_                           | `help` ran in any Terminal (notebook or server)                                               |
-| 4   | _"Conectate al servidor con `ssh prod-01`"_                     | An SSH connection to `prod-01` succeeded (interactive, or a one-shot `ssh prod-01 <command>`) |
-| 5   | _"Abrí el Manual: ahí está «¿Qué es Docker y para qué sirve?»"_ | The Manual tab of Primer Día was opened (reading the entry is optional)                       |
+| 2   | _"Abrí la Terminal y escribí `help`"_                           | `help` ran in any Terminal (notebook or server)                                               |
+| 3   | _"Conectate al servidor con `ssh prod-01`"_                     | An SSH connection to `prod-01` succeeded (interactive, or a one-shot `ssh prod-01 <command>`) |
+| 4   | _"Abrí el Manual: ahí está «¿Qué es Docker y para qué sirve?»"_ | The Manual tab of Primer Día was opened (reading the entry is optional)                       |
 
-Opening the Browser is covered by item 2 and opening Primer Día by item 5, so "opened each app" is fully checked. When all five are ticked, Primer Día shows _"¡Listo! Ya conocés tu escritorio."_ and the checklist gives way to the act progress.
+There is no checklist item for the Wiki (Uri, 2026-12-07): Lucía already sends the user there, and reading her messages is item 1; the link opens the Browser. Opening Primer Día is covered by item 4. When all four are ticked, Primer Día shows _"¡Listo! Ya conocés tu escritorio."_ and the checklist gives way to the act progress.
 
 **Completion and lead into M1.1**
 
-- **+2 s after the fifth tick**, Lucía: _"¿Cómo vas? ¿Pudiste entrar a prod-01?"_ with a single quick reply: **"Sí, ya entré"**. It is not a question to validate: it lets the user decide when Act 1 starts, as in a real chat.
+- **+2 s after the fourth tick**, Lucía: _"¿Cómo vas? ¿Pudiste entrar a prod-01?"_ with a single quick reply: **"Sí, ya entré"**. It is not a question to validate: it lets the user decide when Act 1 starts, as in a real chat.
 - When the user answers, M1.1 starts with its trigger (below).
 
 **Hints ("Pedir ayuda", Primer Día).** The Prologue's goal is finishing "Primeros pasos", so the hints are about the checklist; the connection gets the command level because it is where people get stuck:
@@ -154,7 +153,7 @@ Full texts in [Manual entries — Prologue and Act 1](#manual-entries--prologue-
   - **Act 3:** the section "Lo que todavía no tenemos" (no alerts) explains why customers are the ones reporting the problem and why the worker looped all night unnoticed (Lucía says it in M3.1). The runbook's "Algo raro con los mails → el `worker`" points the user to the right container. Golden rule 1 is the evidence guard of M3.1–M3.2, and golden rule 4 ("No dejes basura") closes M3.5.
 - **MVP close:** Lucía asks to update the Wiki. The user picks with options what to fix (the version, the path, a runbook row from Act 2 and one from Act 3) and the page is updated. It is a small narrative reward: you now know more than the documentation. Exact options and resulting text in section 4, "MVP close".
 
-- **Guide texts** (Primer Día, Misión tab): the checklist mission reads _"Conocé tu escritorio: cinco cositas, en el orden que quieras."_; the wait for the quick reply reads _"Contale a Lucía cuando estés listo para arrancar."_
+- **Guide texts** (Primer Día, Misión tab): the checklist mission reads _"Conocé tu escritorio: cuatro cositas, en el orden que quieras."_; the wait for the quick reply reads _"Contale a Lucía cuando estés listo para arrancar."_
 
 ### Characters and "apps" of the simulated OS
 
@@ -219,7 +218,7 @@ These rules apply to the Prologue and to every Act 1 mission, so each mission bl
 
 ### M1.1 — "¿Qué hay corriendo?"
 
-- **Chat (Lucía):** _"¡Bien! Primera tarea, tranqui. Para arrancar, contame: ¿qué servicios están corriendo?"_ (The welcome and the access were already given in the Prologue, so the trigger does not repeat them.)
+- **Chat (Lucía):** _"¡Bien! Primera tarea, tranqui. Para arrancar, fijate qué hay corriendo en prod-01."_ (The welcome and the access were already given in the Prologue, so the trigger does not repeat them.)
 - **Goal:** list the running containers.
 - **Guide text** (Primer Día, Misión tab): _"Listá los contenedores que están corriendo en prod-01 y contale a Lucía cuántos son."_
 - **New concepts:** container, state, published ports.
@@ -232,8 +231,8 @@ These rules apply to the Prologue and to every Act 1 mission, so each mission bl
 
 - **Chat:**
   1. _"¡Bien! Primera tarea, tranqui."_
-  2. _"Para arrancar, contame: ¿qué servicios están corriendo?"_
-- **Question** _"¿Cuántos hay corriendo?"_ — offered after any successful `docker ps` (any flags) or `docker compose ps`.
+  2. _"Para arrancar, fijate qué hay corriendo en prod-01."_
+- **Question** _"¿Cuántos contenedores hay corriendo?"_ — offered after any successful `docker ps` (any flags) or `docker compose ps`. The option **6** is offered only once a listing showed the stopped containers too (`ps -a`, `compose ps -a`): a wrong answer that comes from data appears once the user has seen that data (teaching principle 12).
 
   | Option   | Lucía's reply                                                                                                                                                                                            |
   | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -250,7 +249,7 @@ These rules apply to the Prologue and to every Act 1 mission, so each mission bl
 
 ### M1.2 — "¿Hay algo que no esté corriendo?"
 
-- **Chat:** _"Perfecto. ¿Y hay algo que no esté corriendo? A veces lo que no está corriendo dice más."_
+- **Chat:** _"Perfecto. Ahora fijate si hay algo que no esté corriendo. A veces lo que no está corriendo dice más."_
 - **Goal:** also see stopped containers.
 - **Guide text** (Primer Día, Misión tab): _"Mirá también los contenedores que no están corriendo y contale a Lucía qué encontraste."_
 - **New concepts:** lifecycle, exit codes.
@@ -263,7 +262,7 @@ These rules apply to the Prologue and to every Act 1 mission, so each mission bl
 **Executable detail**
 
 - **Chat:**
-  1. _"Perfecto. ¿Y hay algo que no esté corriendo?"_
+  1. _"Perfecto. Ahora fijate si hay algo que no esté corriendo."_
   2. _"A veces lo que no está corriendo dice más."_
 - **Question** _"¿Está roto `lumen-migrations`?"_ — sent once `lumen-migrations` has been seen, and its options offered at the same time: any listing that shows stopped containers (`docker ps -a`, `docker ps --filter status=exited`, `docker compose ps -a`) or any `docker inspect lumen-migrations`. The question names the container, so it is only sent once the user can know it exists.
 
@@ -271,7 +270,7 @@ These rules apply to the Prologue and to every Act 1 mission, so each mission bl
   | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
   | **No: terminó con código 0, hizo su trabajo y salió** ✅ | _"Exacto. `migrations` corre en cada deploy, actualiza el esquema de la base y termina. `Exited` solo dice que el proceso terminó; el número dice cómo: 0 es que terminó bien. Si dijera `Exited (1)`, ahí sí me preocuparía."_ |
   | Sí: está `Exited`, se cayó                               | _"`Exited` no quiere decir error: quiere decir que el proceso terminó. Lo importante es el número entre paréntesis, el código de salida. ¿Cuál tiene?"_                                                                         |
-  | Sí: tendría que estar `Up` como los demás                | _"No todos los contenedores son para quedarse corriendo. Fijate qué dice la wiki que hace `migrations`… y qué número tiene al lado del `Exited`."_                                                                              |
+  | Sí: tendría que estar `Up` como los demás                | _"No todos los contenedores son para quedarse corriendo. En la wiki, la tabla de servicios dice qué hace `migrations`: ¿se queda corriendo, o hace algo y termina? Y fijate qué número tiene al lado del `Exited`."_            |
 
 - **Hints:**
   1. _"`docker ps` muestra solo lo que está corriendo. Los contenedores que terminaron siguen existiendo: hay que pedirle a Docker que los muestre también."_
@@ -287,7 +286,7 @@ These rules apply to the Prologue and to every Act 1 mission, so each mission bl
 - **Guide text** (Primer Día, Misión tab): _"Averiguá de qué imagen, y con qué tag, salió el contenedor de la API."_
 - **New concepts:** image vs container, tag.
 - **Expected path:** `docker images` and/or the IMAGE column of `docker ps`, or `docker inspect -f '{{.Config.Image}}' lumen-api`.
-- **Validation:** the user answers `4f2a91c`. The options include `9c1d2e0` and `latest` as distractors.
+- **Validation:** the user answers `4f2a91c`. The options include `9c1d2e0` (what the Wiki says) and, once `docker images` showed it, `latest` as distractors. `docker images` is not required (Uri, 2026-12-07: the IMAGE column of `docker ps` is the everyday way to see it); Lucía's ✅ reply names `docker images` as where the downloaded tags are, and compares them only for a user who listed them.
 - **Trap:** `docker images` shows three `lumen-api` tags (`4f2a91c`, `latest` and `9c1d2e0`). With that alone you cannot tell which one runs: `images` shows **what is there** and `ps`, **what runs**. Also, the Wiki says `9c1d2e0`, which is outdated: if the user answers that, Lucía replies _"Eso dice la wiki… ¿y el servidor qué dice?"_. Manual: _documentation guides you; the system is the source of truth._
 - **Teaching detail:** `lumen-api`, `lumen-worker` and `lumen-migrations` use **the same image**. One image, many containers.
 - **Map:** the image layer appears. There are image → container arrows, and `latest` and `4f2a91c` point to the same image ID.
@@ -296,7 +295,7 @@ These rules apply to the Prologue and to every Act 1 mission, so each mission bl
 **Executable detail**
 
 - **Chat:**
-  1. _"Otra: ¿qué versión de la API tenemos en prod?"_
+  1. _"Otra: fijate qué versión de la API tenemos en prod."_
 - **Question** _"¿Qué versión de la API está corriendo?"_ — offered after any command run at any point in the act whose output showed the API's image: a `docker ps` with the IMAGE column (any flags, unless `--format` leaves it out), `docker compose ps`, `docker images`, or a `docker inspect` of a container that uses it (`lumen-api`, `lumen-worker` or `lumen-migrations`). The user who already saw the IMAGE column in M1.1 has really looked at the system; asking for the command again would be busywork.
 
   | Option           | Lucía's reply                                                                                                                                                                                                                                                                                                                |
@@ -327,8 +326,8 @@ These rules apply to the Prologue and to every Act 1 mission, so each mission bl
 **Executable detail**
 
 - **Chat:**
-  1. _"Ahora una de fondo: si la API se cae, ¿se levanta sola?"_
-  2. _"¿Y está sana ahora? Docker guarda la ficha completa de cada contenedor; ahí está todo."_
+  1. _"Ahora una de fondo: quiero saber si la API se levanta sola si se cae, y si está sana."_
+  2. _"Docker guarda la ficha completa de cada contenedor; ahí está todo."_
 - **Question 1** _"¿Qué política de reinicio (restart policy) tiene `lumen-api`?"_ — offered after any `docker inspect lumen-api` (full JSON or with `-f`/`--format`).
 
   | Option                  | Lucía's reply                                                                                                                                                                                                               |
@@ -387,7 +386,7 @@ These rules apply to the Prologue and to every Act 1 mission, so each mission bl
 
 ### M1.6 — "Adentro del contenedor"
 
-- **Chat:** _"¿Con qué base de datos habla la API? Fijate desde adentro."_
+- **Chat:** _"Ahora quiero saber con qué base de datos habla la API. Fijate desde adentro."_
 - **Goal:** run commands inside a container.
 - **Guide text** (Primer Día, Misión tab): _"Mirá desde adentro del contenedor de la API con qué base de datos habla."_
 - **New concepts:** `exec`, isolated filesystem, `localhost` _inside_ the container.
@@ -400,7 +399,7 @@ These rules apply to the Prologue and to every Act 1 mission, so each mission bl
 **Executable detail**
 
 - **Chat:**
-  1. _"¿Con qué base de datos habla la API?"_
+  1. _"Ahora quiero saber con qué base de datos habla la API."_
   2. _"Fijate desde adentro."_
 - **Question 1** _"¿Qué host de base de datos usa la API?"_ — offered **after the trigger** once either of these ran: any `docker exec` into `lumen-api` or `lumen-worker` (both have the same `DB_HOST`; `lumen-migrations` shares it too, but it is not running, so `exec` there fails and does not count), or a `docker inspect` of `lumen-api` or `lumen-worker` that showed its environment (full JSON or `-f '{{.Config.Env}}'`). "After the trigger" matters: a full `inspect` from M1.4 would otherwise open the question before the user tries `exec`, which is this mission's concept. The inspect route stays valid (the state is the same) and gets a variant reply that still shows the `exec` way.
 - **Disabled text:** _"Vas a poder responder cuando lo hayas mirado desde adentro del contenedor."_
@@ -617,6 +616,25 @@ Full text as the Manual shows it (Spanish, the course's voice, outside the story
 > Un **contenedor** es una imagen en ejecución: Docker le suma una capa donde se puede escribir y arranca el proceso. La imagen es el molde; el contenedor, la pieza.
 >
 > **De una imagen salen muchos contenedores.** En Lumen, `lumen-api`, `lumen-worker` y `lumen-migrations` usan la misma imagen, `lumen-api:4f2a91c`: cambia el comando con el que arrancan y su configuración.
+>
+> ```
+> imagen  lumen-api:4f2a91c        el molde: no corre, no cambia
+>    │
+>    ├──▶ contenedor lumen-api         atiende la tienda       Up
+>    ├──▶ contenedor lumen-worker      manda los mails         Up
+>    └──▶ contenedor lumen-migrations  actualiza la base       Exited (0)
+> ```
+>
+> **Un ejemplo de afuera de Lumen.** Un equipo mantiene tres copias del mismo sistema, una por país. Las tres necesitan, para arrancar, unas dependencias viejas que ya no se consiguen para instalar. En vez de pelearlas tres veces, arman **una imagen** con esas dependencias y las tres apps la usan de base en su `Dockerfile` (`FROM`). Cada app es su propia imagen, construida arriba de la común, y de cada una salen sus contenedores:
+>
+> ```
+>                 imagen base (las dependencias viejas)
+>                 /               |               >      imagen app-país-1   imagen app-país-2   imagen app-país-3
+>              │                   │                   │
+>         contenedores        contenedores        contenedores
+> ```
+>
+> La imagen se arma una vez y se reusa; los contenedores van y vienen.
 >
 > Lo que un contenedor escribe adentro queda en **su** capa, no en la imagen. Si se borra el contenedor y se crea otro, arranca limpio desde la imagen, salvo lo que esté guardado en un **volumen**, como los datos de la base (`lumen_dbdata`). Eso lo vas a ver más adelante.
 >
@@ -1470,7 +1488,7 @@ Act 2's conventions apply unless stated here: where a command counts (aliases, I
 
 - **Chat:**
   1. _"Más de 500 reinicios, y ni una alerta 😬"_
-  2. _"Ahora lo importante: ¿qué lo mata?"_
+  2. _"Ahora lo importante: averiguá qué lo mata."_
 - **Question 1** _"¿Qué lo mata?"_ — options offered once the user has seen `OOMKilled` with the value `true` for the worker **at any point in the act** (full inspect, `{{json .State}}`, `-f '{{.State.OOMKilled}}'`, any template that prints it); seen before the trigger, they appear at once.
 - **Fallback (no dead end).** If the worker no longer loops (stopped while `Up`, or patched with `update -m`), its `OOMKilled` now reads `false`, and `true` was never seen, the proof cannot be seen any more. Then the options open with the remaining evidence: a read of the worker's logs in this act that showed a run cut with no error, **and** either a 137 seen for the worker (`Restarting (137)` or `Exited (137)` in a listing, `ExitCode` 137) or its memory limit read (`HostConfig.Memory`, `mem_limit` in `compose.yaml` or `compose config`). Lucía sends first: _"Lo frenaste antes de que lo viéramos en la ficha. Igual hay pistas: el log se corta sin error y salió con 137. ¿Qué lo mata?"_ The correct reply then says _"Eso: con esas pistas, memoria."_ instead of _"Eso: `OOMKilled: true`."_; the rest is the same.
 - **Disabled text:** _"Vas a poder responder cuando tengas una prueba de qué lo mata."_
@@ -2305,7 +2323,7 @@ Act 3's conventions apply unless stated here: where a command counts (aliases, I
 - **Chat:**
   1. Nico (his conversation appears, notification and unread badge, 3 s after M4.1's closing): _"¡Hola! Soy Nico, del equipo de la API 👋 ¡Gracias por buildear la v2!"_
   2. Nico: _"Un detalle: en esta versión simplifiqué el Dockerfile. Antes listaba carpeta por carpeta; ahora es `COPY . .` y listo 😎"_
-  3. Lucía (her conversation, after Nico's lines): _"Mmm… `COPY . .` copia todo lo que haya en esa carpeta del server. ¿Todo todo?"_
+  3. Lucía (her conversation, after Nico's lines): _"Mmm… `COPY . .` copia todo lo que haya en esa carpeta del server. Y cuando digo todo, es todo."_
   4. Lucía: _"Fijate qué terminó adentro de la imagen. Y apurate, que ya está en staging 😬"_
 - **Terminal outputs** (formats captured on Engine 29.10 unless marked):
   - `ls -la` in `/srv/build/lumen/api` (GNU `ls`, as the shell's `ls -la` already does): `.env` with `-rw-r--r-- 1 dev dev 163 Aug 14 16:02 .env`, the other files with their mtimes (World details). `cat .gitignore` → `node_modules`, `dist`, `.env`.
@@ -3468,7 +3486,7 @@ Act 5's conventions apply unless stated here (where a command counts, gated ques
 **Executable detail**
 
 - **Chat:**
-  1. Lucía: _"Lo de staging se arregla cargando de nuevo. Pero pensá si le pasaba a prod: ¿tenemos un backup de la base?"_
+  1. Lucía: _"Lo de staging se arregla cargando de nuevo. Pero pensá si le pasaba a prod: no sé si tenemos un backup de la base."_
   2. Lucía: _"Creo que había una carpeta para eso: `/srv/backups`. Fijate qué hay."_
   3. (When the user listed `/srv/backups` on prod-01, or after 90 s) Lucía: _"Vacía 😬 Nunca hicimos uno. Hagamos el primero ya."_
   4. Lucía: _"MySQL trae `mysqldump`, que escribe toda la base como un archivo de SQL: lo que hace falta para crearla de nuevo. Lo corrés adentro del contenedor con `docker exec`, y lo que imprime lo guardás en un archivo del server con `>`."_
@@ -4497,8 +4515,8 @@ Act 7's conventions apply (two hosts, redirections, project of a container), wit
 **Executable detail**
 
 - **Chat:**
-  1. Nico: _"¿Ya hay lugar? Necesito la imagen de la v2.2 para el deploy de mañana 🙏"_
-  2. Lucía: _"Construila vos, con su commit. Y fijate si quedó algo que no sea de nadie: ¿te acordás de lo del lunes?"_
+  1. Nico: _"Cuando haya lugar, necesito la imagen de la v2.2 para el deploy de mañana 🙏"_
+  2. Lucía: _"Construila vos, con su commit. Y fijate si quedó algo que no sea de nadie, como lo del lunes."_
 - **Terminal outputs:**
   - The build in `/srv/build/lumen/api` (`HEAD` at `3d8f0a6`, C's Dockerfile): after `builder prune -a`, nothing is cached: every step runs, about **45 s** (the base's metadata, `npm ci` about 18 s, `npm run build` about 9 s, the final stage). In plain mode the `npm ci` step prints npm's summary line, `added 214 packages, and audited 215 packages in 17s` (⚠️ never captured: B8 gap 9, C8-14). Without the cache prune, the usual partial cache (about 12 s).
   - `docker volume ls`: `lumen_dbdata` and two 64-hex volumes. `docker volume ls -f dangling=true` → only the orphan. `docker volume inspect <orphan>` → `CreatedAt` `2025-11-17T…Z`, `Labels` `{"com.docker.volume.anonymous": ""}` (Engine 23+ marks anonymous volumes so `prune` can tell them apart; captured in Act 6, act6-05).

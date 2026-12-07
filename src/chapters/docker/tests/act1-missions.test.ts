@@ -54,7 +54,7 @@ function expectWrong(play: Play, questionId: string, optionId: string, first: un
 // --- Prologue ---------------------------------------------------------------------------------
 
 describe('Prologue — Primeros pasos', () => {
-  it('Lucía opens with her three lines and the checklist has five steps', () => {
+  it('Lucía opens with her three lines and the checklist has four steps', () => {
     const play = start();
     expect(missionId(play)).toBe('P.1');
     expect(saidSince(play, 0)).toEqual([
@@ -78,8 +78,8 @@ describe('Prologue — Primeros pasos', () => {
     expect(missionId(go.play)).toBe('M1.1');
     expect(go.said).toEqual([
       '¡Bien! Primera tarea, tranqui.',
-      'Para arrancar, contame: ¿qué servicios están corriendo?',
-      '¿Cuántos hay corriendo?',
+      'Para arrancar, fijate qué hay corriendo en prod-01.',
+      '¿Cuántos contenedores hay corriendo?',
     ]);
   });
 
@@ -248,6 +248,11 @@ describe('M1.1 — ¿Qué hay corriendo?', () => {
 
   it('wrong answers get their reply; 5 closes the mission', () => {
     let play = sh(reach('M1.1'), 'docker ps');
+    // Six containers only show up with the stopped ones: the option comes with `ps -a`.
+    const offered = () => pending(play)?.options.map((o) => o.id);
+    expect(offered()).toEqual(['5', '1']);
+    play = sh(play, 'docker ps -a');
+    expect(offered()).toEqual(['5', '6', '1']);
     play = expectWrong(
       play,
       'm11-running',
@@ -278,7 +283,7 @@ describe('M1.2 — ¿Hay algo que no esté corriendo?', () => {
   it('the question is sent with its options once lumen-migrations is seen', () => {
     const play = reach('M1.2');
     expect(saidSince(play, play.state.transcript.length - 2)).toEqual([
-      'Perfecto. ¿Y hay algo que no esté corriendo?',
+      'Perfecto. Ahora fijate si hay algo que no esté corriendo.',
       'A veces lo que no está corriendo dice más.',
     ]);
     expect(isOpen(play)).toBe(false);
@@ -305,7 +310,7 @@ describe('M1.2 — ¿Hay algo que no esté corriendo?', () => {
   it('seen already in M1.1: asked right after the trigger, without waiting for another action', () => {
     const play = reach('M1.2', { 'M1.1': ['docker ps -a', { answer: ['m11-running', '5'] }] });
     expect(saidSince(play, play.state.transcript.length - 3)).toEqual([
-      'Perfecto. ¿Y hay algo que no esté corriendo?',
+      'Perfecto. Ahora fijate si hay algo que no esté corriendo.',
       'A veces lo que no está corriendo dice más.',
       ASK,
     ]);
@@ -326,7 +331,7 @@ describe('M1.2 — ¿Hay algo que no esté corriendo?', () => {
       play,
       'm12-broken',
       'yes-should-be-up',
-      'No todos los contenedores son para quedarse corriendo. Fijate qué dice la wiki que hace `migrations`… y qué número tiene al lado del `Exited`.',
+      'No todos los contenedores son para quedarse corriendo. En la wiki, la tabla de servicios dice qué hace `migrations`: ¿se queda corriendo, o hace algo y termina? Y fijate qué número tiene al lado del `Exited`.',
     );
     const { play: done, said } = after(play, [{ answer: ['m12-broken', 'no-exit-0'] }]);
     expect(said[0]).toMatch(/^Exacto\. `migrations` corre en cada deploy/);
@@ -387,8 +392,10 @@ describe('M1.3 — ¿De qué está hecho cada uno?', () => {
       'Eso dice la wiki… ¿y el servidor qué dice?',
       'Ojo que `docker images` te muestra lo que está descargado, no lo que está corriendo.',
     ]);
+    // `latest` is offered once `docker images` showed it (`docker ps` does not).
+    expect(pending(wiki.play)?.options.map((o) => o.id)).not.toContain('latest');
     play = expectWrong(
-      wiki.play,
+      sh(wiki.play, 'docker images'),
       'm13-version',
       'latest',
       '`latest` es una etiqueta más: hoy apunta a la misma imagen que otra, pero mañana puede apuntar a cualquier cosa. Fijate con qué tag se creó el contenedor de la API.',
@@ -573,7 +580,7 @@ describe('M1.6 — Adentro del contenedor', () => {
   it('after the trigger: M1.4’s full inspect does not open it; it has its own disabled text', () => {
     const play = reach('M1.6');
     expect(saidSince(play, play.state.transcript.length - 3)).toEqual([
-      '¿Con qué base de datos habla la API?',
+      'Ahora quiero saber con qué base de datos habla la API.',
       'Fijate desde adentro.',
       ASK,
     ]);

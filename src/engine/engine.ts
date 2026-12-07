@@ -115,7 +115,9 @@ export const optionsOf = <W, E extends EngineEvent>(
   question: Question<W, E>,
   ctx: Ctx<W, E>,
 ): Option<W, E>[] =>
-  typeof question.options === 'function' ? question.options(ctx) : question.options;
+  (typeof question.options === 'function' ? question.options(ctx) : question.options).filter(
+    (o) => !o.when || o.when(ctx),
+  );
 
 /** Whether an option is the right answer now. */
 export const isCorrect = <W, E extends EngineEvent>(option: Option<W, E>, ctx: Ctx<W, E>) =>

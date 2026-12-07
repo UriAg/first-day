@@ -18,7 +18,7 @@
 9. **Dangerous paths get narrative feedback.** A character warns before a destructive action, as a teammate would.
 10. **No dead ends.** Help is tiered (conceptual hint → command hint → explained solution) and the act can always be restarted.
 11. **Variety.** Answer, repair, verify and intervene missions are mixed. Not everything is a quiz.
-12. **Answers with options.** When the user has to answer, they choose among options. Distractors are chosen to teach: they are the common mistakes.
+12. **Answers with options.** When the user has to answer, they choose among options. Distractors are chosen to teach: they are the common mistakes. A distractor that comes from data (a number in a listing, a tag in `docker images`) is offered only once the user has seen that data; misconceptions are always offered. Options are never a hint of where else to look (Uri, 2026-12-07). **One question at a time:** a character's opening line states the task; the question to answer is asked once, when it can be answered. An opening never asks a question that is not the one the user answers.
 
 ## How we tell it
 

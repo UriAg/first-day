@@ -698,7 +698,9 @@ const m42: LumenMission = {
     nico(
       'Un detalle: en esta versión simplifiqué el Dockerfile. Antes listaba carpeta por carpeta; ahora es `COPY . .` y listo 😎',
     ),
-    lucia('Mmm… `COPY . .` copia todo lo que haya en esa carpeta del server. ¿Todo todo?'),
+    lucia(
+      'Mmm… `COPY . .` copia todo lo que haya en esa carpeta del server. Y cuando digo todo, es todo.',
+    ),
     lucia('Fijate qué terminó adentro de la imagen. Y apurate, que ya está en staging 😬'),
   ],
   goal: 'Fijate qué terminó adentro de la imagen de la v2 y qué capa lo metió.',

@@ -1866,3 +1866,19 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* A new Manual entry (unlocked in this act, not opened yet): a red dot, and on the tab too. */
+.guide__dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-left: 6px;
+  border-radius: 50%;
+  background: #d93025;
+  vertical-align: middle;
+}
+.guide__index .guide__entry-link--new {
+  border-color: #c2410c;
+  box-shadow: inset 3px 0 0 #c2410c;
+  font-weight: 600;
+}
