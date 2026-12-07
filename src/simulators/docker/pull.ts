@@ -329,6 +329,7 @@ export function rmiCommand(path = 'docker rmi'): DockerCommand {
       const remove = () => {
         out.world = { ...out.world, images: out.world.images.filter((i) => i.id !== image.id) };
         out.out(`Deleted: sha256:${image.id}\n`);
+        out.events.push({ type: 'image.removed', id: image.id, tags: image.tags });
       };
       if (byTag) {
         const tag = withTag(ref);

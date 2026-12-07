@@ -8,7 +8,9 @@ import { env, exportBuiltin, printenv, unset } from './builtins/env';
 import { grep } from './builtins/grep';
 import { head, tail } from './builtins/headtail';
 import { date, rm, wc } from './builtins/files';
+import { du } from './builtins/du';
 import { ls } from './builtins/ls';
+import { truncate } from './builtins/truncate';
 import { Io, simulatorMessage, type Builtin, type CommandContext } from './command';
 import { expandWord, expandWords, type Substitute } from './expand';
 import {
@@ -56,6 +58,8 @@ const BUILTINS = new Map<string, Builtin>([
   ['rm', rm],
   ['wc', wc],
   ['date', date],
+  ['du', du],
+  ['truncate', truncate],
 ]);
 
 /** Names of the builtins, for Tab completion. */
@@ -78,7 +82,6 @@ const NOT_SIMULATED = new Set([
   'cut',
   'df',
   'diff',
-  'du',
   'exit',
   'file',
   'find',
@@ -373,6 +376,8 @@ function openForWrite(
     if (underReadOnly(state, found.path)) return fail('Read-only file system');
     if (isManaged(state, found.path))
       return { ok: false, error: simulatorMessage(MANAGED_MESSAGE) };
+    if (found.node.managed !== undefined)
+      return { ok: false, error: simulatorMessage(found.node.managed) };
     if (!canAccess(found.node, state.user, 'w')) return fail('Permission denied');
     if (!truncate) return { ok: true, path: found.path, state };
     return {
@@ -386,6 +391,8 @@ function openForWrite(
   if (!parent.ok) return fail(FS_ERROR_TEXT[parent.error]);
   if (parent.node.kind !== 'dir') return fail('Not a directory');
   if (underReadOnly(state, path)) return fail('Read-only file system');
+  if (parent.node.managed !== undefined)
+    return { ok: false, error: simulatorMessage(parent.node.managed) };
   if (!canAccess(parent.node, state.user, 'w')) return fail('Permission denied');
   return { ok: true, path, state: { ...state, fs: writeFile(state.fs, path, '', meta()) } };
 }
@@ -551,6 +558,9 @@ function runCommand(fields: string[], ctx: CommandContext, io: Io): PipelineOutc
     return runCommand(args, ctx, io);
   }
 
+  if (name === 'sudo' && state.sudoer !== undefined) return runSudo(args, ctx, io);
+  if ((name === 'sh' || name === 'bash') && args[0] === '-c') return runShellC(name, args, ctx, io);
+
   if (name.includes('/')) return runPath(name, ctx, io);
 
   const builtin = BUILTINS.get(name);
@@ -600,6 +610,108 @@ function runCommand(fields: string[], ctx: CommandContext, io: Io): PipelineOutc
   const prefix = state.notFound === 'bash' ? 'bash: ' : '';
   io.err(`${prefix}${name}: command not found\n`);
   return done(127);
+}
+
+/** Bash's own commands: no program by that name exists for `sudo` to run. */
+const SHELL_ONLY = new Set([
+  'cd',
+  'export',
+  'unset',
+  'history',
+  'help',
+  'alias',
+  'source',
+  'exit',
+  'logout',
+  'type',
+]);
+
+/**
+ * `sudo <command>` (sudoers `NOPASSWD`): the command runs as root, with the arguments the user's
+ * shell already expanded (a glob the user cannot read arrives as typed). The session stays the
+ * user's. Not in the sudoers file: sudo's refusal. A root shell is not simulated.
+ */
+function runSudo(args: string[], ctx: CommandContext, io: Io): PipelineOutcome {
+  const { state } = ctx;
+  const done = (exitCode: number) => ({ state, exitCode, clear: false });
+  if (!state.sudoer && state.user !== 'root') {
+    // TODO(reference): sudo's exact refusal on Ubuntu 24.04 (C8-05).
+    io.err(`${state.user} is not in the sudoers file.  This incident will be reported.\n`);
+    return done(1);
+  }
+  const [command, ...rest] = args;
+  const rootShell =
+    command === '-i' ||
+    command === '-s' ||
+    command === '--login' ||
+    command === '--shell' ||
+    command === 'su' ||
+    ((command === 'bash' || command === 'sh') && rest[0] !== '-c');
+  if (rootShell) {
+    io.err(simulatorMessage('la shell de root todavía no está disponible: usá sudo <comando>'));
+    return done(1);
+  }
+  if (command === undefined || command.startsWith('-')) {
+    io.err(
+      simulatorMessage(
+        `${command === undefined ? 'sudo sin comando' : `sudo ${command}`} todavía no está disponible: usá sudo <comando>`,
+      ),
+    );
+    return done(1);
+  }
+  if (
+    SHELL_ONLY.has(command) ||
+    (!BUILTINS.has(command) &&
+      !Object.hasOwn(ctx.externals, command) &&
+      !NOT_SIMULATED.has(command) &&
+      !['sh', 'bash', 'sudo'].includes(command) &&
+      !command.includes('/'))
+  ) {
+    io.err(`sudo: ${command}: command not found\n`);
+    return done(1);
+  }
+  const root: ShellState = {
+    ...state,
+    user: 'root',
+    env: {
+      ...state.env,
+      HOME: '/root',
+      USER: 'root',
+      LOGNAME: 'root',
+      SUDO_USER: state.user,
+    },
+  };
+  const outcome = runCommand(args, { ...ctx, state: root }, io);
+  // The command ran as root; the session is still the user's (only its files changed).
+  return { ...outcome, state: { ...state, fs: outcome.state.fs } };
+}
+
+/**
+ * `sh -c '<line>'`: a new shell runs the line (its own globbing, as its user) and ends; what it
+ * wrote to files stays, its `cd` and variables do not.
+ */
+function runShellC(name: string, args: string[], ctx: CommandContext, io: Io): PipelineOutcome {
+  const { state } = ctx;
+  const line = args[1];
+  if (line === undefined) {
+    io.err(`${name}: -c: option requires an argument\n`);
+    return { state, exitCode: 2, clear: false };
+  }
+  const result = execute(line, { ...state, name, history: [] }, ctx.externals, {
+    stdin: ctx.stdin,
+    tty: ctx.noTerminal !== true,
+  });
+  if (result.pending) {
+    io.err(
+      simulatorMessage(
+        `contestar una pregunta [y/N] adentro de ${name} -c todavía no está disponible: corré el comando directamente`,
+      ),
+    );
+    return { state, exitCode: 1, clear: false };
+  }
+  for (const chunk of result.output ?? [])
+    io.write(chunk.stream, chunk.text, chunk.at, chunk.bytes);
+  return { state: { ...state, fs: result.state.fs }, exitCode: result.exitCode, clear: false };
 }
 
 /** `./thing` or `/path/thing`: bash looks up the file and runs it. Running is not simulated. */

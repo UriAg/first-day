@@ -53,6 +53,9 @@ export { redisClient, storeKey, withRedis } from './redis';
 export {
   MYSQL_DATADIR,
   MYSQL_INITDB,
+  MYSQL_WRITE_BYTES,
+  diskFullLine,
+  diskWaitStarted,
   dumpInfo,
   dumpText,
   mysqlStoreKey,
@@ -110,3 +113,29 @@ export {
   type Lookup,
 } from './dns';
 export { normalizeProjectName, validProjectName } from './commands';
+export {
+  CONTAINERD_ROOT,
+  DOCKER_MANAGED,
+  bytesFreedByRemoving,
+  cacheRecordId,
+  cacheRecords,
+  calibrateDisk,
+  diskStatus,
+  dockerBytes,
+  freeBytes,
+  imageUsage,
+  withHostFiles,
+  type CacheRecord,
+  type DiskStatus,
+  type ImageUsage,
+} from './disk';
+export {
+  DEFAULT_LOG_CONFIG,
+  jsonLineBytes,
+  logConfigOf,
+  logDiskBytes,
+  logFilesOf,
+  logPath,
+  rotationOf,
+} from './logs';
+export { manifestDigest } from './build';

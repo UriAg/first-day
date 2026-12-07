@@ -144,9 +144,6 @@ describe('tokenizer: unsupported features answer with an honest simulator messag
     ['cat <<EOF', 'redirección'],
     ['ls || pwd', '||'],
     ['sleep 1 &', 'segundo plano'],
-    ['ls *.yaml', 'comodines'],
-    ['ls compose.yam?', 'comodines'],
-    ['ls [ab]', 'comodines'],
     ['echo {a,b}', 'llaves'],
     ['echo $((1+2))', 'subshells'],
     ['echo `whoami`', 'subshells'],
@@ -178,12 +175,12 @@ describe('tokenizer: unsupported features answer with an honest simulator messag
     ]);
   });
 
-  it('an unquoted variable whose value has wildcards is not silently expanded', () => {
+  it('an unquoted variable whose value has wildcards is globbed (here it matches nothing)', () => {
     const parsed = parse('echo $STAR');
     if (!parsed.ok) throw new Error();
     const words = parsed.items[0]?.pipeline.commands[0]?.words ?? [];
     const result = expandWords(words, state);
-    expect(result.ok).toBe(false);
+    expect(result).toMatchObject({ ok: true, fields: ['echo', 'a*'] });
     expect(argv('echo "$STAR"')).toEqual([['echo', 'a*']]);
   });
 

@@ -318,6 +318,22 @@ export function normalizeService(service: YamlMap, projectDir: string): YamlMap 
       case 'mem_limit':
         out[key] = bytes(String(value));
         break;
+      case 'logging': {
+        // Options are strings, printed in key order (`max-file: "3"`, `max-size: 10m`).
+        const logging = asMap(value);
+        const ordered: YamlMap = {};
+        if (logging.driver !== undefined) ordered.driver = String(logging.driver);
+        const options = asMap(logging.options);
+        if (Object.keys(options).length) {
+          ordered.options = Object.fromEntries(
+            Object.keys(options)
+              .sort()
+              .map((k) => [k, String(options[k])]),
+          );
+        }
+        out[key] = ordered;
+        break;
+      }
       case 'ports':
         out[key] = asList(value).map((p) => {
           const text = String(p);

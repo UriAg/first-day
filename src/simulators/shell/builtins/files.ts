@@ -70,6 +70,11 @@ export const rm: Builtin = (args, ctx, io) => {
       cannot('Is a directory');
       continue;
     }
+    if (found.node.managed !== undefined) {
+      io.err(simulatorMessage(found.node.managed));
+      exitCode = 1;
+      continue;
+    }
     const parent = lookup(state.fs, '/', parentPath(found.path), 'root');
     const folder = parent.ok ? parent.node : undefined;
     if (readOnly(state, found.path)) {

@@ -22,6 +22,16 @@ import { exitContainer, stopPlan } from './daemon';
 import { containerPrompt, containerShell, runInContainer } from './exec';
 import { dmesg, hostCurl, publishedRequest, type PublishedRequest } from './host';
 import { stepWait } from './compose-wait';
+import { dfCommand } from './df';
+import {
+  containerOfPath,
+  syncLogs,
+  withDockerTree,
+  withHostFiles,
+  withoutDockerTree,
+} from './disk';
+import { logDiskBytes } from './logs';
+import { diskWaitStarted } from './mysql';
 import { Out, type ExecSession, type LogStream } from './output';
 import type { Behaviors, DockerWorld, HttpResponse, LogLine, SimEvent } from './types';
 
@@ -103,12 +113,23 @@ export function run(
   const tty = options.tty ?? true;
   const asking = machine.pending;
 
-  let world = machine.world;
+  // The host's files may have changed since the last line (a chapter wrote one): the disk
+  // follows them.
+  let world = withHostFiles(machine.world, machine.host.fs);
   let stream: LogStream | undefined;
   let session: ExecSession | undefined;
   const events: SimEvent[] = [];
 
+  // What the line did by hand to a container's log (in Docker's folders) reaches the daemon
+  // before anything else asks it.
+  const sync = (state: ShellState) => {
+    const synced = syncLogs(world, state.fs);
+    world = synced.world;
+    events.push(...synced.events);
+  };
+
   const dockerCommand: ExternalCommand = (args, stdin, state, context) => {
+    sync(state);
     const out = new Out(world);
     const exitCode = docker(
       args,
@@ -135,8 +156,10 @@ export function run(
     events.push(...out.events);
     if (out.stream) stream = out.stream;
     if (out.session) session = out.session;
+    // Docker's folders follow what the command changed.
+    const fs = withDockerTree(withoutDockerTree(out.fs ?? state.fs, world), world);
     return {
-      state: out.fs ? { ...state, fs: out.fs } : state,
+      state: { ...state, fs },
       stdout: '',
       stderr: '',
       exitCode,
@@ -165,16 +188,34 @@ export function run(
       output: result.output,
     };
   };
-  const host: ShellState = { ...machine.host, now: machine.world.now };
+  const df = dfCommand(() => world, events);
+  const dfSynced: ExternalCommand = (args, stdin, state, context) => {
+    sync(state);
+    return df(args, stdin, state, context);
+  };
+  const host: ShellState = {
+    ...machine.host,
+    now: world.now,
+    fs: withDockerTree(machine.host.fs, world),
+  };
   const result = execute(
     asking ? asking.line : line,
     host,
-    { curl, dmesg, git: gitCommand, ...externals, docker: dockerCommand },
+    { curl, dmesg, df: dfSynced, git: gitCommand, ...externals, docker: dockerCommand },
     // Without a terminal (`ssh host cmd`) the commands learn it from `env.tty`: the shell's own
     // context keeps telling a pipe from the screen.
     asking ? { resume: { item: asking.item, answer: line } } : {},
   );
-  let next: Machine = { ...machine, host: { ...result.state, now: world.now }, world };
+  sync(result.state);
+  const hostFs = withoutDockerTree(result.state.fs, world);
+  world = withHostFiles(world, hostFs);
+  events.push(...measuredLogs(world, result.output ?? []));
+  events.push(...diskWaitStarted(machine.world, world));
+  let next: Machine = {
+    ...machine,
+    host: { ...result.state, fs: hostFs, now: world.now },
+    world,
+  };
   delete next.pending;
   if (stream) next.stream = stream;
   let output = result.output ?? [];
@@ -216,6 +257,35 @@ export function run(
     clear: result.clear ?? false,
     events,
   };
+}
+
+/**
+ * Lines of `du` or `ls -l` that showed the size of a container's log, or of its folder under
+ * `/var/lib/docker/containers`: the log was measured (the Map's gauges).
+ */
+function measuredLogs(world: DockerWorld, output: OutputChunk[]): SimEvent[] {
+  const events: SimEvent[] = [];
+  const seen = new Set<string>();
+  const text = output
+    .filter((c) => c.stream === 'stdout')
+    .map((c) => c.text)
+    .join('');
+  for (const line of text.split('\n')) {
+    const du =
+      /^\S+\t(\/var\/lib\/docker\/containers\/[0-9a-f]{64}(?:\/[0-9a-f]{64}-json\.log)?)$/.exec(
+        line,
+      );
+    const ls = /^-[rwx-]{9}\s.*\s([0-9a-f]{64})-json\.log$/.exec(line);
+    const c = du
+      ? containerOfPath(world, du[1] ?? '')
+      : ls
+        ? world.containers.find((x) => x.id === ls[1])
+        : undefined;
+    if (!c || seen.has(c.id)) continue;
+    seen.add(c.id);
+    events.push({ type: 'disk.log-measured', id: c.id, name: c.name, bytes: logDiskBytes(c) });
+  }
+  return events;
 }
 
 function runNested(machine: Machine, top: Machine['sessions'][number], line: string): RunResult {
@@ -399,7 +469,11 @@ export function worldRequest(
     { ...req, host: req.host ?? (port === 80 ? 'localhost' : `localhost:${port}`) },
     'outside',
   );
-  return { world: result.world, response: result.response, events: result.events };
+  return {
+    world: result.world,
+    response: result.response,
+    events: [...result.events, ...diskWaitStarted(world, result.world)],
+  };
 }
 
 /** Longest a wait without a terminal is followed (Compose would wait forever). */

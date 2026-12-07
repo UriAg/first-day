@@ -54,6 +54,13 @@ export interface MysqlData {
   users: Record<string, { password: string; databases: string[] | '*' }>;
   /** User databases (the system ones are implied), each with its tables. */
   databases: Record<string, Record<string, MysqlTable>>;
+  /** Number of the binary log the server writes now (`binlog.000004`). Missing: 1. */
+  binlog?: number;
+  /**
+   * The server found the disk full while writing (D160): since when it waits, and the writes
+   * that wait with it (they complete when a retry finds space).
+   */
+  diskWait?: { since: number; pending: { database: string; table: string; rows: number }[] };
 }
 
 export interface MysqlTable {
@@ -78,11 +85,38 @@ export interface Host {
   /** Bytes of swap. 0: a memory limit is the real ceiling, whatever `MemorySwap` says. */
   swap: number;
   /**
+   * The host's root filesystem as a byte count (Act 8's disk, D159). Missing: no disk model (`df`
+   * answers the simulator's message and nothing ever runs out of space). See `disk.ts`.
+   */
+  disk?: HostDisk;
+  /**
    * The DNS servers of the host's resolver configuration, which Docker copies into containers on
    * the default `bridge` (they have no embedded DNS). Missing: Docker's own fallback when the
    * host has no usable server, `8.8.8.8` and `8.8.4.4`.
    */
   nameservers?: string[];
+}
+
+/**
+ * The root filesystem of the host (`/dev/vda1`), one byte count in state. What is used is derived
+ * from the world (images, build cache, volumes, containers and their logs), the host's own files
+ * and the rest of the system: every write and removal moves it. See `disk.ts`.
+ */
+export interface HostDisk {
+  /** Block device `df` names (`/dev/vda1`). */
+  device: string;
+  /** Bytes of the filesystem (no reserved blocks in the model: used + free = size). */
+  size: number;
+  /**
+   * Bytes used by everything the simulator does not model one by one (the operating system,
+   * packages, caches): fixed. `calibrateDisk` computes it from the free space a story wants.
+   */
+  system: number;
+  /**
+   * Bytes the host's own files take (everything in the shell's filesystem outside Docker's
+   * folders), as `du` counts them. The machine refreshes it after every line.
+   */
+  files: number;
 }
 
 /** Files of an image's root filesystem (for `docker exec`). */
@@ -152,6 +186,13 @@ export interface Image {
   history?: HistoryEntry[];
   /** Where a `docker build` made it from. Images that were pulled have none. */
   origin?: ImageOrigin;
+  /**
+   * The layers its content takes on disk, by identity: images that list the same layer share its
+   * bytes (`docker system df`'s SHARED SIZE, and the disk counts it once). Missing: its non-empty
+   * `history` entries (same time, instruction and size: the same layer), and whatever `size` they
+   * do not cover as a layer of its own.
+   */
+  diskLayers?: { id: string; size: number }[];
 }
 
 export interface HistoryEntry {
@@ -197,6 +238,16 @@ export interface CachedLayer {
   output: string[];
   /** How long the step took when it ran (ms). */
   duration: number;
+  /**
+   * BuildKit's record type (`docker system df -v`'s CACHE TYPE). Missing: `regular`. A
+   * `source.local` record (a context transfer) is mutable: `builder prune` marks it with `*`.
+   * `internal` and `frontend` records survive a `builder prune` without `-a`.
+   */
+  type?: 'regular' | 'source.local' | 'exec.cachemount' | 'internal' | 'frontend';
+  /** When a build last used it (CACHED). Missing: `created`. */
+  lastUsed?: number;
+  /** How many builds used it (USAGE). Missing: 1. */
+  usage?: number;
 }
 
 export interface BuildCache {
@@ -258,6 +309,42 @@ export interface ContainerConfig {
   autoRemove?: boolean;
   healthcheck?: Healthcheck;
   networks: { name: string; aliases: string[] }[];
+  /**
+   * `HostConfig.LogConfig`: the log driver and its options, fixed at creation (Compose's
+   * `logging:`). Missing: the daemon's default, `json-file` without options (it never rotates).
+   */
+  logConfig?: LogConfig;
+}
+
+export interface LogConfig {
+  type: string;
+  /** Driver options as strings, like the API (`max-size: "10m"`, `max-file: "3"`). */
+  config: Record<string, string>;
+}
+
+/**
+ * A container's `json-file` log on the host, in bytes. The lines in `Container.logs` are what
+ * `docker logs` shows (a sample of a busy log); the bytes are what the files take. See `logs.ts`.
+ */
+export interface LogFiles {
+  /**
+   * The file the daemon writes (`<id>-json.log`): its bytes, when its first one was written and
+   * when the last one was (its mtime; missing: `since`).
+   */
+  current: { size: number; since: number; written?: number };
+  /** Rotated files (`<id>-json.log.1`, `.2`…), newest first. */
+  rotated?: { size: number; since: number; written?: number }[];
+  /**
+   * The current file was removed (`rm`). `open`: the daemon still holds it, keeps writing there
+   * and its bytes keep using the disk. `closed`: the daemon let it go (the container stopped):
+   * the space is free and there is no file until the daemon opens one again.
+   */
+  removed?: 'open' | 'closed';
+  /**
+   * The file was truncated under the daemon (`truncate -s 0`): the daemon still counts the bytes
+   * it wrote since it opened it, and `docker logs --tail` reads up to that count, past the end.
+   */
+  daemonSize?: number;
 }
 
 export type ContainerStatus = 'created' | 'running' | 'paused' | 'restarting' | 'exited' | 'dead';
@@ -346,6 +433,11 @@ export interface Container {
    * image's files. It goes with the container.
    */
   layer?: ContainerLayer;
+  /**
+   * Its `json-file` log as bytes on the host. Missing: what its `logs` lines take (a container
+   * that never logged much). See `logs.ts`.
+   */
+  logFile?: LogFiles;
 }
 
 /** Changes a container made to its image's files (paths are absolute). */
@@ -411,7 +503,10 @@ export interface HttpResponse {
 export interface AppContext {
   world: DockerWorld;
   container: Container;
-  /** Writes a line to this container's logs, at `time` (default: the current simulated time). */
+  /**
+   * Writes a line to this container's logs, at `time` (default: the current simulated time). On a
+   * full disk the daemon cannot write it: it is lost.
+   */
   log(text: string, stream?: 'stdout' | 'stderr', time?: number): void;
   /**
    * The address a name resolves to from this container, as its programs see it: `localhost` is
@@ -460,8 +555,16 @@ export interface RedisClient {
 /** What apps do with a MySQL database: count and add rows. */
 export interface MysqlClient {
   count(database: string, table: string): number | undefined;
-  /** Adds `n` rows (default 1). False if the table does not exist. */
+  /**
+   * Adds `n` rows (default 1). False if the table does not exist. On a full disk the write does
+   * not fail: it waits with the server (see `stalled`) and completes when there is space again.
+   */
   insert(database: string, table: string, n?: number): boolean;
+  /**
+   * The server is waiting for disk space (D160): a write hangs until a retry finds space. An app
+   * that writes answers its own timeout meanwhile.
+   */
+  stalled(): boolean;
 }
 
 /** What an app uses at a moment, for `docker stats`. */
@@ -509,6 +612,12 @@ export interface AppBehavior {
   onHttp?(ctx: AppContext, req: HttpRequest): HttpResponse;
   /** Called as simulated time advances from `from` to `to` (ms). */
   onTick?(ctx: AppContext, from: number, to: number): void;
+  /**
+   * Bytes per second the app writes to stdout/stderr besides the lines it logs one by one (a
+   * `LOG_LEVEL: debug` API logs every request): they grow its `json-file` log, not `docker logs`'
+   * lines. Missing: 0.
+   */
+  logRate?(ctx: AppContext): number;
 }
 
 export type Behaviors = Readonly<Record<string, AppBehavior>>;
@@ -590,4 +699,23 @@ export type SimEvent =
       tables?: Record<string, number>;
     }
   /** The user answered a question a command asked (`[y/N]`): `confirmed` for `y`/`Y`. */
-  | { type: 'prompt.answered'; argv: string[]; answer: string; confirmed: boolean };
+  | { type: 'prompt.answered'; argv: string[]; answer: string; confirmed: boolean }
+  /**
+   * The disk was measured on screen: `df` printed the root filesystem (`free` bytes), or `docker
+   * system df` its table.
+   */
+  | { type: 'disk.df'; size: number; used: number; free: number }
+  | { type: 'disk.system-df'; verbose: boolean }
+  /**
+   * A `du` or `ls -l` line showed the size of a container's log (its file or its folder in
+   * `/var/lib/docker/containers`).
+   */
+  | { type: 'disk.log-measured'; id: string; name: string; bytes: number }
+  /** Someone removed (`rm`) or emptied (`truncate`) a container's log file by hand. */
+  | { type: 'log.removed' | 'log.truncated'; id: string; name: string }
+  /** Images left the server (`rmi`, a prune): their IDs and the references they had. */
+  | { type: 'image.removed'; id: string; tags: string[] }
+  /** `docker builder prune` (or `system prune`) removed build cache. */
+  | { type: 'build-cache.pruned'; all: boolean; records: number; bytes: number }
+  /** MySQL found the disk full and waits (`started`), or a retry found space (`resumed`). */
+  | { type: 'mysql.disk-wait'; container: string; state: 'started' | 'resumed' };

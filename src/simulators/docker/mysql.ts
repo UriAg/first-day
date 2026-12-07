@@ -23,8 +23,11 @@ import type {
   MysqlClient,
   MysqlData,
   MysqlTable,
+  SimEvent,
 } from './types';
 import { hexId } from './format';
+import { freeBytes } from './disk';
+import { appendLogs } from './exec';
 
 export const MYSQL_DATADIR = '/var/lib/mysql';
 export const MYSQL_PORT = 3306;
@@ -127,35 +130,155 @@ function withData(
   return { ...world, mysql: { ...(world.mysql ?? {}), [key]: update(data) } };
 }
 
+/** What a write needs free on the disk: one InnoDB page. */
+export const MYSQL_WRITE_BYTES = 16_384;
+/** MySQL checks again every minute whether there is space, and repeats its message every ten. */
+export const DISK_RETRY = 60_000;
+export const DISK_REPRINT = 600_000;
+
+/** The running MySQL server on a data directory, if any. */
+export function serverOf(world: DockerWorld, key: string): Container | undefined {
+  return world.containers.find(
+    (c) => c.state.status === 'running' && mysqlStoreKey(c) === key && c.behavior !== undefined,
+  );
+}
+
+/**
+ * MySQL's line when a write finds the disk full (D160; MySQL's documented behavior).
+ * TODO(reference): the exact prefix, code and suffix on 8.0.46 (C8-10).
+ */
+export function diskFullLine(at: number, binlog: number): LogLine {
+  const file = `./binlog.${String(binlog).padStart(6, '0')}`;
+  return {
+    time: at,
+    stream: 'stderr',
+    text: `${serverTime(at)} 14 [ERROR] [MY-000035] [Server] Disk is full writing '${file}' (OS errno 28 - No space left on device). Waiting for someone to free space... Retry in 60 secs. Message reprinted in 600 secs`,
+  };
+}
+
+/**
+ * A write on a full disk: the server starts waiting (and says so in its log, if the daemon can
+ * still write it), and the write waits with it.
+ */
+function waitForDisk(
+  world: DockerWorld,
+  key: string,
+  write: { database: string; table: string; rows: number },
+): DockerWorld {
+  const data = world.mysql?.[key];
+  if (!data) return world;
+  const waiting = data.diskWait;
+  const next = withData(world, key, (d) => ({
+    ...d,
+    diskWait: {
+      since: waiting?.since ?? world.now,
+      pending: [...(waiting?.pending ?? []), write],
+    },
+  }));
+  if (waiting) return next;
+  const server = serverOf(world, key);
+  return server
+    ? appendLogs(next, [{ id: server.id, line: diskFullLine(world.now, data.binlog ?? 1) }])
+    : next;
+}
+
+/** Adds rows to a table (the write itself). */
+function addRows(world: DockerWorld, key: string, db: string, table: string, n: number) {
+  return withData(world, key, (data) => {
+    const current = data.databases[db]?.[table];
+    if (!current) return data;
+    return {
+      ...data,
+      databases: {
+        ...data.databases,
+        [db]: {
+          ...data.databases[db],
+          [table]: {
+            ...current,
+            rows: current.rows + n,
+            lastId: (current.lastId ?? current.rows) + n,
+          },
+        },
+      },
+    };
+  });
+}
+
+/**
+ * The server's retry at `at` while it waits for disk: with space, the waiting writes complete;
+ * without it, every ten minutes it repeats its message.
+ */
+export function retryDisk(
+  world: DockerWorld,
+  key: string,
+  at: number,
+): { world: DockerWorld; resumed: boolean } {
+  const data = world.mysql?.[key];
+  const wait = data?.diskWait;
+  if (!data || !wait) return { world, resumed: false };
+  if (freeBytes(world) >= MYSQL_WRITE_BYTES) {
+    let next = withData(world, key, (d) => {
+      const rest = { ...d };
+      delete rest.diskWait;
+      return rest;
+    });
+    for (const w of wait.pending) next = addRows(next, key, w.database, w.table, w.rows);
+    return { world: next, resumed: true };
+  }
+  const server = serverOf(world, key);
+  if (server && (at - wait.since) % DISK_REPRINT === 0) {
+    return {
+      world: appendLogs(world, [{ id: server.id, line: diskFullLine(at, data.binlog ?? 1) }]),
+      resumed: false,
+    };
+  }
+  return { world, resumed: false };
+}
+
+/** `mysql.disk-wait` started events for servers that began waiting between two worlds. */
+export function diskWaitStarted(before: DockerWorld, after: DockerWorld): SimEvent[] {
+  const events: SimEvent[] = [];
+  for (const [key, data] of Object.entries(after.mysql ?? {})) {
+    const server = serverOf(after, key);
+    if (data.diskWait && !before.mysql?.[key]?.diskWait && server) {
+      events.push({ type: 'mysql.disk-wait', container: server.name, state: 'started' });
+    }
+  }
+  return events;
+}
+
+/** The next retry after `from` of a server waiting for disk. */
+export function nextDiskRetry(data: MysqlData, from: number): number | undefined {
+  const wait = data.diskWait;
+  if (!wait) return undefined;
+  return wait.since + (Math.floor((from - wait.since) / DISK_RETRY) + 1) * DISK_RETRY;
+}
+
 /** A client on one data directory, reading and writing through `get`/`set` (like Redis's). */
 export function mysqlClient(
   get: () => DockerWorld,
   set: (world: DockerWorld) => void,
   key: string,
 ): MysqlClient {
+  const stalled = () => {
+    const world = get();
+    return world.mysql?.[key]?.diskWait !== undefined;
+  };
   return {
     count: (db, table) => get().mysql?.[key]?.databases[db]?.[table]?.rows,
     insert(db, table, n = 1) {
-      const current = get().mysql?.[key]?.databases[db]?.[table];
+      const world = get();
+      const current = world.mysql?.[key]?.databases[db]?.[table];
       if (!current) return false;
-      set(
-        withData(get(), key, (data) => ({
-          ...data,
-          databases: {
-            ...data.databases,
-            [db]: {
-              ...data.databases[db],
-              [table]: {
-                ...current,
-                rows: current.rows + n,
-                lastId: (current.lastId ?? current.rows) + n,
-              },
-            },
-          },
-        })),
-      );
+      // MySQL does not fail a write on a full disk: it waits (D160).
+      if (stalled() || freeBytes(world) < MYSQL_WRITE_BYTES) {
+        set(waitForDisk(world, key, { database: db, table, rows: n }));
+        return true;
+      }
+      set(addRows(world, key, db, table, n));
       return true;
     },
+    stalled,
   };
 }
 

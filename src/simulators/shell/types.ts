@@ -30,11 +30,31 @@ export interface FileNode extends NodeMeta {
    * length of `content`.
    */
   size?: number;
+  /**
+   * A file a service owns and keeps track of (Docker's metadata under `/var/lib/docker`): writing
+   * or removing it by hand answers this simulator message instead.
+   */
+  managed?: string;
 }
 
 export interface DirNode extends NodeMeta {
   kind: 'dir';
   children: Record<string, FsNode>;
+  /**
+   * Another filesystem is mounted here (`overlay`, `shm`): `du -x` does not go in, and its bytes
+   * are not on the disk the directory is on.
+   */
+  mount?: string;
+  /**
+   * Bytes under this directory the simulator does not list one by one (a container's merged root
+   * filesystem, the pages of a database): `du` counts them, `ls` shows nothing for them.
+   */
+  hiddenBytes?: number;
+  /**
+   * A folder a service owns (Docker's, under `/var/lib/docker`): creating something in it or
+   * removing it by hand answers this simulator message instead.
+   */
+  managed?: string;
 }
 
 export type FsNode = FileNode | DirNode;
@@ -92,6 +112,12 @@ export interface ShellState {
   managed?: string[];
   /** File mode creation mask, octal (`002` on Ubuntu for a regular user: files `664`). */
   umask?: string;
+  /**
+   * The user may run commands as root with `sudo`, without a password (sudoers `NOPASSWD`).
+   * `false`: not in the sudoers file (sudo's refusal). Missing: `sudo` is not simulated in this
+   * shell (the simulator's message).
+   */
+  sudoer?: boolean;
 }
 
 /** An output chunk, in the order it was produced. */

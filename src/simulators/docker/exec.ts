@@ -2,6 +2,8 @@
  * `docker exec`, shells inside containers and HTTP between containers (`curl`).
  * The container shell reuses the generic shell over the image's root filesystem.
  */
+import { freeBytes } from './disk';
+import { growLog, jsonLineBytes } from './logs';
 import {
   createFS,
   createShell,
@@ -645,13 +647,36 @@ export function appendLogs(
   lines: { id: string; line: { time: number; stream: 'stdout' | 'stderr'; text: string } }[],
 ): DockerWorld {
   if (!lines.length) return world;
-  return {
-    ...world,
-    containers: world.containers.map((c) => {
-      const mine = lines.filter((l) => l.id === c.id).map((l) => l.line);
-      return mine.length ? { ...c, logs: [...c.logs, ...mine] } : c;
-    }),
-  };
+  if (!world.host?.disk) {
+    return {
+      ...world,
+      containers: world.containers.map((c) => {
+        const mine = lines.filter((l) => l.id === c.id).map((l) => l.line);
+        return mine.length ? { ...c, logs: [...c.logs, ...mine] } : c;
+      }),
+    };
+  }
+  // With a disk model the daemon writes each line to the container's file: on a full disk it
+  // cannot, and the line is lost.
+  let current = world;
+  let free = freeBytes(world);
+  for (const { id, line } of lines) {
+    const c = current.containers.find((x) => x.id === id);
+    if (!c) continue;
+    const bytes = jsonLineBytes(line);
+    if (bytes > free) continue;
+    free -= bytes;
+    const grown = growLog(c, bytes, line.time, line.time);
+    const kept =
+      grown.cutoff === undefined ? c.logs : c.logs.filter((l) => l.time >= (grown.cutoff ?? 0));
+    current = {
+      ...current,
+      containers: current.containers.map((x) =>
+        x.id === id ? { ...x, logs: [...kept, line], logFile: grown.files } : x,
+      ),
+    };
+  }
+  return current;
 }
 
 /** curl options the simulator knows but does not run: an honest message instead. */

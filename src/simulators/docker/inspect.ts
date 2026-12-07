@@ -9,6 +9,7 @@ import { GoStringer, goMap, goNilFields } from './template';
 import type { Container, DockerWorld, Image, Network } from './types';
 import { endpointsOf, isPredefined } from './network-model';
 import { imageOf } from './world';
+import { logConfigOf } from './logs';
 
 const DOCKER_ROOT = '/var/lib/docker';
 
@@ -144,7 +145,10 @@ export function inspectContainer(
         .filter((m) => m.type === 'bind')
         .map((m) => `${m.name}:${m.destination}`),
       ContainerIDFile: '',
-      LogConfig: { Type: 'json-file', Config: goMap({}) },
+      LogConfig: {
+        Type: logConfigOf(container).type,
+        Config: goMap(logConfigOf(container).config),
+      },
       NetworkMode: config.networks[0]?.name ?? 'bridge',
       PortBindings: portBindings(container),
       RestartPolicy: {

@@ -5,7 +5,16 @@
  * simulator's honest message.
  */
 import { simulatorMessage, type OutputChunk } from '../shell';
-import { dataOf, dumpText, mysqlStoreKey, runSql, servesMysql } from './mysql';
+import { freeBytes } from './disk';
+import {
+  dataOf,
+  dumpText,
+  MYSQL_WRITE_BYTES,
+  mysqlDataBytes,
+  mysqlStoreKey,
+  runSql,
+  servesMysql,
+} from './mysql';
 import type { Behaviors, Container, DockerWorld, MysqlData, SimEvent } from './types';
 
 export interface MysqlRun {
@@ -409,6 +418,18 @@ export function mysqlCli(args: string[], env: ClientEnv): MysqlRun {
       chunks.push({ stream: 'stderr', text: result.error });
       events.push({ type: 'mysql.restored', container: env.self.name, ok: false });
       return done(result.simulator ? 2 : 1);
+    }
+    // On a full disk MySQL does not fail the load: it waits for space and the client waits with
+    // it, with no output. A client hanging until someone frees space is not simulated.
+    const grows = mysqlDataBytes(result.data) - mysqlDataBytes(data);
+    if (grows > 0 && freeBytes(env.world) < grows + MYSQL_WRITE_BYTES) {
+      chunks.push({
+        stream: 'stderr',
+        text: simulatorMessage(
+          'no hay espacio en el disco para lo que querés cargar: MySQL se quedaría esperando a que se libere (el simulador no carga nada); liberá espacio primero',
+        ),
+      });
+      return done(2);
     }
     const key = mysqlStoreKey(env.self) as string;
     const world: DockerWorld = {
