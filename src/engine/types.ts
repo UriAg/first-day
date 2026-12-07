@@ -86,6 +86,12 @@ export interface Option<W = unknown, E extends EngineEvent = EngineEvent> {
   /** What the character answers to this option. */
   reply: Say<W, E>;
   /**
+   * The option is offered only once this holds: a wrong answer that comes from something the
+   * user has to see first (a number in a listing, a tag in `docker images`). Misconceptions and
+   * the right answer have none: they never depend on having looked somewhere else.
+   */
+  when?: Condition<W, E>;
+  /**
    * World effects of picking it, when it is correct (a character edits the company's Wiki with the
    * answer): recorded in the transcript after the answer, before the reply. See `Mission.effects`.
    */

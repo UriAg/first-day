@@ -38,17 +38,12 @@ export const prologue: Act<DockerWorld, LumenEvent> = {
           `Antes de tocar nada, leé la página de onboarding de nuestra Wiki. Es cortita: ${WIKI_ONBOARDING_URL}`,
         ),
       ],
-      goal: 'Conocé tu escritorio: cinco cositas, en el orden que quieras.',
+      goal: 'Conocé tu escritorio: cuatro cositas, en el orden que quieras.',
       steps: [
         {
           id: 'chat',
           label: 'Leé los mensajes de Lucía en Charla',
           done: happened((e) => e.type === 'chat.caughtUp'),
-        },
-        {
-          id: 'wiki',
-          label: 'Leé la página de onboarding de la wiki hasta el final',
-          done: happened((e) => e.type === 'wiki.read' && e.url === WIKI_ONBOARDING_URL),
         },
         {
           id: 'help',

@@ -931,9 +931,9 @@ const challenge: LumenMission = {
   title: 'La v2.2',
   type: 'challenge',
   trigger: [
-    nico('¿Ya hay lugar? Necesito la imagen de la v2.2 para el deploy de mañana 🙏'),
+    nico('Cuando haya lugar, necesito la imagen de la v2.2 para el deploy de mañana 🙏'),
     lucia(
-      'Construila vos, con su commit. Y fijate si quedó algo que no sea de nadie: ¿te acordás de lo del lunes?',
+      'Construila vos, con su commit. Y fijate si quedó algo que no sea de nadie, como lo del lunes.',
     ),
   ],
   goal: 'Que Nico tenga su imagen, que no quede nada huérfano, y que sepas a qué podés volver.',

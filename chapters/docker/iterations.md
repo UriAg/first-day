@@ -510,3 +510,19 @@ Found and fixed while playing:
 - The Playground had stopped opening after Act 3: the catalog waited for the whole chapter (`finished`). It now opens once Act 3 is done (D126).
 - A saved course more than a week after Monday restarted its clock (Acts 7 and 8 are 7 to 9 days in): the limit is now a month.
 - The Playground had prod-01 only; after Act 8 it gets staging-01 too, saved and reset with it.
+
+## Polish — Uri's feedback on Prologue–Act 3 (2026-12-07)
+
+Uri played up to Act 3. Applied:
+
+- **Prologue:** the "read the wiki" step is gone (Lucía already sends you there). The checklist has four steps.
+- **One question at a time:** a character's opening line states the task, and the question comes only in Charla's options. This covers M1.1–M1.6, M3.2 and the openings of Acts 4, 6 and 8 (teaching principle 12).
+- **Evidence-gated options:** an option that is a number or tag taken from the data shows only once the user has seen that data (`Option.when`). M1.1's «6» needs `docker ps -a`. `latest` in M1.3 and in the worker reflection needs `docker images`. Misconceptions are always offered (principle 12).
+- **`docker images`:** no mission requires it. Uri does not use it day to day, and `ps` answers M1.3. M1.3's ✅ reply mentions it when the user did not run it.
+- **Migrations:** Lucía's reply says where to look: the wiki's services table ("hace algo y termina"). The Primer Día hint points to the Map's «tarea de una sola vez».
+- **Manual:** newest entries first. An entry of the current act that was not opened gets a red dot and an outline, and the tab counts them. The `image-vs-container` entry has a diagram of Lumen's image and three containers, plus an example from outside Lumen: three country copies of one system sharing a base image of old dependencies through `FROM`.
+
+Recorded as ideas, not implemented:
+
+- **Several monitors** (tabs that share the desktop: move a window across, Alt+Tab, Win+Shift+arrows). It needs the course state synced across tabs, through `BroadcastChannel` and storage events. Worth it after the chapter's playtest, as its own block.
+- **Free-text answers:** evidence-gated options cover the concern (an answer you could not have seen is never offered). We will reconsider free text for numeric answers if the playtest shows people guessing.

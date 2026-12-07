@@ -25,8 +25,12 @@ interface GuideProps {
   /** There are more hints to ask for. */
   moreHints: boolean;
   onHint: () => void;
-  /** Unlocked Manual entries, in unlock order. */
+  /** Unlocked Manual entries, in unlock order (the index shows the newest first). */
   manual: ManualEntry[];
+  /** An entry is new: unlocked in this act and not opened yet (a red dot on it). */
+  isNew?: (id: string) => boolean;
+  /** The user opened an entry. */
+  onOpenEntry?: (id: string) => void;
   /** The act closed: the button to go on. */
   actDone?: { label: string; onNext: () => void } | undefined;
   onRestartAct?: () => void;
@@ -92,6 +96,8 @@ export function Guide({
   moreHints,
   onHint,
   manual,
+  isNew = () => false,
+  onOpenEntry,
   actDone,
   onRestartAct,
   focus,
@@ -112,6 +118,11 @@ export function Guide({
     setTab(focus.tab);
   }
   const entry = manual.find((e) => e.id === entryId);
+  const openEntry = (id: string) => {
+    setEntryId(id);
+    onOpenEntry?.(id);
+  };
+  const fresh = manual.filter((e) => isNew(e.id)).length;
 
   return (
     <div className="guide">
@@ -151,7 +162,17 @@ export function Guide({
           >
             {t.label}
             {t.id === 'manual' && manual.length > 0 && (
-              <span className="guide__count"> ({manual.length})</span>
+              <span className="guide__count">
+                {' '}
+                ({manual.length}){fresh > 0 && ' '}
+                {fresh > 0 && (
+                  <span
+                    className="guide__dot"
+                    role="img"
+                    aria-label={fresh === 1 ? '1 nueva' : `${fresh} nuevas`}
+                  />
+                )}
+              </span>
             )}
           </button>
         ))}
@@ -277,7 +298,7 @@ export function Guide({
                           <button
                             type="button"
                             onClick={() => {
-                              setEntryId(e.id);
+                              openEntry(e.id);
                               setTab('manual');
                             }}
                           >
@@ -341,10 +362,20 @@ export function Guide({
             <p>Las entradas del manual se desbloquean a medida que aparecen en las misiones.</p>
           ) : (
             <ul className="guide__index" aria-label="Entradas del manual">
-              {manual.map((e) => (
+              {[...manual].reverse().map((e) => (
                 <li key={e.id}>
-                  <button type="button" onClick={() => setEntryId(e.id)}>
+                  <button
+                    type="button"
+                    className={isNew(e.id) ? 'guide__entry-link--new' : undefined}
+                    onClick={() => openEntry(e.id)}
+                  >
                     {inline(e.title)}
+                    {isNew(e.id) && (
+                      <>
+                        {' '}
+                        <span className="guide__dot" role="img" aria-label="nueva" />
+                      </>
+                    )}
                   </button>
                 </li>
               ))}

@@ -723,7 +723,7 @@ const m62: LumenMission = {
   type: 'intervene',
   trigger: [
     lucia(
-      'Lo de staging se arregla cargando de nuevo. Pero pensá si le pasaba a prod: ¿tenemos un backup de la base?',
+      'Lo de staging se arregla cargando de nuevo. Pero pensá si le pasaba a prod: no sé si tenemos un backup de la base.',
     ),
     lucia('Creo que había una carpeta para eso: `/srv/backups`. Fijate qué hay.'),
   ],
