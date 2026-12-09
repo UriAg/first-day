@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { MenuIcon, NetworkIcon, VolumeIcon } from './icons';
+import { FullscreenIcon, MenuIcon, NetworkIcon, VolumeIcon } from './icons';
+import { useImmersive } from './fullscreen';
 import { formatClock, formatLongDate, formatMonth, monthGrid } from './clock';
 import { useNow } from './simClock';
-import type { AppDefinition } from './types';
+import { formatShortcut, shortcutsOf, type AppDefinition } from './types';
 import type { WindowAction, WindowState } from './windows/windowManager';
 
 interface PanelProps {
@@ -64,7 +65,7 @@ export function Panel({
               key={a.id}
               type="button"
               className={`panel__launcher${highlight === a.id ? ' panel__launcher--pulse' : ''}`}
-              title={a.name}
+              title={launcherTitle(a)}
               aria-label={`Abrir ${a.name}${unreadLabel(badges[a.id])}`}
               onClick={() => open(a.id)}
             >
@@ -108,8 +109,41 @@ export function Panel({
           ES
         </span>
         <Clock />
+        <ImmersiveButton />
       </div>
     </footer>
+  );
+}
+
+/** `Terminal (Ctrl+Alt+T o Alt+T para otra ventana)`. */
+const launcherTitle = (app: AppDefinition) => {
+  const keys = shortcutsOf(app).map(formatShortcut);
+  return keys.length === 0 ? app.name : `${app.name} (${keys.join(' o ')} para otra ventana)`;
+};
+
+/**
+ * Fullscreen with the keyboard locked: the simulated computer keeps the shortcuts the operating
+ * system would take (Ctrl+Alt+T, Alt+Tab). Only Chromium browsers can lock the keyboard.
+ */
+function ImmersiveButton() {
+  const { supported, active, locks, toggle } = useImmersive();
+  if (!supported) return null;
+  const title = active
+    ? 'Salir de pantalla completa (o mantené Esc apretado)'
+    : locks
+      ? 'Pantalla completa: los atajos como Ctrl+Alt+T quedan dentro de la compu simulada, no en tu sistema. Para salir, mantené Esc apretado.'
+      : 'Pantalla completa. Tu navegador no deja capturar los atajos del sistema: para otra terminal usá Alt+T.';
+  return (
+    <button
+      type="button"
+      className="panel__fullscreen"
+      title={title}
+      aria-label={active ? 'Salir de pantalla completa' : 'Pantalla completa'}
+      aria-pressed={active}
+      onClick={() => void toggle()}
+    >
+      <FullscreenIcon exit={active} />
+    </button>
   );
 }
 

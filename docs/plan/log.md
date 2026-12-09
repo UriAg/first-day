@@ -421,3 +421,9 @@ Uri asked Claude to finish the whole Docker chapter on its own.
   - The content's script gaps (`// script gap:` in `acts/act8.ts` and `world/act8.ts`): the size figures the simulator computes differ from the script's, `builder prune` without `-a`, and MySQL's "Disk is full" line.
   - Captures that need a real Ubuntu host (C6-14, C8-01, C8-04, C8-05, C8-09, C8-10, C8-14).
   - From earlier blocks: the writable-layer slab, the tag move animation, `network connect`/`disconnect` and `compose up --build`.
+
+## Polish — system shortcuts and fullscreen (2026-12-09)
+
+- A page never gets the keys the operating system takes (`Ctrl+Alt+T` on desktops that bind it, `Alt+Tab`). The panel gets a **fullscreen button**: it enters fullscreen and calls the Keyboard Lock API (`navigator.keyboard.lock()`), so those keys reach the simulated computer. Chromium only; holding Esc leaves, and leaving fullscreen releases the lock. In Firefox and Safari the button only does fullscreen, and its tooltip says so.
+- `newWindowShortcut` accepts several shortcuts. The Terminal also opens with **`Alt+T`**, for when the system takes `Ctrl+Alt+T`. The launcher's tooltip lists both.
+- The future `Alt+Tab` window switcher will rely on the same lock; outside fullscreen it will need an alternative too.

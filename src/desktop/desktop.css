@@ -286,6 +286,17 @@
   font-weight: 700;
   color: #7fb8f0;
 }
+.panel__fullscreen {
+  display: flex;
+  padding: 4px;
+  border-radius: 4px;
+  color: var(--text-muted);
+}
+.panel__fullscreen:hover,
+.panel__fullscreen[aria-pressed='true'] {
+  color: var(--text);
+  background: rgba(255, 255, 255, 0.08);
+}
 .panel__clock {
   color: var(--text);
   white-space: nowrap;
