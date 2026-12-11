@@ -221,10 +221,10 @@ describe('M5.3 — La build que andaba', () => {
 
   it('the opening follows the variable to the library that uses it', () => {
     const said = saidSince(reach5(M53), 0);
-    const at = said.findIndex((t) => t.endsWith('Nico, ¿quién usa esa variable?'));
+    const at = said.findIndex((t) => t.endsWith('Le pregunto a Nico quién usa esa variable.'));
     const lines = said.slice(at, at + 3);
-    expect(lines[0]).toMatch(/Nico, ¿quién usa esa variable\?$/);
-    expect(lines[1]).toMatch(/^La conexión la arma `dbpool-lite`/);
+    expect(lines[0]).toMatch(/Le pregunto a Nico quién usa esa variable\.$/);
+    expect(lines[1]).toMatch(/^Me preguntó Lucía por `DB_HOST`/);
     expect(lines[2]).toMatch(/¿Las dos imágenes tienen la misma `dbpool-lite`\?$/);
   });
 

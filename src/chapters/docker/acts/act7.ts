@@ -1055,7 +1055,7 @@ const m73: LumenMission = {
             ),
             nico('😳 Entonces el «huérfano» del viernes era nuestra API, y el de hoy, mi recos…'),
             lucia(
-              'El arreglo: un `name:` propio en cada `compose.yaml`, así no depende de la carpeta. Nico, ¿subís el tuyo?',
+              'El arreglo: un `name:` propio en cada `compose.yaml`, así no depende de la carpeta. Le pido a Nico que suba el suyo.',
             ),
           ],
         },

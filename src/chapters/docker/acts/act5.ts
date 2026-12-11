@@ -870,13 +870,13 @@ const m53: LumenMission = {
     ),
     lucia('El código lo probó Nico. Lo que no probó nadie es esta imagen.'),
     lucia(
-      'El log dice que se conecta a `127.0.0.1`, aunque le pasamos `DB_HOST=db`. Nico, ¿quién usa esa variable?',
+      'El log dice que se conecta a `127.0.0.1`, aunque le pasamos `DB_HOST=db`. Le pregunto a Nico quién usa esa variable.',
     ),
     nico(
-      'La conexión la arma `dbpool-lite`, una librería de npm: le pasamos `DB_HOST` como `host`. Esa parte del código es igual que en la v1 🤔',
+      'Me preguntó Lucía por `DB_HOST`: la conexión la arma `dbpool-lite`, una librería de npm, y le pasamos `DB_HOST` como `host`. Esa parte del código es igual que en la v1 🤔',
     ),
     lucia(
-      'Mismo código y misma variable, y la v2 hace otra cosa. El código no es lo único que va en la imagen: también van las librerías que baja `npm install`. ¿Las dos imágenes tienen la misma `dbpool-lite`?',
+      'Dice Nico que esa parte del código no cambió. Mismo código y misma variable, y la v2 hace otra cosa. El código no es lo único que va en la imagen: también van las librerías que baja `npm install`. ¿Las dos imágenes tienen la misma `dbpool-lite`?',
     ),
   ],
   goal: 'Fijate qué versión de `dbpool-lite` trae cada imagen y encontrá por qué la v2 trae otra.',
