@@ -795,13 +795,11 @@ const m91: LumenMission = {
           '¡Hola! Soy Caro, de Soporte. Hoy después del almuerzo la tienda anduvo lentísima, como media hora. Hubo compras que fallaron 😬',
         ),
     caro('Ahora anda bien, y nadie sabe por qué. ¿Lo pueden mirar?'),
-    // script gap: the jump variant (section 12, "The Act 9 snapshot") replaces the whole line
-    // with "¡Buenas! Te cuento: estuve toda la tarde en una reunión con Ventas.", which drops "no
-    // vi nada" and "Nadie tocó prod…". Taken literally.
+    // The jump variant (section 12, "The Act 9 snapshot") only changes how the line opens.
     lucia(
       wrote(ctx, LUCIA)
         ? '¡Buenas! Estuve toda la tarde en una reunión con Ventas y no vi nada 😅 Nadie tocó prod: el deploy de Nico fue a la mañana y anduvo bien.'
-        : '¡Buenas! Te cuento: estuve toda la tarde en una reunión con Ventas.',
+        : '¡Buenas! Te cuento: estuve toda la tarde en una reunión con Ventas y no vi nada 😅 Nadie tocó prod: el deploy de Nico fue a la mañana y anduvo bien.',
     ),
     lucia('Fijate en prod-01 qué pasó.'),
   ],

@@ -224,7 +224,7 @@ function Gauge({ gauge }: { gauge: MapGauge }) {
   const share = (v: number) => `${Math.max(0, Math.min(100, (v / gauge.total) * 100))}%`;
   const parts = segments.map((s, i) => ({
     ...s,
-    className: `map-gauge__seg map-gauge__seg--${i % 6}${s.tone ? ` map-gauge__seg--${s.tone}` : ''}${s.hatched ? ' map-gauge__seg--hatched' : ''}`,
+    className: `map-gauge__seg map-gauge__seg--${i % 6}${s.tone ? ` map-gauge__seg--${s.tone}` : ''}${s.hatched ? ' map-gauge__seg--hatched' : ''}${s.reclaimable ? ' map-gauge__seg--reclaimable' : ''}`,
   }));
   const summary = [...segments.map((s) => `${s.label} ${s.text}`), free].join(', ');
   return (

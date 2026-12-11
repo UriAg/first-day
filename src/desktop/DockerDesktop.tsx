@@ -1032,8 +1032,10 @@ export function DockerDesktop({
           const { day, time } = parseStamp(m.time);
           const date =
             day ??
+            // Counted back from the current act: a jump to an act starts with no earlier ones.
             actDay(
-              state.transcript.filter((e) => e.kind === 'act.completed' && e.seq < m.seq).length,
+              state.act -
+                state.transcript.filter((e) => e.kind === 'act.completed' && e.seq > m.seq).length,
             );
           return {
             author: m.from === 'me' ? LUMEN.user : personOf(m.from).name,
@@ -1077,8 +1079,10 @@ export function DockerDesktop({
     };
     // The one with the latest message first, as chat apps sort them (an empty one goes last).
     const last = (id: string) => chat.played.findLast((m) => conversationOf(m) === id)?.seq ?? -1;
-    return [...people, team].sort((a, b) => last(b.id) - last(a.id));
-  }, [chat.played, chat.typing, state.transcript, unreadBy, pending, question, today]);
+    // The channel appears with its first message, like a person's conversation (D195).
+    const channels = team.messages.length || team.typing || team.question ? [team] : [];
+    return [...people, ...channels].sort((a, b) => last(b.id) - last(a.id));
+  }, [chat.played, chat.typing, state.transcript, state.act, unreadBy, pending, question, today]);
 
   const terminalEvents = useCallback((events: WorkstationEvent[]) => report(events), [report]);
   const terminalOutput = useCallback(

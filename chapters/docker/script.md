@@ -4895,7 +4895,7 @@ Act 8's canonical end (section 11, "End-of-act state") holds on both hosts, with
 
   ```
   Dec 18 14:52:31 prod-01 kernel: connection invoked oom-killer: gfp_mask=0x140cca(GFP_HIGHUSER_MOVABLE|__GFP_COMP), order=0, oom_score_adj=0
-  Dec 18 14:52:31 prod-01 kernel: CPU: 1 PID: 405871 Comm: connection Not tainted 6.8.0-<n>-generic #<n>-Ubuntu
+  Dec 18 14:52:31 prod-01 kernel: CPU: 1 PID: 405871 Comm: connection Not tainted 6.8.0-49-generic #49-Ubuntu
   Dec 18 14:52:31 prod-01 kernel: Hardware name: QEMU Standard PC (i440FX + PIIX, 1996), BIOS 1.16.2-debian-1.16.2-1 04/01/2014
   Dec 18 14:52:31 prod-01 kernel: Call Trace:
   Dec 18 14:52:31 prod-01 kernel:  <TASK>
@@ -4932,7 +4932,7 @@ Act 8's canonical end (section 11, "End-of-act state") holds on both hosts, with
 
     ```
     Dec 18 <time> prod-01 kernel: node invoked oom-killer: gfp_mask=0xcc0(GFP_KERNEL), order=0, oom_score_adj=0
-    Dec 18 <time> prod-01 kernel: CPU: <n> PID: <pid> Comm: node Not tainted 6.8.0-<n>-generic #<n>-Ubuntu
+    Dec 18 <time> prod-01 kernel: CPU: <n> PID: <pid> Comm: node Not tainted 6.8.0-49-generic #49-Ubuntu
     Dec 18 <time> prod-01 kernel: Hardware name: QEMU Standard PC (i440FX + PIIX, 1996), BIOS 1.16.2-debian-1.16.2-1 04/01/2014
     Dec 18 <time> prod-01 kernel: Call Trace:
     …  (`<TASK>`, the frames, the registers, `</TASK>`, as captured)
@@ -4953,7 +4953,7 @@ Act 8's canonical end (section 11, "End-of-act state") holds on both hosts, with
 
     ```
     Dec 18 <time> prod-01 kernel: systemd invoked oom-killer: gfp_mask=0xcc0(GFP_KERNEL), order=0, oom_score_adj=0
-    Dec 18 <time> prod-01 kernel: CPU: <n> PID: 1 Comm: systemd Not tainted 6.8.0-<n>-generic #<n>-Ubuntu
+    Dec 18 <time> prod-01 kernel: CPU: <n> PID: 1 Comm: systemd Not tainted 6.8.0-49-generic #49-Ubuntu
     Dec 18 <time> prod-01 kernel: Hardware name: QEMU Standard PC (i440FX + PIIX, 1996), BIOS 1.16.2-debian-1.16.2-1 04/01/2014
     Dec 18 <time> prod-01 kernel: Call Trace:
     …  (`<TASK>`, the frames from `mem_cgroup_out_of_memory`, `memory_max_write`, `cgroup_file_write` down to `entry_SYSCALL_64_after_hwframe`, the registers, `</TASK>`, as captured)
@@ -4973,7 +4973,7 @@ Act 8's canonical end (section 11, "End-of-act state") holds on both hosts, with
   In the natural block, `swap: … limit` follows the container's `MemorySwap`: `524288kB` after Compose's `mem_limit` alone (`MemorySwap` is twice the limit, so as much swap again; captured, C9-14), `0kB` after `--memory-swap` equal to `--memory`; prod-01 has no swap either way. In the update-triggered block it is `9007199254740988kB` ("no limit yet"), as captured. Both blocks are followed, at the policy restart, by recos's veth lines (as in the global block).
 
 - **Canonical kernel log at the act's end** (the Playground's, D186): the boot lines; the global OOM at **14:52:31**; **one** update-triggered cgroup OOM of recos at **15:31:04** (M9.3, `RestartCount` 2 on that container); **no** natural death against 512 MiB (recos restarted at 15:31:04 would reach 512 MiB at about 15:52, and M9.4's recreation at about 15:42 comes first); recos on `f2d7a60` from about 15:50. The canonical times are the Playground's; a live run appends at the times the user's actions happen.
-- **staging-01** as Act 8 left it. **Charla:** empty (D151's jump prefixes: Caro's _"¡Hola! Soy Caro, de Soporte."_, Nico's _"¡Hola! Soy Nico, del equipo de la API 👋"_; Lucía's first line becomes _"¡Buenas! Te cuento: estuve toda la tarde en una reunión con Ventas."_). **Manual:** every entry up to Act 8. **Wiki** (D127): W1–W15, _"Última edición: hace 1 día"_.
+- **staging-01** as Act 8 left it. **Charla:** empty (D151's jump prefixes: Caro's _"¡Hola! Soy Caro, de Soporte."_, Nico's _"¡Hola! Soy Nico, del equipo de la API 👋"_; Lucía's first line opens with _"¡Buenas! Te cuento: estuve toda la tarde en una reunión con Ventas…"_ and keeps the rest: _"¡Buenas! Te cuento: estuve toda la tarde en una reunión con Ventas y no vi nada 😅 Nadie tocó prod: el deploy de Nico fue a la mañana y anduvo bien."_). **Manual:** every entry up to Act 8. **Wiki** (D127): W1–W15, _"Última edición: hace 1 día"_.
 
 #### The Map in Act 9
 

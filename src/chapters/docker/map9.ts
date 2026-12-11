@@ -29,6 +29,8 @@ const RED_SPAN = 30_000;
 const KILL_LINE = 'Out of memory: Killed process';
 const SERVER_BURST = 'OOM del server · SIGKILL';
 const LOCAL_BURST = 'OOM · SIGKILL (137)';
+/** Below this, "sin explicar" is only `docker stats`'s own jitter, not memory to find. */
+const NOISE = 16 * MIB;
 
 export interface Act9Input {
   world: DockerWorld;
@@ -246,11 +248,11 @@ export function act9Pieces(
       label: 'caché de disco',
       value: free.cache,
       text: size(free.cache),
-      tone: 'muted',
+      reclaimable: true,
     });
     const inUse = free.total - free.free - free.cache;
     const unexplained = inUse - free.system - attributed;
-    if (unexplained > MIB) {
+    if (unexplained > NOISE) {
       segments.push({
         label: 'sin explicar',
         value: unexplained,

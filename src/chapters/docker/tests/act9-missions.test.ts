@@ -164,7 +164,9 @@ describe('M9.1 — Se arregló sola', () => {
     expect(said[0]).toBe(
       '¡Hola! Soy Caro, de Soporte. Hoy después del almuerzo la tienda anduvo lentísima, como media hora. Hubo compras que fallaron 😬',
     );
-    expect(said).toContain('¡Buenas! Te cuento: estuve toda la tarde en una reunión con Ventas.');
+    expect(said).toContain(
+      '¡Buenas! Te cuento: estuve toda la tarde en una reunión con Ventas y no vi nada 😅 Nadie tocó prod: el deploy de Nico fue a la mañana y anduvo bien.',
+    );
   });
 
   it('question 1 waits for a listing with STATUS; question 2 for the logs and a limit sign', () => {

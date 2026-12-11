@@ -22,8 +22,9 @@ import type { Behaviors, Container, DockerWorld, KernelMessage, KernelState } fr
 
 // --- The kernel and the machine (implementation data, consistent with Ubuntu 24.04 in Dec 2025) ---
 
-export const KERNEL_RELEASE = '6.8.0-88-generic';
-export const KERNEL_BUILD = '#89-Ubuntu';
+// The release prod-01's SSH banner and nginx's start line already print (Acts 1-8).
+export const KERNEL_RELEASE = '6.8.0-49-generic';
+export const KERNEL_BUILD = '#49-Ubuntu';
 const HARDWARE =
   'Hardware name: QEMU Standard PC (i440FX + PIIX, 1996), BIOS 1.16.2-debian-1.16.2-1 04/01/2014';
 
@@ -32,7 +33,7 @@ const HARDWARE =
  * TODO(reference): the rest of a boot's lines; the simulator keeps only these.
  */
 const BOOT_LINES = [
-  `Linux version ${KERNEL_RELEASE} (buildd@lcy02-amd64-064) (x86_64-linux-gnu-gcc-13 (Ubuntu 13.3.0-6ubuntu2~24.04) 13.3.0, GNU ld (GNU Binutils for Ubuntu) 2.42) ${KERNEL_BUILD} SMP PREEMPT_DYNAMIC Fri Oct 10 14:24:52 UTC 2025 (Ubuntu 6.8.0-88.89-generic 6.8.12)`,
+  `Linux version ${KERNEL_RELEASE} (buildd@lcy02-amd64-064) (x86_64-linux-gnu-gcc-13 (Ubuntu 13.3.0-6ubuntu2~24.04) 13.3.0, GNU ld (GNU Binutils for Ubuntu) 2.42) ${KERNEL_BUILD} SMP PREEMPT_DYNAMIC Mon Nov  4 02:06:24 UTC 2024 (Ubuntu 6.8.0-49.49-generic 6.8.12)`,
   `Command line: BOOT_IMAGE=/vmlinuz-${KERNEL_RELEASE} root=LABEL=cloudimg-rootfs ro console=tty1 console=ttyS0`,
   'KERNEL supported cpus:',
   '  Intel GenuineIntel',

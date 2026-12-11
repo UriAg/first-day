@@ -742,3 +742,8 @@
   font-size: 10px;
   cursor: pointer;
 }
+
+/* Memory the kernel gives back when asked (the disk cache): light, dotted. */
+.map-gauge__seg--reclaimable {
+  background: repeating-radial-gradient(circle at 2px 2px, #c9bfa9 0 1px, #f3eee3 1px 4px);
+}

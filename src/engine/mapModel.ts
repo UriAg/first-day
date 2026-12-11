@@ -139,6 +139,8 @@ export interface MapGaugeSegment {
   text: string;
   tone?: MapTone;
   hatched?: boolean;
+  /** Taken, but given back when something needs it (a disk cache): drawn light. */
+  reclaimable?: boolean;
 }
 
 /** A horizontal bar of `total`, its segments left to right; what they leave is free. */
