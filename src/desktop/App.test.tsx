@@ -256,6 +256,41 @@ describe('windows', () => {
     expect(screen.getByRole('dialog', { name: 'dev@lumen-nb: ~' })).toBeInTheDocument();
   });
 
+  it('Ctrl+Alt+T and its alternative Alt+T open another Terminal each', () => {
+    start();
+    fireEvent.keyDown(window, { key: 't', ctrlKey: true, altKey: true });
+    fireEvent.keyDown(window, { key: 't', altKey: true });
+    expect(screen.getAllByRole('dialog', { name: 'dev@lumen-nb: ~' })).toHaveLength(2);
+    expect(screen.getByRole('button', { name: 'Abrir Terminal' })).toHaveAttribute(
+      'title',
+      'Terminal (Ctrl+Alt+T o Alt+T para otra ventana)',
+    );
+  });
+
+  it('the fullscreen button enters fullscreen and locks the keyboard', async () => {
+    const lock = vi.fn(() => Promise.resolve());
+    const requestFullscreen = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, 'keyboard', {
+      value: { lock, unlock: vi.fn() },
+      configurable: true,
+    });
+    document.documentElement.requestFullscreen = requestFullscreen;
+    try {
+      start();
+      const button = screen.getByRole('button', { name: 'Pantalla completa' });
+      expect(button.title).toMatch(/quedan dentro de la compu simulada/);
+      await act(async () => {
+        fireEvent.click(button);
+        await Promise.resolve();
+      });
+      expect(requestFullscreen).toHaveBeenCalled();
+      expect(lock).toHaveBeenCalled();
+    } finally {
+      Reflect.deleteProperty(navigator, 'keyboard');
+      Reflect.deleteProperty(document.documentElement, 'requestFullscreen');
+    }
+  });
+
   it('opens apps from the menu, with search', () => {
     start();
     fireEvent.click(screen.getByRole('button', { name: 'Menú de aplicaciones' }));

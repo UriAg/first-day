@@ -430,3 +430,9 @@ Uri asked Claude to finish the whole Docker chapter on its own.
   - **Simulator:** `help.ts` renders each command's `--help` in Cobra's format with the real texts, only the working options and a "trimmed" note; groups (`compose`, `network`, `volume`, `system`) list their working subcommands. `parseOrFail`, `run` and `exec` use it.
   - **Tests:** 1337 in total (new `help.test.ts`; Map tests without cards).
 - **Decisions (and why):** the help stays in English because Docker prints it so; the Spanish note says it is trimmed. Option texts come from docs.docker.com/reference/cli; value types (`list`, `bytes`, `string`) from pflag, as the CLI shows them.
+
+## Polish — system shortcuts and fullscreen (2026-12-09)
+
+- A page never gets the keys the operating system takes (`Ctrl+Alt+T` on desktops that bind it, `Alt+Tab`). The panel gets a **fullscreen button**: it enters fullscreen and calls the Keyboard Lock API (`navigator.keyboard.lock()`), so those keys reach the simulated computer. Chromium only; holding Esc leaves, and leaving fullscreen releases the lock. In Firefox and Safari the button only does fullscreen, and its tooltip says so.
+- `newWindowShortcut` accepts several shortcuts. The Terminal also opens with **`Alt+T`**, for when the system takes `Ctrl+Alt+T`. The launcher's tooltip lists both.
+- The future `Alt+Tab` window switcher will rely on the same lock; outside fullscreen it will need an alternative too.

@@ -41,10 +41,34 @@ export interface AppDefinition {
    * `newWindowShortcut` always opens another.
    */
   multiWindow?: boolean;
-  /** Keyboard shortcut that opens a new window of the app, like Ctrl+Alt+T for the terminal. */
-  newWindowShortcut?: { ctrl?: boolean; alt?: boolean; shift?: boolean; key: string };
+  /**
+   * Keyboard shortcuts that open a new window of the app, like Ctrl+Alt+T for the terminal.
+   * The first one is the usual one; the others are alternatives for when the operating system
+   * takes the first (outside fullscreen the page never gets the keys the system uses).
+   */
+  newWindowShortcut?: Shortcut | Shortcut[];
   render: (ctx: AppContext) => ReactNode;
 }
+
+export interface Shortcut {
+  ctrl?: boolean;
+  alt?: boolean;
+  shift?: boolean;
+  key: string;
+}
+
+/** `Ctrl+Alt+T`. */
+export const formatShortcut = (s: Shortcut): string =>
+  [s.ctrl && 'Ctrl', s.alt && 'Alt', s.shift && 'Shift', s.key.toUpperCase()]
+    .filter(Boolean)
+    .join('+');
+
+export const shortcutsOf = (app: { newWindowShortcut?: Shortcut | Shortcut[] }): Shortcut[] =>
+  app.newWindowShortcut === undefined
+    ? []
+    : Array.isArray(app.newWindowShortcut)
+      ? app.newWindowShortcut
+      : [app.newWindowShortcut];
 
 /** A window the desktop opens on start, positioned relative to the area. */
 export interface InitialWindow {

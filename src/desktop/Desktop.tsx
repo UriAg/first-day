@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { Panel } from './Panel';
-import type { AppDefinition, DesktopNotification, InitialWindow } from './types';
+import {
+  shortcutsOf,
+  type AppDefinition,
+  type DesktopNotification,
+  type InitialWindow,
+} from './types';
 import {
   cascadeRect,
   createDesktop,
@@ -147,16 +152,15 @@ export function Desktop({
   // that has the focus does not get the keys.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const app = apps.find((a) => {
-        const s = a.newWindowShortcut;
-        return (
-          s !== undefined &&
-          e.key.toLowerCase() === s.key.toLowerCase() &&
-          e.ctrlKey === Boolean(s.ctrl) &&
-          e.altKey === Boolean(s.alt) &&
-          e.shiftKey === Boolean(s.shift)
-        );
-      });
+      const app = apps.find((a) =>
+        shortcutsOf(a).some(
+          (s) =>
+            e.key.toLowerCase() === s.key.toLowerCase() &&
+            e.ctrlKey === Boolean(s.ctrl) &&
+            e.altKey === Boolean(s.alt) &&
+            e.shiftKey === Boolean(s.shift),
+        ),
+      );
       if (!app) return;
       e.preventDefault();
       e.stopPropagation();

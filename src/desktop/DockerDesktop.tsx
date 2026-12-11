@@ -1173,7 +1173,11 @@ export function DockerDesktop({
         onDesktop: true,
         pinned: true,
         multiWindow: true,
-        newWindowShortcut: { ctrl: true, alt: true, key: 't' },
+        // Alt+T as well: some systems take Ctrl+Alt+T before the browser sees it.
+        newWindowShortcut: [
+          { ctrl: true, alt: true, key: 't' },
+          { alt: true, key: 't' },
+        ],
         render: (ctx) => (
           <TerminalApp
             {...ctx}
