@@ -11,7 +11,7 @@ import { answered, type Act, type Guard, type Mission, type Reaction } from '../
 import type { DockerWorld } from '../../../simulators/docker';
 import { LUMEN } from '../../../companies/lumen';
 import { dbErrorLine, nestLine } from '../apps/lumen';
-import { caro, lucia, nico, type LumenEvent } from '../events';
+import { caro, inTeam, lucia, nico, teamMission, type LumenEvent } from '../events';
 import { MANUAL } from '../manual';
 import { act5World } from '../world/act4';
 import { fullSha } from '../world/clone';
@@ -188,13 +188,15 @@ const catalogFailing: LumenReaction = {
   once: 'mission',
   holds: (ctx) => brokenApi(ctx.world),
   for: 40_000,
-  say: (ctx) => [
-    caroSays(
-      ctx,
-      '¡La tienda no muestra productos! 😱 Me están escribiendo clientes. ¿Están tocando algo?',
-    ),
-    ...(ctx.mission === M51 ? [lucia('Uh. Es la v2.')] : []),
-  ],
+  // Caro asks the whole team, and Lucía answers there.
+  say: (ctx) =>
+    [
+      caroSays(
+        ctx,
+        '¡La tienda no muestra productos! 😱 Me están escribiendo clientes. ¿Están tocando algo?',
+      ),
+      ...(ctx.mission === M51 ? [lucia('Uh. Es la v2.')] : []),
+    ].map(inTeam),
 };
 
 /** The last `docker compose up` before `index`, and whether it waited. */
@@ -566,8 +568,9 @@ const afterRollback: LumenReaction = {
   holds: (ctx) => fired(ctx, ROLLED_BACK),
   say: (ctx) => [
     ...(fired(ctx, EARLY_ROLLBACK) ? [] : [lucia('Volvió 😮‍💨')]),
+    // Caro's thanks go where she asked: the team's channel.
     ...(ctx.fired.some((k) => k.endsWith(':catalog-failing'))
-      ? [caro('¡Ya se ven los productos! Gracias 🙏')]
+      ? [inTeam(caro('¡Ya se ven los productos! Gracias 🙏'))]
       : []),
   ],
 };
@@ -870,13 +873,13 @@ const m53: LumenMission = {
     ),
     lucia('El código lo probó Nico. Lo que no probó nadie es esta imagen.'),
     lucia(
-      'El log dice que se conecta a `127.0.0.1`, aunque le pasamos `DB_HOST=db`. Le pregunto a Nico quién usa esa variable.',
+      'El log dice que se conecta a `127.0.0.1`, aunque le pasamos `DB_HOST=db`. Nico, ¿dónde se usa esa variable?',
     ),
     nico(
-      'Me preguntó Lucía por `DB_HOST`: la conexión la arma `dbpool-lite`, una librería de npm, y le pasamos `DB_HOST` como `host`. Esa parte del código es igual que en la v1 🤔',
+      'En la conexión a la base: la arma `dbpool-lite`, una librería de npm, y le pasamos `DB_HOST` como `host`. Esa parte del código es igual que en la v1 🤔',
     ),
     lucia(
-      'Dice Nico que esa parte del código no cambió. Mismo código y misma variable, y la v2 hace otra cosa. El código no es lo único que va en la imagen: también van las librerías que baja `npm install`. ¿Las dos imágenes tienen la misma `dbpool-lite`?',
+      'Mismo código y misma variable, y la v2 hace otra cosa. El código no es lo único que va en la imagen: también van las librerías que baja `npm install`. ¿Las dos imágenes tienen la misma `dbpool-lite`?',
     ),
   ],
   goal: 'Fijate qué versión de `dbpool-lite` trae cada imagen y encontrá por qué la v2 trae otra.',
@@ -1210,7 +1213,8 @@ export const act5: Act<DockerWorld, LumenEvent> = {
   ],
   // Guards 1 to 6 (6 always: the leaky image is the morning's), guard 7's two forms, guard 8.
   guards: [...commonGuards(envTag, () => true), tagFirst, investigateFirst, theEvidence],
-  missions: [m51, m52, m53],
+  // M5.3 is a talk with Nico: it happens in the team's channel.
+  missions: [m51, m52, teamMission(m53)],
   challenge,
   epilogue: wikiClose,
   closing: [

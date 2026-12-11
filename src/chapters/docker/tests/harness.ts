@@ -372,6 +372,17 @@ export const saidSince = (play: Play, since: number): string[] =>
     .slice(since)
     .flatMap((e) => (e.kind === 'message' && e.from !== 'me' ? [e.text] : []));
 
+/** The characters' lines since `since`, with who said them and where (a channel id, or none: a DM). */
+export const linesSince = (
+  play: Play,
+  since: number,
+): { from: string; text: string; to: string | undefined }[] =>
+  play.state.transcript
+    .slice(since)
+    .flatMap((e) =>
+      e.kind === 'message' && e.from !== 'me' ? [{ from: e.from, text: e.text, to: e.to }] : [],
+    );
+
 export const missionId = (play: Play): string | undefined =>
   currentMission(dockerChapter, play.state)?.id;
 

@@ -666,3 +666,14 @@ D166–D187 in the script (section 12, at the end of Act 9). The main ones:
 - **Decision:** the comparison stays, since checking a library's version where it works and where it fails is the real move. What changed is how the user gets there: by following the variable the way a developer would. Lucía asks who uses `DB_HOST`, Nico says `dbpool-lite` and that the code is the same, and Lucía asks whether both images have the same library. The variables reaction no longer repeats Nico, and the three-minute hint gives the command. Comparing the whole `npm ls` of both images is listed as an alternative path.
 - **Code:** `act5.ts` (opening, goal, hint 1, two reactions) and a new scenario test for the opening.
 - **Follow-up (Uri: «¿esa conversación entre Lucía y Nico se da en el grupo?»):** no. Each character writes only in their own chat with the user, and the team channel is empty, so Lucía addressing Nico in her chat with the user made no sense. Lucía now says she will ask him, and Nico answers in his chat («Me preguntó Lucía por `DB_HOST`…»). Act 7's «Nico, ¿subís el tuyo?» became «Le pido a Nico que suba el suyo.»
+
+### The team channel (2026-12-11, D195)
+
+- **Input:** Uri: talk between characters can happen in the group chat (Lucía asks Nico where `DB_HOST` is used, and Nico answers `dbpool-lite`). He also recalled that in Act 4 Nico answered a message Lucía had sent the user privately.
+- **Decision:** Charla gets «Equipo Plataforma», a group channel where each message shows its author. A mission whose lines are a conversation between characters happens there whole: trigger, questions, replies, reactions and closing. Questions asked there are answered there. Private chats keep only what a person says to the user. The "le pregunto a Nico" lines of the follow-up above are gone: Lucía asks him in the channel.
+- **Missions in the channel:** M4.2, the Act 4 challenge and close, M5.3, M6.1, the Act 6 challenge, M7.1–M7.3, M8.1, M8.3, the Act 8 challenge. Also Caro's «¿Están tocando algo?» (Act 5) and Act 7's medialunas.
+- **Code:**
+  - The engine: messages carry an optional `to` (a channel), and an answer goes where its question was asked. `inChannel`/`sayIn` route a mission's lines.
+  - Content: the company declares its channels. `teamMission` and `inTeam` are in `events.ts`.
+  - Desktop: Charla lists the channel with authors, typing, unread counts and notifications (`Nombre · Equipo Plataforma`).
+  - Tests check the channel for M4.2's `.env` exchange and M5.3's opening.

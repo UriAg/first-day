@@ -140,6 +140,14 @@ interface Chapter {
   playground: PlaygroundDef;
 }
 
+// A chat line. `to` routes it to a channel (the company's team group); without it, it goes to the
+// speaker's private chat with the user. Mission-wide routing: `inChannel(channel, mission)`.
+interface ChatMessage {
+  from: string;
+  text: string;
+  to?: string;
+}
+
 interface Act {
   id: string;
   title: string;

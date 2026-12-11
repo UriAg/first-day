@@ -9,7 +9,7 @@
 import { answered, type Act, type Guard, type Mission, type Reaction } from '../../../engine';
 import type { DockerWorld } from '../../../simulators/docker';
 import { normalizePath } from '../../../simulators/shell';
-import { lucia, nico, type LumenEvent } from '../events';
+import { lucia, nico, teamMission, type LumenEvent } from '../events';
 import { MANUAL } from '../manual';
 import { act4World } from '../world/act4';
 import { API_DIR, CLONE, WEB_DIR, fullSha } from '../world/clone';
@@ -624,9 +624,8 @@ const envInside: LumenReaction = {
     lucia(
       'Git lo ignora, así que nadie lo vio nunca. Pero `COPY . .` no le pregunta a git: copia lo que hay en la carpeta.',
     ),
-    lucia('Le aviso a Nico, que el Dockerfile es suyo.'),
     nico(
-      'Me contó Lucía lo del `.env` en la imagen 😬 Fácil: agrego `RUN rm .env` al final del Dockerfile y listo, ¿no?',
+      '😬 Perdón, ni sabía que estaba ahí. Fácil: agrego `RUN rm .env` al final del Dockerfile y listo, ¿no?',
     ),
   ],
 };
@@ -1015,9 +1014,10 @@ export const act4: Act<DockerWorld, LumenEvent> = {
     ),
     noDeployYet,
   ],
-  missions: [m41, m42],
-  challenge,
-  epilogue: close4,
+  // M4.2, the challenge and the close are talks with Nico: they happen in the team's channel.
+  missions: [m41, teamMission(m42)],
+  challenge: teamMission(challenge),
+  epilogue: teamMission(close4),
   closing: [],
   estimatedMinutes: 20,
 };

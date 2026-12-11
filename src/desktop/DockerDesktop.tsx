@@ -118,10 +118,14 @@ const BROWSER_ID = 'navegador';
 const GUIDE_ID = 'primer-dia';
 const LUCIA = LUMEN.people.lucia;
 const PEOPLE = Object.values(LUMEN.people);
+const TEAM = LUMEN.channels.team;
 const personOf = (id: string) => PEOPLE.find((p) => p.id === id) ?? LUCIA;
-/** The conversation a message belongs to: its author's, or, for an answer, the asker's. */
+/**
+ * The conversation a message belongs to: the channel it was said in, else its author's chat with
+ * the user, or, for an answer, the asker's.
+ */
 const conversationOf = (m: { from: string; to?: string }) =>
-  m.from === 'me' ? (m.to ?? LUCIA.id) : m.from;
+  m.to ?? (m.from === 'me' ? LUCIA.id : m.from);
 const actDays = new Map<number, string>();
 /** An act's first day: for messages of saves from before each message kept its day. */
 function actDay(index: number): string | undefined {
@@ -137,8 +141,11 @@ function actDay(index: number): string | undefined {
 /** Per conversation, the seq of its latest message from someone else. */
 const latestSeqs = (played: readonly PlayedMessage[]): Record<string, number> => {
   const latest: Record<string, number> = {};
-  for (const m of played)
-    if (m.from !== 'me') latest[m.from] = Math.max(latest[m.from] ?? -1, m.seq);
+  for (const m of played) {
+    if (m.from === 'me') continue;
+    const c = conversationOf(m);
+    latest[c] = Math.max(latest[c] ?? -1, m.seq);
+  }
   return latest;
 };
 const STORE_URL = normalizeUrl(LUMEN.sites.store);
@@ -629,7 +636,9 @@ export function DockerDesktop({
         {
           id: `msg-${message.seq}`,
           appId: CHAT_ID,
-          title: personOf(message.from).name,
+          title: message.to
+            ? `${personOf(message.from).name} · ${TEAM.name}`
+            : personOf(message.from).name,
           body: message.text,
           onOpen: () => setActiveChat(conversation),
         },
@@ -673,11 +682,13 @@ export function DockerDesktop({
   const unreadBy = useMemo(
     () =>
       Object.fromEntries(
-        PEOPLE.map((p) => [
-          p.id,
-          chatInFront && activeChat === p.id
+        [...PEOPLE.map((p) => p.id), TEAM.id].map((id) => [
+          id,
+          chatInFront && activeChat === id
             ? 0
-            : chat.played.filter((m) => m.from === p.id && m.seq > (lastRead[p.id] ?? -1)).length,
+            : chat.played.filter(
+                (m) => m.from !== 'me' && conversationOf(m) === id && m.seq > (lastRead[id] ?? -1),
+              ).length,
         ]),
       ),
     [chatInFront, activeChat, chat.played, lastRead],
@@ -1010,56 +1021,65 @@ export function DockerDesktop({
   // --- Apps -------------------------------------------------------------------------------------
 
   const today = useNow(60_000);
-  const conversations = useMemo<ChatConversation[]>(
-    () => [
-      // One conversation per person who wrote (Lucía from the start; Caro from Act 2), the one
-      // with the latest message first, as chat apps sort them.
-      ...PEOPLE.filter((p) => p.id === LUCIA.id || chat.played.some((m) => m.from === p.id))
-        .map((p) => ({
-          p,
-          last: chat.played.findLast((m) => conversationOf(m) === p.id)?.seq ?? -1,
-        }))
-        .sort((a, b) => b.last - a.last)
-        .map(({ p }) => p)
-        .map((person): ChatConversation => {
-          const mine = chat.played.filter((m) => conversationOf(m) === person.id);
-          const asker = pending?.question.ask[0]?.from ?? LUCIA.id;
+  const conversations = useMemo<ChatConversation[]>(() => {
+    const ask = pending?.question.ask[0];
+    // Where the question waits: the conversation its first line was said in.
+    const askedIn = ask ? conversationOf(ask) : LUCIA.id;
+    const messagesOf = (id: string) =>
+      chat.played
+        .filter((m) => conversationOf(m) === id)
+        .map((m) => {
+          const { day, time } = parseStamp(m.time);
+          const date =
+            day ??
+            actDay(
+              state.transcript.filter((e) => e.kind === 'act.completed' && e.seq < m.seq).length,
+            );
           return {
-            id: person.id,
-            name: person.name,
-            subtitle: person.title,
-            initials: person.initials,
-            color: person.color,
-            messages: mine.map((m) => {
-              const { day, time } = parseStamp(m.time);
-              const date =
-                day ??
-                actDay(
-                  state.transcript.filter((e) => e.kind === 'act.completed' && e.seq < m.seq)
-                    .length,
-                );
-              return {
-                author: m.from === 'me' ? LUMEN.user : person.name,
-                time,
-                text: m.text,
-                ...(date ? { day: dayLabel(date, today) } : {}),
-              };
-            }),
-            typing: chat.typing === person.id,
-            unread: unreadBy[person.id] ?? 0,
-            presence: 'available',
-            question: asker === person.id ? question : undefined,
+            author: m.from === 'me' ? LUMEN.user : personOf(m.from).name,
+            time,
+            text: m.text,
+            ...(date ? { day: dayLabel(date, today) } : {}),
           };
-        }),
-      {
-        id: 'plataforma',
-        name: 'Equipo Plataforma',
-        subtitle: 'Canal del equipo',
-        initials: 'EP',
-        color: '#2f7d6d',
-        messages: [],
-      },
-    ],
+        });
+    const typingIn = chat.typing ? conversationOf(chat.typing) : undefined;
+    // One conversation per person who wrote to the user (Lucía from the start; Caro from Act 2),
+    // and the team's channel.
+    const people = PEOPLE.filter(
+      (p) =>
+        p.id === LUCIA.id || chat.played.some((m) => m.from !== 'me' && conversationOf(m) === p.id),
+    ).map(
+      (person): ChatConversation => ({
+        id: person.id,
+        name: person.name,
+        subtitle: person.title,
+        initials: person.initials,
+        color: person.color,
+        messages: messagesOf(person.id),
+        typing: typingIn === person.id,
+        unread: unreadBy[person.id] ?? 0,
+        presence: 'available',
+        question: askedIn === person.id ? question : undefined,
+      }),
+    );
+    const team: ChatConversation = {
+      id: TEAM.id,
+      name: TEAM.name,
+      subtitle: TEAM.subtitle,
+      initials: TEAM.initials,
+      color: TEAM.color,
+      channel: true,
+      messages: messagesOf(TEAM.id),
+      typing: typingIn === TEAM.id,
+      ...(typingIn === TEAM.id && chat.typing ? { typingName: personOf(chat.typing.from).name } : {}),
+      unread: unreadBy[TEAM.id] ?? 0,
+      question: askedIn === TEAM.id ? question : undefined,
+    };
+    // The one with the latest message first, as chat apps sort them (an empty one goes last).
+    const last = (id: string) =>
+      chat.played.findLast((m) => conversationOf(m) === id)?.seq ?? -1;
+    return [...people, team].sort((a, b) => last(b.id) - last(a.id));
+  },
     [chat.played, chat.typing, state.transcript, unreadBy, pending, question, today],
   );
 

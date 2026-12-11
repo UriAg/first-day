@@ -5,6 +5,7 @@
 export type * from './types';
 export type * from './mapModel';
 export { all, answered, any, happened, not, world } from './conditions';
+export { inChannel, sayIn } from './channel';
 export {
   answer,
   blocked,

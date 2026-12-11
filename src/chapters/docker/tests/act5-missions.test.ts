@@ -19,11 +19,14 @@ import {
   playAll,
   reach4,
   reach5,
+  linesSince,
   saidSince,
   startAct5,
   type Action,
   type Play,
 } from './harness';
+import { LUMEN } from '../../../companies/lumen';
+import { TEAM } from '../events';
 
 const STOPPED = 'simulador: Lucía te frenó antes de que corriera: no se ejecutó.\n';
 const DEPLOY = 'docker compose up -d --wait api worker';
@@ -220,12 +223,15 @@ describe('M5.3 — La build que andaba', () => {
   });
 
   it('the opening follows the variable to the library that uses it', () => {
-    const said = saidSince(reach5(M53), 0);
-    const at = said.findIndex((t) => t.endsWith('Le pregunto a Nico quién usa esa variable.'));
-    const lines = said.slice(at, at + 3);
-    expect(lines[0]).toMatch(/Le pregunto a Nico quién usa esa variable\.$/);
-    expect(lines[1]).toMatch(/^Me preguntó Lucía por `DB_HOST`/);
-    expect(lines[2]).toMatch(/¿Las dos imágenes tienen la misma `dbpool-lite`\?$/);
+    // In the team channel: Lucía asks Nico, and Nico answers her there.
+    const all = linesSince(reach5(M53), 0);
+    const at = all.findIndex((l) => l.text.endsWith('Nico, ¿dónde se usa esa variable?'));
+    const lines = all.slice(at, at + 3);
+    expect(lines[0]?.from).toBe(LUMEN.people.lucia.id);
+    expect(lines[1]?.from).toBe(LUMEN.people.nico.id);
+    expect(lines[1]?.text).toMatch(/^En la conexión a la base: la arma `dbpool-lite`/);
+    expect(lines[2]?.text).toMatch(/¿Las dos imágenes tienen la misma `dbpool-lite`\?$/);
+    expect(lines.every((l) => l.to === TEAM)).toBe(true);
   });
 
   it('guidance: the variables are the same, the v2 installed today, where to look', () => {

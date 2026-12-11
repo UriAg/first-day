@@ -32,6 +32,16 @@ export const LUMEN = {
       color: '#2f9e6e',
     },
   },
+  channels: {
+    // The team's channel: where Lucía and Nico talk with each other in front of the user.
+    team: {
+      id: 'plataforma',
+      name: 'Equipo Plataforma',
+      subtitle: 'Canal del equipo',
+      initials: 'EP',
+      color: '#2f7d6d',
+    },
+  },
   sites: {
     store: 'https://lumen.example',
     staging: 'https://staging.lumen.example',

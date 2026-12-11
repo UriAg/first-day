@@ -12,6 +12,16 @@ export interface Person {
   color: string;
 }
 
+/** A group conversation of the company chat, where several people talk with the user. */
+export interface Channel {
+  id: string;
+  name: string;
+  /** Below the name, in the chat. */
+  subtitle: string;
+  initials: string;
+  color: string;
+}
+
 export interface Company {
   slug: string;
   name: string;
@@ -24,6 +34,8 @@ export interface Company {
   /** The user that logs into the notebook. */
   user: string;
   people: Record<string, Person>;
+  /** Group conversations, by short name. */
+  channels: Record<string, Channel>;
   /** Internal and public sites, by short name. */
   sites: Record<string, string>;
 }
