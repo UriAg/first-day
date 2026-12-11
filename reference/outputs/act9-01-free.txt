@@ -1,0 +1,79 @@
+## C9-01 — free
+
+````text
+# idle (stack up, recos with no leak)
+$ free
+--- stdout
+               total        used        free      shared  buff/cache   available
+Mem:         4009852      986488     1043380        1572     2260584     3023364
+Swap:              0           0           0
+--- stderr
+[exit 0] [0.0 s]
+
+$ free -m
+--- stdout
+               total        used        free      shared  buff/cache   available
+Mem:            3915         963        1018           1        2207        2952
+Swap:              0           0           0
+--- stderr
+[exit 0] [0.0 s]
+
+$ free -h
+--- stdout
+               total        used        free      shared  buff/cache   available
+Mem:           3.8Gi       963Mi       1.0Gi       1.5Mi       2.2Gi       2.9Gi
+Swap:             0B          0B          0B
+--- stderr
+[exit 0] [0.0 s]
+
+# recos grown (VM has 4 GB, not 8: ~2.3 GB instead of ~6 GB); recos MemUsage: 2.393GiB / 3.824GiB
+$ free
+--- stdout
+               total        used        free      shared  buff/cache   available
+Mem:         4009852     3421916      110440        1568      737876      587936
+Swap:              0           0           0
+--- stderr
+[exit 0] [0.0 s]
+
+$ free -m
+--- stdout
+               total        used        free      shared  buff/cache   available
+Mem:            3915        3341         107           1         720         574
+Swap:              0           0           0
+--- stderr
+[exit 0] [0.0 s]
+
+$ free -h
+--- stdout
+               total        used        free      shared  buff/cache   available
+Mem:           3.8Gi       3.3Gi       107Mi       1.5Mi       720Mi       573Mi
+Swap:             0B          0B          0B
+--- stderr
+[exit 0] [0.0 s]
+
+$ free -b | awk '/^Mem/{printf "total-available=%d used=%d equal=%s\n", $2-$7, $3, ($2-$7==$3)?"yes":"no"}'
+--- stdout
+total-available=3504558080 used=3504558080 equal=yes
+--- stderr
+[exit 0] [0.0 s]
+
+$ awk '/MemTotal|MemFree|MemAvailable|^Buffers|^Cached|SReclaimable|Shmem:/' /proc/meminfo
+--- stdout
+MemTotal:        4009852 kB
+MemFree:          109684 kB
+MemAvailable:     587180 kB
+Buffers:           49552 kB
+Cached:           597452 kB
+Shmem:              1568 kB
+SReclaimable:      90872 kB
+--- stderr
+[exit 0] [0.0 s]
+
+$ free -V
+--- stdout
+free from procps-ng 4.0.4
+--- stderr
+[exit 0] [0.0 s]
+````
+
+**Matches**: `used` = total − available exactly (`equal=yes`, procps-ng 4.0.4). **Differs** only in scale: 3.8 GiB VM, recos at ~2.4 GiB instead of ~6 GB.

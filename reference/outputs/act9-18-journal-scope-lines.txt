@@ -1,0 +1,121 @@
+## C9-18 — journalctl without -k around an OOM kill
+
+Around the final global OOM (C9-03):
+
+````text
+$ sudo journalctl --since '2026-12-11 13:47:08' --no-pager | grep -v ' kernel: ' | head -60
+--- stdout
+                                 active_file:0 inactive_file:103 isolated_file:0
+                                 unevictable:6823 dirty:0 writeback:0
+                                 slab_reclaimable:3888 slab_unreclaimable:14350
+                                 mapped:2192 shmem:397 pagetables:3974
+                                 sec_pagetables:0 bounce:0
+                                 kernel_misc_reclaimable:0
+                                 free:20371 free_pcp:2035 free_cma:0
+Dec 11 13:48:41 prod-01 systemd[1]: docker-f22800a8609c6066d04e1bd2b88bafbb04376b6b86319bc4f1eac0fba6530075.scope: A process of this unit has been killed by the OOM killer.
+Dec 11 13:48:41 prod-01 systemd[1]: docker-f22800a8609c6066d04e1bd2b88bafbb04376b6b86319bc4f1eac0fba6530075.scope: Deactivated successfully.
+Dec 11 13:48:41 prod-01 systemd[1]: docker-f22800a8609c6066d04e1bd2b88bafbb04376b6b86319bc4f1eac0fba6530075.scope: Consumed 2.415s CPU time.
+Dec 11 13:48:41 prod-01 containerd[698]: time="2026-12-11T13:48:41.688879203Z" level=info msg="shim disconnected" id=f22800a8609c6066d04e1bd2b88bafbb04376b6b86319bc4f1eac0fba6530075 namespace=moby
+Dec 11 13:48:41 prod-01 containerd[698]: time="2026-12-11T13:48:41.689304411Z" level=info msg="cleaning up after shim disconnected" id=f22800a8609c6066d04e1bd2b88bafbb04376b6b86319bc4f1eac0fba6530075 namespace=moby
+Dec 11 13:48:41 prod-01 containerd[698]: time="2026-12-11T13:48:41.689316994Z" level=info msg="cleaning up dead shim" id=f22800a8609c6066d04e1bd2b88bafbb04376b6b86319bc4f1eac0fba6530075 namespace=moby
+Dec 11 13:48:41 prod-01 systemd-networkd[612]: veth2370bc3: Lost carrier
+Dec 11 13:48:41 prod-01 systemd-networkd[612]: veth2370bc3: Link DOWN
+Dec 11 13:48:41 prod-01 systemd[1]: run-docker-netns-3b131a10be5a.mount: Deactivated successfully.
+Dec 11 13:48:41 prod-01 systemd[290833]: launchpadlib-cache-clean.service - Clean up old files in the Launchpadlib cache was skipped because of an unmet condition check (ConditionPathExists=/home/ubuntu/.launchpadlib/api.launchpad.net/cache).
+Dec 11 13:48:41 prod-01 systemd[1]: var-lib-docker-rootfs-overlayfs-f22800a8609c6066d04e1bd2b88bafbb04376b6b86319bc4f1eac0fba6530075.mount: Deactivated successfully.
+Dec 11 13:48:41 prod-01 dockerd[800]: time="2026-12-11T13:48:41.894853081Z" level=info msg="restarting container" container=f22800a8609c6066d04e1bd2b88bafbb04376b6b86319bc4f1eac0fba6530075 exitCode=137 exitedAt="2026-12-11 13:48:41.464769399 +0000 UTC" manualRestart=false restartCount=1 restartPolicy="{unless-stopped 0}"
+Dec 11 13:48:42 prod-01 containerd[698]: time="2026-12-11T13:48:42.049302054Z" level=info msg="connecting to shim f22800a8609c6066d04e1bd2b88bafbb04376b6b86319bc4f1eac0fba6530075" address="unix:///run/containerd/s/d0222f8af7bd94748918fb4b27b8149afeeeb95be54623edcec3378c4b5d0939" namespace=moby protocol=ttrpc version=3
+Dec 11 13:48:42 prod-01 systemd[1]: Started docker-f22800a8609c6066d04e1bd2b88bafbb04376b6b86319bc4f1eac0fba6530075.scope - libcontainer container f22800a8609c6066d04e1bd2b88bafbb04376b6b86319bc4f1eac0fba6530075.
+Dec 11 13:48:42 prod-01 systemd-networkd[612]: vethe353b1f: Link UP
+Dec 11 13:48:42 prod-01 systemd-networkd[612]: vethe353b1f: Gained carrier
+Dec 11 13:48:42 prod-01 dockerd[800]: time="2026-12-11T13:48:42.404133412Z" level=info msg="sbJoin: gwep4 ''->'c0d4d8cb767d', gwep6 ''->''" eid=c0d4d8cb767d ep=lumen-recos net=lumen_default nid=e88fe40d1005
+Dec 11 13:48:43 prod-01 systemd-networkd[612]: vethe353b1f: Gained IPv6LL
+Dec 11 13:50:05 prod-01 systemd[1]: Starting sysstat-collect.service - system activity accounting tool...
+Dec 11 13:50:05 prod-01 systemd[1]: sysstat-collect.service: Deactivated successfully.
+Dec 11 13:50:05 prod-01 systemd[1]: Finished sysstat-collect.service - system activity accounting tool.
+Dec 11 13:50:28 prod-01 sudo[292877]:   ubuntu : PWD=/srv/lumen ; USER=root ; COMMAND=/usr/bin/dmesg
+Dec 11 13:50:28 prod-01 sudo[292877]: pam_unix(sudo:session): session opened for user root(uid=0) by ubuntu(uid=1000)
+Dec 11 13:50:29 prod-01 sudo[292877]: pam_unix(sudo:session): session closed for user root
+Dec 11 13:50:29 prod-01 sudo[292890]:   ubuntu : PWD=/srv/lumen ; USER=root ; COMMAND=/usr/bin/journalctl -k --since '2026-12-11 13:47:08' --no-pager
+Dec 11 13:50:29 prod-01 sudo[292890]: pam_unix(sudo:session): session opened for user root(uid=0) by ubuntu(uid=1000)
+Dec 11 13:50:29 prod-01 sudo[292890]: pam_unix(sudo:session): session closed for user root
+Dec 11 13:50:29 prod-01 sudo[292900]:   ubuntu : PWD=/srv/lumen ; USER=root ; COMMAND=/usr/bin/dmesg -T
+Dec 11 13:50:29 prod-01 sudo[292900]: pam_unix(sudo:session): session opened for user root(uid=0) by ubuntu(uid=1000)
+Dec 11 13:50:29 prod-01 sudo[292900]: pam_unix(sudo:session): session closed for user root
+Dec 11 13:50:29 prod-01 sudo[292911]:   ubuntu : PWD=/srv/lumen ; USER=root ; COMMAND=/usr/bin/dmesg
+Dec 11 13:50:29 prod-01 sudo[292911]: pam_unix(sudo:session): session opened for user root(uid=0) by ubuntu(uid=1000)
+Dec 11 13:50:29 prod-01 sudo[292911]: pam_unix(sudo:session): session closed for user root
+Dec 11 13:50:29 prod-01 sudo[292952]:   ubuntu : PWD=/srv/lumen ; USER=root ; COMMAND=/usr/bin/journalctl --since '2026-12-11 13:47:08' --no-pager
+Dec 11 13:50:29 prod-01 sudo[292952]: pam_unix(sudo:session): session opened for user root(uid=0) by ubuntu(uid=1000)
+--- stderr
+[exit 0] [0.0 s]
+
+$ sudo journalctl --since '2026-12-11 13:47:08' --no-pager | grep -i oom
+--- stdout
+Dec 11 13:48:41 prod-01 kernel: connection invoked oom-killer: gfp_mask=0x140cca(GFP_HIGHUSER_MOVABLE|__GFP_COMP), order=0, oom_score_adj=0
+Dec 11 13:48:41 prod-01 kernel:  oom_kill_process+0x118/0x280
+Dec 11 13:48:41 prod-01 kernel:  ? oom_evaluate_task+0x143/0x1e0
+Dec 11 13:48:41 prod-01 kernel:  __alloc_pages_may_oom+0x10c/0x1d0
+Dec 11 13:48:41 prod-01 kernel: [  pid  ]   uid  tgid total_vm      rss rss_anon rss_file rss_shmem pgtables_bytes swapents oom_score_adj name
+Dec 11 13:48:41 prod-01 kernel: oom-kill:constraint=CONSTRAINT_NONE,nodemask=(null),cpuset=docker-0ae7554dc7efb611acb3afb82723f57a782eb752b9cab171ba25ca9ff04967ed.scope,mems_allowed=0,global_oom,task_memcg=/system.slice/docker-f22800a8609c6066d04e1bd2b88bafbb04376b6b86319bc4f1eac0fba6530075.scope,task=node,pid=292055,uid=0
+Dec 11 13:48:41 prod-01 kernel: Out of memory: Killed process 292055 (node) total-vm:2796400kB, anon-rss:2138692kB, file-rss:0kB, shmem-rss:0kB, UID:0 pgtables:4756kB oom_score_adj:0
+Dec 11 13:48:41 prod-01 systemd[1]: docker-f22800a8609c6066d04e1bd2b88bafbb04376b6b86319bc4f1eac0fba6530075.scope: A process of this unit has been killed by the OOM killer.
+--- stderr
+[exit 0] [0.0 s]
+
+$ sudo journalctl | grep -i oom | grep -v ' kernel: ' | tail -20
+--- stdout
+Dec 11 12:53:22 prod-01 systemd[1]: docker-0ae7554dc7efb611acb3afb82723f57a782eb752b9cab171ba25ca9ff04967ed.scope: A process of this unit has been killed by the OOM killer.
+Dec 11 12:56:43 prod-01 systemd[1]: docker-838e5c16c44252bdf21b533437872bd603dc3f97052cda3150aa2ffbf17daf43.scope: A process of this unit has been killed by the OOM killer.
+Dec 11 12:56:46 prod-01 systemd[1]: docker-0ae7554dc7efb611acb3afb82723f57a782eb752b9cab171ba25ca9ff04967ed.scope: A process of this unit has been killed by the OOM killer.
+Dec 11 13:00:07 prod-01 systemd[1]: docker-a7df6e204db6f1badcb2120445081da25f5bff05ccd3447df5a7f746ef43a08b.scope: A process of this unit has been killed by the OOM killer.
+Dec 11 13:00:09 prod-01 systemd[1]: docker-0ae7554dc7efb611acb3afb82723f57a782eb752b9cab171ba25ca9ff04967ed.scope: A process of this unit has been killed by the OOM killer.
+Dec 11 13:03:31 prod-01 systemd[1]: docker-7869f89ac56d1a7423f45f49a2eeabc591cde5eb63a14cb4c18f63f53baa186e.scope: A process of this unit has been killed by the OOM killer.
+Dec 11 13:03:33 prod-01 systemd[1]: docker-0ae7554dc7efb611acb3afb82723f57a782eb752b9cab171ba25ca9ff04967ed.scope: A process of this unit has been killed by the OOM killer.
+Dec 11 13:07:13 prod-01 systemd[1]: docker-69d243ae4429aa8c696e1fa20cc70c7544bae95296be384161f95e0e62791afe.scope: A process of this unit has been killed by the OOM killer.
+Dec 11 13:10:38 prod-01 systemd[1]: docker-76a84c6db221bfbff6ee9a4549f495c258a60c5ae3d3bba4032809b2d596949e.scope: A process of this unit has been killed by the OOM killer.
+Dec 11 13:14:01 prod-01 systemd[1]: docker-785a173896b85c4ed9caa3860d074c885395d218da059314b8ae7dce8f04fd82.scope: A process of this unit has been killed by the OOM killer.
+Dec 11 13:17:27 prod-01 systemd[1]: docker-f94b9d752b3b20e2a290d0890f9052643e1f2e6ebcc93e24f2ad1ccd81717c52.scope: A process of this unit has been killed by the OOM killer.
+Dec 11 13:20:49 prod-01 systemd[1]: docker-20193a3119e35e09922d2c8606aca0003c335d061e92a7d4e9d2792aa8b7cd7a.scope: A process of this unit has been killed by the OOM killer.
+Dec 11 13:24:24 prod-01 systemd[1]: docker-cdbf5c70dbd5dd497eb74e61338da9def9e8b90adfbfaa77a5245cc63c881b34.scope: A process of this unit has been killed by the OOM killer.
+Dec 11 13:27:48 prod-01 systemd[1]: docker-c1a880dfb39d105f4d1b396339889b32a91fb71391d4774f5aef518551535025.scope: A process of this unit has been killed by the OOM killer.
+Dec 11 13:31:11 prod-01 systemd[1]: docker-2c3074dc39c7ceaf0a39d35c7aa0214a272d34433a00c58cd8c6239c68f41be3.scope: A process of this unit has been killed by the OOM killer.
+Dec 11 13:34:35 prod-01 systemd[1]: docker-ef5a0c6cf79d696c2dfc91aa1605ba3d3f99e641d703b9a10fc9c37bb7821b1b.scope: A process of this unit has been killed by the OOM killer.
+Dec 11 13:37:59 prod-01 systemd[1]: docker-9d69740818fa31522e1add66a98519695818d30612c54e4a1b25db605ced5691.scope: A process of this unit has been killed by the OOM killer.
+Dec 11 13:41:23 prod-01 systemd[1]: docker-5e7f793993264daa7e798eab1de72612f7824127fd84de3fb4f105f3df65d201.scope: A process of this unit has been killed by the OOM killer.
+Dec 11 13:45:17 prod-01 systemd[1]: docker-9a0b9b300288ce8c54b992bc3e5fb738ba820e362f8d47e6fd6b25c01b14d598.scope: A process of this unit has been killed by the OOM killer.
+Dec 11 13:48:41 prod-01 systemd[1]: docker-f22800a8609c6066d04e1bd2b88bafbb04376b6b86319bc4f1eac0fba6530075.scope: A process of this unit has been killed by the OOM killer.
+--- stderr
+[exit 0] [0.3 s]
+````
+
+Around the cgroup OOMs (C9-14):
+
+````text
+$ sudo journalctl --since '2026-12-11 13:51:00' --no-pager | grep -v ' kernel: ' | grep -iE 'oom|scope' | head -20
+--- stdout
+Dec 11 13:51:00 prod-01 systemd[1]: Started docker-1542b149466701d280acabe0256ddcfbd3f1e4e9b4e88d347641640f2b72c16b.scope - libcontainer container 1542b149466701d280acabe0256ddcfbd3f1e4e9b4e88d347641640f2b72c16b.
+Dec 11 13:51:00 prod-01 systemd[1]: Started docker-095204b79b9a2982aba4b4d1ca1704c30387b255ded26b24789a7d4e766f56e1.scope - libcontainer container 095204b79b9a2982aba4b4d1ca1704c30387b255ded26b24789a7d4e766f56e1.
+Dec 11 13:51:00 prod-01 systemd[1]: Started docker-98ba29de1ca1ad7b6947fedeba15cfad044227d5b6c670f08e16f2a0e0c2c4d8.scope - libcontainer container 98ba29de1ca1ad7b6947fedeba15cfad044227d5b6c670f08e16f2a0e0c2c4d8.
+Dec 11 13:51:00 prod-01 systemd[1]: docker-095204b79b9a2982aba4b4d1ca1704c30387b255ded26b24789a7d4e766f56e1.scope: Deactivated successfully.
+Dec 11 13:51:00 prod-01 systemd[1]: docker-1542b149466701d280acabe0256ddcfbd3f1e4e9b4e88d347641640f2b72c16b.scope: Deactivated successfully.
+Dec 11 13:51:00 prod-01 systemd[1]: Started docker-d596ab18c97d8830feac5853f25f1dfdf0911e27ecf522d7292b93c400cbb936.scope - libcontainer container d596ab18c97d8830feac5853f25f1dfdf0911e27ecf522d7292b93c400cbb936.
+Dec 11 13:51:13 prod-01 systemd[1]: docker-d596ab18c97d8830feac5853f25f1dfdf0911e27ecf522d7292b93c400cbb936.scope: A process of this unit has been killed by the OOM killer.
+Dec 11 13:51:13 prod-01 systemd[1]: docker-d596ab18c97d8830feac5853f25f1dfdf0911e27ecf522d7292b93c400cbb936.scope: Deactivated successfully.
+Dec 11 13:51:13 prod-01 systemd[1]: Started docker-d596ab18c97d8830feac5853f25f1dfdf0911e27ecf522d7292b93c400cbb936.scope - libcontainer container d596ab18c97d8830feac5853f25f1dfdf0911e27ecf522d7292b93c400cbb936.
+Dec 11 13:51:26 prod-01 systemd[1]: docker-d596ab18c97d8830feac5853f25f1dfdf0911e27ecf522d7292b93c400cbb936.scope: A process of this unit has been killed by the OOM killer.
+Dec 11 13:51:26 prod-01 systemd[1]: docker-d596ab18c97d8830feac5853f25f1dfdf0911e27ecf522d7292b93c400cbb936.scope: Deactivated successfully.
+Dec 11 13:51:26 prod-01 systemd[1]: docker-d596ab18c97d8830feac5853f25f1dfdf0911e27ecf522d7292b93c400cbb936.scope: Consumed 1.009s CPU time.
+Dec 11 13:51:26 prod-01 systemd[1]: Started docker-d596ab18c97d8830feac5853f25f1dfdf0911e27ecf522d7292b93c400cbb936.scope - libcontainer container d596ab18c97d8830feac5853f25f1dfdf0911e27ecf522d7292b93c400cbb936.
+Dec 11 13:51:39 prod-01 systemd[1]: docker-d596ab18c97d8830feac5853f25f1dfdf0911e27ecf522d7292b93c400cbb936.scope: A process of this unit has been killed by the OOM killer.
+Dec 11 13:51:39 prod-01 systemd[1]: docker-d596ab18c97d8830feac5853f25f1dfdf0911e27ecf522d7292b93c400cbb936.scope: Deactivated successfully.
+Dec 11 13:51:39 prod-01 systemd[1]: Started docker-d596ab18c97d8830feac5853f25f1dfdf0911e27ecf522d7292b93c400cbb936.scope - libcontainer container d596ab18c97d8830feac5853f25f1dfdf0911e27ecf522d7292b93c400cbb936.
+Dec 11 13:51:51 prod-01 systemd[1]: docker-d596ab18c97d8830feac5853f25f1dfdf0911e27ecf522d7292b93c400cbb936.scope: A process of this unit has been killed by the OOM killer.
+Dec 11 13:51:51 prod-01 systemd[1]: docker-d596ab18c97d8830feac5853f25f1dfdf0911e27ecf522d7292b93c400cbb936.scope: Deactivated successfully.
+Dec 11 13:51:51 prod-01 systemd[1]: Started docker-d596ab18c97d8830feac5853f25f1dfdf0911e27ecf522d7292b93c400cbb936.scope - libcontainer container d596ab18c97d8830feac5853f25f1dfdf0911e27ecf522d7292b93c400cbb936.
+Dec 11 13:52:04 prod-01 systemd[1]: docker-d596ab18c97d8830feac5853f25f1dfdf0911e27ecf522d7292b93c400cbb936.scope: A process of this unit has been killed by the OOM killer.
+--- stderr
+[exit 0] [0.0 s]
+````
+
+**Matches**: systemd logs `docker-<container id>.scope: A process of this unit has been killed by the OOM killer.` for both kinds of OOM, followed by `Deactivated successfully.`, sometimes `Consumed N CPU time.`, and `Started docker-<id>.scope - libcontainer container <id>` on the restart (same ID: same container). Outside the kernel, `grep -i oom` only finds those scope lines (and the capture's own `sudo` lines).

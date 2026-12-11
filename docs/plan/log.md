@@ -422,6 +422,15 @@ Uri asked Claude to finish the whole Docker chapter on its own.
   - Captures that need a real Ubuntu host (C6-14, C8-01, C8-04, C8-05, C8-09, C8-10, C8-14).
   - From earlier blocks: the writable-layer slab, the tag move animation, `network connect`/`disconnect` and `compose up --build`.
 
+## Polish — Map cards, the server's short name, `--help` (2026-12-10)
+
+- **Done:**
+  - **Map:** the comparison cards ("envelopes") are removed from the engine model, the content (`mapEnvelope.ts`, Act 5's version card, Act 8's logging cards) and the UI. `MapProgress` moved to `mapProgress.ts`. The desktop no longer reads `.env` and `compose.yaml` for the Map.
+  - **Browser:** `prod-01` resolves like `prod-01.lumen.example` (the notebook's `/etc/resolv.conf` has `search lumen.example`); the Host header is the name as typed.
+  - **Simulator:** `help.ts` renders each command's `--help` in Cobra's format with the real texts, only the working options and a "trimmed" note; groups (`compose`, `network`, `volume`, `system`) list their working subcommands. `parseOrFail`, `run` and `exec` use it.
+  - **Tests:** 1337 in total (new `help.test.ts`; Map tests without cards).
+- **Decisions (and why):** the help stays in English because Docker prints it so; the Spanish note says it is trimmed. Option texts come from docs.docker.com/reference/cli; value types (`list`, `bytes`, `string`) from pflag, as the CLI shows them.
+
 ## Polish — system shortcuts and fullscreen (2026-12-09)
 
 - A page never gets the keys the operating system takes (`Ctrl+Alt+T` on desktops that bind it, `Alt+Tab`). The panel gets a **fullscreen button**: it enters fullscreen and calls the Keyboard Lock API (`navigator.keyboard.lock()`), so those keys reach the simulated computer. Chromium only; holding Esc leaves, and leaving fullscreen releases the lock. In Firefox and Safari the button only does fullscreen, and its tooltip says so.

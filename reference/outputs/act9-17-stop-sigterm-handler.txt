@@ -1,0 +1,61 @@
+## C9-17 — docker stop with and without a SIGTERM handler
+
+````text
+# HANDLE_SIGTERM=0 (no handler)
+$ docker stop lumen-recos
+--- stdout
+lumen-recos
+--- stderr
+[exit 0] [10.1 s]
+
+$ docker inspect -f 'ExitCode={{.State.ExitCode}} Status={{.State.Status}}' lumen-recos
+--- stdout
+ExitCode=137 Status=exited
+--- stderr
+[exit 0] [0.0 s]
+
+$ HANDLE_SIGTERM=0 docker compose up -d --force-recreate recos
+--- stdout
+--- stderr
+ Container lumen-recos Recreate 
+ Container lumen-recos Recreated 
+ Container lumen-recos Starting 
+ Container lumen-recos Started 
+[exit 0] [10.4 s]
+
+$ docker compose ps -a --format '{{.Name}} {{.Status}}' recos
+--- stdout
+lumen-recos Up Less than a second
+--- stderr
+[exit 0] [0.1 s]
+
+# HANDLE_SIGTERM=1 (with process.on('SIGTERM', () => process.exit(0)))
+$ docker stop lumen-recos
+--- stdout
+lumen-recos
+--- stderr
+[exit 0] [0.1 s]
+
+$ docker inspect -f 'ExitCode={{.State.ExitCode}} Status={{.State.Status}}' lumen-recos
+--- stdout
+ExitCode=0 Status=exited
+--- stderr
+[exit 0] [0.0 s]
+
+$ HANDLE_SIGTERM=1 docker compose up -d --force-recreate recos
+--- stdout
+--- stderr
+ Container lumen-recos Recreate 
+ Container lumen-recos Recreated 
+ Container lumen-recos Starting 
+ Container lumen-recos Started 
+[exit 0] [0.4 s]
+
+$ docker compose ps -a --format '{{.Name}} {{.Status}}' recos
+--- stdout
+lumen-recos Up Less than a second
+--- stderr
+[exit 0] [0.1 s]
+````
+
+**Matches**: no handler (node is PID 1 and ignores SIGTERM): `docker stop` takes 10.1 s, exit code 137; Compose recreation 10.4 s. With `process.on('SIGTERM', () => process.exit(0))`: 0.1 s, exit code 0; recreation 0.4 s.

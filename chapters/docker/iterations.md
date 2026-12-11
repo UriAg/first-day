@@ -542,3 +542,138 @@ Recorded as ideas, not implemented:
   - Every guided card first says what it is.
   - In Act 2 it stays open after the close, next to the Manual entry that explains it.
 - **Not reproduced:** Lucía's late reply in M1.7 that did not notify. In the browser, a message delivered after switching to the Terminal notified. The per-conversation tracking above also covers the case where Charla was in front on another conversation.
+
+## Polish — Uri's feedback on Acts 1–3, round 3 (2026-12-10)
+
+- **Manual notices:** clicking one opens Primer Día on the Manual's index, from any tab or open entry. Unread entries keep their red dot across acts. Jumping to an act marks the earlier acts' entries as read.
+- **M1.5:** «Ahora fijate los logs» instead of «Ahora escuchá a la app». The mission title follows.
+- **M2.2:** after «Está escrita en el `compose.yaml`», Lucía asks «¿Y qué hay ahí?», so the options answer that: «La línea de la key está vacía» or «La key está, con su valor». They wait for the `.env`.
+- **The Map's comparison card** (the "envelope") had no word the user could hold on to. It no longer says "sobre":
+  - The title says what it compares: «Variables de `lumen-api`», «Configuración de `lumen-worker`», «Versión de la API».
+  - A line under the title says when the container was created.
+  - A pill says «≠ No coinciden» or «= Coinciden».
+  - The explanation is plain and highlighted: a container gets its variables once, when it is created.
+  - The Manual entries that used the metaphor point at the card by its title.
+- **M3.1:** «No se puede saber» no longer waits for the ficha. It shows once the user leaves Charla with the question asked and comes back (the desktop reports `chat.left`), and its reply sends them to the ficha.
+- **M3.5:**
+  - Lucía's «quedó pegado a tu terminal» fires only when a `docker run` without `-d` really started a container, not on `docker run -help`.
+  - A third trigger line says where to look: the server in the browser is `http://prod-01.lumen.example`, the full name of `prod-01` from `~/.ssh/config`, and `lumen.example` is the store.
+  - New reactions for `https://` on the plain HTTP nginx, and for the store's name with a port.
+
+Open questions for Uri (not implemented): an act about a container without memory limits that saturates the server, and how much to teach before a problem versus after (a short intro, a per-act command list, or the Manual as it is).
+
+## Polish — Uri's feedback on round 3 (2026-12-10)
+
+- **The Map's comparison cards are gone, in every act** (Acts 2, 3, 5 and 8). Uri: the explanation belongs in the Manual, which already gives it. The Map keeps what the user sees happen: the restart pulse, the recreation, the API's red badge. The `restart-vs-recreate` entry now says how to check it by hand: `printenv` in the container against `grep` in the `.env`, and CREATED in `docker ps`.
+- **The server's address in the Browser.** Uri asked for `http://prod-01:8080`, then asked whether the full name was right. It was, and it is the safer one: it works from any network, while the short name works only thanks to the notebook's search domain (`/etc/resolv.conf`), never thanks to the ssh alias. So Lucía gives `http://prod-01.lumen.example:8080` again, the short name is accepted, and the Manual's `publishing-ports` entry explains name vs IP and why the short name works here. The reaction «`prod-01` es un alias…» stays gone: it is no longer true.
+- **`--help` explains the flags.** Instead of «en este escenario podés usar -d, --name…», every simulated command answers `--help` in Docker's format: the real usage line, description, aliases and option texts, only the options that work here, then a `simulador:` line saying the help is trimmed. The texts are the CLI reference's, in English, as Docker prints them.
+- **Decided with Uri:** no per-act command intro or dictionary. `docker --help` and each command's `--help` already list the commands, and now the flags too.
+
+Pending: the act about a container without memory limits that saturates the server.
+
+### Uri's feedback on the follow-up (2026-12-10)
+
+- **Act 3, the runbook question:** the right answer named only `update --restart=no`, but M3.3 accepts `docker stop` too. It now reads «cortar el loop con `docker stop` o `update --restart=no`», and Lucía's reply says the difference. The wiki row follows.
+- **Act 4, «¡Bien! … ¿por qué el commit y no `latest`?»:** asked only once the image with its commit tag exists (`askWhen`).
+- **Bug:** `docker build -h` fired «La construiste, pero sin nombre». A help request is no longer a build for any reaction. The help itself is buildx's, in the new format.
+
+## Iteration 10 — v0.10 → v0.11 (2026-12-11)
+
+### Inputs
+
+- Uri: "el acto del contenedor sin limite lo podemos agregar como un bis del acto que toca ese tema, o estructuralo como te parezca mejor, iteralo". The idea: a container without a memory limit saturates prod-01; contain it with a limit first, then optimize.
+- New research, section 9 of [research](research.md): global vs cgroup OOM, how the kernel picks its victim, `OOMKilled` after a global OOM, `docker update -m` below current usage on cgroup v2, Node 20's heap sizing and Buffers outside the heap, reading the kernel log without root.
+- Script only. Implementation is a later block.
+
+### Decisions
+
+D166–D187 in the script (section 12, at the end of Act 9). The main ones:
+
+- **D166** Act 9 "Sin techo" goes after Act 8, not as an Act 3 bis. Acts 4–8 keep every snapshot and output (`HostConfig.Memory` 0, 7.765GiB, `Up` times). recos (Act 7, Nico's service) is the only credible culprit, and `dev` has `sudo` on prod-01 since Act 8, which reading the kernel log needs. It also works as spaced recall of Act 3 from the other side.
+- **D167** The leak: recos's new response cache keys on the whole query string, which now carries the cart, and every entry keeps a copy of the catalog as Buffers. It grows outside V8's heap, so Node's ~2 GB heap cap never stops it. The victim of the global OOM is recos itself, the biggest process. That is honest; a MySQL victim would need a multi-GB buffer pool that contradicts `lumen-db`'s 384.8 MiB. The trap is the invoker line: a database thread (`connection`) asked for memory when none was left.
+- **D168** The act starts at 15:20, after the 14:52 OOM: "se arregló sola". Safety net, never a visible timer: a second global OOM at about 19:45.
+- **D169** The kernel log is read with `sudo` (`journalctl -k`, `dmesg -T`, `kern.log`). The non-root forms give their real refusals.
+- **D170/D177** Contain in two steps: a live `docker update --memory 512m --memory-swap 512m`, then `mem_limit` in the file. Lucía says before the user acts that 512 is below recos's use and the kernel will kill it at once, and owns that choice.
+- **D171/D181** "Optimize" is Nico's code fix, which the user builds, deploys and measures as a plateau. The challenge also asks the user to confirm in the kernel log that recos did not die after the deploy.
+- **D172/D176/D179** The Map: no cards. A host memory gauge, Act 3's bars in the boxes, a caption-free replay of 14:52 when the user reads the kill line. Memory is drawn only from the user's own `docker stats` and `free`; a second snapshot leaves a ghost tick and a growth chip, so the Map shows "una foto engaña" without answering it.
+- **D174** Act 3's worker batch is PDF Buffers outside the heap, so its 137 stays consistent with Act 9's Node memory lesson.
+- **D178** M9.4 asks the user to size the database's limit from `docker stats` («¿Cuánto le damos a la base?»), so the user decides one number.
+- **D183/D184** `free`'s `used` is total − available (procps-ng 4.0.4); the kernel lines follow v6.8's format, with separate templates for a natural cgroup OOM and one triggered by `docker update`.
+- **D185** recos's `server.js` handles SIGTERM from `a41c6d2` on, so its existing fast stop in Acts 7–8 is honest.
+
+### Rubric (only ⚠️ and ❌)
+
+| Criterion         | Status | Detail                                                                                                                                                            |
+| ----------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A/E, Map rule     | ✅     | Was ❌: the 14:52 replay's captions answered M9.2's question and explained on the Map. Neutral labels only (D176).                                                |
+| A8 Mentor honesty | ✅     | Was ❌: Lucía ordered a limit below recos's use and then blamed the user. She warns and owns it (D177).                                                           |
+| A2 ≤2 concepts    | ⚠️     | M9.2 still carries the kernel log and the global OOM; matching `docker-<id>.scope` moved to the Manual and a reaction (D180).                                     |
+| A6 Skills used    | ✅     | Was ⚠️: `free -h` was optional but expected by the Wiki. M9.2's second question needs it now.                                                                     |
+| A7 Recall         | ✅     | Was ⚠️: the challenge recalled mostly Acts 4–8. It now asks to confirm with the kernel log, and introduces nothing new.                                           |
+| E4 Length         | ⚠️     | 25–27 min. Remaining trims: W16 applied by Lucía, M9.1's first question as a statement.                                                                           |
+| C1 Realism        | ✅     | Was ❌ on `free`'s `used`, the cgroup OOM template, a distractor that contradicted M9.2, and several numbers (dmesg seconds, PIDs, the Playground's drop). Fixed. |
+
+### Review
+
+- **Teaching reviewer:** 2 ❌ and about 10 ⚠️ (overloaded M9.2, optional `free`, M9.4's repeated question, the live Map, breaker guards, continuity). All applied in one round.
+- **Technical verifier:** 7 ❌ (4 realism, 3 numeric), 11 ⚠️ and 4 missing supported actions. All applied. From moby's source, `docker update -m` alone on an unlimited container gives the memoryswap conflict error, as the script already had.
+- **Mental playtest:** see the review. The Novice's slow point is reading the kernel block in M9.2; the Practitioner now has the sizing question; the Breaker's `update` on api/web and very low limits on recos have guards.
+
+### Pending
+
+- Captures on a real Ubuntu 24.04 host with Docker 29 (all marked ⚠️ verify): C9-01 `free`, C9-03/C9-14 the global and cgroup OOM blocks (including the invoker thread name), C9-04 `OOMKilled`/`FinishedAt` after a global OOM, C9-06 `docker update` below usage, C9-07 non-root `journalctl`/`dmesg`/`kern.log`, C9-09/C9-12 Node's heap limit and the heap-abort exit code as PID 1, C9-10 `compose up -d` adding limits everywhere, C9-13, C9-15, C9-16, C9-17 recos's stop time, C9-18 systemd's scope line.
+- Simulator and UI work (section 12, P9-1…14): a host memory model with global OOM, a kernel log per host, `free`, the journalctl/dmesg/kern.log forms, `docker update` killing below usage, `stats --format`, `logs -t`, `ps --no-trunc`, the two recos versions and the API's cart parameter, the gauge component with two gauges per frame, the catalog's ninth act and saved progress, and the SIGTERM line in recos's `server.js` (`clone.ts`).
+- The Act 3 worker check (256m limit and Node's heap sizing) is covered by D174 and C9-09.
+
+### Questions for Uri
+
+- **Q9-1** Act 9 after Act 8, instead of an Act 3 bis?
+- **Q9-2** recos as the victim (honest), or a variant where MySQL dies? That needs a big buffer pool and new `lumen-db` numbers from Act 9 on.
+- **Q9-3** A fourth Playground milestone at Act 9's end, or move the third one there?
+- **Q9-4** Recreate `lumen-db` in the afternoon in M9.4 (a few seconds without checkouts), or leave the database's and Redis's limits for the night?
+- **Q9-5** Is "optimize" Nico's code fix (D171), or should the user size more of the limits than the database's (D178)?
+
+### Uri's answers on Act 9 and feedback on Acts 4–5 (2026-12-11)
+
+- **Act 9:** Uri approved it as Act 9, after Act 8 (D188), with recos as the victim (D189). He left the Playground to us: a fourth milestone, so Act 8's saved milestone stays valid (D190).
+- **The database at night (D191):** Uri: the real practice would be to never stop, but if that is complex, leave it for the night. Keeping a single database instance up while recreating it needs replication, not only nginx changes. So Lucía writes every `mem_limit` in the file, and the user applies only the stateless ones with `docker compose up -d --no-deps web api worker recos`. Without `--no-deps`, a named `up -d` would still recreate db and redis as changed dependencies; a new guard stops that and teaches the flag. The database and Redis get their limits tonight, with a backup first.
+- **More sizing decisions (D192):** Uri: only if they fit naturally. None does, so the database's number stays the user's only sizing call.
+- **Act 4:** Lucía tells Nico about the `.env` before he answers it. The challenge's task and its tag question are one message.
+- **Charla:** conversations sort by their latest message, so a chat with new messages moves to the top.
+- **Act 5:**
+  - M5.1 asks «¿En qué estado quedó prod?» only once the deploy ended.
+  - M5.3: Uri compared variables, `inspect`, `history` and files and did not find the cause: a library version (`dbpool-lite`) that npm installed fresh. Lucía's opening now gives the symptom (`127.0.0.1` although `DB_HOST=db`), and three reactions narrow the path by what the user tries: variables (they are the same; Nico names the library), the v2's history (the libraries were installed today), and three minutes with no version seen (`npm ls` inside each image).
+
+### Act 9 captures applied (2026-12-11, D193)
+
+- **Inputs:** Uri ran the capture prompt (`reference/capture-act9-prompt.md`) on another machine. An agent produced C9-01…C9-18 on a disposable Ubuntu 24.04 VM: kernel 6.8, docker-ce 29.10, Compose 5.8, cgroup v2 with the systemd driver, no swap, 4 GB instead of 8 for safety. The outputs are in `reference/outputs/act9-*.txt` and the capture script is `reference/capture-act9.sh`.
+- **Matched:** `free` (`used` = total − available to the byte), `docker stats`, the global block's invoker `connection` and its `cpuset=`, `OOMKilled` and `FinishedAt` around the kill, `docker events`, `kern.log`, `--no-deps`, the veth lines, `journalctl --grep`, the cgroup OOM block, the SIGTERM timings and systemd's scope line.
+- **Differed (applied in the script, research 9.11):**
+  - No `oom_reaper:` line.
+  - The update-triggered kill's invoker is `systemd`, not `runc`.
+  - The natural cgroup kill uses `GFP_KERNEL`.
+  - `journalctl` without `sudo` exits 1 with `No journal files were opened…`.
+  - Node's heap cap has a 259 MiB floor, so under 256 MiB it is above the limit. This corrects Act 3's honesty line (D174) and the `node-memory` entry.
+  - A heap abort as PID 1 exits 139.
+  - Compose's pull lines name the image.
+  - The API sees `ECONNRESET`/`ECONNREFUSED` while recos restarts, never `ENOTFOUND`.
+- **Decision:** the OOM blocks are now printed whole, as captured. That replaces the "headers only" simplification: finding the three lines that matter among about 90 is what reading a real OOM is.
+- **Pending:** none from the captures. Act 9's implementation (P9-1…P9-15) waits for its block. The Mem-Info and counter values for 8 GB are implementation data.
+
+### Act 5 M5.3: how a developer finds the library (2026-12-11, D194)
+
+- **Input:** Uri said he would never have thought of going into both images and checking dependencies one by one, and asked whether that is how it is done in practice (he flagged he has never done it, so the call is ours).
+- **Decision:** the comparison stays, since checking a library's version where it works and where it fails is the real move. What changed is how the user gets there: by following the variable the way a developer would. Lucía asks who uses `DB_HOST`, Nico says `dbpool-lite` and that the code is the same, and Lucía asks whether both images have the same library. The variables reaction no longer repeats Nico, and the three-minute hint gives the command. Comparing the whole `npm ls` of both images is listed as an alternative path.
+- **Code:** `act5.ts` (opening, goal, hint 1, two reactions) and a new scenario test for the opening.
+- **Follow-up (Uri: «¿esa conversación entre Lucía y Nico se da en el grupo?»):** no. Each character writes only in their own chat with the user, and the team channel is empty, so Lucía addressing Nico in her chat with the user made no sense. Lucía now says she will ask him, and Nico answers in his chat («Me preguntó Lucía por `DB_HOST`…»). Act 7's «Nico, ¿subís el tuyo?» became «Le pido a Nico que suba el suyo.»
+
+### The team channel (2026-12-11, D195)
+
+- **Input:** Uri: talk between characters can happen in the group chat (Lucía asks Nico where `DB_HOST` is used, and Nico answers `dbpool-lite`). He also recalled that in Act 4 Nico answered a message Lucía had sent the user privately.
+- **Decision:** Charla gets «Equipo Plataforma», a group channel where each message shows its author. A mission whose lines are a conversation between characters happens there whole: trigger, questions, replies, reactions and closing. Questions asked there are answered there. Private chats keep only what a person says to the user. The "le pregunto a Nico" lines of the follow-up above are gone: Lucía asks him in the channel.
+- **Missions in the channel:** M4.2, the Act 4 challenge and close, M5.3, M6.1, the Act 6 challenge, M7.1–M7.3, M8.1, M8.3, the Act 8 challenge. Also Caro's «¿Están tocando algo?» (Act 5) and Act 7's medialunas.
+- **Code:**
+  - The engine: messages carry an optional `to` (a channel), and an answer goes where its question was asked. `inChannel`/`sayIn` route a mission's lines.
+  - Content: the company declares its channels. `teamMission` and `inTeam` are in `events.ts`.
+  - Desktop: Charla lists the channel with authors, typing, unread counts and notifications (`Nombre · Equipo Plataforma`).
+  - Tests check the channel for M4.2's `.env` exchange and M5.3's opening.

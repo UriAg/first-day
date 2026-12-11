@@ -15,11 +15,14 @@ import {
   pending,
   playAll,
   reach4,
+  linesSince,
   saidSince,
   startAct4,
   type Action,
   type Play,
 } from './harness';
+import { LUMEN } from '../../../companies/lumen';
+import { TEAM } from '../events';
 
 const STOPPED = 'simulador: Lucía te frenó antes de que corriera: no se ejecutó.\n';
 const LATEST =
@@ -76,6 +79,19 @@ describe('M4.1 — La v2, con nombre y apellido', () => {
     expect(pending(play)?.open).toBe(false);
     const built = playAll(play, ['docker build -t lumen-api:b81e4d7 .']);
     expect(pending(built)?.open).toBe(true);
+  });
+
+  it('«¡Bien!» is not said before the image exists', () => {
+    const ASK = '¡Bien! Una pregunta de las de Lucía: ¿por qué el commit y no `latest`?';
+    const play = inClone();
+    expect(saidSince(play, 0)).not.toContain(ASK);
+    const built = after(play, ['docker build -t lumen-api:b81e4d7 .']);
+    expect(built.said).toContain(ASK);
+  });
+
+  it('docker build -h prints the help and Lucía says nothing about a build', () => {
+    const help = after(inClone(), ['docker build -h']);
+    expect(help.said).toEqual([]);
   });
 
   it('alternative paths: $(git rev-parse), an absolute context from anywhere, --no-cache', () => {
@@ -268,6 +284,26 @@ describe('M4.2 — ¿Qué se metió?', () => {
     ]);
     const { said } = after(play, [{ answer: ['m42-rotate', 'rotate'] }]);
     expect(said).toContain('Y veo que la de acá ya la borraste 👌');
+  });
+});
+
+describe("Nico's line and the challenge's message", () => {
+  it('Lucía finds the .env in the team channel, and Nico answers there', () => {
+    const start = reach4(M42);
+    const play = playAll(start, ['docker run --rm lumen-api:b81e4d7 ls -la /app']);
+    const lines = linesSince(play, start.state.transcript.length);
+    const found = lines.findIndex((l) => l.text.startsWith('Ahí está: un `.env`.'));
+    expect(found).toBeGreaterThan(-1);
+    const nicoLine = lines.slice(found).find((l) => l.from === LUMEN.people.nico.id);
+    expect(nicoLine?.text).toMatch(/Fácil: agrego `RUN rm \.env`/);
+    expect(lines.slice(found).every((l) => l.to === TEAM)).toBe(true);
+  });
+
+  it('the task and the tag question are one message', () => {
+    const { said } = after(reach4(M42), EXPECTED4[M42] ?? []);
+    const asks = said.filter((t) => t.includes('qué tag anoto'));
+    expect(asks).toHaveLength(1);
+    expect(asks[0]).toMatch(/^Traelo, construí la imagen/);
   });
 });
 

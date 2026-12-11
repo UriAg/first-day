@@ -229,6 +229,13 @@ describe('Charla with two people (Act 2)', () => {
       .filter((t) => t?.startsWith('Acto') || t === 'Prólogo');
     expect(groups).toEqual(['Acto 1 — Reconocimiento', 'Prólogo']);
   });
+
+  it('jumping to an act, the earlier acts’ entries are not new', () => {
+    startAct2();
+    fireEvent.doubleClick(desktopIcon('Primer Día'));
+    fireEvent.click(screen.getByRole('tab', { name: /^Manual/ }));
+    expect(screen.queryAllByRole('img', { name: 'nueva' })).toHaveLength(0);
+  });
 });
 
 describe('windows', () => {

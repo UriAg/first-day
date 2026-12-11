@@ -10,7 +10,7 @@ import { answered, type Act, type Guard, type Mission, type Reaction } from '../
 import { normalizeProjectName, type Container, type DockerWorld } from '../../../simulators/docker';
 import { normalizePath, simulatorMessage, type VirtualFS } from '../../../simulators/shell';
 import { LUMEN } from '../../../companies/lumen';
-import { caro, lucia, nico, type LumenEvent } from '../events';
+import { caro, inTeam, lucia, nico, teamMission, type LumenEvent } from '../events';
 import { MANUAL } from '../manual';
 import { nestLine } from '../apps/format';
 import { readFile } from '../world/effects';
@@ -1339,15 +1339,16 @@ export const act7: Act<DockerWorld, LumenEvent> = {
     workerElsewhere,
   ],
   guards: GUARDS,
-  missions: [m71, m72, m73],
+  // M7.1–M7.3 are talks with Caro and Nico: they happen in the team's channel.
+  missions: [teamMission(m71), teamMission(m72), teamMission(m73)],
   challenge,
   epilogue: wikiClose,
   closing: [
     lucia(
       'Y una mala noticia chiquita: cuando bajó todo, en la cola de redis había 4 mails de compra esperando. El redis nuevo arrancó con un volumen nuevo, vacío, y esos 4 quedaron en el viejo, que ya no usa nadie 😕 Se podrían rescatar, pero son 4: Caro ya les escribió a esos clientes. El volumen lo limpiamos otro día.',
     ),
-    lucia('Buen trabajo hoy. Y Nico invita las medialunas 🥐'),
-    nico('Merecido 😅'),
+    inTeam(lucia('Buen trabajo hoy. Y Nico invita las medialunas 🥐')),
+    inTeam(nico('Merecido 😅')),
   ],
   estimatedMinutes: 23,
 };

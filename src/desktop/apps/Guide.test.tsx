@@ -26,6 +26,19 @@ const base = {
 const empty: MapModel = { nodes: [], edges: [], frames: [] };
 
 describe('Primer Día', () => {
+  it('a notice about the Manual opens its index, from an open entry or another tab', () => {
+    const { rerender } = render(<Guide {...base} />);
+    fireEvent.click(screen.getByRole('tab', { name: /^Manual/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Códigos de salida' }));
+    expect(screen.getByRole('article', { name: 'Códigos de salida' })).toBeInTheDocument();
+    rerender(<Guide {...base} focus={{ tab: 'manual', seq: 1 }} />);
+    expect(screen.queryByRole('article')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Códigos de salida' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'Misión' }));
+    rerender(<Guide {...base} focus={{ tab: 'manual', seq: 2 }} />);
+    expect(screen.getByRole('tab', { name: /^Manual/ })).toHaveAttribute('aria-selected', 'true');
+  });
+
   it('the Mapa tab shows the map in the fog until something is discovered', () => {
     render(
       <Guide

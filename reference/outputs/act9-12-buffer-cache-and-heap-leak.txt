@@ -1,0 +1,59 @@
+## C9-12 — Buffer cache past 2 GB, and a pure heap leak
+
+````text
+# Buffer cache past 2 GB, no memory limit:
+$ docker run --rm -v /tmp/tmp.Z4v1pXnvz9/buf.js:/buf.js:ro node:20-alpine node /buf.js
+--- stdout
+1 MB {"rss":"40 MB","heapTotal":"4 MB","heapUsed":"3 MB","external":"2 MB","arrayBuffers":"1 MB"}
+501 MB {"rss":"545 MB","heapTotal":"6 MB","heapUsed":"3 MB","external":"502 MB","arrayBuffers":"501 MB"}
+1001 MB {"rss":"1047 MB","heapTotal":"6 MB","heapUsed":"3 MB","external":"1002 MB","arrayBuffers":"1001 MB"}
+1501 MB {"rss":"1552 MB","heapTotal":"6 MB","heapUsed":"3 MB","external":"1502 MB","arrayBuffers":"1501 MB"}
+2001 MB {"rss":"2054 MB","heapTotal":"8 MB","heapUsed":"3 MB","external":"2002 MB","arrayBuffers":"2001 MB"}
+2300 MB {"rss":"2355 MB","heapTotal":"8 MB","heapUsed":"3 MB","external":"2301 MB","arrayBuffers":"2300 MB"}
+{
+  rss: 2469113856,
+  heapTotal: 8364032,
+  heapUsed: 3447440,
+  external: 2413136406,
+  arrayBuffers: 2411735275
+}
+--- stderr
+[exit 0] [1.8 s]
+
+# pure heap leak with -m 256m, node as PID 1:
+$ docker run --name heapleak -m 256m node:20-alpine node -e 'const a=[]; for(;;) a.push(new Array(1e6).fill(1))'
+--- stdout
+--- stderr
+[exit 137] [0.5 s]
+
+$ docker inspect -f 'ExitCode={{.State.ExitCode}} OOMKilled={{.State.OOMKilled}}' heapleak
+--- stdout
+ExitCode=137 OOMKilled=true
+--- stderr
+[exit 0] [0.0 s]
+
+# same leak with -m 512m (V8's heap limit, ~259 MB, is now below the container's limit):
+$ docker run --name heapleak -m 512m node:20-alpine node -e 'const a=[]; for(;;) a.push(new Array(1e6).fill(1))'
+--- stdout
+--- stderr
+
+<--- Last few GCs --->
+
+[1:0x716e25fab660]      272 ms: Mark-Compact 262.0 (264.6) -> 262.0 (264.6) MB, 24.34 / 0.00 ms  (average mu = 0.159, current mu = 0.155) allocation failure; scavenge might not succeed
+
+
+<--- JS stacktrace --->
+
+FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory
+----- Native stack trace -----
+
+[exit 139] [0.8 s]
+
+$ docker inspect -f 'ExitCode={{.State.ExitCode}} OOMKilled={{.State.OOMKilled}}' heapleak
+--- stdout
+ExitCode=139 OOMKilled=false
+--- stderr
+[exit 0] [0.0 s]
+````
+
+**Matches** for the Buffer cache: 2.3 GB in `arrayBuffers`/`external`, heap stays ~3 MB, no abort. **Differs** for the heap leak with `-m 256m`: no `FATAL ERROR`; the kernel kills it first (cgroup OOM, exit 137, `OOMKilled=true`) because V8's limit (259 MiB) is above 256 MiB. With `-m 512m` V8 hits its limit first: `FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory` on stderr and **exit 139** (not 134) with node as PID 1, `OOMKilled=false`.

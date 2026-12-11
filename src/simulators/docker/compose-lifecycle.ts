@@ -10,6 +10,7 @@
  * Then every target that is not running is started, dependencies first.
  */
 import { simulatorMessage } from '../shell';
+import { help } from './help';
 import { flagBool, flagValue, parseFlags, type CommandSpec, type ParsedFlags } from './args';
 import type { ComposeOptions } from './commands';
 import { beginWait, stepWait } from './compose-wait';
@@ -54,46 +55,6 @@ const TIMING = {
 };
 
 // --- Help (Cobra's format: pflag wraps the descriptions to the terminal width - 1) ---
-
-interface HelpFlag {
-  flag: string;
-  usage: string;
-}
-
-/** pflag's `wrap`: descriptions in a column at `indent`, wrapped at `width - indent - 5`. */
-function wrapUsage(indent: number, width: number, text: string): string {
-  const room = width - indent - 5;
-  if (room < 24) return text;
-  const lines: string[] = [];
-  let rest = text;
-  while (rest.length > room + 5) {
-    const cut = rest.lastIndexOf(' ', room - 1);
-    if (cut <= 0) break;
-    lines.push(rest.slice(0, cut));
-    rest = rest.slice(cut + 1);
-  }
-  lines.push(rest);
-  return lines.join('\n' + ' '.repeat(indent));
-}
-
-function help(
-  usage: string,
-  description: string,
-  flags: HelpFlag[],
-  indent: number,
-  env: CommandEnv,
-  note?: string,
-): string {
-  // The Docker CLI wraps to the width of the terminal on stdin, or 80 without one.
-  const columns = env.tty && env.context.stdinIsTTY ? Number(env.shell.env.COLUMNS) || 80 : 80;
-  let text = `Usage:  ${usage}\n\n${description}\n`;
-  if (flags.length) {
-    text += '\nOptions:\n';
-    for (const f of flags)
-      text += `${f.flag.padEnd(indent)}${wrapUsage(indent, columns - 1, f.usage)}\n`;
-  }
-  return text + (note ? '\n' + simulatorMessage(note) : '');
-}
 
 // The real lists have more options; the help shows the real header and the options this scenario
 // supports, in Cobra's alphabetical order, at the column of the full list. TODO(reference):

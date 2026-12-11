@@ -1,13 +1,11 @@
 /**
- * Act 2 on the Map: the "Map:" lines of M2.1–M2.4 and the challenge, and "The frozen envelope
- * (Map)" in chapters/docker/script.md.
+ * Act 2 on the Map: the "Map:" lines of M2.1–M2.4 and the challenge in chapters/docker/script.md.
  */
 import { describe, expect, it } from 'vitest';
 import { revealed } from '../../../engine';
 import { dockerChapter } from '../index';
 import { lumenMap } from '../map';
-import { ENV_PATH, readFile } from '../world/effects';
-import { EXPECTED2, buy, playAll, reach2, reply, sh, startAct2, type Play } from './harness';
+import { EXPECTED2, buy, playAll, reach2, sh, startAct2, type Play } from './harness';
 
 const map = (play: Play) =>
   lumenMap({
@@ -15,19 +13,10 @@ const map = (play: Play) =>
     events: play.state.events,
     layers: revealed(dockerChapter, play.state),
     progress: play.state,
-    envFile: readFile(play.ws.remote.host.fs, ENV_PATH) ?? '',
   });
 
 const node = (play: Play, id: string) => map(play).nodes.find((n) => n.id === id);
-const envelope = (play: Play, name: string) => map(play).envelopes?.find((e) => e.node === name);
 const inProject = (id: string) => playAll(reach2(id), ['cd /srv/lumen']);
-
-const FROZEN =
-  'El sobre se cerró al crear el contenedor. Lo que cambia en el `.env` le llega solo a un contenedor nuevo.';
-const FRESH = 'Contenedor nuevo, sobre nuevo: al día.';
-/** Every guided card first says what it is (Uri, 2026-12-07). */
-const INTRO =
-  'El sobre: las variables que el contenedor recibió cuando se creó, al lado de lo que dice el `.env` hoy.';
 
 describe('Act 2 on the Map', () => {
   it('starts with the whole map that Act 1 left', () => {
@@ -63,10 +52,9 @@ describe('Act 2 on the Map', () => {
     expect(map(play).edges.find((e) => e.id === 'config:worker')).toBeUndefined();
   });
 
-  it('a restart in place only pulses the box; the envelope stays closed', () => {
+  it('a restart in place only pulses the box', () => {
     const play = sh(inProject('M2.3'), 'docker restart lumen-api');
     expect(node(play, 'lumen-api')?.pulse).toEqual({ label: 'Reiniciado: mismo ID', seq: 1 });
-    expect(envelope(play, 'lumen-api')).toBeUndefined();
   });
 
   it('the new container a recreation leaves does not inherit the restart pulse', () => {
@@ -74,60 +62,17 @@ describe('Act 2 on the Map', () => {
     expect(node(play, 'lumen-api')?.pulse).toBeUndefined();
   });
 
-  it('branch A: the evidence opens the envelope with its drift, the caption and the strip', () => {
-    // A second later, once the API is ready again (right after the restart nginx gives 502).
-    const play = playAll(inProject('M2.3'), ['docker restart lumen-api', { wait: 1_000 }, 'buy']);
-    const card = envelope(play, 'lumen-api');
-    expect(card?.open).toBe(true);
-    expect(card?.rows.find((r) => r.name === 'PAYMENT_API_KEY')).toEqual({
-      name: 'PAYMENT_API_KEY',
-      left: '(vacía)',
-      right: '••••9a2c',
-      differs: true,
-    });
-    expect(card?.caption).toBe(`${INTRO} ${FROZEN}`);
-    expect(card?.pulse).toBe(1);
-    expect(card?.notice).toBe('Mirá el sobre de `lumen-api` en el Mapa.');
-  });
-
-  it('branch B: the recreation opens it, with the old one as a ghost; the answer strips it', () => {
-    let play = sh(inProject('M2.3'), 'docker compose up -d');
-    let card = envelope(play, 'lumen-api');
-    expect(card?.open).toBe(true);
-    expect(card?.rows.find((r) => r.name === 'PAYMENT_API_KEY')?.differs).toBe(false);
-    expect(card?.ghost?.rows.find((r) => r.name === 'PAYMENT_API_KEY')?.differs).toBe(true);
-    expect(card?.caption).toBe(`${INTRO} ${FRESH}`);
-    expect(card?.pulse).toBeUndefined();
-    // The red badge goes away with the new container.
-    expect(node(play, 'lumen-api')?.badges ?? []).not.toContainEqual(
-      expect.objectContaining({ label: 'PAYMENT_API_KEY (vacía)' }),
-    );
-    play = reply(play, 'm23-restart', 'same-container');
-    card = envelope(play, 'lumen-api');
-    // It stays open after the close, now with the explanation.
-    expect(card?.open).toBe(true);
-    expect(card?.caption).toBe(`${INTRO} ${FRESH} ${FROZEN}`);
-    expect(card?.notice).toBe('Mirá el sobre de `lumen-api` en el Mapa.');
-  });
-
   it('M2.4: the successful purchase flashes green "201"', () => {
     const play = playAll(reach2('M2.4'), [{ wait: 5_000 }, 'buy']);
     expect(map(play).traffic?.flash).toMatchObject({ label: '201', tone: 'ok' });
   });
 
-  it('challenge: the worker envelope has no caption nor strip, and its edge appears when recreated', () => {
-    let play = sh(reach2('M2.challenge'), 'docker exec lumen-worker printenv');
-    let card = envelope(play, 'lumen-worker');
-    expect(card?.open).toBe(true);
-    expect(card?.rows.find((r) => r.name === 'SMTP_PASSWORD')?.differs).toBe(true);
-    expect(card?.caption).toBeUndefined();
-    expect(card?.notice).toBeUndefined();
-    play = playAll(play, [
+  it("challenge: the worker's edge appears when it is recreated", () => {
+    const play = playAll(reach2('M2.challenge'), [
+      'docker exec lumen-worker printenv',
       { answer: ['ch-predict', 'worker'] },
       ...(EXPECTED2['M2.challenge'] ?? []).slice(1),
     ]);
-    card = envelope(play, 'lumen-worker');
-    expect(card?.rows.find((r) => r.name === 'SMTP_PASSWORD')?.differs).toBe(false);
     expect(map(play).edges.find((e) => e.id === 'config:worker')).toMatchObject({
       to: 'lumen-worker',
       label: 'SMTP_PASSWORD',
@@ -135,8 +80,8 @@ describe('Act 2 on the Map', () => {
     });
   });
 
-  it('a restart of the worker never opens its envelope', () => {
-    const play = sh(reach2('M2.challenge'), 'docker restart lumen-worker');
-    expect(envelope(play, 'lumen-worker')).toBeUndefined();
+  it("no comparison card: what a container got at creation is the Manual's to explain", () => {
+    const play = playAll(inProject('M2.3'), ['docker restart lumen-api', { wait: 1_000 }, 'buy']);
+    expect(Object.keys(map(play))).not.toContain('envelopes');
   });
 });

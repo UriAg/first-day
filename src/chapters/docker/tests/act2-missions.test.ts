@@ -369,6 +369,23 @@ describe('M2.2 — Confirmá la hipótesis', () => {
     expect(offered()).toEqual(['env-empty', 'compose-yaml', 'image', 'env-fine']);
   });
 
+  it('after «Está escrita en el compose.yaml», the options answer «¿Y qué hay ahí?»', () => {
+    let play = playAll(reach2('M2.2'), [
+      'docker exec lumen-api printenv',
+      { answer: ['m22-has-key', 'empty'] },
+      'cat /srv/lumen/compose.yaml',
+      { answer: ['m22-source', 'compose-yaml'] },
+    ]);
+    // It waits for the .env, and then asks about it, not about the source again.
+    expect(pending(play)?.open).toBe(false);
+    play = playAll(play, ['cat /srv/lumen/.env']);
+    expect(pending(play)?.options.map((o) => [o.id, o.text])).toEqual([
+      ['env-empty', 'La línea de la key está vacía: `PAYMENT_API_KEY=`'],
+      ['env-fine', 'La key está, con su valor'],
+    ]);
+    expect(completed(reply(play, 'm22-source', 'env-empty'), 'M2.2')).toBe(true);
+  });
+
   it('the .env alone offers the .env answers; compose config offers them all', () => {
     const base = reply(
       sh(reach2('M2.2'), 'docker exec lumen-api printenv'),

@@ -10,7 +10,7 @@ import { answered, type Act, type Guard, type Mission, type Reaction } from '../
 import { isAnonymous, type Container, type DockerWorld } from '../../../simulators/docker';
 import { normalizePath } from '../../../simulators/shell';
 import { LUMEN } from '../../../companies/lumen';
-import { caro, lucia, nico, type LumenEvent } from '../events';
+import { caro, lucia, nico, teamMission, type LumenEvent } from '../events';
 import { MANUAL } from '../manual';
 import { envVars } from '../world/base';
 import { readFile } from '../world/effects';
@@ -1315,8 +1315,9 @@ export const act6: Act<DockerWorld, LumenEvent> = {
     dumpIntoSeed,
     overwritesProjectFile,
   ],
-  missions: [m61, m62, m63],
-  challenge,
+  // M6.1 and the challenge are talks with Caro and Nico: they happen in the team's channel.
+  missions: [teamMission(m61), m62, m63],
+  challenge: teamMission(challenge),
   epilogue: wikiClose,
   closing: [
     lucia(

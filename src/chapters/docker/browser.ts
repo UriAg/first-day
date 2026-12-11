@@ -2,14 +2,16 @@
  * The notebook's Browser on prod-01's addresses (M3.5, and the Playground). Source of truth:
  * chapters/docker/script.md, "World details for Act 3", "Browser addresses on prod-01".
  *
- * - `http://prod-01.lumen.example[:port]` reaches the container published on that host port, on
+ * - `http://prod-01[:port]` and `http://prod-01.lumen.example[:port]` reach the container published on that host port, on
  *   every address (port 80: `lumen-web`, the store's front end). Each load is an `http.request`
  *   to the container, so its access log gets the line, with the notebook's address as the client;
  *   a page is followed by the browser's `/favicon.ico` request, as a real browser does.
  * - Nothing published there, a port published only on `127.0.0.1`, or a container port with
  *   nothing listening: the connection is refused.
- * - `prod-01` (the ssh alias) does not resolve; `localhost` and `127.0.0.1` are the notebook,
- *   which runs nothing: refused.
+ * - `prod-01` resolves because the office network gives the notebook the DNS search domain
+ *   `lumen.example` (its `/etc/resolv.conf`), not because of the ssh alias: the browser never
+ *   reads `~/.ssh/config`. `localhost` and `127.0.0.1` are the notebook, which runs nothing:
+ *   refused.
  * - `https://` on a plain HTTP port: a TLS error.
  *
  * The desktop renders the page and reports the `browser.visit` event this returns.
@@ -26,8 +28,10 @@ import { NOTEBOOK_ADDRESS } from './world/notebook';
 
 /** prod-01's public name, the one the Browser can resolve. */
 export const PROD01_NAME = 'prod-01.lumen.example';
-/** The ssh alias of `~/.ssh/config`: only `ssh` reads it. */
-export const SSH_ALIAS = 'prod-01';
+/** prod-01's short name: the notebook's DNS search domain completes it with `.lumen.example`. */
+export const PROD01_SHORT = 'prod-01';
+/** Both names of prod-01 in the Browser. */
+export const PROD01_NAMES = [PROD01_SHORT, PROD01_NAME];
 const NOTEBOOK_NAMES = ['localhost', '127.0.0.1'];
 
 /** The notebook's browser, as the containers log it. */
@@ -75,10 +79,7 @@ export function parseUrl(input: string): ParsedUrl | null {
 /** The URL is one of prod-01's addresses (or the notebook's own), which `browseServer` answers. */
 export function isServerUrl(input: string): boolean {
   const url = parseUrl(input);
-  return (
-    url !== null &&
-    (url.host === PROD01_NAME || url.host === SSH_ALIAS || NOTEBOOK_NAMES.includes(url.host))
-  );
+  return url !== null && (PROD01_NAMES.includes(url.host) || NOTEBOOK_NAMES.includes(url.host));
 }
 
 export interface ServerPage {
@@ -121,12 +122,12 @@ export function browseServer(
     page: { outcome, error: BROWSER_ERRORS[outcome](url.host) },
     visit: { type: 'browser.visit' as const, url: shown, outcome },
   });
-  if (url.host === SSH_ALIAS) return fail('unknown-host');
   if (NOTEBOOK_NAMES.includes(url.host)) return fail('refused');
 
   const target = publishedOn(world, url.port);
   if (!target) return fail('refused');
-  const host = url.port === 80 ? PROD01_NAME : `${PROD01_NAME}:${url.port}`;
+  // The Host header is the name as typed, as a browser sends it.
+  const host = url.port === 80 ? url.host : `${url.host}:${url.port}`;
   const first = worldRequest(world, behaviors, url.port, {
     method: 'GET',
     path: url.path,

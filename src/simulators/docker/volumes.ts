@@ -12,6 +12,7 @@
  * - `volume prune` removes unused anonymous volumes only (API 1.42, Engine 23+); `-a` all unused.
  * - Removing a volume removes what it held (MySQL's data directory, Redis's save).
  */
+import { groupHelp } from './help';
 import { simulatorMessage } from '../shell';
 import { flagBool, flagValues, type CommandSpec } from './args';
 import { argsError, inspectCommand, parseOrFail } from './commands';
@@ -337,8 +338,16 @@ export const volume: DockerCommand = (args, env, out) => {
   const [action, ...rest] = args;
   if (action === undefined || action === '--help' || action === '-h') {
     out.out(
-      simulatorMessage(
-        'la ayuda completa de docker volume todavía no está disponible. En este escenario podés usar: docker volume ls, inspect, rm y prune',
+      groupHelp(
+        'docker volume COMMAND',
+        'Manage volumes',
+        [
+          ['inspect', 'Display detailed information on one or more volumes'],
+          ['ls', 'List volumes'],
+          ['prune', 'Remove unused local volumes'],
+          ['rm', 'Remove one or more volumes'],
+        ],
+        'docker volume',
       ),
     );
     return 0;

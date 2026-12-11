@@ -6,7 +6,6 @@ import { describe, expect, it } from 'vitest';
 import { revealed } from '../../../engine';
 import { dockerChapter } from '../index';
 import { lumenMap } from '../map';
-import { COMPOSE_PATH, ENV_PATH, readFile } from '../world/effects';
 import { EXPECTED4, EXPECTED5, playAll, reach4, reach5, startAct4, type Play } from './harness';
 
 const map = (play: Play) =>
@@ -15,8 +14,6 @@ const map = (play: Play) =>
     events: play.state.events,
     layers: revealed(dockerChapter, play.state),
     progress: play.state,
-    envFile: readFile(play.ws.remote.host.fs, ENV_PATH) ?? '',
-    composeFile: readFile(play.ws.remote.host.fs, COMPOSE_PATH) ?? '',
   });
 
 const node = (play: Play, id: string) => map(play).nodes.find((n) => n.id === id);
@@ -91,16 +88,9 @@ describe('Act 5 on the Map', () => {
     expect(api?.note).toBe('✖ --wait falló: la v1 ya no está');
   });
 
-  it('M5.2: the override pulses; the version envelope only after looking at what Compose would do', () => {
-    let play = playAll(reach5('M5.2'), (EXPECTED5['M5.2'] ?? []).slice(0, 2));
+  it('M5.2: a one-off API_TAG override pulses on the API box', () => {
+    const play = playAll(reach5('M5.2'), (EXPECTED5['M5.2'] ?? []).slice(0, 2));
     expect(node(play, 'lumen-api')?.pulse?.label).toBe('API_TAG=4f2a91c · solo este comando');
-    expect(map(play).envelopes?.find((e) => e.title === 'Sobre de la versión')).toBeUndefined();
-    play = playAll(play, ['docker compose config --images']);
-    const card = map(play).envelopes?.find((e) => e.title === 'Sobre de la versión');
-    expect(card?.rows[0]).toMatchObject({ left: '4f2a91c', right: 'c5a09f3', differs: true });
-    play = playAll(play, (EXPECTED5['M5.2'] ?? []).slice(3));
-    const after = map(play).envelopes?.find((e) => e.title === 'Sobre de la versión');
-    expect(after?.rows[0]).toMatchObject({ left: '4f2a91c', right: '4f2a91c', differs: false });
   });
 
   it("M5.3: dependency chips, red when they differ from the lockfile's", () => {

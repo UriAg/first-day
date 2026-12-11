@@ -19,11 +19,14 @@ import {
   playAll,
   reach4,
   reach5,
+  linesSince,
   saidSince,
   startAct5,
   type Action,
   type Play,
 } from './harness';
+import { LUMEN } from '../../../companies/lumen';
+import { TEAM } from '../events';
 
 const STOPPED = 'simulador: Lucía te frenó antes de que corriera: no se ejecutó.\n';
 const DEPLOY = 'docker compose up -d --wait api worker';
@@ -87,6 +90,9 @@ describe('M5.1 — Deploy con red', () => {
   it('the question waits for the failure on screen', () => {
     const early = playAll(inProject(), [DEPLOY, { wait: 30_000 }]);
     expect(pending(early)?.open).toBe(false);
+    // Not even asked before the deploy ends.
+    expect(saidSince(early, 0)).not.toContain('¿En qué estado quedó prod?');
+    expect(saidSince(failed(), 0)).toContain('¿En qué estado quedó prod?');
     expect(pending(failed())?.open).toBe(true);
   });
 
@@ -214,6 +220,29 @@ describe('M5.3 — La build que andaba', () => {
     ]);
     expect(said[0]).toMatch(/^Ese es el contenedor de la v1/);
     expect(said).toContain('¿Y la v1 qué tiene?');
+  });
+
+  it('the opening follows the variable to the library that uses it', () => {
+    // In the team channel: Lucía asks Nico, and Nico answers her there.
+    const all = linesSince(reach5(M53), 0);
+    const at = all.findIndex((l) => l.text.endsWith('Nico, ¿dónde se usa esa variable?'));
+    const lines = all.slice(at, at + 3);
+    expect(lines[0]?.from).toBe(LUMEN.people.lucia.id);
+    expect(lines[1]?.from).toBe(LUMEN.people.nico.id);
+    expect(lines[1]?.text).toMatch(/^En la conexión a la base: la arma `dbpool-lite`/);
+    expect(lines[2]?.text).toMatch(/¿Las dos imágenes tienen la misma `dbpool-lite`\?$/);
+    expect(lines.every((l) => l.to === TEAM)).toBe(true);
+  });
+
+  it('guidance: the variables are the same, the v2 installed today, where to look', () => {
+    const env = after(reach5(M53), ['docker inspect lumen-api']);
+    expect(env.said).toEqual([
+      'Las variables están bien: las dos versiones reciben `DB_HOST=db` del mismo `.env`. El valor llega; lo que cambió es qué hace `dbpool-lite` con él.',
+    ]);
+    const history = after(reach5(M53), ['docker history lumen-api:c5a09f3']);
+    expect(history.said[0]).toMatch(/^Fijate la fila del `node_modules` de la v2/);
+    const idle = after(reach5(M53), [{ wait: 181_000 }]);
+    expect(idle.said.some((t) => t.startsWith('Una pista: `npm ls dbpool-lite`'))).toBe(true);
   });
 
   it('question 2 waits for the Dockerfile; guard 7 M5.3 form', () => {

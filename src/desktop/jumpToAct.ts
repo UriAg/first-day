@@ -4,6 +4,7 @@
  * server is not touched.
  */
 import {
+  actManual,
   clearProgress,
   createEngine,
   saveProgress,
@@ -13,7 +14,7 @@ import {
 } from '../engine';
 import { forgetTimes } from './chatTimes';
 import { forgetServer } from './serverState';
-import { storage } from './storage';
+import { markNoticeSeen, storage } from './storage';
 
 /** An act the catalog offers to jump to. `index` is its place in `chapter.acts`. */
 export interface ActChoice {
@@ -48,6 +49,9 @@ export function jumpToAct<W, E extends EngineEvent>(chapter: Chapter<W, E>, inde
   // A fresh engine has already started the first act: its welcome would read as this morning's
   // chat, so the jumped act starts with an empty one and its own messages arrive as new.
   const state = startAct(chapter, { ...createEngine(chapter), transcript: [] }, index);
+  // The earlier acts count as played: their Manual entries are not new (no red dot).
+  for (const act of chapter.acts.slice(0, index))
+    for (const id of actManual(act)) markNoticeSeen(`manual:${id}`);
   const now = chapter.clock?.(state.initial);
   if (now === undefined) return;
   saveProgress(store, chapter.slug, state, [], now);

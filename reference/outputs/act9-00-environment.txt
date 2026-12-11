@@ -1,0 +1,139 @@
+# Act 9 captures (memory without limits)
+
+Captured on 2026-12-11 on a disposable Ubuntu 24.04 VM for the teaching simulator. Everything is fictional.
+
+**How to read the blocks.** Each command is written as `$ command`, then `--- stdout`, then
+`--- stderr`, then `[exit N] [T s]` (exit code and wall time measured by the script). Lines that
+start with `# ` are the script's notes, not command output.
+
+**Deviations from the requested VM (read first):**
+
+- **RAM is 4 GB, not 8 GB.** The capture machine had ~7 GB free, so an 8 GB guest that fills its
+  memory on purpose was not safe. All sizes scale down: recos reaches ~2.1–2.6 GB instead of ~6 GB.
+  The formats of every kernel and Docker line are the same; only the numbers are smaller.
+- The VM is QEMU/KVM (`Hardware name: QEMU Standard PC (i440FX + PIIX, 1996)` in the kernel blocks),
+  booted from the Ubuntu 24.04 cloud image, so the sudo user is `ubuntu` (the cloud image's default
+  user, not a real person). `dev` is the second user, in `docker` only.
+- 2 vCPUs, 25 GB disk, no swap, hostname `prod-01`, stack in `/srv/lumen`.
+- The stack is `reference/compose.yaml` without its `build:` lines (images built with `docker
+  build -t lumen-…:4f2a91c`) plus a `recos` service. `compose.orig.yaml` is a copy of that file; the
+  captures that change limits use `compose.limits.yaml` / `compose.recos512.yaml` (shown in C9-10).
+
+## C9-00 — environment
+
+````text
+$ docker version
+Client: Docker Engine - Community
+ Version:           29.10.2
+ API version:       1.57
+ Go version:        go1.27.5
+ Git commit:        57d3ebd
+ Built:             Thu Dec 10 20:26:16 2026
+ OS/Arch:           linux/amd64
+ Context:           default
+
+Server: Docker Engine - Community
+ Engine:
+  Version:          29.10.2
+  API version:      1.57 (minimum version 1.40)
+  Go version:       go1.27.5
+  Git commit:       d47b472
+  Built:            Thu Dec 10 20:26:36 2026
+  OS/Arch:          linux/amd64
+  Experimental:     false
+ containerd:
+  Version:          v2.4.3
+  GitCommit:        4c315d1b6e22360ebab31214e9e4302f503988df
+ runc:
+  Version:          1.5.3
+  GitCommit:        v1.5.3-0-g46365c62
+ docker-init:
+  Version:          0.19.0
+  GitCommit:        de40ad0
+
+$ docker compose version
+Docker Compose version v5.8.1
+
+$ uname -r
+6.8.0-147-generic
+
+$ free -h
+               total        used        free      shared  buff/cache   available
+Mem:           3.8Gi       907Mi       2.8Gi       1.5Mi       331Mi       2.9Gi
+Swap:             0B          0B          0B
+
+$ cat /proc/swaps
+Filename				Type		Size		Used		Priority
+
+$ docker info (cgroup, driver, storage)
+CgroupVersion=2 CgroupDriver=systemd Driver=overlayfs DriverStatus=[[driver-type io.containerd.snapshotter.v1]]
+
+$ hostnamectl hostname; nproc
+prod-01
+2
+
+$ id dev
+uid=1001(dev) gid=1001(dev) groups=1001(dev),988(docker)
+````
+
+**Matches**: Docker 29.10.2, Compose v5.8.1, kernel 6.8, cgroup v2 + systemd driver + containerd image store, no swap. **Differs**: 3.8 GiB total instead of 8 GB (see above).
+
+## recos (the service added for Act 9)
+
+`/srv/lumen/recos/server.js`:
+
+````js
+// recos: recommendations service with a leak on purpose (Act 9). Fictional.
+// Each request keeps a ~296 KB Buffer in a Map under a unique key: off the V8 heap, so the
+// heap limit never stops it; only the kernel does.
+const http = require('node:http');
+const cache = new Map();
+let seq = 0;
+const ENTRY = 296 * 1024;
+const keep = () => {
+  const b = Buffer.allocUnsafe(ENTRY);
+  b.fill(seq & 255); // touch every page so it is really resident
+  cache.set(`reco:${Date.now()}:${++seq}`, b);
+};
+const mb = () => Math.round((cache.size * ENTRY) / 1048576);
+// LEAK_MB_PER_SEC grows it on its own; /grow?mb=N adds N MB at once.
+const rate = Number(process.env.LEAK_MB_PER_SEC || 0);
+if (rate > 0) setInterval(() => { for (let i = 0; i < (rate * 1048576) / ENTRY / 10; i++) keep(); }, 100);
+if (process.env.HANDLE_SIGTERM === '1') process.on('SIGTERM', () => process.exit(0));
+http
+  .createServer((req, res) => {
+    const u = new URL(req.url, 'http://x');
+    if (u.pathname === '/health') return res.end('ok\n');
+    if (u.pathname === '/grow') {
+      const n = Number(u.searchParams.get('mb') || 100);
+      for (let i = 0; i < (n * 1048576) / ENTRY; i++) keep();
+    } else keep();
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ entries: cache.size, cacheMB: mb(), rss: process.memoryUsage().rss }) + '\n');
+  })
+  .listen(3001, () => console.log(`recos listening on 3001 (leak ${rate} MB/s)`));
+````
+
+`/srv/lumen/recos/Dockerfile`:
+
+````dockerfile
+FROM node:20-alpine
+WORKDIR /app
+COPY server.js ./
+EXPOSE 3001
+CMD ["node", "server.js"]
+````
+
+Service added to `compose.yaml` (before `volumes:`):
+
+````yaml
+recos:
+    image: lumen-recos:${RECOS_TAG:-4f2a91c}
+    container_name: lumen-recos
+    environment:
+      LEAK_MB_PER_SEC: ${LEAK_MB_PER_SEC:-0}
+      HANDLE_SIGTERM: ${HANDLE_SIGTERM:-0}
+    restart: unless-stopped
+````
+
+For C9-03, MySQL allocates at the moment the host is out of memory with `SET @a=REPEAT('a',350000000)` in four connections (`max_allowed_packet` raised to 1 GB): each connection's thread is named `connection` and allocates ~350 MB at once.

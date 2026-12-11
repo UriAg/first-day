@@ -19,17 +19,15 @@
  * Act 5 (layer `act5`, or `deploy`):
  * - `API_TAG` from `.env` to the boxes whose image it names (the link, never the value).
  * - Health dots on the API box (its last three checks) and the outcome of the last `--wait`.
- * - The version envelope: what runs against what an `up -d` would bring, revealed by M5.2's
- *   gate (or later). A one-off `API_TAG=… docker compose …` pulses on the API box.
+ * - A one-off `API_TAG=… docker compose …` pulses on the API box.
  * - Dependency chips: `dbpool-lite`'s version seen inside an image.
  */
 import type { DockerWorld, HistoryEntry, Image } from '../../simulators/docker';
-import type { MapEdge, MapEnvelope, MapFrame, MapNode, MapStackBar } from '../../engine';
+import type { MapEdge, MapFrame, MapNode, MapStackBar } from '../../engine';
 import { boxHeight, boxWidth } from '../../engine/mapModel';
 import { API, MIGRATIONS, WORKER, type LumenCtx } from './acts/incident';
 import {
   A_SHA,
-  apiTagOf,
   composeRuns,
   isBuiltFrom,
   looksInside,
@@ -37,11 +35,10 @@ import {
   sawEnvInside,
   builtToday,
 } from './acts/images';
-import { ROLLED_BACK, checkedWhatComposeWouldDeploy, lastApiCreation } from './acts/act5';
 import { dockerCall } from './acts/lines';
 import { printed } from './acts/resources';
 import type { LumenEvent } from './events';
-import type { MapProgress } from './mapEnvelope';
+import type { MapProgress } from './mapProgress';
 import { API_DIR } from './world/clone';
 
 const COLUMN = 206;
@@ -60,10 +57,6 @@ export interface Act4MapInput {
   events: readonly LumenEvent[];
   layers: ReadonlySet<string>;
   progress?: MapProgress | undefined;
-  /** `/srv/lumen/.env` on disk now. */
-  envFile?: string | undefined;
-  /** `/srv/lumen/compose.yaml` on disk now. */
-  composeFile?: string | undefined;
 }
 
 const imageNodeId = (id: string) => `image:${id}`;
@@ -231,26 +224,18 @@ function lastWait(
   return undefined;
 }
 
-/** `API_TAG` as Compose resolves it from `.env` and the default, without the user's shell. */
-function wouldDeploy(envFile: string | undefined, composeFile: string | undefined): string {
-  const fromEnv = /^API_TAG=(.*)$/m.exec(envFile ?? '')?.[1]?.trim();
-  if (fromEnv) return fromEnv;
-  return /\$\{API_TAG:-([^}]*)\}/.exec(composeFile ?? '')?.[1] ?? 'latest';
-}
-
 export function act4Pieces(
   input: Act4MapInput,
   nodes: MapNode[],
   edges: MapEdge[],
   frames: MapFrame[],
-): MapEnvelope[] {
+): void {
   const { world, events, layers } = input;
   const act4 = layers.has('act4') || layers.has('images');
   const act5 = layers.has('act5') || layers.has('deploy');
-  if (!act4 && !act5) return [];
+  if (!act4 && !act5) return;
   const ctx = ctxOf(input);
   const node = (id: string) => nodes.find((n) => n.id === id);
-  const cards: MapEnvelope[] = [];
 
   // --- Layer stacks over their images ---
   const built = world.images.filter((i) => i.origin?.context === API_DIR && builtToday(i));
@@ -382,7 +367,7 @@ export function act4Pieces(
     }
   }
 
-  if (!act5) return cards;
+  if (!act5) return;
 
   // --- Where the version comes from: API_TAG names the image of these boxes ---
   if (node(ENV_NODE)) {
@@ -431,25 +416,4 @@ export function act4Pieces(
       break;
     }
   }
-
-  // --- The version envelope ---
-  const answered = input.progress?.answers['m52-next-up'] !== undefined;
-  const revealed =
-    layers.has('deploy') ||
-    answered ||
-    (ctx.fired.includes(ROLLED_BACK) && checkedWhatComposeWouldDeploy(ctx, lastApiCreation(ctx)));
-  if (revealed && api && apiBox) {
-    const running = apiTagOf(world) ?? api.image;
-    const worker = apiTagOf(world, WORKER);
-    const runs = worker && worker !== running ? `${running} (worker: ${worker})` : running;
-    const would = wouldDeploy(input.envFile, input.composeFile);
-    cards.push({
-      node: API,
-      title: 'Sobre de la versión',
-      columns: ['Lo que corre', 'Lo que levantaría un up -d'],
-      rows: [{ name: 'API_TAG', left: runs, right: would, differs: runs !== would }],
-      open: true,
-    });
-  }
-  return cards;
 }

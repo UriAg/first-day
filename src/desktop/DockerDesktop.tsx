@@ -31,13 +31,7 @@ import { eventsOn, hostsReached } from '../chapters/docker/map6';
 import { applyStagingEffect, isStagingEffect, stagingFor } from '../chapters/docker/world/act6';
 import { prodSudoer } from '../chapters/docker/world/act8';
 import { baseDirs, baseFiles, baseMeta, serverFiles } from '../chapters/docker/world/files';
-import {
-  applyEffect,
-  applyWorldEffect,
-  COMPOSE_PATH,
-  ENV_PATH,
-  readFile,
-} from '../chapters/docker/world/effects';
+import { applyEffect, applyWorldEffect } from '../chapters/docker/world/effects';
 import { createFS, type VirtualFS } from '../simulators/shell';
 import { clearJump, jumpedTo } from './jumpToAct';
 import {
@@ -67,7 +61,6 @@ import {
   revealed,
   shownHints,
   type Entry,
-  type MapModel,
 } from '../engine';
 import { SystemMap } from '../visualizations';
 import type { DockerWorld } from '../simulators/docker';
@@ -125,10 +118,14 @@ const BROWSER_ID = 'navegador';
 const GUIDE_ID = 'primer-dia';
 const LUCIA = LUMEN.people.lucia;
 const PEOPLE = Object.values(LUMEN.people);
+const TEAM = LUMEN.channels.team;
 const personOf = (id: string) => PEOPLE.find((p) => p.id === id) ?? LUCIA;
-/** The conversation a message belongs to: its author's, or, for an answer, the asker's. */
+/**
+ * The conversation a message belongs to: the channel it was said in, else its author's chat with
+ * the user, or, for an answer, the asker's.
+ */
 const conversationOf = (m: { from: string; to?: string }) =>
-  m.from === 'me' ? (m.to ?? LUCIA.id) : m.from;
+  m.to ?? (m.from === 'me' ? LUCIA.id : m.from);
 const actDays = new Map<number, string>();
 /** An act's first day: for messages of saves from before each message kept its day. */
 function actDay(index: number): string | undefined {
@@ -144,8 +141,11 @@ function actDay(index: number): string | undefined {
 /** Per conversation, the seq of its latest message from someone else. */
 const latestSeqs = (played: readonly PlayedMessage[]): Record<string, number> => {
   const latest: Record<string, number> = {};
-  for (const m of played)
-    if (m.from !== 'me') latest[m.from] = Math.max(latest[m.from] ?? -1, m.seq);
+  for (const m of played) {
+    if (m.from === 'me') continue;
+    const c = conversationOf(m);
+    latest[c] = Math.max(latest[c] ?? -1, m.seq);
+  }
   return latest;
 };
 const STORE_URL = normalizeUrl(LUMEN.sites.store);
@@ -179,16 +179,6 @@ const STEP_APP: Record<string, string> = {
 
 /** "dev@prod-01:~$ " → "dev@prod-01: ~", like the title of a real terminal emulator. */
 const titleFromPrompt = (prompt: string) => prompt.replace(/\$ $/, '').replace(':', ': ');
-
-/** `/srv/lumen/.env` and `compose.yaml` as they are on the server's disk, for the Map's envelopes. */
-function envFileOf(files: VirtualFS): { envFile?: string; composeFile?: string } {
-  const env = readFile(files, ENV_PATH);
-  const compose = readFile(files, COMPOSE_PATH);
-  return {
-    ...(env === undefined ? {} : { envFile: env }),
-    ...(compose === undefined ? {} : { composeFile: compose }),
-  };
-}
 
 /** The server's disk at the start of an act. */
 function filesOf(actId: string): VirtualFS {
@@ -239,11 +229,6 @@ function lastActStart(transcript: readonly Entry[]): number {
   let seq = 0;
   for (const entry of transcript) if (entry.kind === 'act.completed') seq = entry.seq;
   return seq;
-}
-
-/** The pulse of every envelope, as one comparable string (`node:pulse,…`). */
-function pulsesOf(model: MapModel): string {
-  return (model.envelopes ?? []).map((e) => `${e.node}:${e.pulse ?? 0}`).join(',');
 }
 
 /** The order number in a successful checkout's body (`{"order": 1043, …}`). */
@@ -651,7 +636,9 @@ export function DockerDesktop({
         {
           id: `msg-${message.seq}`,
           appId: CHAT_ID,
-          title: personOf(message.from).name,
+          title: message.to
+            ? `${personOf(message.from).name} · ${TEAM.name}`
+            : personOf(message.from).name,
           body: message.text,
           onOpen: () => setActiveChat(conversation),
         },
@@ -695,11 +682,13 @@ export function DockerDesktop({
   const unreadBy = useMemo(
     () =>
       Object.fromEntries(
-        PEOPLE.map((p) => [
-          p.id,
-          chatInFront && activeChat === p.id
+        [...PEOPLE.map((p) => p.id), TEAM.id].map((id) => [
+          id,
+          chatInFront && activeChat === id
             ? 0
-            : chat.played.filter((m) => m.from === p.id && m.seq > (lastRead[p.id] ?? -1)).length,
+            : chat.played.filter(
+                (m) => m.from !== 'me' && conversationOf(m) === id && m.seq > (lastRead[id] ?? -1),
+              ).length,
         ]),
       ),
     [chatInFront, activeChat, chat.played, lastRead],
@@ -712,11 +701,17 @@ export function DockerDesktop({
       reportOne({ type: 'chat.caughtUp' });
   }, [chatInFront, chat.caughtUp, chat.played.length, reportOne]);
 
+  /** The question asked and waiting for an answer (`chat.left` names it). */
+  const askedRef = useRef<string | undefined>(undefined);
   const onFocusChange = useCallback(
     (appId: string | null) => {
       const previous = focusedRef.current;
       focusedRef.current = appId;
       setFocusedApp(appId);
+      // Leaving Charla with a question waiting: the user went to look for the answer.
+      const asked = askedRef.current;
+      if (previous === CHAT_ID && appId !== CHAT_ID && asked)
+        reportOne({ type: 'chat.left', question: asked });
       if (appId === CHAT_ID && previous !== CHAT_ID) {
         setChatOpened(true);
         // Opening Charla shows whoever wrote last, if that conversation has something new.
@@ -728,7 +723,7 @@ export function DockerDesktop({
         setNotifications((prev) => prev.filter((n) => n.appId !== CHAT_ID));
       }
     },
-    [setActiveChat],
+    [setActiveChat, reportOne],
   );
 
   // Entering the Playground, Primer Día says where its strips and buttons are.
@@ -774,6 +769,10 @@ export function DockerDesktop({
   const ctx = context(state, world);
   const steps = mission?.steps?.map((s) => ({ id: s.id, label: s.label, done: s.done(ctx) }));
   const pending = playground ? undefined : pendingQuestion(dockerChapter, state, world);
+  const askedId = pending?.asked ? pending.question.id : undefined;
+  useEffect(() => {
+    askedRef.current = askedId;
+  }, [askedId]);
   // The options show once Lucía has asked (the chat caught up) and the gate holds.
   const caughtUp = chat.caughtUp;
   const question = useMemo(
@@ -808,6 +807,13 @@ export function DockerDesktop({
     [reportOne, setSeenManual],
   );
 
+  // A notice that opens a tab of Primer Día (a Manual entry, the Map).
+  const [guideFocus, setGuideFocus] = useState<{ tab: TabId; seq: number }>();
+  const focusGuide = useCallback(
+    (tab: TabId) => setGuideFocus((f) => ({ tab, seq: (f?.seq ?? 0) + 1 })),
+    [],
+  );
+
   // A new Manual entry: a notice outside the story.
   const [knownManual, setKnownManual] = useState(state.manual.length);
   if (state.manual.length !== knownManual) {
@@ -821,6 +827,7 @@ export function DockerDesktop({
           appId: GUIDE_ID,
           title: 'Primer Día',
           body: `Nueva entrada en el Manual: ${added.map((id) => manualEntry(id)?.title ?? id).join(', ')}`,
+          onOpen: () => focusGuide('manual'),
         },
       ]);
     }
@@ -1014,52 +1021,64 @@ export function DockerDesktop({
   // --- Apps -------------------------------------------------------------------------------------
 
   const today = useNow(60_000);
-  const conversations = useMemo<ChatConversation[]>(
-    () => [
-      // One conversation per person who wrote (Lucía from the start; Caro from Act 2).
-      ...PEOPLE.filter((p) => p.id === LUCIA.id || chat.played.some((m) => m.from === p.id)).map(
-        (person): ChatConversation => {
-          const mine = chat.played.filter((m) => conversationOf(m) === person.id);
-          const asker = pending?.question.ask[0]?.from ?? LUCIA.id;
+  const conversations = useMemo<ChatConversation[]>(() => {
+    const ask = pending?.question.ask[0];
+    // Where the question waits: the conversation its first line was said in.
+    const askedIn = ask ? conversationOf(ask) : LUCIA.id;
+    const messagesOf = (id: string) =>
+      chat.played
+        .filter((m) => conversationOf(m) === id)
+        .map((m) => {
+          const { day, time } = parseStamp(m.time);
+          const date =
+            day ??
+            actDay(
+              state.transcript.filter((e) => e.kind === 'act.completed' && e.seq < m.seq).length,
+            );
           return {
-            id: person.id,
-            name: person.name,
-            subtitle: person.title,
-            initials: person.initials,
-            color: person.color,
-            messages: mine.map((m) => {
-              const { day, time } = parseStamp(m.time);
-              const date =
-                day ??
-                actDay(
-                  state.transcript.filter((e) => e.kind === 'act.completed' && e.seq < m.seq)
-                    .length,
-                );
-              return {
-                author: m.from === 'me' ? LUMEN.user : person.name,
-                time,
-                text: m.text,
-                ...(date ? { day: dayLabel(date, today) } : {}),
-              };
-            }),
-            typing: chat.typing === person.id,
-            unread: unreadBy[person.id] ?? 0,
-            presence: 'available',
-            question: asker === person.id ? question : undefined,
+            author: m.from === 'me' ? LUMEN.user : personOf(m.from).name,
+            time,
+            text: m.text,
+            ...(date ? { day: dayLabel(date, today) } : {}),
           };
-        },
-      ),
-      {
-        id: 'plataforma',
-        name: 'Equipo Plataforma',
-        subtitle: 'Canal del equipo',
-        initials: 'EP',
-        color: '#2f7d6d',
-        messages: [],
-      },
-    ],
-    [chat.played, chat.typing, state.transcript, unreadBy, pending, question, today],
-  );
+        });
+    const typingIn = chat.typing ? conversationOf(chat.typing) : undefined;
+    // One conversation per person who wrote to the user (Lucía from the start; Caro from Act 2),
+    // and the team's channel.
+    const people = PEOPLE.filter(
+      (p) =>
+        p.id === LUCIA.id || chat.played.some((m) => m.from !== 'me' && conversationOf(m) === p.id),
+    ).map((person): ChatConversation => ({
+      id: person.id,
+      name: person.name,
+      subtitle: person.title,
+      initials: person.initials,
+      color: person.color,
+      messages: messagesOf(person.id),
+      typing: typingIn === person.id,
+      unread: unreadBy[person.id] ?? 0,
+      presence: 'available',
+      question: askedIn === person.id ? question : undefined,
+    }));
+    const team: ChatConversation = {
+      id: TEAM.id,
+      name: TEAM.name,
+      subtitle: TEAM.subtitle,
+      initials: TEAM.initials,
+      color: TEAM.color,
+      channel: true,
+      messages: messagesOf(TEAM.id),
+      typing: typingIn === TEAM.id,
+      ...(typingIn === TEAM.id && chat.typing
+        ? { typingName: personOf(chat.typing.from).name }
+        : {}),
+      unread: unreadBy[TEAM.id] ?? 0,
+      question: askedIn === TEAM.id ? question : undefined,
+    };
+    // The one with the latest message first, as chat apps sort them (an empty one goes last).
+    const last = (id: string) => chat.played.findLast((m) => conversationOf(m) === id)?.seq ?? -1;
+    return [...people, team].sort((a, b) => last(b.id) - last(a.id));
+  }, [chat.played, chat.typing, state.transcript, unreadBy, pending, question, today]);
 
   const terminalEvents = useCallback((events: WorkstationEvent[]) => report(events), [report]);
   const terminalOutput = useCallback(
@@ -1095,7 +1114,6 @@ export function DockerDesktop({
         events: state.events,
         layers,
         progress: state,
-        ...envFileOf(server.files),
         fs: server.files,
       });
     }
@@ -1116,35 +1134,11 @@ export function DockerDesktop({
       events,
       layers,
       progress: state,
-      ...envFileOf(server.files),
       fs: server.files,
     });
     // `world` changes on every tick (meters, the restart loop): the Map follows it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [server, staging, state, playground, world, mapHost]);
-
-  // An envelope that pulses with a notice: Primer Día points at the Map, outside the story.
-  const [guideFocus, setGuideFocus] = useState<{ tab: TabId; seq: number }>();
-  const [seenPulses, setSeenPulses] = useState(() => pulsesOf(mapModel));
-  const pulses = pulsesOf(mapModel);
-  if (pulses !== seenPulses) {
-    setSeenPulses(pulses);
-    for (const envelope of mapModel.envelopes ?? []) {
-      if (!envelope.notice || envelope.pulse === undefined) continue;
-      if (seenPulses.split(',').includes(`${envelope.node}:${envelope.pulse}`)) continue;
-      const notice = envelope.notice;
-      setNotifications((prev) => [
-        ...prev.filter((n) => !n.id.startsWith(`envelope-${envelope.node}-`)),
-        {
-          id: `envelope-${envelope.node}-${envelope.pulse}`,
-          appId: GUIDE_ID,
-          title: 'Primer Día',
-          body: notice,
-          onOpen: () => setGuideFocus((f) => ({ tab: 'map', seq: (f?.seq ?? 0) + 1 })),
-        },
-      ]);
-    }
-  }
 
   const actCard = useMemo((): ActCard | undefined => {
     if (!state.actDone && !state.finished) return undefined;
@@ -1266,10 +1260,9 @@ export function DockerDesktop({
               const group = entry && dockerChapter.acts[entry.act]?.title;
               return entry ? [{ ...entry, ...(group ? { group } : {}) }] : [];
             })}
-            // New: unlocked in this act and not opened yet (the Playground has no new ones).
-            isNew={(id) =>
-              !playground && manualEntry(id)?.act === state.act && !noticeSeen(`manual:${id}`)
-            }
+            // New: not opened yet, from any act (jumping to an act marks the earlier ones as
+            // seen). The Playground has no new ones.
+            isNew={(id) => !playground && !noticeSeen(`manual:${id}`)}
             onOpenEntry={(id) => markNoticeSeen(`manual:${id}`)}
             onRestartAct={() => {
               restart();

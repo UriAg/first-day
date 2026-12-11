@@ -30,7 +30,7 @@ import {
 } from './acts/servers';
 import { shown } from './acts/images';
 import type { LumenEvent } from './events';
-import type { MapProgress } from './mapEnvelope';
+import type { MapProgress } from './mapProgress';
 
 const HOME = '/home/dev';
 const BACKUPS = '/srv/backups';

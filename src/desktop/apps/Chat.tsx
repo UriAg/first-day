@@ -19,6 +19,10 @@ export interface ChatConversation {
   messages: ChatMessage[];
   /** The other person is typing. */
   typing?: boolean;
+  /** In a channel: who is typing. */
+  typingName?: string;
+  /** A group conversation: its summary says who wrote the last message. */
+  channel?: boolean;
   unread?: number;
   /** The person's status (channels have none). */
   presence?: 'available' | 'busy' | 'away';
@@ -120,7 +124,15 @@ export function Chat({ me, conversations, onOpenLink, ...props }: ChatProps) {
                   <Avatar initials={c.initials} color={c.color} presence={c.presence} />
                   <span className="chat__summary">
                     <strong>{c.name}</strong>
-                    <span>{c.typing ? 'escribiendo…' : last ? last.text : c.subtitle}</span>
+                    <span>
+                      {c.typing
+                        ? `${c.typingName ? `${c.typingName} está ` : ''}escribiendo…`
+                        : last
+                          ? c.channel
+                            ? `${last.author}: ${last.text}`
+                            : last.text
+                          : c.subtitle}
+                    </span>
                   </span>
                   {unread > 0 && (
                     <span className="chat__unread" aria-label={`${unread} sin leer`}>
@@ -161,7 +173,10 @@ export function Chat({ me, conversations, onOpenLink, ...props }: ChatProps) {
               </Fragment>
             ))}
             {active.typing && (
-              <li className="chat__typing" aria-label={`${active.name} está escribiendo`}>
+              <li
+                className="chat__typing"
+                aria-label={`${active.typingName ?? active.name} está escribiendo`}
+              >
                 <span />
                 <span />
                 <span />
