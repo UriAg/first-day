@@ -87,6 +87,9 @@ describe('M5.1 — Deploy con red', () => {
   it('the question waits for the failure on screen', () => {
     const early = playAll(inProject(), [DEPLOY, { wait: 30_000 }]);
     expect(pending(early)?.open).toBe(false);
+    // Not even asked before the deploy ends.
+    expect(saidSince(early, 0)).not.toContain('¿En qué estado quedó prod?');
+    expect(saidSince(failed(), 0)).toContain('¿En qué estado quedó prod?');
     expect(pending(failed())?.open).toBe(true);
   });
 
@@ -214,6 +217,16 @@ describe('M5.3 — La build que andaba', () => {
     ]);
     expect(said[0]).toMatch(/^Ese es el contenedor de la v1/);
     expect(said).toContain('¿Y la v1 qué tiene?');
+  });
+
+  it('guidance: the variables are the same, the v2 installed today, where to look', () => {
+    const env = after(reach5(M53), ['docker inspect lumen-api']);
+    expect(env.said[0]).toMatch(/^Las variables están bien/);
+    expect(env.said[1]).toMatch(/^La conexión la arma `dbpool-lite`/);
+    const history = after(reach5(M53), ['docker history lumen-api:c5a09f3']);
+    expect(history.said[0]).toMatch(/^Fijate la fila del `node_modules` de la v2/);
+    const idle = after(reach5(M53), [{ wait: 181_000 }]);
+    expect(idle.said.some((t) => t.startsWith('Una pista: además del código'))).toBe(true);
   });
 
   it('question 2 waits for the Dockerfile; guard 7 M5.3 form', () => {

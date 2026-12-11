@@ -624,7 +624,10 @@ const envInside: LumenReaction = {
     lucia(
       'Git lo ignora, así que nadie lo vio nunca. Pero `COPY . .` no le pregunta a git: copia lo que hay en la carpeta.',
     ),
-    nico('¡Uh! Fácil: agrego `RUN rm .env` al final del Dockerfile y listo, ¿no?'),
+    lucia('Le aviso a Nico, que el Dockerfile es suyo.'),
+    nico(
+      'Me contó Lucía lo del `.env` en la imagen 😬 Fácil: agrego `RUN rm .env` al final del Dockerfile y listo, ¿no?',
+    ),
   ],
 };
 
@@ -848,17 +851,17 @@ const challenge: LumenMission = {
   type: 'challenge',
   // Nico pushes `c5a09f3` at M4.2's end: the clone gets it with `git pull`.
   effects: ['git.push-c5a09f3'],
-  trigger: [
-    nico('¡Listo, subido! 🙌'),
-    lucia(
-      'Traelo, construí la imagen con su nombre y apellido y fijate que esté limpia. Después pasame el tag para el deploy de la tarde. Esta vez, sin ayudita 😉',
-    ),
-  ],
+  // The task and the question are one message: Lucía's ask.
+  trigger: [nico('¡Listo, subido! 🙌')],
   goal: 'Construí la imagen con el arreglo de Nico, comprobá que está limpia y pasale el tag a Lucía.',
   questions: [
     {
       id: 'ch4-tag',
-      ask: [lucia('¿Qué tag anoto para el deploy?')],
+      ask: [
+        lucia(
+          'Traelo, construí la imagen con su nombre y apellido y fijate que esté limpia. Esta vez, sin ayudita 😉 Cuando esté, ¿qué tag anoto para el deploy de la tarde?',
+        ),
+      ],
       gate: (ctx) => builtFrom(ctx.world, B_SHA).length > 0 && lookedAtFix(ctx),
       disabledText: 'Vas a poder responder cuando la hayas construido y mirado por dentro.',
       // Correct: the clone's `HEAD` (always `c5a09f3` here: nothing else is pushed in Act 4).

@@ -284,6 +284,22 @@ describe('M4.2 — ¿Qué se metió?', () => {
   });
 });
 
+describe("Nico's line and the challenge's message", () => {
+  it('Nico answers about the .env only after Lucía tells him', () => {
+    const { said } = after(reach4(M42), ['docker run --rm lumen-api:b81e4d7 ls -la /app']);
+    const told = said.indexOf('Le aviso a Nico, que el Dockerfile es suyo.');
+    expect(told).toBeGreaterThan(-1);
+    expect(said[told + 1]).toMatch(/^Me contó Lucía lo del `\.env` en la imagen/);
+  });
+
+  it('the task and the tag question are one message', () => {
+    const { said } = after(reach4(M42), EXPECTED4[M42] ?? []);
+    const asks = said.filter((t) => t.includes('qué tag anoto'));
+    expect(asks).toHaveLength(1);
+    expect(asks[0]).toMatch(/^Traelo, construí la imagen/);
+  });
+});
+
 describe('Act 4 challenge — El arreglo de Nico', () => {
   it('expected path, without hints', () => {
     const play = playAll(reach4(CHALLENGE4), EXPECTED4[CHALLENGE4] ?? []);

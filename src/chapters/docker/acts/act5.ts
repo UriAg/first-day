@@ -449,6 +449,8 @@ const m51: LumenMission = {
     {
       id: 'm51-state',
       ask: [lucia('¿En qué estado quedó prod?')],
+      // Asked once the deploy has ended, not with the instructions (Uri's feedback).
+      askWhen: sawUnhealthy,
       gate: sawUnhealthy,
       disabledText: 'Vas a poder responder cuando sepas cómo terminó el deploy.',
       // The early-rollback branch makes it moot.
@@ -793,6 +795,59 @@ const lookedAtRunning: LumenReaction = {
   say: [lucia('Ese es el contenedor de la v1. La v2 ya no corre: mirala con `docker run --rm`.')],
 };
 
+/** A look at the variables: `docker inspect`, or `env`/`printenv` in a container. */
+const lookedAtEnv = (e: LumenEvent): boolean => {
+  if (e.type === 'shell.line') {
+    return e.place === 'container' && /^\s*(env|printenv)(\s|$)/.test(e.line);
+  }
+  if (e.type !== 'command.executed') return false;
+  const call = dockerCall(e.argv);
+  if (!call) return false;
+  if (call.sub === 'inspect') return true;
+  return (
+    (call.sub === 'exec' || call.sub === 'run') &&
+    call.args.some((a) => a === 'env' || a === 'printenv')
+  );
+};
+
+/** The variables compared, before the versions: they are the same, the library is not. Once. */
+const envSame: LumenReaction = {
+  id: 'm53-env-same',
+  when: (e, ctx) => !fired(ctx, VERSIONS_STEP) && lookedAtEnv(e),
+  say: [
+    lucia(
+      'Las variables están bien: las dos imágenes reciben `DB_HOST=db`. Y aun así la v2 se conecta a `127.0.0.1`. Lo que cambió está entre el código y la base.',
+    ),
+    nico(
+      'La conexión la arma `dbpool-lite`, una librería de npm que baja el `npm install` del build. Yo no la toqué 🤔',
+    ),
+  ],
+};
+
+/** The v2's history seen before the versions: its libraries were installed this morning. */
+const v2InstalledToday: LumenReaction = {
+  id: 'm53-v2-installed-today',
+  holds: (ctx) =>
+    !v2Version(ctx) && ranHistory(ctx, (i) => isBuiltFrom(i, B_SHA), missionStart(ctx)),
+  say: [
+    lucia(
+      'Fijate la fila del `node_modules` de la v2: es de esta mañana. Las librerías se instalaron hoy. ¿Qué versiones quedaron adentro?',
+    ),
+  ],
+};
+
+/** Three minutes without a version seen: where to look. */
+const whereToLook: LumenReaction = {
+  id: 'm53-where-to-look',
+  holds: (ctx) => !v2Version(ctx) && !v1Version(ctx),
+  for: 180_000,
+  say: [
+    lucia(
+      'Una pista: además del código, la imagen trae las librerías que bajó `npm install`. `npm ls` adentro de cada imagen te dice qué versión de cada una tiene.',
+    ),
+  ],
+};
+
 /** The clone's Dockerfile read in this mission, with a line of the build stage on screen. */
 const readBuildStage = (ctx: LumenCtx) =>
   readCloneFile(
@@ -817,7 +872,9 @@ const m53: LumenMission = {
         : '¡Hola! Soy Nico, del equipo de la API 👋 Vi lo de la v2 😬 Pero no entiendo: en mi notebook anda perfecto, y el código es el de la v1 más los cupones.',
     ),
     lucia('El código lo probó Nico. Lo que no probó nadie es esta imagen.'),
-    lucia('Compará la `c5a09f3` con la v1: ¿qué tienen distinto adentro, además del código?'),
+    lucia(
+      'El log dice que se conecta a `127.0.0.1`, aunque le pasamos `DB_HOST=db`. Compará la `c5a09f3` con la v1: ¿qué tienen distinto adentro, además del código?',
+    ),
   ],
   goal: 'Compará la imagen de la v2 con la de la v1 y encontrá qué cambió, además del código.',
   questions: [
@@ -915,7 +972,7 @@ const m53: LumenMission = {
     'Qué versión de cada librería quedó adentro: `docker run --rm lumen-api:c5a09f3 npm ls dbpool-lite` (y lo mismo con `4f2a91c`). Y `docker history` de las dos: en la v1, la fila del `npm install`; en la v2 no está (fue en la primera etapa): mirá cuándo se creó la del `COPY` de `node_modules`.',
     'La v2 tiene `dbpool-lite` 2.4.0 y la v1 la 2.3.1. El `package.json` pide `^2.3.0` (cualquier 2.x desde la 2.3.0) y el lockfile fija la 2.3.1, pero el Dockerfile no copia el lockfile antes del `npm install` (`cat Dockerfile`). En la v1, esa capa es de hace tres semanas (`docker history`): salía de la caché. En la etapa de build de Nico ya no está el `apk add`, así que nada de arriba coincidió con la caché y el install corrió de nuevo, con la 2.4.0 que salió ayer. Respuestas: «Porque su `npm install` salió de la caché» y «Copiar el lockfile e instalar con `npm ci`».',
   ],
-  reactions: [versionsStep, onlyV2Version, lookedAtRunning],
+  reactions: [versionsStep, onlyV2Version, lookedAtRunning, envSame, v2InstalledToday, whereToLook],
   closing: (ctx) => [
     lucia(
       v2BuiltWithoutCache(ctx)

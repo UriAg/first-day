@@ -2377,7 +2377,7 @@ Act 3's conventions apply unless stated here: where a command counts (aliases, I
 
   - `docker run --rm lumen-api:b81e4d7 cat /app/.env` prints the four lines of the clone's `.env` (act4-14's behavior).
   - `docker rmi lumen-api:b81e4d7` → `Untagged: lumen-api:b81e4d7` and `Deleted: sha256:<64-hex>` (act4-20; the digest is the image ID's full form). If another tag points to the same image, only `Untagged:`. If a stopped container of A exists: Act 3's conflict error (`… must be forced) - container <12-hex> is using its referenced image <12-hex>`), exit 1. An untagged build of `b81e4d7` is removed by its ID (`docker rmi <12-hex>`): `Deleted: sha256:<64-hex>`.
-- **State step: the `.env` inside.** When the user looked inside an image built from `b81e4d7` and the listing showed `/app/.env` (or `cat` printed it), Lucía, at once: _"Ahí está: un `.env`. Ese lo dejé yo en agosto, cuando probé la API a mano desde esa carpeta 🤦‍♀️ Tiene la contraseña de la base de producción."_ and, 3 s later: _"Git lo ignora, así que nadie lo vio nunca. Pero `COPY . .` no le pregunta a git: copia lo que hay en la carpeta."_ (Map: the red chip.) Nico: _"¡Uh! Fácil: agrego `RUN rm .env` al final del Dockerfile y listo, ¿no?"_ This was question 1 until iteration 8 (D121): seeing the file is the proof, so it is validated by state.
+- **State step: the `.env` inside.** When the user looked inside an image built from `b81e4d7` and the listing showed `/app/.env` (or `cat` printed it), Lucía, at once: _"Ahí está: un `.env`. Ese lo dejé yo en agosto, cuando probé la API a mano desde esa carpeta 🤦‍♀️ Tiene la contraseña de la base de producción."_ and, 3 s later: _"Git lo ignora, así que nadie lo vio nunca. Pero `COPY . .` no le pregunta a git: copia lo que hay en la carpeta."_ (Map: the red chip.) Lucía: _"Le aviso a Nico, que el Dockerfile es suyo."_ Then Nico, in his conversation: _"Me contó Lucía lo del `.env` en la imagen 😬 Fácil: agrego `RUN rm .env` al final del Dockerfile y listo, ¿no?"_ (Uri's feedback, 2026-12-11: without Lucía's line, Nico answered something nobody had told him.) This was question 1 until iteration 8 (D121): seeing the file is the proof, so it is validated by state.
 - **Question 1** (Lucía) _"Nico propone agregar `RUN rm .env` al final del Dockerfile. ¿Con eso la imagen queda sin el `.env`?"_ — options offered once a `docker history` of an image built from `b81e4d7` ran in this mission (any flags; it is the evidence the answer stands on).
 - **Disabled text:** _"Vas a poder responder cuando hayas mirado las capas de la imagen."_
 
@@ -2424,7 +2424,7 @@ Act 3's conventions apply unless stated here: where a command counts (aliases, I
 
 - **Chat:**
   1. Nico: _"¡Listo, subido! 🙌"_
-  2. Lucía: _"Traelo, construí la imagen con su nombre y apellido y fijate que esté limpia. Después pasame el tag para el deploy de la tarde. Esta vez, sin ayudita 😉"_
+  2. Lucía, one message that is also the question (Uri's feedback, 2026-12-11: the task and the question used to arrive as two messages at once): _"Traelo, construí la imagen con su nombre y apellido y fijate que esté limpia. Esta vez, sin ayudita 😉 Cuando esté, ¿qué tag anoto para el deploy de la tarde?"_
 - **Terminal outputs:**
   - `git pull` (git's layout; `From git.lumen.example:lumen/lumen` and the ref line go to stderr, the rest to stdout; consistent with git, C4-08). Nico's commit adds 8 lines to the Dockerfile and removes 2 (see "The Dockerfiles"), and adds the 4-line `.dockerignore`:
 
@@ -2477,7 +2477,7 @@ Act 3's conventions apply unless stated here: where a command counts (aliases, I
     The context is sent again only in what changed since the morning's build (BuildKit keeps the previous transfer), hence the small `transferring context` (implementation data). Nobody comments on `RUN npm install` running this time; M5.3 comes back to it.
 
   - `docker run --rm lumen-api:c5a09f3 ls -la /app` (act4-19's shape): `total 20`, `.`, `..`, `dist`, `node_modules`, `package.json` (owner `root`; `package.json` keeps its `Nov 18 11:29` mtime). No `.env`.
-- **Question** (Lucía) _"¿Qué tag anoto para el deploy?"_ — options offered once an image _built from `c5a09f3`_ exists **and** the user _looked inside_ it after the trigger. Correct: the clone's `HEAD` short SHA (always `c5a09f3` here). On a correct answer: _"Anotado: `c5a09f3`. Lo deployamos después del almuerzo."_ On a wrong one, a short reply without the answer or the command, and the challenge's conceptual hint: _"El tag es el commit con el que construiste, y esa imagen tiene que estar revisada."_
+- **Question** (Lucía, chat line 2) — options offered once an image _built from `c5a09f3`_ exists **and** the user _looked inside_ it after the trigger. Correct: the clone's `HEAD` short SHA (always `c5a09f3` here). On a correct answer: _"Anotado: `c5a09f3`. Lo deployamos después del almuerzo."_ On a wrong one, a short reply without the answer or the command, and the challenge's conceptual hint: _"El tag es el commit con el que construiste, y esa imagen tiene que estar revisada."_
 - **Disabled text:** _"Vas a poder responder cuando la hayas construido y mirado por dentro."_
 
   | Option           | Lucía's reply when wrong            |
@@ -2687,7 +2687,7 @@ Act 4's conventions, guards 1 to 6 and act-wide reactions apply, with these chan
   - `docker inspect -f '{{json .State.Health}}' lumen-api` (act4-29): `{"Status":"unhealthy","FailingStreak":3,"Log":[…]}` with three entries, 30 s apart; each has `Start`, `End`, `ExitCode` **22** (curl's code for an HTTP error with `-f`) and `Output` with curl's progress meter (the probe runs without a TTY: `  % Total    % Received % Xferd …`) and `curl: (22) The requested URL returned error: 503`.
   - `docker logs lumen-api --tail 20`: the start-up, then `ERROR [Database] connect ECONNREFUSED 127.0.0.1:3306` every 5 s, and `LOG [HTTP] GET /products 500 2ms` lines from the store's visitors.
   - `docker exec lumen-api curl -s localhost:3000/health` → `{"status":"error","database":"down"}`; `docker exec lumen-api printenv DB_HOST` → `db`.
-- **Question** (Lucía) _"¿En qué estado quedó prod?"_ — options offered once the user saw the failure: `container lumen-api is unhealthy` on screen, or `(unhealthy)` for `lumen-api` in a listing, or `unhealthy` in an inspect (`container lumen-migrations exited (0)` and `application not healthy after …` do not count).
+- **Question** (Lucía) _"¿En qué estado quedó prod?"_ — **asked** (and its options offered) once the user saw the failure, not with the trigger's instructions (Uri's feedback, 2026-12-11: it came before the user could do anything): `container lumen-api is unhealthy` on screen, or `(unhealthy)` for `lumen-api` in a listing, or `unhealthy` in an inspect (`container lumen-migrations exited (0)` and `application not healthy after …` do not count).
 - **Disabled text:** _"Vas a poder responder cuando sepas cómo terminó el deploy."_
 
   | Option                                         | Lucía's reply                                                                                                                                             |
@@ -2787,7 +2787,7 @@ Act 4's conventions, guards 1 to 6 and act-wide reactions apply, with these chan
 - **Chat:**
   1. Nico: _"Vi lo de la v2 😬 Pero no entiendo: en mi notebook anda perfecto, y el código es el de la v1 más los cupones."_
   2. Lucía: _"El código lo probó Nico. Lo que no probó nadie es esta imagen."_
-  3. Lucía: _"Compará la `c5a09f3` con la v1: ¿qué tienen distinto adentro, además del código?"_
+  3. Lucía: _"El log dice que se conecta a `127.0.0.1`, aunque le pasamos `DB_HOST=db`. Compará la `c5a09f3` con la v1: ¿qué tienen distinto adentro, además del código?"_ (The symptom first: the variables are right, so the user does not start there.)
 - **Terminal outputs:**
   - `docker run --rm lumen-api:c5a09f3 npm ls dbpool-lite` → `lumen-api@1.0.0 /app` / `` `-- dbpool-lite@2.4.0 `` / blank line (act4-21's ASCII format); on `4f2a91c` → `` `-- dbpool-lite@2.3.1 ``. It runs as `node` in `/app`.
   - `docker history lumen-api:4f2a91c` (act4-12's shape; built Friday 18:05): `CMD`, `EXPOSE 3000/tcp`, `USER node`, `ENV NODE_ENV=production`, `RUN /bin/sh -c npm run build # buildkit`, `COPY src ./src # buildkit`, `COPY tsconfig.json ./ # buildkit`, all `5 days ago`; then `RUN /bin/sh -c npm install # buildkit` (41.2MB), `COPY package.json ./ # buildkit` (12.3kB), `WORKDIR /app` (8.19kB), `RUN /bin/sh -c apk add --no-cache curl # bui…` (5.37MB), all **`3 weeks ago`**; then the base's rows (`7 months ago`).
@@ -2838,6 +2838,10 @@ Act 4's conventions, guards 1 to 6 and act-wide reactions apply, with these chan
   2. _"Qué versión de cada librería quedó adentro: `docker run --rm lumen-api:c5a09f3 npm ls dbpool-lite` (y lo mismo con `4f2a91c`). Y `docker history` de las dos: en la v1, la fila del `npm install`; en la v2 no está (fue en la primera etapa): mirá cuándo se creó la del `COPY` de `node_modules`."_
   3. _"La v2 tiene `dbpool-lite` 2.4.0 y la v1 la 2.3.1. El `package.json` pide `^2.3.0` (cualquier 2.x desde la 2.3.0) y el lockfile fija la 2.3.1, pero el Dockerfile no copia el lockfile antes del `npm install` (`cat Dockerfile`). En la v1, esa capa es de hace tres semanas (`docker history`): salía de la caché. En la etapa de build de Nico ya no está el `apk add`, así que nada de arriba coincidió con la caché y el install corrió de nuevo, con la 2.4.0 que salió ayer. Respuestas: «Porque su `npm install` salió de la caché» y «Copiar el lockfile e instalar con `npm ci`»."_
 - **Reactions:** **looked at the running container:** `docker exec lumen-api npm ls …` (the v1, running). Lucía: _"Ese es el contenedor de la v1. La v2 ya no corre: mirala con `docker run --rm`."_ Once, only before the state step. Act-wide ones; guard 8; guard 7's M5.3 form.
+- **Guidance reactions** (Uri's playtest, 2026-12-11: he compared variables, `inspect`, `history` and the files and did not find the library; a user who does not know npm needs the path narrowed by what they try, not by the answer). Each once, only before the state step:
+  - **Looked at the variables** (`docker inspect` of anything, or `env`/`printenv` in a container or a `run`/`exec`): Lucía: _"Las variables están bien: las dos imágenes reciben `DB_HOST=db`. Y aun así la v2 se conecta a `127.0.0.1`. Lo que cambió está entre el código y la base."_ Nico: _"La conexión la arma `dbpool-lite`, una librería de npm que baja el `npm install` del build. Yo no la toqué 🤔"_
+  - **The v2's history** (a `docker history` of an image built from `c5a09f3` in this mission, no version seen yet): Lucía: _"Fijate la fila del `node_modules` de la v2: es de esta mañana. Las librerías se instalaron hoy. ¿Qué versiones quedaron adentro?"_ (It does not mention the v1's date: that is question 1.)
+  - **Three minutes with no version seen:** Lucía: _"Una pista: además del código, la imagen trae las librerías que bajó `npm install`. `npm ls` adentro de cada imagen te dice qué versión de cada una tiene."_
 - **Manual:** `build-cache-lockfile` — _"La caché y el lockfile"_.
 
 ### Act 5 challenge — "La v2, ahora sí" _(unguided)_

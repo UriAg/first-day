@@ -1012,9 +1012,16 @@ export function DockerDesktop({
   const today = useNow(60_000);
   const conversations = useMemo<ChatConversation[]>(
     () => [
-      // One conversation per person who wrote (Lucía from the start; Caro from Act 2).
-      ...PEOPLE.filter((p) => p.id === LUCIA.id || chat.played.some((m) => m.from === p.id)).map(
-        (person): ChatConversation => {
+      // One conversation per person who wrote (Lucía from the start; Caro from Act 2), the one
+      // with the latest message first, as chat apps sort them.
+      ...PEOPLE.filter((p) => p.id === LUCIA.id || chat.played.some((m) => m.from === p.id))
+        .map((p) => ({
+          p,
+          last: chat.played.findLast((m) => conversationOf(m) === p.id)?.seq ?? -1,
+        }))
+        .sort((a, b) => b.last - a.last)
+        .map(({ p }) => p)
+        .map((person): ChatConversation => {
           const mine = chat.played.filter((m) => conversationOf(m) === person.id);
           const asker = pending?.question.ask[0]?.from ?? LUCIA.id;
           return {
@@ -1043,8 +1050,7 @@ export function DockerDesktop({
             presence: 'available',
             question: asker === person.id ? question : undefined,
           };
-        },
-      ),
+        }),
       {
         id: 'plataforma',
         name: 'Equipo Plataforma',
