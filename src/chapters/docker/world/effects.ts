@@ -69,7 +69,61 @@ export const WORLD_EFFECTS: Record<string, FileEdit> = {
   'compose.recos-8a4c1f9': { path: COMPOSE_PATH, edit: (c) => setRecosImage(c, '8a4c1f9') },
   /** Act 9's challenge trigger: Lucía writes the fixed recos's tag before the image exists. */
   'compose.recos-f2d7a60': { path: COMPOSE_PATH, edit: (c) => setRecosImage(c, 'f2d7a60') },
+  /**
+   * M9.4, after its question: a `mem_limit` for every service and Lucía's comment above
+   * `services:` (section 12, "Lucía's edit"). The worker's is unchanged.
+   */
+  'compose.mem-limits': { path: COMPOSE_PATH, edit: addMemLimits },
 };
+
+/** M9.4's limits, by service (section 12: the sum is 3,200 MiB, the worker's included). */
+export const MEM_LIMITS: Record<string, string> = {
+  web: '128m',
+  api: '512m',
+  worker: '512m',
+  migrations: '256m',
+  recos: '512m',
+  redis: '256m',
+  db: '1g',
+};
+
+/** Lucía's comment, above `services:`. */
+export const MEM_LIMITS_COMMENT =
+  '# Techos de memoria: lo que usa cada uno en su pico, con margen.\n' +
+  '# La suma (3.1 GB) entra holgada en los 8 GB de prod-01.\n';
+
+/**
+ * Each service without a `mem_limit` gets one right after its `restart:` line (section 12: "after
+ * `restart:` or where the file has its resource lines"); the worker keeps its own, where it is.
+ */
+function addMemLimits(content: string): string {
+  const lines = content.split('\n');
+  const limited = new Set<string>();
+  let service: string | undefined;
+  for (const line of lines) {
+    const header = /^ {2}([a-z][\w-]*):$/.exec(line);
+    if (header) service = header[1];
+    else if (/^\S/.test(line)) service = undefined;
+    else if (service && /^ {4}mem_limit:/.test(line)) limited.add(service);
+  }
+  const out: string[] = [];
+  service = undefined;
+  for (const line of lines) {
+    if (/^services:$/.test(line) && !content.includes(MEM_LIMITS_COMMENT)) {
+      out.push(...MEM_LIMITS_COMMENT.trimEnd().split('\n'));
+    }
+    out.push(line);
+    const header = /^ {2}([a-z][\w-]*):$/.exec(line);
+    if (header) service = header[1];
+    else if (/^\S/.test(line)) service = undefined;
+    const limit = service ? MEM_LIMITS[service] : undefined;
+    if (service && limit && !limited.has(service) && /^ {4}restart:/.test(line)) {
+      out.push(`    mem_limit: ${limit}`);
+      limited.add(service);
+    }
+  }
+  return out.join('\n');
+}
 
 /** recos's `image:` line in prod's `compose.yaml`, with another tag. */
 const setRecosImage = (compose: string, tag: string): string =>

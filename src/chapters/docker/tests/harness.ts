@@ -58,6 +58,7 @@ import {
   playground8StagingHost,
   staging8Host,
 } from '../world/act8';
+import { act9Prod, staging9Host } from '../world/act9';
 import { serverFiles } from '../world/files';
 import {
   LAST_LOGIN,
@@ -967,3 +968,74 @@ export const EXPECTED8: Record<string, Action[]> = {
 /** Act 8 positioned at the start of a mission, the previous ones by their expected paths. */
 export const reach8 = (id: string, paths: Record<string, Action[]> = {}): Play =>
   reachIn(startAct8(), EXPECTED8, id, paths);
+
+// --- Act 9 --------------------------------------------------------------------------------------
+
+/** Act 9's workstation: prod-01 (with `sudo`) and staging-01 on Thursday 15:20. */
+export const workstation9 = (): Workstation =>
+  createWorkstation(notebook8(), act9Prod(), PROD_01, lastLoginOf('act9'), NOTEBOOK_ADDRESS, [
+    staging9Host(),
+  ]);
+
+export const startAct9 = (): Play =>
+  withEffects({
+    ws: workstation9(),
+    state: startAct(dockerChapter, { ...createEngine(dockerChapter), transcript: [] }, 9),
+    output: '',
+    exitCode: 0,
+  });
+
+/** The expected path of each Act 9 mission, as the script's hints give it. */
+export const EXPECTED9: Record<string, Action[]> = {
+  'M9.1': [
+    'ssh prod-01',
+    'docker ps',
+    { answer: ['m91-found', 'policy'] },
+    'docker logs lumen-recos --since 1h',
+    "docker inspect -f '{{.RestartCount}} {{.State.OOMKilled}} {{.HostConfig.Memory}}' lumen-recos",
+    { answer: ['m91-why', 'memory-forgotten'] },
+  ],
+  'M9.2': [
+    'sudo journalctl -k | grep -i oom',
+    { answer: ['m92-kernel', 'biggest'] },
+    'free -h',
+    { answer: ['m92-slow', 'one-memory'] },
+  ],
+  'M9.3': [
+    'docker stats --no-stream',
+    { wait: 60_000 },
+    'docker stats --no-stream',
+    { answer: ['m93-again', 'growing'] },
+    'docker update --memory 512m --memory-swap 512m lumen-recos',
+    // The kernel kills it on the spot; Docker brings it back with the limit a moment later.
+    { wait: 3_000 },
+  ],
+  'M9.4': [
+    'docker stats --no-stream',
+    { answer: ['m94-db', '1g'] },
+    'cd /srv/lumen',
+    'docker compose up -d --no-deps web api worker recos',
+    { wait: 6_000 },
+    'docker stats --no-stream',
+  ],
+  'M9.challenge': [
+    'cd /srv/build/lumen',
+    'git pull',
+    'cd recos',
+    'docker build -t lumen-recos:f2d7a60 .',
+    'cd /srv/lumen',
+    'docker compose up -d recos',
+    { wait: 3_000 },
+    'docker stats --no-stream',
+    { wait: 30_000 },
+    'docker stats --no-stream',
+    'sudo journalctl -k | grep -i oom',
+    { answer: ['ch9-recos', 'still'] },
+    { answer: ['ch9-limit', 'keep'] },
+  ],
+  'M9.wiki': [{ answer: ['w16-runbook', 'measure'] }],
+};
+
+/** Act 9 positioned at the start of a mission, the previous ones by their expected paths. */
+export const reach9 = (id: string, paths: Record<string, Action[]> = {}): Play =>
+  reachIn(startAct9(), EXPECTED9, id, paths);

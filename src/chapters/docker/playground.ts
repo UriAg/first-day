@@ -100,7 +100,8 @@ export const dockerPlayground8: DockerPlayground = {
   milestone: 8,
   start: PLAYGROUND8_START,
   initialState: playground8World,
-  manual: MANUAL.map((e) => e.id),
+  // Every entry up to Act 8 (Act 9's come with its own milestone).
+  manual: MANUAL.filter((e) => e.act <= 8).map((e) => e.id),
   // The whole Map: every act's pieces (Acts 6 to 8 included).
   mapLayers: [
     'all',

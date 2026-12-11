@@ -40,6 +40,7 @@ const W4_START = '| Un contenedor queda en `Restarting`';
 const W7_START = '| Deploy de la API |';
 const W8_START = '| Un deploy queda `unhealthy` |';
 const W10_START = '| Backup de la base |';
+const W14_START = '| Disco lleno |';
 
 /** The page's line that starts with `start`, with `from` replaced by `to` (W5 edits a sentence). */
 const editedLine = (start: string, from: string, to: string): string =>
@@ -152,6 +153,20 @@ export const WIKI_EDITS: Record<string, WikiEditDef> = {
     line: '- **Logs:** todo servicio lleva `logging` (`json-file`, `max-size: "10m"`, `max-file: "3"`). Docker no rota solo. `LOG_LEVEL: debug` en prod, solo un rato y avisando.',
     mode: 'after',
   },
+  // Act 9's close (section 12, "Act close: the Wiki update"). W17 is Lucía's: "Convenciones", a
+  // new last bullet (after W15's, or the secrets line on a page without it).
+  'wiki.w17': {
+    anchor: ['- **Logs:**', '- **Configuración y secretos:**'],
+    line: '- **Memoria:** todo servicio lleva `mem_limit` en el `compose.yaml`: lo que usa en su pico, con margen. La suma de los techos tiene que entrar holgada en la memoria del server (prod-01: 8 GB). Cambiarle el techo a la base o a redis las recrea: eso va de noche, con backup antes.',
+    mode: 'after',
+  },
+  // "A new runbook row (at the table's end)" (D151). The pipe inside the code is escaped, as a
+  // Markdown table needs it.
+  'wiki.w16': {
+    anchor: [W14_START, W10_START, W8_START, W7_START, W4_START, MAILS],
+    line: '| La tienda se arrastra, o un contenedor se reinició solo | Medí: `free -h` y `docker stats --no-stream` dos veces, un rato entre una y otra: ¿alguien crece sin parar? Si algo murió, el log del kernel dice quién y por qué: `sudo journalctl -k \\| grep -i oom` (`Out of memory`: el server entero; `Memory cgroup out of memory`: el techo del contenedor). Para contener: techo en caliente con `docker update --memory … --memory-swap …`, y después en el `compose.yaml`. |',
+    mode: 'after',
+  },
 };
 
 export const WIKI_EFFECTS = Object.keys(WIKI_EDITS);
@@ -166,19 +181,19 @@ export const MVP_WIKI_EFFECTS = ['wiki.w1', 'wiki.w2', 'wiki.w3', 'wiki.w4'];
  */
 const CLOSES: { before: string[]; effects: string[]; at: number }[] = [
   {
-    before: ['act4', 'act5', 'act6', 'act7', 'act8'],
+    before: ['act4', 'act5', 'act6', 'act7', 'act8', 'act9'],
     effects: MVP_WIKI_EFFECTS,
     at: Date.UTC(2025, 11, 10, 9, 30),
   },
   {
-    before: ['act6', 'act7', 'act8'],
+    before: ['act6', 'act7', 'act8', 'act9'],
     effects: ['wiki.w5', 'wiki.w6', 'wiki.w7', 'wiki.w8'],
     at: Date.UTC(2025, 11, 11, 15, 30),
   },
   // Act 6's close. script gap: its time is not given; Act 7 shows "Última edición: hace 3 días"
   // on Monday 09:40, which takes 72 hours: Friday 09:40.
   {
-    before: ['act7', 'act8'],
+    before: ['act7', 'act8', 'act9'],
     effects: ['wiki.w9', 'wiki.w11', 'wiki.w10'],
     at: Date.UTC(2025, 11, 12, 9, 40),
   },
@@ -186,17 +201,27 @@ const CLOSES: { before: string[]; effects: string[]; at: number }[] = [
   // Act 7 starts on Monday 09:40, so its close is less than 48 hours before: Monday 10:25, the
   // canonical end of its challenge and Wiki close ("hace 1 día" by the page's own count).
   {
-    before: ['act8'],
+    before: ['act8', 'act9'],
     effects: ['wiki.w12', 'wiki.w12-project', 'wiki.w12-recos'],
     at: Date.UTC(2025, 11, 15, 10, 25),
+  },
+  // Act 8's close. script gap: its time is not given; Act 9 shows "Última edición: hace 1 día"
+  // on Thursday 15:20. Wednesday 10:00, the canonical end of Act 8 (its Playground's start).
+  {
+    before: ['act9'],
+    effects: ['wiki.w13', 'wiki.w14', 'wiki.w15'],
+    at: Date.UTC(2025, 11, 17, 10, 0),
   },
 ];
 
 /** Act 7's close: the user's rule 3 and Lucía's two lines, together (section 10, W12). */
 export const W12_EFFECTS = ['wiki.w12', 'wiki.w12-project', 'wiki.w12-recos'];
 
+/** Act 9's close (W16–W17): not on the page before it. */
+export const ACT9_WIKI_EFFECTS = ['wiki.w16', 'wiki.w17'];
+
 /** Every edit up to Act 8's close: the page as the Playground after Act 8 keeps it (W1–W15). */
-export const ALL_WIKI_EFFECTS = WIKI_EFFECTS;
+export const ALL_WIKI_EFFECTS = WIKI_EFFECTS.filter((e) => !ACT9_WIKI_EFFECTS.includes(e));
 
 export const canonicalWikiEdits = (actId: string): WikiEdit[] =>
   CLOSES.filter((c) => c.before.includes(actId)).flatMap((c) =>
