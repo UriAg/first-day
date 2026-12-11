@@ -816,10 +816,7 @@ const envSame: LumenReaction = {
   when: (e, ctx) => !fired(ctx, VERSIONS_STEP) && lookedAtEnv(e),
   say: [
     lucia(
-      'Las variables están bien: las dos imágenes reciben `DB_HOST=db`. Y aun así la v2 se conecta a `127.0.0.1`. Lo que cambió está entre el código y la base.',
-    ),
-    nico(
-      'La conexión la arma `dbpool-lite`, una librería de npm que baja el `npm install` del build. Yo no la toqué 🤔',
+      'Las variables están bien: las dos versiones reciben `DB_HOST=db` del mismo `.env`. El valor llega; lo que cambió es qué hace `dbpool-lite` con él.',
     ),
   ],
 };
@@ -843,7 +840,7 @@ const whereToLook: LumenReaction = {
   for: 180_000,
   say: [
     lucia(
-      'Una pista: además del código, la imagen trae las librerías que bajó `npm install`. `npm ls` adentro de cada imagen te dice qué versión de cada una tiene.',
+      'Una pista: `npm ls dbpool-lite` adentro de una imagen te dice qué versión trae. Para una imagen que no está corriendo: `docker run --rm <imagen> npm ls dbpool-lite`.',
     ),
   ],
 };
@@ -873,10 +870,16 @@ const m53: LumenMission = {
     ),
     lucia('El código lo probó Nico. Lo que no probó nadie es esta imagen.'),
     lucia(
-      'El log dice que se conecta a `127.0.0.1`, aunque le pasamos `DB_HOST=db`. Compará la `c5a09f3` con la v1: ¿qué tienen distinto adentro, además del código?',
+      'El log dice que se conecta a `127.0.0.1`, aunque le pasamos `DB_HOST=db`. Nico, ¿quién usa esa variable?',
+    ),
+    nico(
+      'La conexión la arma `dbpool-lite`, una librería de npm: le pasamos `DB_HOST` como `host`. Esa parte del código es igual que en la v1 🤔',
+    ),
+    lucia(
+      'Mismo código y misma variable, y la v2 hace otra cosa. El código no es lo único que va en la imagen: también van las librerías que baja `npm install`. ¿Las dos imágenes tienen la misma `dbpool-lite`?',
     ),
   ],
-  goal: 'Compará la imagen de la v2 con la de la v1 y encontrá qué cambió, además del código.',
+  goal: 'Fijate qué versión de `dbpool-lite` trae cada imagen y encontrá por qué la v2 trae otra.',
   questions: [
     {
       id: 'm53-why-v1',
@@ -968,7 +971,7 @@ const m53: LumenMission = {
     },
   ],
   hints: [
-    'Mismo código, otra imagen. Pensá en todo lo que el build pone en la imagen además de tu código, y en qué pasos corrieron de nuevo esta vez.',
+    'Mismo código y misma variable: lo distinto está en la librería que arma la conexión. ¿Qué versión de `dbpool-lite` hay adentro de cada imagen?',
     'Qué versión de cada librería quedó adentro: `docker run --rm lumen-api:c5a09f3 npm ls dbpool-lite` (y lo mismo con `4f2a91c`). Y `docker history` de las dos: en la v1, la fila del `npm install`; en la v2 no está (fue en la primera etapa): mirá cuándo se creó la del `COPY` de `node_modules`.',
     'La v2 tiene `dbpool-lite` 2.4.0 y la v1 la 2.3.1. El `package.json` pide `^2.3.0` (cualquier 2.x desde la 2.3.0) y el lockfile fija la 2.3.1, pero el Dockerfile no copia el lockfile antes del `npm install` (`cat Dockerfile`). En la v1, esa capa es de hace tres semanas (`docker history`): salía de la caché. En la etapa de build de Nico ya no está el `apk add`, así que nada de arriba coincidió con la caché y el install corrió de nuevo, con la 2.4.0 que salió ayer. Respuestas: «Porque su `npm install` salió de la caché» y «Copiar el lockfile e instalar con `npm ci`».',
   ],

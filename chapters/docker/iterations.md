@@ -659,3 +659,9 @@ D166–D187 in the script (section 12, at the end of Act 9). The main ones:
   - The API sees `ECONNRESET`/`ECONNREFUSED` while recos restarts, never `ENOTFOUND`.
 - **Decision:** the OOM blocks are now printed whole, as captured. That replaces the "headers only" simplification: finding the three lines that matter among about 90 is what reading a real OOM is.
 - **Pending:** none from the captures. Act 9's implementation (P9-1…P9-15) waits for its block. The Mem-Info and counter values for 8 GB are implementation data.
+
+### Act 5 M5.3: how a developer finds the library (2026-12-11, D194)
+
+- **Input:** Uri said he would never have thought of going into both images and checking dependencies one by one, and asked whether that is how it is done in practice (he flagged he has never done it, so the call is ours).
+- **Decision:** the comparison stays, since checking a library's version where it works and where it fails is the real move. What changed is how the user gets there: by following the variable the way a developer would. Lucía asks who uses `DB_HOST`, Nico says `dbpool-lite` and that the code is the same, and Lucía asks whether both images have the same library. The variables reaction no longer repeats Nico, and the three-minute hint gives the command. Comparing the whole `npm ls` of both images is listed as an alternative path.
+- **Code:** `act5.ts` (opening, goal, hint 1, two reactions) and a new scenario test for the opening.

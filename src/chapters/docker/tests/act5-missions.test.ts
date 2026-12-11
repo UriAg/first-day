@@ -219,14 +219,24 @@ describe('M5.3 — La build que andaba', () => {
     expect(said).toContain('¿Y la v1 qué tiene?');
   });
 
+  it('the opening follows the variable to the library that uses it', () => {
+    const said = saidSince(reach5(M53), 0);
+    const at = said.findIndex((t) => t.endsWith('Nico, ¿quién usa esa variable?'));
+    const lines = said.slice(at, at + 3);
+    expect(lines[0]).toMatch(/Nico, ¿quién usa esa variable\?$/);
+    expect(lines[1]).toMatch(/^La conexión la arma `dbpool-lite`/);
+    expect(lines[2]).toMatch(/¿Las dos imágenes tienen la misma `dbpool-lite`\?$/);
+  });
+
   it('guidance: the variables are the same, the v2 installed today, where to look', () => {
     const env = after(reach5(M53), ['docker inspect lumen-api']);
-    expect(env.said[0]).toMatch(/^Las variables están bien/);
-    expect(env.said[1]).toMatch(/^La conexión la arma `dbpool-lite`/);
+    expect(env.said).toEqual([
+      'Las variables están bien: las dos versiones reciben `DB_HOST=db` del mismo `.env`. El valor llega; lo que cambió es qué hace `dbpool-lite` con él.',
+    ]);
     const history = after(reach5(M53), ['docker history lumen-api:c5a09f3']);
     expect(history.said[0]).toMatch(/^Fijate la fila del `node_modules` de la v2/);
     const idle = after(reach5(M53), [{ wait: 181_000 }]);
-    expect(idle.said.some((t) => t.startsWith('Una pista: además del código'))).toBe(true);
+    expect(idle.said.some((t) => t.startsWith('Una pista: `npm ls dbpool-lite`'))).toBe(true);
   });
 
   it('question 2 waits for the Dockerfile; guard 7 M5.3 form', () => {
