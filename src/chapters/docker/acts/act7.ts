@@ -920,7 +920,7 @@ const m72: LumenMission = {
         },
         {
           id: 'server',
-          text: '`http://prod-01:4000`',
+          text: '`http://prod-01.lumen.example:4000`',
           reply: [
             lucia(
               'Eso es el server visto desde afuera, y recos no publica ningún puerto (`4000/tcp`, sin flechita). Entre contenedores no hace falta salir.',

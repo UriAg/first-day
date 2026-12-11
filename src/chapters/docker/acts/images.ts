@@ -279,6 +279,8 @@ export function buildCall(argv: string[]): BuildCall | null {
   if (rest[0] === 'buildx' || rest[0] === 'image') rest = rest.slice(1);
   if (rest[0] !== 'build' && rest[0] !== 'b') return null;
   const args = rest.slice(1);
+  // `docker build -h` prints the help and builds nothing.
+  if (args.some((a) => a === '-h' || a === '--help')) return null;
   const out: BuildCall = { tags: [], noCache: false };
   for (let i = 0; i < args.length; i++) {
     const a = args[i] ?? '';

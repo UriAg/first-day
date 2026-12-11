@@ -552,7 +552,7 @@ export const EXPECTED3: Record<string, Action[]> = {
     { answer: ['m35-who', 'lumen-web'] },
     'docker rm status',
     'docker run -d --name status -p 8080:80 nginx',
-    { visit: 'http://prod-01:8080' },
+    { visit: 'http://prod-01.lumen.example:8080' },
     'docker rm -f status',
   ],
   'M3.challenge': [

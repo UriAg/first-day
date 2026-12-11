@@ -565,8 +565,14 @@ Open questions for Uri (not implemented): an act about a container without memor
 ## Polish — Uri's feedback on round 3 (2026-12-10)
 
 - **The Map's comparison cards are gone, in every act** (Acts 2, 3, 5 and 8). Uri: the explanation belongs in the Manual, which already gives it. The Map keeps what the user sees happen: the restart pulse, the recreation, the API's red badge. The `restart-vs-recreate` entry now says how to check it by hand: `printenv` in the container against `grep` in the `.env`, and CREATED in `docker ps`.
-- **The server's address in the Browser is `http://prod-01:8080`.** Uri: the store is `lumen.example`; the container has no domain, only a port on the server. It resolves because the office network gives the notebook the search domain `lumen.example` (its `/etc/resolv.conf`), not because of the ssh alias, which the browser never reads. The full name still works. Lucía's lines and the Manual use the short name. The reaction «`prod-01` es un alias…» is gone: it is no longer true.
+- **The server's address in the Browser.** Uri asked for `http://prod-01:8080`, then asked whether the full name was right. It was, and it is the safer one: it works from any network, while the short name works only thanks to the notebook's search domain (`/etc/resolv.conf`), never thanks to the ssh alias. So Lucía gives `http://prod-01.lumen.example:8080` again, the short name is accepted, and the Manual's `publishing-ports` entry explains name vs IP and why the short name works here. The reaction «`prod-01` es un alias…» stays gone: it is no longer true.
 - **`--help` explains the flags.** Instead of «en este escenario podés usar -d, --name…», every simulated command answers `--help` in Docker's format: the real usage line, description, aliases and option texts, only the options that work here, then a `simulador:` line saying the help is trimmed. The texts are the CLI reference's, in English, as Docker prints them.
 - **Decided with Uri:** no per-act command intro or dictionary. `docker --help` and each command's `--help` already list the commands, and now the flags too.
 
 Pending: the act about a container without memory limits that saturates the server.
+
+### Uri's feedback on the follow-up (2026-12-10)
+
+- **Act 3, the runbook question:** the right answer named only `update --restart=no`, but M3.3 accepts `docker stop` too. It now reads «cortar el loop con `docker stop` o `update --restart=no`», and Lucía's reply says the difference. The wiki row follows.
+- **Act 4, «¡Bien! … ¿por qué el commit y no `latest`?»:** asked only once the image with its commit tag exists (`askWhen`).
+- **Bug:** `docker build -h` fired «La construiste, pero sin nombre». A help request is no longer a build for any reaction. The help itself is buildx's, in the new format.

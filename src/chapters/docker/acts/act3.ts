@@ -980,7 +980,7 @@ const m35: LumenMission = {
       'Arranquemos por lo básico: levantá un nginx a mano con `docker run`, llamalo `status`, publicalo en el 80, que es por donde entran los clientes, y miralo desde el navegador.',
     ),
     lucia(
-      'En el navegador, el server es `http://prod-01`: la red de la oficina completa `prod-01` con `.lumen.example`, el mismo nombre al que apunta tu `~/.ssh/config`. `lumen.example` a secas es la tienda, no el server.',
+      'En el navegador, el server es `http://prod-01.lumen.example`: el nombre completo de `prod-01`, el que figura como `HostName` en tu `~/.ssh/config`. `lumen.example` a secas es la tienda, no el server.',
     ),
   ],
   goal: 'Levantá un nginx de prueba con `docker run`, miralo desde el navegador y después borralo.',
@@ -1003,7 +1003,7 @@ const m35: LumenMission = {
           correct: true,
           reply: [
             lucia(
-              'Eso: `0.0.0.0:80->80/tcp` es `lumen-web`, la puerta de entrada. Cada contenedor puede escuchar en su propio 80, pero el 80 del server es uno solo. Para la prueba usá otro puerto del server, el 8080, y miralo en `http://prod-01:8080`.',
+              'Eso: `0.0.0.0:80->80/tcp` es `lumen-web`, la puerta de entrada. Cada contenedor puede escuchar en su propio 80, pero el 80 del server es uno solo. Para la prueba usá otro puerto del server, el 8080, y miralo en `http://prod-01.lumen.example:8080`.',
             ),
           ],
         },
@@ -1067,8 +1067,8 @@ const m35: LumenMission = {
   ],
   hints: [
     'Un contenedor suelto se crea con una imagen y algunas opciones: cómo se llama y qué puerto del server conecta con cuál del contenedor. Si algo falla, el mensaje dice qué.',
-    '`docker run -d --name status -p 8080:80 nginx`: el de la izquierda es el puerto del server; el de la derecha, el del contenedor. Miralo en `http://prod-01:8080`. Si un intento anterior falló, `docker ps -a` muestra lo que quedó.',
-    'El 80 del server ya lo tiene `lumen-web` (`0.0.0.0:80->80/tcp` en `docker ps`): por eso `-p 80:80` falla con `port is already allocated`. Aun así, el contenedor quedó creado (`Created`) con el nombre `status`: borralo con `docker rm status` y corré `docker run -d --name status -p 8080:80 nginx`. En el navegador, `http://prod-01:8080` muestra «Welcome to nginx!» (y `docker logs status` muestra el pedido con un `200 896`). Al final, `docker rm -f status`.',
+    '`docker run -d --name status -p 8080:80 nginx`: el de la izquierda es el puerto del server; el de la derecha, el del contenedor. Miralo en `http://prod-01.lumen.example:8080`. Si un intento anterior falló, `docker ps -a` muestra lo que quedó.',
+    'El 80 del server ya lo tiene `lumen-web` (`0.0.0.0:80->80/tcp` en `docker ps`): por eso `-p 80:80` falla con `port is already allocated`. Aun así, el contenedor quedó creado (`Created`) con el nombre `status`: borralo con `docker rm status` y corré `docker run -d --name status -p 8080:80 nginx`. En el navegador, `http://prod-01.lumen.example:8080` muestra «Welcome to nginx!» (y `docker logs status` muestra el pedido con un `200 896`). Al final, `docker rm -f status`.',
   ],
   reactions: [
     {
@@ -1137,7 +1137,7 @@ const m35: LumenMission = {
         /lumen\.example:\d+/i.test(e.type === 'browser.visit' ? e.url : ''),
       say: [
         lucia(
-          '`lumen.example` es la dirección de la tienda, no la del server. El contenedor corre en el server: `http://prod-01` y el puerto.',
+          '`lumen.example` es la dirección de la tienda, no la del server. El contenedor corre en el server: `http://prod-01.lumen.example` y el puerto.',
         ),
       ],
     },
@@ -1146,7 +1146,7 @@ const m35: LumenMission = {
       when: (e) => visited(e, ['localhost', '127.0.0.1']),
       say: [
         lucia(
-          'Ojo: `localhost` en tu navegador es tu notebook, y el contenedor corre en el server. Probá con `prod-01`.',
+          'Ojo: `localhost` en tu navegador es tu notebook, y el contenedor corre en el server. Probá con `prod-01.lumen.example`.',
         ),
       ],
     },
@@ -1454,12 +1454,12 @@ const wikiClose: LumenMission = {
       options: [
         {
           id: 'look-then-cut',
-          text: 'Mirar logs y ficha; cortar con `update --restart=no`',
+          text: 'Mirar logs y ficha; cortar el loop con `docker stop` o `update --restart=no`',
           correct: true,
           effects: ['wiki.w4'],
           reply: [
             lucia(
-              'Eso. Mirá, entendé, cortá, arreglá. Y el arreglo, en el archivo: `update` no toca variables, puertos ni imagen, y se pierde al recrear.',
+              'Eso. Mirá, entendé, cortá, arreglá. `stop` lo frena ya; `update --restart=no` además cambia la política, así nadie revive el loop con un `start`. Y el arreglo, en el archivo: `update` no toca variables, puertos ni imagen, y se pierde al recrear.',
             ),
           ],
         },
