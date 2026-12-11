@@ -632,3 +632,14 @@ D166–D187 in the script (section 12, at the end of Act 9). The main ones:
 - **Q9-3** A fourth Playground milestone at Act 9's end, or move the third one there?
 - **Q9-4** Recreate `lumen-db` in the afternoon in M9.4 (a few seconds without checkouts), or leave the database's and Redis's limits for the night?
 - **Q9-5** Is "optimize" Nico's code fix (D171), or should the user size more of the limits than the database's (D178)?
+
+### Uri's answers on Act 9 and feedback on Acts 4–5 (2026-12-11)
+
+- **Act 9:** Uri approved it as Act 9, after Act 8 (D188), with recos as the victim (D189). He left the Playground to us: a fourth milestone, so Act 8's saved milestone stays valid (D190).
+- **The database at night (D191):** Uri: the real practice would be to never stop, but if that is complex, leave it for the night. Keeping a single database instance up while recreating it needs replication, not only nginx changes. So Lucía writes every `mem_limit` in the file, and the user applies only the stateless ones with `docker compose up -d --no-deps web api worker recos`. Without `--no-deps`, a named `up -d` would still recreate db and redis as changed dependencies; a new guard stops that and teaches the flag. The database and Redis get their limits tonight, with a backup first.
+- **More sizing decisions (D192):** Uri: only if they fit naturally. None does, so the database's number stays the user's only sizing call.
+- **Act 4:** Lucía tells Nico about the `.env` before he answers it. The challenge's task and its tag question are one message.
+- **Charla:** conversations sort by their latest message, so a chat with new messages moves to the top.
+- **Act 5:**
+  - M5.1 asks «¿En qué estado quedó prod?» only once the deploy ended.
+  - M5.3: Uri compared variables, `inspect`, `history` and files and did not find the cause: a library version (`dbpool-lite`) that npm installed fresh. Lucía's opening now gives the symptom (`127.0.0.1` although `DB_HOST=db`), and three reactions narrow the path by what the user tries: variables (they are the same; Nico names the library), the v2's history (the libraries were installed today), and three minutes with no version seen (`npm ls` inside each image).
