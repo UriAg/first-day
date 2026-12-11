@@ -75,7 +75,7 @@ export const dockerPlayground5: DockerPlayground = {
   start: PLAYGROUND5_START,
   initialState: playground5World,
   manual: MANUAL.filter((e) => e.act <= 5).map((e) => e.id),
-  // Acts 4 and 5's pieces too: the build bench, layer stacks, tag chips, the version envelope.
+  // Acts 4 and 5's pieces too: the build bench, layer stacks, tag chips.
   mapLayers: ['all', 'env-file', 'act3', 'resources', 'images', 'act5', 'deploy'],
   effects: WIKI_EFFECTS.filter((e) => /^wiki\.w[1-8]$/.test(e)),
   notices: [PLAYGROUND5_INTRO, PLAYGROUND5_IDEAS],

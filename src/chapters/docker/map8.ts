@@ -9,8 +9,6 @@
  *   `df` counts it, nobody can see it. The free part shrinks live.
  * - Log badges on each box whose log was measured, red while it is big; after M8.2
  *   (`act8-logs`), "rota · 10m × 3" on the boxes that rotate.
- * - The envelopes of the four services Lucía edits (M8.2): what runs against what an `up -d`
- *   would start (`LOG_LEVEL`, `logging`), red until the recreation.
  * - The build-cache block on the bench, from `system df` or a `builder prune`; it shrinks.
  * - Rollback pins on the images the convention keeps, after M8.3 (`act8-pins`).
  * - The orphan cylinder, once listed, fades when it is removed.
@@ -26,24 +24,13 @@ import {
   type Container,
   type DockerWorld,
 } from '../../simulators/docker';
-import type {
-  MapEnvelope,
-  MapEnvelopeRow,
-  MapFrame,
-  MapGauge,
-  MapGaugeSegment,
-  MapNode,
-} from '../../engine';
+import type { MapFrame, MapGauge, MapGaugeSegment, MapNode } from '../../engine';
 import { KEEP_SET, gb, orphanOf, rotates } from './acts/act8';
-import { readFile } from './world/effects';
-import type { VirtualFS } from '../../simulators/shell';
 import type { LumenEvent } from './events';
-import type { MapProgress } from './mapEnvelope';
+import type { MapProgress } from './mapProgress';
 
-const COMPOSE = '/srv/lumen/compose.yaml';
 const COLUMN = 206;
 const ROW = { volumes: 420 };
-const SERVICES = ['api', 'worker', 'web', 'recos'];
 /** Above this a log is the problem (the API's on debug: gigabytes). */
 const BIG_LOG = 1e9;
 const DATA_IMAGES = ['mysql:8.0', 'redis:7.2'];
@@ -53,7 +40,6 @@ export interface Act8Input {
   /** This host's events (`eventsOn`). */
   events: readonly LumenEvent[];
   layers: ReadonlySet<string>;
-  fs: VirtualFS;
   progress?: MapProgress;
 }
 
@@ -114,41 +100,14 @@ export function diskGauge({
   };
 }
 
-/** The block of a service in a compose file (its indented lines). */
-function serviceBlock(content: string, service: string): string {
-  const lines = content.split('\n');
-  const start = lines.findIndex((l) => l === `  ${service}:`);
-  if (start < 0) return '';
-  const end = lines.findIndex((l, i) => i > start && /^ {0,2}\S/.test(l));
-  return lines.slice(start + 1, end < 0 ? undefined : end).join('\n');
-}
-
 const rotationText = (size?: string, files?: string) =>
   size ? `${size} × ${files ?? '1'}` : 'sin límite';
 
-function envelopeRows(c: Container, block: string, withLevel: boolean): MapEnvelopeRow[] {
-  const rows: MapEnvelopeRow[] = [];
-  if (withLevel) {
-    const running = c.config.env.find((e) => e.startsWith('LOG_LEVEL='))?.slice(10) ?? '—';
-    const file = /^ {6}LOG_LEVEL:\s*["']?([^"'\s]+)/m.exec(block)?.[1] ?? '—';
-    rows.push({ name: 'LOG_LEVEL', left: running, right: file, differs: running !== file });
-  }
-  const options = c.config.logConfig?.config ?? {};
-  const running = rotationText(options['max-size'], options['max-file']);
-  const size = /max-size:\s*["']?(\w+)/.exec(block)?.[1];
-  const files = /max-file:\s*["']?(\d+)/.exec(block)?.[1];
-  const file = rotationText(size, files);
-  rows.push({ name: 'logging', left: running, right: file, differs: running !== file });
-  return rows;
-}
-
 export function act8Pieces(
-  { world, events, layers, fs, progress }: Act8Input,
+  { world, events, layers, progress }: Act8Input,
   nodes: MapNode[],
   frames: MapFrame[],
-): MapEnvelope[] {
-  const byName = (name: string) => world.containers.find((c) => c.name === name);
-
+): void {
   // --- Log badges: the measured logs, and rotation after M8.2 ---
   const measured = new Set(events.flatMap((e) => (e.type === 'disk.log-measured' ? [e.id] : [])));
   for (const c of world.containers) {
@@ -178,28 +137,6 @@ export function act8Pieces(
       badges.push({ icon: text, label: 'el log rota: no crece sin límite', tone: 'ok' });
     }
     if (badges.length) node.badges = badges;
-  }
-
-  // --- The envelopes of Lucía's edit (M8.2) ---
-  const envelopes: MapEnvelope[] = [];
-  const compose = readFile(fs, COMPOSE);
-  if (compose !== undefined && /max-size:/.test(compose)) {
-    for (const service of SERVICES) {
-      const c = byName(`lumen-${service}`);
-      if (!c || !nodes.some((n) => n.id === c.name)) continue;
-      const rows = envelopeRows(c, serviceBlock(compose, service), service === 'api');
-      const differs = rows.some((r) => r.differs);
-      envelopes.push({
-        node: c.name,
-        title: `Configuración de \`${c.name}\``,
-        columns: ['Lo que corre', 'Lo que levantaría un `up -d`'],
-        rows,
-        ...(differs
-          ? { caption: 'El `compose.yaml` cambió; el contenedor, no: hasta que se recree.' }
-          : {}),
-        open: differs,
-      });
-    }
   }
 
   // --- The build cache on the bench ---
@@ -261,6 +198,4 @@ export function act8Pieces(
       y: ROW.volumes,
     });
   }
-
-  return envelopes;
 }

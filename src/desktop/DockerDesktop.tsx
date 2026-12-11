@@ -31,13 +31,7 @@ import { eventsOn, hostsReached } from '../chapters/docker/map6';
 import { applyStagingEffect, isStagingEffect, stagingFor } from '../chapters/docker/world/act6';
 import { prodSudoer } from '../chapters/docker/world/act8';
 import { baseDirs, baseFiles, baseMeta, serverFiles } from '../chapters/docker/world/files';
-import {
-  applyEffect,
-  applyWorldEffect,
-  COMPOSE_PATH,
-  ENV_PATH,
-  readFile,
-} from '../chapters/docker/world/effects';
+import { applyEffect, applyWorldEffect } from '../chapters/docker/world/effects';
 import { createFS, type VirtualFS } from '../simulators/shell';
 import { clearJump, jumpedTo } from './jumpToAct';
 import {
@@ -67,7 +61,6 @@ import {
   revealed,
   shownHints,
   type Entry,
-  type MapModel,
 } from '../engine';
 import { SystemMap } from '../visualizations';
 import type { DockerWorld } from '../simulators/docker';
@@ -180,16 +173,6 @@ const STEP_APP: Record<string, string> = {
 /** "dev@prod-01:~$ " → "dev@prod-01: ~", like the title of a real terminal emulator. */
 const titleFromPrompt = (prompt: string) => prompt.replace(/\$ $/, '').replace(':', ': ');
 
-/** `/srv/lumen/.env` and `compose.yaml` as they are on the server's disk, for the Map's envelopes. */
-function envFileOf(files: VirtualFS): { envFile?: string; composeFile?: string } {
-  const env = readFile(files, ENV_PATH);
-  const compose = readFile(files, COMPOSE_PATH);
-  return {
-    ...(env === undefined ? {} : { envFile: env }),
-    ...(compose === undefined ? {} : { composeFile: compose }),
-  };
-}
-
 /** The server's disk at the start of an act. */
 function filesOf(actId: string): VirtualFS {
   const { files, dirs, meta } = serverFiles(actId);
@@ -239,11 +222,6 @@ function lastActStart(transcript: readonly Entry[]): number {
   let seq = 0;
   for (const entry of transcript) if (entry.kind === 'act.completed') seq = entry.seq;
   return seq;
-}
-
-/** The pulse of every envelope, as one comparable string (`node:pulse,…`). */
-function pulsesOf(model: MapModel): string {
-  return (model.envelopes ?? []).map((e) => `${e.node}:${e.pulse ?? 0}`).join(',');
 }
 
 /** The order number in a successful checkout's body (`{"order": 1043, …}`). */
@@ -1113,7 +1091,6 @@ export function DockerDesktop({
         events: state.events,
         layers,
         progress: state,
-        ...envFileOf(server.files),
         fs: server.files,
       });
     }
@@ -1134,34 +1111,11 @@ export function DockerDesktop({
       events,
       layers,
       progress: state,
-      ...envFileOf(server.files),
       fs: server.files,
     });
     // `world` changes on every tick (meters, the restart loop): the Map follows it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [server, staging, state, playground, world, mapHost]);
-
-  // An envelope that pulses with a notice: Primer Día points at the Map, outside the story.
-  const [seenPulses, setSeenPulses] = useState(() => pulsesOf(mapModel));
-  const pulses = pulsesOf(mapModel);
-  if (pulses !== seenPulses) {
-    setSeenPulses(pulses);
-    for (const envelope of mapModel.envelopes ?? []) {
-      if (!envelope.notice || envelope.pulse === undefined) continue;
-      if (seenPulses.split(',').includes(`${envelope.node}:${envelope.pulse}`)) continue;
-      const notice = envelope.notice;
-      setNotifications((prev) => [
-        ...prev.filter((n) => !n.id.startsWith(`envelope-${envelope.node}-`)),
-        {
-          id: `envelope-${envelope.node}-${envelope.pulse}`,
-          appId: GUIDE_ID,
-          title: 'Primer Día',
-          body: notice,
-          onOpen: () => focusGuide('map'),
-        },
-      ]);
-    }
-  }
 
   const actCard = useMemo((): ActCard | undefined => {
     if (!state.actDone && !state.finished) return undefined;

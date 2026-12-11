@@ -14,6 +14,7 @@
  *   build cache; `-a` all unused images and all the cache; `--volumes` anonymous unused volumes.
  * - Every prune asks first unless `-f`; anything but `y`/`Y` leaves everything (exit 0).
  */
+import { groupHelp } from './help';
 import { simulatorMessage } from '../shell';
 import { flagBool, flagValues, type CommandSpec } from './args';
 import { manifestDigest } from './build';
@@ -553,8 +554,14 @@ export const system: DockerCommand = (args, env, out) => {
   if (action === 'prune') return systemPrune(rest, env, out);
   if (action === undefined || action === '--help' || action === '-h') {
     out.out(
-      simulatorMessage(
-        'la ayuda completa de docker system todavía no está disponible. En este escenario podés usar: docker system df y docker system prune',
+      groupHelp(
+        'docker system COMMAND',
+        'Manage Docker',
+        [
+          ['df', 'Show docker disk usage'],
+          ['prune', 'Remove unused data'],
+        ],
+        'docker system',
       ),
     );
     return 0;

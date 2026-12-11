@@ -2,6 +2,7 @@
  * `docker network ls`, `inspect` and `rm` (Engine 29, reference/outputs/act7-08…10). The model
  * (predefined networks, endpoints) is in `network-model.ts`.
  */
+import { groupHelp } from './help';
 import { simulatorMessage } from '../shell';
 import { flagBool, flagValue, type CommandSpec } from './args';
 import { argsError, inspectCommand, parseOrFail, renderFormat } from './commands';
@@ -135,8 +136,15 @@ export const network: DockerCommand = (args, env, out) => {
   const [action, ...rest] = args;
   if (action === undefined || action === '--help' || action === '-h') {
     out.out(
-      simulatorMessage(
-        'la ayuda completa de docker network todavía no está disponible. En este escenario podés usar: docker network ls, inspect y rm',
+      groupHelp(
+        'docker network COMMAND',
+        'Manage networks',
+        [
+          ['inspect', 'Display detailed information on one or more networks'],
+          ['ls', 'List networks'],
+          ['rm', 'Remove one or more networks'],
+        ],
+        'docker network',
       ),
     );
     return 0;

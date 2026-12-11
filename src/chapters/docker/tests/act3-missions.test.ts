@@ -486,10 +486,10 @@ describe('M3.5 — Página de mantenimiento', () => {
     expect(said).toContain(M35_CLOSING);
   });
 
-  it('Browser reactions: the ssh alias, localhost and the wrong side of -p', () => {
+  it('Browser reactions: localhost and the wrong side of -p, on either name of the server', () => {
     const play = playAll(reach3('M3.5'), ['docker run -d --name status -p 8080:8080 nginx']);
     expect(after(play, [{ visit: 'http://prod-01:8080' }]).said[0]).toMatch(
-      /^`prod-01` es un alias/,
+      /^El de la derecha es el puerto adentro del contenedor/,
     );
     expect(after(play, [{ visit: 'http://localhost:8080' }]).said[0]).toMatch(
       /^Ojo: `localhost` en tu navegador/,

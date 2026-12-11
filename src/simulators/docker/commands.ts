@@ -23,6 +23,7 @@ import {
   shortId,
   tabwrite,
 } from './format';
+import { commandHelp } from './help';
 import { inspectContainer, inspectImage, inspectNetwork } from './inspect';
 import type { CommandEnv, DockerCommand, Out } from './output';
 import { TemplateError, compileTemplate, goJson, goMap, unescapeFormat } from './template';
@@ -41,9 +42,10 @@ export function parseOrFail(args: string[], spec: CommandSpec, out: Out): Parsed
   }
   if (flagBool(parsed.flags, 'help')) {
     out.out(
-      simulatorMessage(
-        `la ayuda completa de '${spec.path}' todavía no está disponible. El Manual de Primer Día explica cada comando`,
-      ),
+      commandHelp(spec.path) ??
+        simulatorMessage(
+          `la ayuda completa de '${spec.path}' todavía no está disponible. El Manual de Primer Día explica cada comando`,
+        ),
     );
     return 0;
   }

@@ -561,3 +561,12 @@ Recorded as ideas, not implemented:
   - New reactions for `https://` on the plain HTTP nginx, and for the store's name with a port.
 
 Open questions for Uri (not implemented): an act about a container without memory limits that saturates the server, and how much to teach before a problem versus after (a short intro, a per-act command list, or the Manual as it is).
+
+## Polish — Uri's feedback on round 3 (2026-12-10)
+
+- **The Map's comparison cards are gone, in every act** (Acts 2, 3, 5 and 8). Uri: the explanation belongs in the Manual, which already gives it. The Map keeps what the user sees happen: the restart pulse, the recreation, the API's red badge. The `restart-vs-recreate` entry now says how to check it by hand: `printenv` in the container against `grep` in the `.env`, and CREATED in `docker ps`.
+- **The server's address in the Browser is `http://prod-01:8080`.** Uri: the store is `lumen.example`; the container has no domain, only a port on the server. It resolves because the office network gives the notebook the search domain `lumen.example` (its `/etc/resolv.conf`), not because of the ssh alias, which the browser never reads. The full name still works. Lucía's lines and the Manual use the short name. The reaction «`prod-01` es un alias…» is gone: it is no longer true.
+- **`--help` explains the flags.** Instead of «en este escenario podés usar -d, --name…», every simulated command answers `--help` in Docker's format: the real usage line, description, aliases and option texts, only the options that work here, then a `simulador:` line saying the help is trimmed. The texts are the CLI reference's, in English, as Docker prints them.
+- **Decided with Uri:** no per-act command intro or dictionary. `docker --help` and each command's `--help` already list the commands, and now the flags too.
+
+Pending: the act about a container without memory limits that saturates the server.
