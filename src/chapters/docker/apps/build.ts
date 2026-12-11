@@ -172,9 +172,17 @@ function buildApp({ files, workdir }: RunStepContext): RunStepResult {
     out[`${dist}/recos/recos.client.js`] =
       '"use strict";\n// recos.client\nObject.defineProperty(exports, "__esModule", { value: true });\n';
   }
+  // v2.2 (`3d8f0a6`) adds the coupons by category.
+  const coupons = !front && files[`${workdir}/src/coupons/category.ts`] !== undefined;
+  if (coupons) {
+    out[`${dist}/coupons/category.js`] =
+      '"use strict";\n// coupons/category\nObject.defineProperty(exports, "__esModule", { value: true });\n';
+  }
   return {
     files: out,
-    dirs: front ? [dist, `${dist}/assets`] : recos ? [dist, `${dist}/recos`] : [dist],
+    dirs: front
+      ? [dist, `${dist}/assets`]
+      : [dist, ...(recos ? [`${dist}/recos`] : []), ...(coupons ? [`${dist}/coupons`] : [])],
     output: [
       { at: 512, text: '' },
       { at: 512, text: `> ${name}@${project.version ?? '1.0.0'} build` },
@@ -196,14 +204,30 @@ export function dbpoolVersion(image: Pick<Image, 'rootfs'>): string | undefined 
  * The API's programs: what a container runs decides which app comes alive. v2.1 (with the recos
  * client) asks recos on each product page; its worker behaves as v2's (section 10).
  */
-const apiApps = (broken: boolean, recos = false): NonNullable<Image['apps']> => [
-  { cmd: ['node', 'dist/main.js'], behavior: broken ? 'api-v2' : recos ? 'api-v21' : 'api' },
-  { cmd: ['node', 'dist/worker.js'], behavior: broken ? 'worker-v2' : 'worker' },
+const apiApps = (broken: boolean, recos = false, coupons = false): NonNullable<Image['apps']> => [
+  {
+    cmd: ['node', 'dist/main.js'],
+    behavior: broken ? 'api-v2' : recos ? (coupons ? 'api-v22' : 'api-v21') : 'api',
+  },
+  {
+    cmd: ['node', 'dist/worker.js'],
+    behavior: broken ? 'worker-v2' : coupons ? 'worker-v22' : 'worker',
+  },
   // The migration tool opens its own connection, not through dbpool-lite: unaffected.
   { cmd: ['node', 'dist/migrate.js'], behavior: 'migrations' },
 ];
 
 const isRecos = (text: string | undefined): boolean => readJson(text)?.name === 'lumen-recos';
+
+/**
+ * Which recos a `server.js` is: `8a4c1f9`'s response cache that never forgets (Act 9), `f2d7a60`'s
+ * bounded one, or the plain service of Act 7.
+ */
+function recosBehavior(server: string | undefined): string {
+  if (server?.includes('const MAX = 500')) return 'recos-bounded';
+  if (server?.includes('response cache on')) return 'recos-cache';
+  return 'recos';
+}
 
 export const lumenBuildHooks: BuildHooks = {
   run(ctx) {
@@ -220,7 +244,7 @@ export const lumenBuildHooks: BuildHooks = {
       // recos (Act 7): node:20-alpine plus its two files.
       const size = 135_000_000 + 4_096;
       return {
-        apps: [{ cmd: ['node', 'server.js'], behavior: 'recos' }],
+        apps: [{ cmd: ['node', 'server.js'], behavior: recosBehavior(files['/app/server.js']) }],
         size,
         contentSize: Math.round(size / 3.2),
       };
@@ -234,6 +258,11 @@ export const lumenBuildHooks: BuildHooks = {
     const whole = Object.keys(files).some((p) => p.startsWith('/app/src/'));
     const size = (whole ? 205 : 190) * MB + Object.keys(files).length * 1_000;
     const recos = files['/app/dist/recos/recos.client.js'] !== undefined;
-    return { apps: apiApps(version === '2.4.0', recos), size, contentSize: Math.round(size / 4.1) };
+    const coupons = files['/app/dist/coupons/category.js'] !== undefined;
+    return {
+      apps: apiApps(version === '2.4.0', recos, coupons),
+      size,
+      contentSize: Math.round(size / 4.1),
+    };
   },
 };

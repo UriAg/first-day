@@ -40,6 +40,7 @@ import { act4Pieces } from './map4';
 import { act6Pieces } from './map6';
 import { act7Pieces } from './map7';
 import { act8Pieces, diskGauge } from './map8';
+import { act9Pieces } from './map9';
 import type { HostKey } from './acts/servers';
 import type { VirtualFS } from '../../simulators/shell';
 
@@ -518,7 +519,9 @@ export function lumenMap({
     }
     const gauge = layers.has('act8') ? diskGauge({ world, events }) : undefined;
     const hostFrame = frames.find((f) => f.kind === 'host');
-    if (gauge && hostFrame) hostFrame.gauge = gauge;
+    if (gauge && hostFrame) hostFrame.gauges = [...(hostFrame.gauges ?? []), gauge];
+    // Act 9's memory goes above the disk, and its bars replace Act 3's live ones (D179).
+    if (layers.has('act9')) act9Pieces({ world, events, layers }, nodes, frames);
   }
 
   return {

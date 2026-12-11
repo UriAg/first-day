@@ -136,12 +136,13 @@ describe('Act 8 snapshot', () => {
     expect(wikiSource(edits, act8World().now)).toContain('Última edición: hace 1 día');
   });
 
-  it('Act 8 is the last act: the card closes the chapter', () => {
+  it('P9-9: Act 8 is followed by Act 9, which closes the chapter', () => {
     const ids = dockerChapter.acts.map((a) => a.id);
-    expect(ids.at(-1)).toBe('act8');
     expect(ids.indexOf('act8')).toBe(ids.indexOf('act7') + 1);
-    expect(isLastAct(ids.length - 1)).toBe(true);
-    expect(isLastAct(ids.length - 2)).toBe(false);
+    expect(ids.indexOf('act9')).toBe(ids.indexOf('act8') + 1);
+    expect(isLastAct(ids.indexOf('act8'))).toBe(false);
+    // Act 8's card: «Seguir: Acto 9 — Sin techo» (the desktop prefixes the next act's title).
+    expect(dockerChapter.acts[ids.indexOf('act8') + 1]?.title).toBe('Acto 9 — Sin techo');
     expect(NEXT_ACT_SOON).toBe('Volver al catálogo');
     expect(CHAPTER_END.line).toBe('Terminaste «Primer día en Lumen».');
     expect(serverFiles('act8').files['/srv/lumen/compose.yaml']).toContain('LOG_LEVEL: debug');
@@ -219,7 +220,9 @@ describe('M8.1 — ¿Qué llenó el disco?', () => {
   });
 
   it('the hint 3 gives what system df explains, from the world', () => {
-    const hint = M81 && dockerChapter.acts.at(-1)?.missions.find((m) => m.id === M81)?.hints[2];
+    const hint =
+      M81 &&
+      dockerChapter.acts.find((a) => a.id === 'act8')?.missions.find((m) => m.id === M81)?.hints[2];
     expect(typeof hint).toBe('function');
   });
 });
@@ -492,18 +495,21 @@ describe('The Wiki close and the chapter’s end', () => {
     expect(said).toContain(
       'Y alertas de disco: otra más para la lista de «lo que todavía no tenemos» 😅',
     );
-    expect(play.state.finished).toBe(true);
+    // Act 9 follows: the act closes, the chapter does not.
+    expect(play.state.actDone).toBe(true);
+    expect(play.state.finished).toBe(false);
     expect(playgroundMilestone(dockerChapter, play.state)).toBe(8);
     expect(play.state.manual).toEqual(
       expect.arrayContaining(['disk-usage', 'log-rotation', 'safe-cleanup']),
     );
   });
 
-  it('a full playthrough of the act ends the chapter', () => {
+  it('a full playthrough of the act closes it, and Act 9 follows', () => {
     const all = [M81, M82, M83, CHALLENGE8, WIKI8].flatMap((id) => EXPECTED8[id] ?? []);
     const play = playAll(startAct8(), all);
     for (const id of [M81, M82, M83, CHALLENGE8, WIKI8]) expect(completed(play, id)).toBe(true);
-    expect(play.state.finished).toBe(true);
+    expect(play.state.actDone).toBe(true);
+    expect(play.state.finished).toBe(false);
     expect(missionId(play)).toBeUndefined();
     expect(saidSince(play, 0)).not.toContain('No se puede comprar 😱');
   });
@@ -552,8 +558,9 @@ describe('The Playground after Act 8', () => {
     expect(machineOf(ws, STAGING)).toBeDefined();
   });
 
-  it('every Manual entry, the Wiki W1–W15 and the whole Map', () => {
-    expect(dockerPlayground8.manual).toEqual(MANUAL.map((e) => e.id));
+  it('every Manual entry up to Act 8, the Wiki W1–W15 and the whole Map', () => {
+    expect(dockerPlayground8.manual).toEqual(MANUAL.filter((e) => e.act <= 8).map((e) => e.id));
+    expect(dockerPlayground8.manual).not.toContain('no-limit');
     expect(dockerPlayground8.effects).toEqual(ALL_WIKI_EFFECTS);
     expect(ALL_WIKI_EFFECTS).toContain('wiki.w15');
     expect(ALL_WIKI_EFFECTS).toHaveLength(17);

@@ -59,7 +59,7 @@ const DEFAULT_ROUTE: Record<MapEdge['kind'], keyof typeof ROUTES> = {
 const HOP_SECONDS = 0.45;
 
 type BoxData = { node: MapNode; highlight?: boolean };
-type FrameData = { label: string; kind: 'network' | 'project' | 'host'; gauge?: MapGauge };
+type FrameData = { label: string; kind: 'network' | 'project' | 'host'; gauges?: MapGauge[] };
 type TrafficData = {
   kind: MapEdge['kind'];
   label?: string;
@@ -166,13 +166,23 @@ function Stack({ bars }: { bars: NonNullable<MapNode['stack']> }) {
 
 /** A bar inside a box: memory used against its limit (no limit: no end mark). */
 function Meter({ meter }: { meter: NonNullable<MapNode['meter']> }) {
-  const share = meter.max ? Math.min(1, meter.value / meter.max) : 0;
+  const scale = meter.max ?? meter.scale;
+  const share = (v: number) => (scale ? Math.min(1, v / scale) : 0);
   return (
-    <span className={`map-meter map-meter--${meter.tone ?? 'ok'}`} title={meter.label}>
-      <span className="map-meter__label">{meter.label}</span>
-      {meter.max !== undefined && (
+    <span
+      className={`map-meter map-meter--${meter.tone ?? 'ok'}${meter.max === undefined ? ' map-meter--open' : ''}`}
+      title={[meter.label, meter.chip].filter(Boolean).join(' · ')}
+    >
+      <span className="map-meter__label">
+        {meter.label}
+        {meter.chip && <span className="map-meter__chip">{meter.chip}</span>}
+      </span>
+      {scale !== undefined && (
         <span className="map-meter__track" aria-hidden="true">
-          <span className="map-meter__fill" style={{ width: `${share * 100}%` }} />
+          <span className="map-meter__fill" style={{ width: `${share(meter.value) * 100}%` }} />
+          {meter.ghost !== undefined && (
+            <span className="map-meter__ghost" style={{ left: `${share(meter.ghost) * 100}%` }} />
+          )}
         </span>
       )}
     </span>
@@ -183,22 +193,62 @@ function FrameNode({ data }: NodeProps<Node<FrameData>>) {
   return (
     <div className={`map-frame map-frame--${data.kind}`}>
       <span className="map-frame__label">{data.label}</span>
-      {data.gauge && <Gauge gauge={data.gauge} />}
+      {data.gauges?.map((g) => (
+        <Gauge key={g.label} gauge={g} />
+      ))}
     </div>
   );
 }
 
-/** A frame's bar (a host's disk): its segments left to right, then the free part. */
+/** How long a replay of a past moment stays on the bar. */
+const REPLAY_MS = 4500;
+
+/**
+ * A frame's bar (a host's memory or disk): its segments left to right, then the free part. A
+ * replay shows a past moment's segments, dimmed, for a few seconds.
+ */
 function Gauge({ gauge }: { gauge: MapGauge }) {
+  // The replay plays when its `seq` arrives (until its time is up) and again on the chip.
+  const replaySeq = gauge.replay?.seq;
+  const [ended, setEnded] = useState<number | undefined>(undefined);
+  const [again, setAgain] = useState(false);
+  useEffect(() => {
+    if (replaySeq === undefined) return;
+    const timer = setTimeout(() => setEnded(replaySeq), REPLAY_MS);
+    return () => clearTimeout(timer);
+  }, [replaySeq]);
+  const replaying = again || (replaySeq !== undefined && ended !== replaySeq);
+  const replay = replaying ? gauge.replay : undefined;
+  const segments = replay ? replay.segments : gauge.segments;
+  const free = replay ? replay.free : gauge.free;
   const share = (v: number) => `${Math.max(0, Math.min(100, (v / gauge.total) * 100))}%`;
-  const parts = gauge.segments.map((s, i) => ({
+  const parts = segments.map((s, i) => ({
     ...s,
-    className: `map-gauge__seg map-gauge__seg--${i % 6}${s.tone ? ` map-gauge__seg--${s.tone}` : ''}${s.hatched ? ' map-gauge__seg--hatched' : ''}`,
+    className: `map-gauge__seg map-gauge__seg--${i % 6}${s.tone ? ` map-gauge__seg--${s.tone}` : ''}${s.hatched ? ' map-gauge__seg--hatched' : ''}${s.reclaimable ? ' map-gauge__seg--reclaimable' : ''}`,
   }));
-  const summary = [...gauge.segments.map((s) => `${s.label} ${s.text}`), gauge.free].join(', ');
+  const summary = [...segments.map((s) => `${s.label} ${s.text}`), free].join(', ');
   return (
-    <div className="map-gauge" role="img" aria-label={`${gauge.label}: ${summary}`}>
-      <span className="map-gauge__label">{gauge.label}</span>
+    <div
+      className={`map-gauge${replay ? ' map-gauge--replay' : ''}`}
+      role="img"
+      aria-label={`${gauge.label}${replay ? ` (${replay.label})` : ''}: ${summary}`}
+    >
+      <span className="map-gauge__label">
+        {gauge.label}
+        {gauge.replay && (
+          <button
+            type="button"
+            className="map-gauge__replay nodrag"
+            title="Repetir lo que pasó"
+            onClick={() => {
+              setAgain(true);
+              setTimeout(() => setAgain(false), REPLAY_MS);
+            }}
+          >
+            ▶ {gauge.replay.label}
+          </button>
+        )}
+      </span>
       <span className="map-gauge__track">
         {parts.map((p) => (
           <span
@@ -208,6 +258,13 @@ function Gauge({ gauge }: { gauge: MapGauge }) {
             title={`${p.label} · ${p.text}`}
           />
         ))}
+        {gauge.marker && !replay && (
+          <span
+            className="map-gauge__marker"
+            style={{ left: share(gauge.marker.value) }}
+            title={gauge.marker.label}
+          />
+        )}
       </span>
       <span className="map-gauge__legend">
         {parts.map((p) => (
@@ -216,7 +273,10 @@ function Gauge({ gauge }: { gauge: MapGauge }) {
             {p.label} {p.text}
           </span>
         ))}
-        <span className="map-gauge__item map-gauge__item--free">{gauge.free}</span>
+        <span className="map-gauge__item map-gauge__item--free">{free}</span>
+        {gauge.marker && !replay && (
+          <span className="map-gauge__item map-gauge__item--marker">{gauge.marker.label}</span>
+        )}
       </span>
     </div>
   );
@@ -336,7 +396,8 @@ function frameNodes(model: MapModel): Node<FrameData>[] {
     const pad = FRAME_PADDING[frame.kind];
     const minX = Math.min(...members.map((n) => n.x)) - pad;
     // A gauge goes under the label: the frame grows upwards to make room for it.
-    const minY = Math.min(...members.map((n) => n.y)) - pad - 14 - (frame.gauge ? GAUGE_ROOM : 0);
+    const minY =
+      Math.min(...members.map((n) => n.y)) - pad - 14 - (frame.gauges?.length ?? 0) * GAUGE_ROOM;
     const maxX = Math.max(...members.map((n) => n.x + boxWidth(n))) + pad;
     const maxY = Math.max(...members.map((n) => n.y + boxHeight(n))) + pad;
     return [
@@ -347,7 +408,7 @@ function frameNodes(model: MapModel): Node<FrameData>[] {
         data: {
           label: frame.label,
           kind: frame.kind,
-          ...(frame.gauge ? { gauge: frame.gauge } : {}),
+          ...(frame.gauges?.length ? { gauges: frame.gauges } : {}),
         },
         width: maxX - minX,
         height: maxY - minY,

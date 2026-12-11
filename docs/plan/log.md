@@ -436,3 +436,39 @@ Uri asked Claude to finish the whole Docker chapter on its own.
 - A page never gets the keys the operating system takes (`Ctrl+Alt+T` on desktops that bind it, `Alt+Tab`). The panel gets a **fullscreen button**: it enters fullscreen and calls the Keyboard Lock API (`navigator.keyboard.lock()`), so those keys reach the simulated computer. Chromium only; holding Esc leaves, and leaving fullscreen releases the lock. In Firefox and Safari the button only does fullscreen, and its tooltip says so.
 - `newWindowShortcut` accepts several shortcuts. The Terminal also opens with **`Alt+T`**, for when the system takes `Ctrl+Alt+T`. The launcher's tooltip lists both.
 - The future `Alt+Tab` window switcher will rely on the same lock; outside fullscreen it will need an alternative too.
+
+## B12 — Memory without a ceiling (Act 9) (2026-12-11)
+
+- **Done:**
+  - **Simulator:**
+    - A per-host memory model (`hostmem.ts`). `free` follows procps-ng 4.0.4's columns.
+    - The server-wide OOM picks its victim by badness, with the thrash effects before it. It lands at the script's 14:52:31.418233, and the restart waits C9-04's latency on kernel hosts.
+    - An append-only kernel log (`kernel.ts`). It covers the three OOM templates printed whole, veth and scope lines, and `dmesg [-T]`, `journalctl` (with `-k`, the filters and the non-root text) and `kern.log`.
+    - `docker update --memory` below usage kills at once.
+    - `stats --format`; honest "todavía no está disponible" tools; reboot and shutdown never run.
+    - `composePlan` (for guard 8).
+    - Compose's pull failure (C9-15) happens before any container is touched.
+    - `at` on the `memory.*`, `kernel.read` and `container.oom` events.
+    - The recos cache commits and SIGTERM handler, the API v2.2's cart and its query timeout line (also in Act 8, P9-10).
+  - **Content:** `acts/act9.ts`.
+    - M9.1–M9.4 and the challenge. The challenge and M9.4's close happen in the team channel.
+    - Guards 1–8; guard 8 is computed from the Compose plan.
+    - The Manual entries, the Wiki's W16–W17, and the ninth act wired append-only (old saves load). 55 scenario tests.
+  - **Desktop:**
+    - The Map's memory (`map9.ts`): the gauge from the user's `free`/`stats`, never live (D179).
+    - Bars with a ghost tick and a change chip, and red only on growth over 30 s.
+    - The 14:52 replay with its "▶" chip, local bursts, and the ceilings line.
+    - `MapFrame.gauges[]`, so the memory gauge sits above the disk meter (P9-1).
+    - The Playground after Act 9 (`world/playground9.ts`, Thursday 16:30).
+  - **Tests:** 1472 in total.
+- **Decisions (and why):**
+  - **The script took the model's page counts:** they followed from its own MiB figures, so the script's numbers were adjusted to them.
+  - **The thrash factor grows with the pressure, from ×20 to ×200:** a fixed ×20 cannot reach the script's `2841ms` example.
+  - **The kernel release is prod-01's banner's, `6.8.0-49-generic`:** it must agree with what Acts 1–8 already print.
+  - **Lucía's jump line only changes its opening:** "Nadie tocó prod" is evidence.
+  - **The team channel appears with its first message,** like a person's conversation. Chat days count back from the current act, so a jump to an act shows "Hoy".
+- **Pending:**
+  - A real playtest of Act 9 with the three profiles.
+  - The content's `// script gap:` notes in `acts/act9.ts`: the challenge's per-question hints have no place in the engine, the challenge's "grows" option has only a wrong reply, and the last login times are assumed.
+  - The full-text Compose progress view of the pull failure in a terminal (`TODO(reference)`).
+  - Sub-millisecond digits of the 14:52 stamps.

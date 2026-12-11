@@ -12,7 +12,7 @@ describe('jumping to an act', () => {
 
   it('offers the beginning (Prologue and Act 1 together) and every act that starts on its own', () => {
     const choices = actChoices(dockerChapter);
-    expect(choices.map((c) => c.index)).toEqual([0, 2, 3, 4, 5, 6, 7, 8]);
+    expect(choices.map((c) => c.index)).toEqual([0, 2, 3, 4, 5, 6, 7, 8, 9]);
     expect(choices[0]?.title).toMatch(/^Acto 1/);
     expect(choices[0]?.assumes).toBeUndefined();
     expect(choices[2]?.assumes).toMatch(/política de reinicio/);

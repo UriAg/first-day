@@ -119,6 +119,10 @@ const MONDAY_DEPLOY_LOGIN = { time: Date.UTC(2025, 11, 15, 9, 35, 41), from: '10
 const WEDNESDAY_BUILD_LOGIN = { time: Date.UTC(2025, 11, 17, 9, 10, 22), from: '10.8.0.31' };
 const WEDNESDAY_CLEANUP_LOGIN = { time: Date.UTC(2025, 11, 17, 9, 30, 41), from: NOTEBOOK_ADDRESS };
 
+// script gap: Act 9's last login is not given. Nico's, for Thursday's 10:00 deploy (as Monday's),
+// from his address on the VPN.
+const THURSDAY_DEPLOY_LOGIN = { time: Date.UTC(2025, 11, 18, 9, 59, 41), from: '10.8.0.31' };
+
 /** What `ssh prod-01` shows as the last login when an act (or the Playground) starts. */
 export const lastLoginOf = (actId: string) => {
   if (actId === 'prologue' || actId === 'act1') return LAST_LOGIN;
@@ -131,5 +135,6 @@ export const lastLoginOf = (actId: string) => {
   if (actId === 'act7') return MONDAY_DEPLOY_LOGIN;
   if (actId === 'act8') return WEDNESDAY_BUILD_LOGIN;
   if (actId === 'playground-act8') return WEDNESDAY_CLEANUP_LOGIN;
+  if (actId === 'act9') return THURSDAY_DEPLOY_LOGIN;
   return MONDAY_LOGIN;
 };

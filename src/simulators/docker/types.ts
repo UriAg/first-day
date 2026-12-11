@@ -42,6 +42,40 @@ export interface DockerWorld {
    * without an entry is an empty data directory: MySQL initializes it on its first start.
    */
   mysql?: Record<string, MysqlData>;
+  /**
+   * The host kernel's side of the world: its log (what `dmesg`, `journalctl -k` and `kern.log`
+   * show), the PIDs it hands out and the bridge ports of the containers. Missing: no kernel log
+   * (the host's `dmesg` only answers its refusal) and the daemon's own PIDs. See `kernel.ts`.
+   */
+  kernel?: KernelState;
+}
+
+/** The host kernel (Act 9, P9-3): an append-only log, its PID counter and the bridge ports. */
+export interface KernelState {
+  /** When the host booted (ms since the epoch): `dmesg`'s seconds count from here. */
+  boot: number;
+  /** Messages since boot, oldest first. Only appended to. */
+  messages: KernelMessage[];
+  /**
+   * The host's PID counter: `next` at time `at`, growing `rate` per second with the rest of the
+   * server's activity (implementation data the chapter gives). Container processes take theirs
+   * from it, so `State.Pid` and the kernel's tables agree.
+   */
+  pids: { at: number; next: number; rate: number };
+  /** The bridge port and host-side veth of each container attached to a bridge now, by ID. */
+  ports?: Record<string, { bridge: string; port: number; veth: string }>;
+}
+
+/**
+ * One message, with the microsecond the kernel (or journald) stamped it. `source` `kernel` is the
+ * kernel's ring buffer; anything else is another identifier in the system journal
+ * (`systemd[1]`), which only `journalctl` without `-k` shows. A message may span several lines:
+ * the continuation lines start with a space, as the kernel prints them (`Mem-Info:`).
+ */
+export interface KernelMessage {
+  us: number;
+  source: string;
+  text: string;
 }
 
 /** A MySQL data directory, as far as the chapters need it: users, databases and row counts. */
@@ -95,6 +129,34 @@ export interface Host {
    * host has no usable server, `8.8.8.8` and `8.8.4.4`.
    */
   nameservers?: string[];
+  /**
+   * The host's RAM beyond the containers (Act 9, P9-2): `free`, the page cache, thrashing and the
+   * server-wide OOM killer. Missing: only the containers' own limits exist (Acts 1 to 8). See
+   * `hostmem.ts`.
+   */
+  ram?: HostRam;
+}
+
+/** What uses the host's memory besides the containers, and the kernel's thresholds (bytes). */
+export interface HostRam {
+  /** Used outside the containers (kernel, systemd, sshd, journald, dockerd, containerd, shims). */
+  system: number;
+  /** Page cache (`buff/cache`) the kernel keeps while there is room for it. */
+  pageCache: number;
+  /**
+   * The part of the page cache the running services read all the time: when less than this is
+   * left for the cache, they re-read it from disk and everything slows down (thrashing).
+   */
+  hotCache: number;
+  /**
+   * Memory the kernel cannot reclaim on top of `system` (slabs, the cache's dirty tenth): when
+   * the room left for the cache falls to this, reclaim fails and the global OOM killer runs.
+   */
+  unreclaimable: number;
+  /** What the kernel keeps free (`min_free_kbytes` and the watermarks): `free`'s floor. */
+  minFree: number;
+  /** `Shmem` (`free`'s `shared`). */
+  shared: number;
 }
 
 /**
@@ -539,6 +601,13 @@ export interface AppContext {
   /** This run's own data (see `ProcessPlan.memo`). */
   memo(key: string): string | number | boolean | undefined;
   setMemo(key: string, value: string | number | boolean | undefined): void;
+  /**
+   * How hard the host's memory is pressed now, from 0 (the page cache the services need fits) to
+   * 1 (reclaim is about to fail: the global OOM killer). Above 0 the server thrashes: apps that
+   * read from disk slow down. Always 0 on a host without a RAM model (`Host.ram`). `at`: the same
+   * at another moment of the current tick (the world as it is, at that time).
+   */
+  pressure(at?: number): number;
 }
 
 /** The Redis commands apps use, on plain lists. Changes are part of the world at once. */
@@ -571,6 +640,12 @@ export interface MysqlClient {
 export interface ResourceUsage {
   /** Bytes (a memory plan of the process, if any, takes precedence). */
   memory: number;
+  /**
+   * The same without the snapshot-to-snapshot jitter an app may add to `memory` (`docker stats`
+   * moves a little between two runs): what the host's memory model counts, so the kernel's
+   * thresholds are crossed at one instant whatever the steps of the clock. Missing: `memory`.
+   */
+  steady?: number;
   /** Percent of one CPU, as `docker stats` shows it (98 is almost one full CPU). */
   cpu: number;
   pids: number;
@@ -618,6 +693,31 @@ export interface AppBehavior {
    * lines. Missing: 0.
    */
   logRate?(ctx: AppContext): number;
+  /**
+   * The app's processes as the kernel lists them (its OOM tables). `comm`: the process name
+   * (`mysqld`); `uid`: the user it runs as on the host; `thread`: the name of the threads that
+   * allocate memory, if they have their own (MySQL's `connection`); `workers`: processes it forks
+   * besides the main one (`cpus`: one per CPU, nginx's `auto`), running as `workerUid`. Missing:
+   * the command's program name and the container's user.
+   */
+  process?: {
+    comm?: string;
+    uid?: number;
+    thread?: string;
+    workers?: number | 'cpus';
+    workerUid?: number;
+    /**
+     * Its figures in the OOM tables (implementation data), each optional: `filePages` (resident
+     * file-backed pages), `vmPages` (mapped beyond what is resident), `mainShare` (with workers,
+     * the master's share of the memory), and its page tables: `pgtables` bytes, or
+     * `pgtablesPerPage` bytes per resident page (a process that grows).
+     */
+    filePages?: number;
+    vmPages?: number;
+    mainShare?: number;
+    pgtables?: number;
+    pgtablesPerPage?: number;
+  };
 }
 
 export type Behaviors = Readonly<Record<string, AppBehavior>>;
@@ -648,8 +748,54 @@ export type SimEvent =
    * the daemon's restart policy after the process ended (`policy` true).
    */
   | { type: 'container.restarted'; id: string; name: string; policy: boolean }
-  /** The kernel killed the container's process for passing its memory limit (exit 137). */
-  | { type: 'container.oom'; id: string; name: string }
+  /**
+   * The kernel killed the container's process for its memory (exit 137). `cause` (only on a host
+   * with a kernel log): `limit` (it reached its own limit), `update` (`docker update` lowered the
+   * limit below its usage) or `server` (the whole server ran out: the global OOM killer chose it).
+   */
+  | {
+      type: 'container.oom';
+      id: string;
+      name: string;
+      cause?: 'limit' | 'update' | 'server';
+      /** When the kernel killed it (the host's clock, ms). */
+      at: number;
+    }
+  /**
+   * `free` printed the host's memory (bytes): the columns as `free` computes them, plus what the
+   * model knows behind them (`system`: outside the containers; `containers`: their sum).
+   */
+  | {
+      type: 'memory.free';
+      /** When it was printed (the host's clock, ms); so are `memory.stats` and `kernel.read`. */
+      at: number;
+      total: number;
+      used: number;
+      free: number;
+      shared: number;
+      cache: number;
+      available: number;
+      system: number;
+      containers: number;
+    }
+  /** `docker stats --no-stream` printed these rows (any `--format`): a snapshot, in bytes. */
+  | {
+      type: 'memory.stats';
+      at: number;
+      rows: { id: string; name: string; memory: number; limit: number }[];
+    }
+  /**
+   * The kernel log was printed (`dmesg`, `journalctl`): the time span of what it covered (ms),
+   * after `--since`/`--until`, and how many OOM kills were in it.
+   */
+  | {
+      type: 'kernel.read';
+      at: number;
+      via: 'dmesg' | 'journalctl';
+      from: number;
+      to: number;
+      kills: number;
+    }
   /** Compose replaced a service's container with a new one (new ID, current configuration). */
   | {
       type: 'container.recreated';

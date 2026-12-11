@@ -16,7 +16,10 @@ const map = (play: Play) =>
     progress: play.state,
     fs: play.ws.remote.host.fs,
   });
-const gauge = (play: Play) => map(play).frames.find((f) => f.kind === 'host')?.gauge;
+const gauge = (play: Play) =>
+  map(play)
+    .frames.find((f) => f.kind === 'host')
+    ?.gauges?.find((g) => g.label.startsWith('Disco'));
 const labels = (play: Play) => gauge(play)?.segments.map((s) => s.label) ?? [];
 const icons = (play: Play, id: string) =>
   map(play)

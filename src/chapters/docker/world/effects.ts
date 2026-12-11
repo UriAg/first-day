@@ -11,7 +11,7 @@
 import { removeNode, type DirNode, type FsNode, type VirtualFS } from '../../../simulators/shell';
 import type { DockerWorld } from '../../../simulators/docker';
 import { pushCommit } from '../../../simulators/git';
-import { API_DIR, PUSHED, REMOTE, renameCommit } from './clone';
+import { API_DIR, PUSHED, REMOTE, boundedCacheCommit, renameCommit } from './clone';
 import { raiseWorkerMemory } from './files';
 
 /** The new payment provider key (M2.3) and mail password (challenge). Fictional demo values. */
@@ -64,7 +64,70 @@ export const WORLD_EFFECTS: Record<string, FileEdit> = {
    * and `recos` a `logging` block (section 11, "The edit").
    */
   'compose.logging': { path: COMPOSE_PATH, edit: addLogging },
+  /** Act 9's morning (section 12, Thursday 09:58): the v2.2 in `.env`, recos's cache image. */
+  'env.api-tag-3d8f0a6': { path: ENV_PATH, edit: (c) => setVar(c, 'API_TAG', '3d8f0a6') },
+  'compose.recos-8a4c1f9': { path: COMPOSE_PATH, edit: (c) => setRecosImage(c, '8a4c1f9') },
+  /** Act 9's challenge trigger: Lucía writes the fixed recos's tag before the image exists. */
+  'compose.recos-f2d7a60': { path: COMPOSE_PATH, edit: (c) => setRecosImage(c, 'f2d7a60') },
+  /**
+   * M9.4, after its question: a `mem_limit` for every service and Lucía's comment above
+   * `services:` (section 12, "Lucía's edit"). The worker's is unchanged.
+   */
+  'compose.mem-limits': { path: COMPOSE_PATH, edit: addMemLimits },
 };
+
+/** M9.4's limits, by service (section 12: the sum is 3,200 MiB, the worker's included). */
+export const MEM_LIMITS: Record<string, string> = {
+  web: '128m',
+  api: '512m',
+  worker: '512m',
+  migrations: '256m',
+  recos: '512m',
+  redis: '256m',
+  db: '1g',
+};
+
+/** Lucía's comment, above `services:`. */
+export const MEM_LIMITS_COMMENT =
+  '# Techos de memoria: lo que usa cada uno en su pico, con margen.\n' +
+  '# La suma (3.1 GB) entra holgada en los 8 GB de prod-01.\n';
+
+/**
+ * Each service without a `mem_limit` gets one right after its `restart:` line (section 12: "after
+ * `restart:` or where the file has its resource lines"); the worker keeps its own, where it is.
+ */
+function addMemLimits(content: string): string {
+  const lines = content.split('\n');
+  const limited = new Set<string>();
+  let service: string | undefined;
+  for (const line of lines) {
+    const header = /^ {2}([a-z][\w-]*):$/.exec(line);
+    if (header) service = header[1];
+    else if (/^\S/.test(line)) service = undefined;
+    else if (service && /^ {4}mem_limit:/.test(line)) limited.add(service);
+  }
+  const out: string[] = [];
+  service = undefined;
+  for (const line of lines) {
+    if (/^services:$/.test(line) && !content.includes(MEM_LIMITS_COMMENT)) {
+      out.push(...MEM_LIMITS_COMMENT.trimEnd().split('\n'));
+    }
+    out.push(line);
+    const header = /^ {2}([a-z][\w-]*):$/.exec(line);
+    if (header) service = header[1];
+    else if (/^\S/.test(line)) service = undefined;
+    const limit = service ? MEM_LIMITS[service] : undefined;
+    if (service && limit && !limited.has(service) && /^ {4}restart:/.test(line)) {
+      out.push(`    mem_limit: ${limit}`);
+      limited.add(service);
+    }
+  }
+  return out.join('\n');
+}
+
+/** recos's `image:` line in prod's `compose.yaml`, with another tag. */
+const setRecosImage = (compose: string, tag: string): string =>
+  compose.replace(/^( {4}image: lumen-recos:)\S+$/m, `$1${tag}`);
 
 /** The `logging` block of M8.2's edit, verbatim. */
 export const LOGGING_BLOCK = `    logging:
@@ -148,10 +211,19 @@ const PUSHES: Record<string, string> = {
 /** M7.3: Nico pushes `5f0d9e3` (`name: lumen-dev`), dated 2 minutes before the push. */
 export const PUSH_RENAME = 'git.push-5f0d9e3';
 
+/** Act 9's challenge: Nico pushes `f2d7a60` (the bounded cache), dated 2 minutes before. */
+export const PUSH_BOUNDED = 'git.push-f2d7a60';
+
 /** Applies a world effect to the Docker world (Nico's pushes); others leave it unchanged. */
 export function applyWorldEffect(world: DockerWorld, effect: string): DockerWorld {
-  if (effect === PUSH_RENAME && world.git) {
-    const commit = renameCommit(world.now);
+  const dated =
+    effect === PUSH_RENAME
+      ? renameCommit
+      : effect === PUSH_BOUNDED
+        ? boundedCacheCommit
+        : undefined;
+  if (dated && world.git) {
+    const commit = dated(world.now);
     const git = { ...world.git, commits: { ...world.git.commits, [commit.sha]: commit } };
     return { ...world, git: pushCommit(git, REMOTE, commit.sha) };
   }

@@ -5,8 +5,8 @@
  * (`restarting`, stopped, created) is a row of zeros.
  */
 import { simulatorMessage } from '../shell';
-import { flagBool, type CommandSpec } from './args';
-import { discoverContainer, parseOrFail } from './commands';
+import { flagBool, flagValue, type CommandSpec } from './args';
+import { discoverContainer, parseOrFail, renderFormat } from './commands';
 import { bytesSize, hexId, humanSize, shortId, tabwrite } from './format';
 import { hostOf } from './memory';
 import type { DockerCommand } from './output';
@@ -16,8 +16,25 @@ import { findContainer } from './world';
 
 const STATS_SPEC: CommandSpec = {
   path: 'docker stats',
-  flags: [{ long: 'all', short: 'a' }, { long: 'no-stream' }, { long: 'no-trunc' }],
-  unsupported: ['format'],
+  flags: [
+    { long: 'all', short: 'a' },
+    { long: 'no-stream' },
+    { long: 'no-trunc' },
+    { long: 'format', value: true },
+  ],
+};
+
+/** The headers `--format table …` prints for each field (Docker CLI's stats formatter). */
+const HEADERS: Record<string, string> = {
+  Container: 'CONTAINER',
+  ID: 'CONTAINER ID',
+  Name: 'NAME',
+  CPUPerc: 'CPU %',
+  MemUsage: 'MEM USAGE / LIMIT',
+  MemPerc: 'MEM %',
+  NetIO: 'NET I/O',
+  BlockIO: 'BLOCK I/O',
+  PIDs: 'PIDS',
 };
 
 export interface StatsRow {
@@ -92,19 +109,49 @@ export const stats: DockerCommand = (args, env, out) => {
     return 1;
   }
   const noTrunc = flagBool(flags, 'no-trunc');
-  const rows = containers.map((c) => {
-    const s = containerStats(world, env.behaviors, c);
-    return [
-      noTrunc ? c.id : shortId(c.id),
-      c.name,
-      percent(s.cpu),
-      `${bytesSize(s.memory)} / ${bytesSize(s.limit)}`,
-      percent(s.limit ? (s.memory / s.limit) * 100 : 0),
-      `${humanSize(s.net[0])} / ${humanSize(s.net[1])}`,
-      `${humanSize(s.block[0])} / ${humanSize(s.block[1])}`,
-      String(s.pids),
-    ];
+  const measured = containers.map((c, i) => ({
+    c,
+    s: containerStats(world, env.behaviors, c),
+    // `.Container`: what the user named, or the ID. TODO(reference): `.Container` with no names.
+    given: flags.operands[i] ?? shortId(c.id),
+  }));
+  out.events.push({
+    type: 'memory.stats',
+    at: world.now,
+    rows: measured.map(({ c, s }) => ({
+      id: c.id,
+      name: c.name,
+      memory: s.memory,
+      limit: s.limit,
+    })),
   });
+  const fields = measured.map(({ c, s, given }) => ({
+    Container: given,
+    ID: noTrunc ? c.id : shortId(c.id),
+    Name: c.name,
+    CPUPerc: percent(s.cpu),
+    MemUsage: `${bytesSize(s.memory)} / ${bytesSize(s.limit)}`,
+    MemPerc: percent(s.limit ? (s.memory / s.limit) * 100 : 0),
+    NetIO: `${humanSize(s.net[0])} / ${humanSize(s.net[1])}`,
+    BlockIO: `${humanSize(s.block[0])} / ${humanSize(s.block[1])}`,
+    PIDs: String(s.pids),
+  }));
+  const format = flagValue(flags, 'format');
+  if (format !== undefined && format !== '' && format !== 'table') {
+    if (!renderFormat(format, fields, HEADERS, out)) return 1;
+    for (const c of containers) discoverContainer(out, c);
+    return 0;
+  }
+  const rows = fields.map((f) => [
+    f.ID,
+    f.Name,
+    f.CPUPerc,
+    f.MemUsage,
+    f.MemPerc,
+    f.NetIO,
+    f.BlockIO,
+    f.PIDs,
+  ]);
   out.out(
     tabwrite([
       [

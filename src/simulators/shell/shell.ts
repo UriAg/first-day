@@ -566,6 +566,21 @@ function runCommand(fields: string[], ctx: CommandContext, io: Io): PipelineOutc
 
   if (name.includes('/')) return runPath(name, ctx, io);
 
+  const unmodeled = state.unmodeled;
+  const unmodeledArg = unmodeled
+    ? args.find((arg) => unmodeled.paths.some((p) => arg === p || arg.startsWith(`${p}/`)))
+    : undefined;
+  // Only the shell's own commands read the host's paths (`docker exec x cat /proc/…` does not).
+  if (
+    unmodeled &&
+    unmodeledArg !== undefined &&
+    BUILTINS.has(name) &&
+    !['echo', 'printf', 'export', 'test', '['].includes(name)
+  ) {
+    io.err(simulatorMessage(unmodeled.message.replace('{path}', unmodeledArg)));
+    return done(1);
+  }
+
   const builtin = BUILTINS.get(name);
   if (builtin !== undefined) {
     const outcome = builtin(args, ctx, io);

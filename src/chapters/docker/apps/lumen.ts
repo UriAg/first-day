@@ -9,9 +9,11 @@
 import {
   DEFAULT_HOST,
   MIB,
+  memoryAt,
   type AppBehavior,
   type AppContext,
   type Behaviors,
+  type Container,
   type HttpRequest,
   type HttpResponse,
   type LogLine,
@@ -200,12 +202,19 @@ const DEBUG_SQL: Record<string, string> = {
 };
 
 /** At debug level, the lines a request adds before its HTTP line (recos's call, the query). */
-function debugLines(ctx: AppContext, method: string, path: string, recos?: number): void {
+function debugLines(
+  ctx: AppContext,
+  method: string,
+  path: string,
+  recos?: number,
+  cart?: readonly number[],
+): void {
   if (!debugLevel(ctx.container.config.env)) return;
   const now = ctx.world.now;
   if (recos !== undefined) {
     const url = envValue(ctx.container.config.env, 'RECOS_URL') ?? 'http://recos:4000';
-    ctx.log(nestLine(now, 'RecosClient', `GET ${url}/recs?product=${recos} 200 3ms`, 'DEBUG'));
+    const query = cart ? `product=${recos}&cart=${cart.join(',')}` : `product=${recos}`;
+    ctx.log(nestLine(now, 'RecosClient', `GET ${url}/recs?${query} 200 3ms`, 'DEBUG'));
   }
   const sql =
     method === 'POST' && path === '/checkout'
@@ -258,13 +267,8 @@ const api: AppBehavior = {
       if (db?.stalled()) {
         // MySQL waits for disk (Act 8, D160): the query hangs until the API's timeout. The
         // simulator answers at once; the store's «Comprar» waits `QUERY_TIMEOUT` before showing it.
-        // script gap: the API's error line for the timeout is not given.
-        const now = ctx.world.now;
-        ctx.log(
-          nestLine(now, 'CheckoutService', `Query timeout after ${QUERY_TIMEOUT}ms`, 'ERROR'),
-          'stderr',
-        );
-        ctx.log(nestLine(now, 'HTTP', `POST /checkout 500 ${QUERY_TIMEOUT + 3}ms`));
+        // The same timeout line as Act 9's thrashing checkouts (P9-10).
+        logQueryTimeout(ctx, ctx.world.now);
         return json(500, INTERNAL_ERROR);
       }
       for (const line of result.logs) ctx.log(line.text, line.stream);
@@ -276,6 +280,16 @@ const api: AppBehavior = {
     return result.response;
   },
 };
+
+/** A query that hit the API's timeout (section 12, chapter data): the error and the request. */
+export function logQueryTimeout(ctx: AppContext, time: number): void {
+  ctx.log(
+    nestLine(time, 'Database', `Query timeout after ${QUERY_TIMEOUT}ms`, 'ERROR'),
+    'stderr',
+    time,
+  );
+  ctx.log(nestLine(time, 'HTTP', `POST /checkout 500 ${QUERY_TIMEOUT + 4}ms`), 'stdout', time);
+}
 
 // --- v2 with dbpool-lite 2.4.0 (Act 5): the pool ignores `host` and goes to 127.0.0.1 ---
 
@@ -326,11 +340,16 @@ const envValue = (env: readonly string[], key: string): string | undefined =>
  * <ip>:<port>` when nobody listens there (`localhost` is the API itself). The client fails fast
  * (section 10, "Simplifications").
  */
-function askRecos(ctx: AppContext, product: number): { recs: number[] } | { error: string } {
+function askRecos(
+  ctx: AppContext,
+  product: number,
+  cart?: readonly number[],
+): { recs: number[] } | { error: string } {
   const value = envValue(ctx.container.config.env, 'RECOS_URL');
   let url: URL;
   try {
-    url = new URL(`${value ?? 'undefined'}/recs?product=${product}`);
+    const query = cart ? `product=${product}&cart=${cart.join(',')}` : `product=${product}`;
+    url = new URL(`${value ?? 'undefined'}/recs?${query}`);
   } catch {
     // script gap: an API without RECOS_URL is not given; fetch's own error for the URL.
     return { error: 'Invalid URL' };
@@ -477,6 +496,18 @@ function webHandle(
 
 const web: AppBehavior = {
   listens: [80],
+  // nginx's master runs as root and forks one worker per CPU as `nginx` (the kernel's tables).
+  process: {
+    comm: 'nginx',
+    uid: 0,
+    workers: 'cpus',
+    workerUid: 101,
+    // The master's row in section 12's OOM table.
+    mainShare: 0.511,
+    filePages: 502,
+    vmPages: 2099,
+    pgtables: 65536,
+  },
   usage: (ctx) => steady(ctx, 6.211 * MIB, 0.1, 1 + cpusOf(ctx), 2),
   onStart(ctx) {
     logAll(ctx, nginxStartLogs(ctx.world.now));
@@ -529,7 +560,12 @@ const cpusOf = (ctx: AppContext) => (ctx.world.host ?? DEFAULT_HOST).cpus;
 function steady(ctx: AppContext, memory: number, cpu: number, pids: number, seed: number) {
   const second = Math.floor(ctx.world.now / 1000);
   const jitter = 1 + (noise(second * 7 + seed) - 0.5) * 0.02;
-  return { memory: memory * jitter, cpu: cpu * (0.5 + noise(second * 11 + seed)), pids };
+  return {
+    memory: memory * jitter,
+    steady: memory,
+    cpu: cpu * (0.5 + noise(second * 11 + seed)),
+    pids,
+  };
 }
 
 /**
@@ -694,6 +730,21 @@ const worker: AppBehavior = {
 };
 
 /**
+ * The worker on the v2.2 (`3d8f0a6`, Act 9): the same worker, at section 12's 64.3 MiB.
+ * script gap: the worker's figure moves from Act 3's 61.2/64.1 MiB to 64.3 MiB with the v2.2.
+ */
+const workerV22: AppBehavior = {
+  ...worker,
+  // Its row in section 12's OOM table.
+  process: { comm: 'node', uid: 1000, filePages: 1870, vmPages: 251545, pgtables: 962560 },
+  usage(ctx) {
+    const base = worker.usage?.(ctx) ?? { cpu: 0.2, pids: 7, memory: 0 };
+    return { ...base, memory: WORKER_V22, steady: WORKER_V22 };
+  },
+};
+export const WORKER_V22 = 64.3 * MIB;
+
+/**
  * The worker on v2: the same pool error every 5 s, and no emails (they wait in `queue:emails` and
  * go out after the rollback).
  */
@@ -751,6 +802,7 @@ const migrations: AppBehavior = {
 const redis: AppBehavior = {
   datastore: 'redis',
   listens: [6379],
+  process: { comm: 'redis-server', uid: 999, filePages: 567, vmPages: 11095, pgtables: 106496 },
   usage: (ctx) => steady(ctx, 9.832 * MIB, 0.3, 5, 3),
   onStart(ctx) {
     logAll(ctx, redisStartLogs(ctx.world.now));
@@ -762,17 +814,302 @@ const redis: AppBehavior = {
 const db: AppBehavior = {
   datastore: 'mysql',
   listens: [3306],
+  // MySQL's threads that ask for memory are its connections: the kernel prints `connection`
+  // (D184), the name the server gives them.
+  process: {
+    comm: 'mysqld',
+    uid: 999,
+    thread: 'connection',
+    filePages: 2398,
+    vmPages: 533594,
+    pgtables: 1077248,
+  },
   usage: (ctx) => steady(ctx, 384.8 * MIB, 0.6, 37, 4),
+};
+
+// --- Act 9: the v2.2 with carts, recos's caches and a server short of memory ---
+
+/** recos at start (Node and its modules), before any cache (section 12). */
+export const RECOS_START_MEMORY = 41.6 * MIB;
+/** What `8a4c1f9`'s cache grows a minute with the store's traffic sending carts (section 12). */
+export const RECOS_GROWTH_PER_MIN = 22.4 * MIB;
+/** `f2d7a60`'s plateau, reached 30 s after the start (section 12). */
+export const RECOS_BOUNDED_MEMORY = 44.8 * MIB;
+// script gap: when recos listens after its start is not given; a Node process with no modules
+// to load is up in well under a second.
+const RECOS_READY_AFTER = 344;
+/** How far ahead a growing plan is drawn (it is redrawn when the carts stop or come back). */
+const GROWTH_HORIZON = 7 * 86_400_000;
+
+/** recos's start: its line once it listens, then the first catalog refresh. */
+function recosStart(ctx: AppContext): void {
+  const ready = ctx.world.now + RECOS_READY_AFTER;
+  ctx.log('LOG [Recos] listening on 4000 (response cache on)', 'stdout', ready);
+  refreshCatalog(ctx, ready + 41);
+}
+
+/** recos's own every-5-minutes refresh (the same phase as Act 7's). */
+function recosRefreshes(ctx: AppContext, from: number, to: number): void {
+  const first =
+    Math.ceil((from - RECOS_REFRESH_OFFSET) / RECOS_REFRESH_EVERY) * RECOS_REFRESH_EVERY +
+    RECOS_REFRESH_OFFSET;
+  for (let t = first; t < to; t += RECOS_REFRESH_EVERY) {
+    if (t >= from && t >= ctx.container.state.startedAt) refreshCatalog(ctx, t);
+  }
+}
+
+/** An API that sends the visitor's cart with each product page runs (the v2.2). */
+const cartsArrive = (ctx: AppContext): boolean =>
+  ctx.world.containers.some((c) => c.behavior === 'api-v22' && c.state.status === 'running');
+
+/** The bytes a plan says at `t` (its last point after it). */
+function planBytes(points: readonly MemoryPoint[] | undefined, t: number, fallback: number) {
+  return points?.length ? memoryAt(points, t) : fallback;
+}
+
+const growth = (from: number, bytes: number): MemoryPoint[] => [
+  { at: from, bytes },
+  { at: from + GROWTH_HORIZON, bytes: bytes + (RECOS_GROWTH_PER_MIN * GROWTH_HORIZON) / 60_000 },
+];
+
+/**
+ * recos `8a4c1f9` (section 12, D167): every call with a new cart is a new key and keeps a copy of
+ * the catalog, never evicted. Its memory grows 22.4 MiB a minute from its start, while
+ * an API v2.2 sends it carts; without one it stays where it is (simplification: linear, as the
+ * traffic is not).
+ */
+const recosCache: AppBehavior = {
+  ...recos,
+  // Its row in section 12's OOM table (page tables grow with what it maps).
+  process: { comm: 'node', uid: 1000, filePages: 576, vmPages: 285192, pgtablesPerPage: 8.1915 },
+  onStart(ctx) {
+    recosStart(ctx);
+    const growing = cartsArrive(ctx);
+    ctx.setMemo('growing', growing);
+    // Section 12's formula: 41.6 MiB + 22.4 MiB × minutes since its last start.
+    return {
+      readyAfter: RECOS_READY_AFTER,
+      memory: growing
+        ? growth(ctx.world.now, RECOS_START_MEMORY).map((p) => ({
+            after: p.at - ctx.world.now,
+            bytes: p.bytes,
+          }))
+        : [{ after: 0, bytes: RECOS_START_MEMORY }],
+    };
+  },
+  onTick(ctx, from, to) {
+    recosRefreshes(ctx, from, to);
+    const plan = ctx.container.process?.memory;
+    const growing = ctx.memo('growing') === true;
+    const carts = cartsArrive(ctx);
+    // When the carts began or stopped inside this tick: the v2.2's start or its end (so the
+    // line does not depend on how the clock steps).
+    const apis = ctx.world.containers.filter((c) => c.behavior === 'api-v22');
+    const within = (t: number) => (t > from && t <= to ? t : undefined);
+    if (growing && !carts) {
+      const ended = Math.min(...apis.map((c) => within(c.state.finishedAt) ?? to), to);
+      ctx.setMemory([{ at: ended, bytes: planBytes(plan, ended, RECOS_START_MEMORY) }]);
+      ctx.setMemo('growing', false);
+    } else if (!growing && carts) {
+      const began = Math.min(
+        ...apis
+          .filter((c) => c.state.status === 'running')
+          .map((c) => within(c.state.startedAt) ?? from),
+      );
+      ctx.setMemory(growth(began, planBytes(plan, began, RECOS_START_MEMORY)));
+      ctx.setMemo('growing', true);
+    }
+  },
+  usage: (ctx) => {
+    const second = Math.floor(ctx.world.now / 1000);
+    return {
+      memory: planBytes(ctx.container.process?.memory, ctx.world.now, RECOS_START_MEMORY),
+      cpu: 1.85 * (0.9 + noise(second * 11 + 6) * 0.2),
+      pids: 7,
+    };
+  },
+};
+
+/** recos `f2d7a60` (section 12): its bounded cache fills in 30 s and stays at 44.8 MiB. */
+const recosBounded: AppBehavior = {
+  ...recos,
+  onStart(ctx) {
+    recosStart(ctx);
+    return {
+      readyAfter: RECOS_READY_AFTER,
+      memory: [
+        { after: 0, bytes: RECOS_START_MEMORY },
+        { after: 30_000, bytes: RECOS_BOUNDED_MEMORY },
+      ],
+    };
+  },
+  onTick: (ctx, from, to) => recosRefreshes(ctx, from, to),
+  usage: (ctx) => {
+    const second = Math.floor(ctx.world.now / 1000);
+    return { memory: RECOS_BOUNDED_MEMORY, cpu: 0.1 * (0.5 + noise(second * 11 + 6)), pids: 7 };
+  },
+};
+
+/**
+ * The visitor's cart sent with a product page (chapter data, deterministic): one to three
+ * products, the same for the same moment.
+ */
+export function cartAt(time: number): number[] {
+  const size = 1 + Math.floor(noise(time * 3 + 1) * 3);
+  return Array.from({ length: size }, (_, i) => 1 + Math.floor(noise(time * 5 + i * 17) * 340));
+}
+
+/**
+ * How much slower the API answers when the server thrashes (section 12: the page cache gone,
+ * everything re-read from disk): ×20 at the threshold, up to seconds next to the OOM.
+ * script gap: only "×20" and one example (`GET /products 200 2841ms`) are given.
+ */
+export const thrashFactor = (pressure: number): number => (pressure > 0 ? 20 + 180 * pressure : 1);
+
+/**
+ * From what pressure a checkout's queries pass the API's 10 s timeout (implementation data:
+ * the six of 14:31 to 14:52, section 12).
+ */
+export const CHECKOUT_TIMEOUT_PRESSURE = 0.6;
+
+/** A recos the API talks to: a recos container on one of its networks. */
+function recosOf(ctx: AppContext): Container | undefined {
+  const mine = new Set(ctx.container.config.networks.map((n) => n.name));
+  return ctx.world.containers.find(
+    (c) => c.behavior?.startsWith('recos') && c.config.networks.some((n) => mine.has(n.name)),
+  );
+}
+
+/**
+ * The API's lines for a recos that died while the store was browsing: the call in flight at the
+ * kill (`read ECONNRESET`), then one while the new process starts (`connect ECONNREFUSED`: the
+ * name and address stay through a policy restart; captured, C9-16).
+ */
+function recosDeathLines(ctx: AppContext, death: number, ip: string): void {
+  const product = (t: number) => PRODUCTS[Math.floor(noise(t) * PRODUCTS.length)]?.id ?? 1;
+  const reset = death + 2;
+  ctx.log(nestLine(reset, 'RecosClient', 'read ECONNRESET', 'ERROR'), 'stderr', reset);
+  ctx.log(
+    nestLine(
+      reset,
+      'HTTP',
+      `GET /products/${product(reset)} 500 ${180 + Math.floor(noise(reset) * 90)}ms`,
+    ),
+    'stdout',
+    reset,
+  );
+  const refused = death + 61;
+  ctx.log(
+    nestLine(refused, 'RecosClient', `connect ECONNREFUSED ${ip}:4000`, 'ERROR'),
+    'stderr',
+    refused,
+  );
+  ctx.log(
+    nestLine(refused, 'HTTP', `GET /products/${product(refused)} 500 3ms`),
+    'stdout',
+    refused,
+  );
+}
+
+/** Lines whose request time is scaled (`… 200 12ms`). */
+function slowed(ctx: AppContext, factor: number): AppContext {
+  if (factor === 1) return ctx;
+  return new Proxy(ctx, {
+    get(target, key, receiver) {
+      if (key !== 'log') return Reflect.get(target, key, receiver) as unknown;
+      return (text: string, stream?: 'stdout' | 'stderr', at?: number) =>
+        target.log(
+          text.replace(/ (\d+)ms$/, (_, ms: string) => ` ${Math.round(Number(ms) * factor)}ms`),
+          stream,
+          at,
+        );
+    },
+  });
+}
+
+/**
+ * v2.2 (`3d8f0a6`, Act 9): v2.1 sending the visitor's cart to recos with each product page (for
+ * the coupons by category), 124.6 MiB steady; slow when the server thrashes, its checkouts timing
+ * out past `CHECKOUT_TIMEOUT_PRESSURE`; and the client's errors when recos dies under it.
+ */
+const apiV22: AppBehavior = {
+  ...apiV21,
+  usage: (ctx) => steady(ctx, 124.6 * MIB, 0.5, 7, 1),
+  onTick(ctx, from, to) {
+    // The orders of the store's customers: those caught by the thrash time out (their request
+    // started 10 s before its lines).
+    if (ctx.memo('noDb')) retryLines(ctx, from, to, 'getaddrinfo ENOTFOUND db');
+    else {
+      const took = QUERY_TIMEOUT + 4;
+      for (const t of orderTimes(from, to)) {
+        if (ctx.pressure(t) < CHECKOUT_TIMEOUT_PRESSURE) ctx.mysql('db')?.insert('lumen', 'orders');
+      }
+      // A timed-out order logs when its 10 s are up.
+      for (const t of orderTimes(from - took, to - took)) {
+        if (ctx.pressure(t) >= CHECKOUT_TIMEOUT_PRESSURE) logQueryTimeout(ctx, t + took);
+      }
+    }
+    // recos died under the store's traffic: the client's errors at that moment.
+    const target = recosOf(ctx);
+    if (target?.ipAddress) ctx.setMemo('recosIp', target.ipAddress);
+    const death = target?.state.finishedAt ?? 0;
+    const restarted =
+      target !== undefined &&
+      // The tick that ends at the kill still sees recos running: the next one starts there.
+      death >= from &&
+      death <= to &&
+      death !== ctx.memo('recosDeath') &&
+      (target.state.status === 'restarting' ||
+        (target.state.status === 'running' && target.state.startedAt >= death));
+    if (restarted) {
+      ctx.setMemo('recosDeath', death);
+      const ip = target.ipAddress || String(ctx.memo('recosIp') ?? '');
+      if (ip) recosDeathLines(ctx, death, ip);
+    }
+  },
+  onHttp(ctx, req) {
+    const factor = thrashFactor(ctx.pressure());
+    const slow = slowed(ctx, factor);
+    const product = /^\/products\/(\d+)$/.exec(req.path);
+    if (req.method !== 'GET' || !product) return api.onHttp?.(slow, req) ?? json(404, {});
+    const id = Number(product[1]);
+    const now = ctx.world.now;
+    const cart = cartAt(now);
+    const asked = askRecos(ctx, id, cart);
+    if ('error' in asked) {
+      // A recos between its death and its new start keeps its address (C9-16).
+      const target = recosOf(ctx);
+      const ip = String(ctx.memo('recosIp') ?? '');
+      const error =
+        asked.error.startsWith('getaddrinfo') && target?.state.status === 'restarting' && ip
+          ? `connect ECONNREFUSED ${ip}:4000`
+          : asked.error;
+      const ms = 2 + Math.floor(noise(now) * 5);
+      ctx.log(nestLine(now, 'RecosClient', error, 'ERROR'), 'stderr');
+      slow.log(nestLine(now, 'HTTP', `GET ${req.path} 500 ${ms}ms`));
+      return json(500, INTERNAL_ERROR);
+    }
+    const ms = 6 + Math.floor(noise(now) * 30);
+    debugLines(ctx, req.method, req.path, id, cart);
+    slow.log(nestLine(now, 'HTTP', `GET ${req.path} 200 ${ms}ms`));
+    return json(200, { ...productOf(id), recommendations: asked.recs });
+  },
+  // Its row in section 12's OOM table.
+  process: { comm: 'node', uid: 1000, filePages: 2033, vmPages: 259434, pgtables: 1286144 },
 };
 
 export const lumenBehaviors: Behaviors = {
   api,
   'api-v2': apiV2,
   'api-v21': apiV21,
+  'api-v22': apiV22,
   recos,
+  'recos-cache': recosCache,
+  'recos-bounded': recosBounded,
   web,
   worker,
   'worker-v2': workerV2,
+  'worker-v22': workerV22,
   migrations,
   redis,
   db,

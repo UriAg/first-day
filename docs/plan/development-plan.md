@@ -194,4 +194,14 @@ The outline's Act 4 was split in two (script D116), so the chapter has eight act
 
 **Done when:** Act 8 can be played start to finish, and a real playtest of Acts 4–8 is recorded.
 
+### B12 — Memory without a ceiling (Act 9) · L
+
+**Goal:** Act 9 playable (script section 12, pending items P9-1…P9-15).
+
+- Simulator: a per-host memory model (total, system, page cache, per-container usage driven by the apps), `free`, the server-wide OOM (victim by RSS) and its thrash effects, an append-only kernel log per host (`sudo dmesg [-T]`, `journalctl -k` and its filters, `/var/log/kern.log`, the non-root texts), `docker update --memory` below usage (cgroup OOM), `docker stats --format`, `docker logs -t`, `ps --no-trunc`, the honest "not available" commands, reboot guards' commands, `compose up --no-deps`, the first user build of recos, recos's SIGTERM handler.
+- Content: Act 9 (M9.1–M9.4, the challenge, guards 3–8, reactions, the Manual entries `no-limit`, `kernel-log`, `global-oom`…), the apps (recos `8a4c1f9`/`f2d7a60`, the API v2.2's cart calls, the query timeout line, also in Act 8), the catalog's ninth act, scenario tests.
+- Desktop: the host memory gauge next to the disk meter, memory bars and the 14:52 replay on the Map, Act 8's card pointing to Act 9, the fourth Playground milestone.
+
+**Done when:** Act 9 can be played start to finish in the app, with its tests green.
+
 The next chapters (Kubernetes, hexagonal) start with `iterate-chapter` for their script.

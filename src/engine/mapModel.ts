@@ -36,6 +36,15 @@ export interface MapMeter {
   value: number;
   max?: number;
   tone?: MapTone;
+  /** A thin tick at an earlier measurement of the same run (two snapshots), on the same scale. */
+  ghost?: number;
+  /** A chip with the change between the two snapshots ("+22 MiB en 1 min"). */
+  chip?: string;
+  /**
+   * The scale when there is no limit mark (`max`): the bar is drawn against it with no end mark,
+   * so a box without a ceiling still shows how much of the machine it takes.
+   */
+  scale?: number;
 }
 
 /** One bar of a layer stack: a layer, labelled with the instruction that made it. */
@@ -118,8 +127,8 @@ export interface MapFrame {
    * sockets on its edge, and leaves `client` and `external` nodes outside.
    */
   kind: 'network' | 'project' | 'host';
-  /** A bar under the frame's label (a host's disk), split by what takes it. */
-  gauge?: MapGauge;
+  /** Bars under the frame's label (a host's memory, its disk), split by what takes them. */
+  gauges?: MapGauge[];
 }
 
 /** One part of a gauge; `hatched` marks a part nobody has explained yet. */
@@ -130,6 +139,8 @@ export interface MapGaugeSegment {
   text: string;
   tone?: MapTone;
   hatched?: boolean;
+  /** Taken, but given back when something needs it (a disk cache): drawn light. */
+  reclaimable?: boolean;
 }
 
 /** A horizontal bar of `total`, its segments left to right; what they leave is free. */
@@ -139,6 +150,13 @@ export interface MapGauge {
   segments: MapGaugeSegment[];
   /** What is left, as the bar says it ("312 MB libres"). */
   free: string;
+  /** A thin line across the bar at `value` with its label ("techos: 3.1 GB"). */
+  marker?: { value: number; label: string };
+  /**
+   * A past moment the bar can replay, dimmed (the 14:52 kill): its segments are shown for a few
+   * seconds each time `seq` changes, and a chip with `label` replays it on demand.
+   */
+  replay?: { seq: number; label: string; segments: MapGaugeSegment[]; free: string };
 }
 
 /** A file next to the map whose entries point at boxes (the services of a compose.yaml). */

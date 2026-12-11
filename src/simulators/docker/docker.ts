@@ -31,6 +31,7 @@ import { stats } from './stats';
 import { updateCommand } from './update';
 import { builderPrune, containerPrune, imagePrune, system } from './system';
 import type { CommandEnv, DockerCommand, Out } from './output';
+import { UNAVAILABLE } from './hosttools';
 
 /** Real docker commands the simulator does not implement yet (they get an honest message). */
 const KNOWN = new Set([
@@ -364,6 +365,11 @@ export function docker(args: string[], env: CommandEnv, out: Out): number {
     return notYet(out, `docker ${sub}${action ? ` ${action}` : ''}`);
   }
   if (NOT_SIMULATED.has(sub)) return notSimulated(out, `docker ${sub}`);
+  // On a host whose memory is being looked at (a kernel model), the act's own answer.
+  if (sub === 'top' && env.world.kernel) {
+    out.err(simulatorMessage(UNAVAILABLE('docker top')));
+    return 1;
+  }
   if (KNOWN.has(sub)) return notYet(out, `docker ${sub}`);
   out.err(`docker: '${sub}' is not a docker command.\nSee 'docker --help'\n`);
   return 1;

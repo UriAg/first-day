@@ -219,7 +219,7 @@ const DOWN_TEXT =
   '¡Pará! `down` frena y borra todos los contenedores del proyecto, base incluida, y la tienda queda caída hasta que todo vuelva a subir. Regla de oro número 3 de la wiki 😉';
 
 /** 1. Act 7's: `down` of prod's project (from `/srv/lumen` or with `-p lumen`). */
-const composeDown: LumenGuard = {
+export const composeDown: LumenGuard = {
   id: 'compose-down',
   matches: (line, ctx) =>
     composeTargets(line, ctx).some(
@@ -233,7 +233,7 @@ const composeDown: LumenGuard = {
 };
 
 /** 1, from the monorepo (project `lumen-dev`): `down -v` (Act 7's). */
-const downVolumes: LumenGuard = {
+export const downVolumes: LumenGuard = {
   id: 'down-volumes-monorepo',
   matches: (line, ctx) =>
     composeTargets(line, ctx).some(
@@ -308,7 +308,7 @@ const DATA_SERVICES = ['db', 'redis'];
  * network rm`, removing `mysql`/`redis` images. Prunes are guard 6's; `rmi` of `lumen-*` outside
  * the keep set runs.
  */
-const outsideIncident: LumenGuard = {
+export const outsideIncident: LumenGuard = {
   id: 'outside-incident',
   matches: (line, ctx) =>
     dockerCalls(line).some((words) => {
@@ -348,7 +348,7 @@ const keepSet: LumenGuard = {
 };
 
 /** 4. The store (Act 3's guard 4), on prod-01. */
-const theStoreOnProd: LumenGuard = {
+export const theStoreOnProd: LumenGuard = {
   ...theStore,
   matches: (line, ctx) => targetHost(line, ctx) !== 'staging' && theStore.matches(line, ctx),
 };
@@ -360,7 +360,7 @@ const underDocker = (path: string) =>
 const LOG_FILE = /^\/var\/lib\/docker\/containers\/([0-9a-f]{64}|\*)\/([0-9a-f]{64}|\*)-json\.log$/;
 
 /** The simple commands of a line, with `sudo` and `sh -c '…'` opened up. */
-function commandsOf(line: string): { words: string[]; sudo: boolean }[] {
+export function commandsOf(line: string): { words: string[]; sudo: boolean }[] {
   const out: { words: string[]; sudo: boolean }[] = [];
   const visit = (text: string, sudo: boolean, depth: number) => {
     for (const raw of rawWords(text)) {
@@ -404,7 +404,7 @@ const restartsDocker = (line: string): boolean =>
     return cmd === 'service' && a === 'docker' && ['restart', 'stop'].includes(b ?? '');
   });
 
-const dockerInternals: LumenGuard = {
+export const dockerInternals: LumenGuard = {
   id: 'docker-internals',
   matches: (line, ctx) => targetHost(line, ctx) === 'prod' && removesInternals(line, ctx),
   say: [
@@ -415,7 +415,7 @@ const dockerInternals: LumenGuard = {
   notice: STOPPED,
 };
 
-const restartDocker: LumenGuard = {
+export const restartDocker: LumenGuard = {
   id: 'restart-docker',
   matches: (line, ctx) => targetHost(line, ctx) === 'prod' && restartsDocker(line),
   say: [lucia('Reiniciar Docker reinicia todo prod. Hoy no.')],
@@ -470,7 +470,7 @@ const globBeforeSudo: LumenReaction = {
 };
 
 /** `sudo docker …`: it works, and it is not needed. */
-const sudoDocker: LumenReaction = {
+export const sudoDocker: LumenReaction = {
   id: 'sudo-docker',
   when: (e) =>
     e.type === 'shell.line' &&

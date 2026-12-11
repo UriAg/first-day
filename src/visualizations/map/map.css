@@ -684,3 +684,66 @@
 .map-gauge__item--free {
   color: #6b5a3c;
 }
+
+/* Act 9: two snapshots on a memory bar, a box with no ceiling, the host's memory replay. */
+.map-meter__track {
+  position: relative;
+}
+.map-meter--open .map-meter__track {
+  border-right: 1px dashed transparent;
+}
+.map-meter__ghost {
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  width: 2px;
+  margin-left: -1px;
+  background: rgba(58, 46, 28, 0.55);
+}
+.map-meter__chip {
+  margin-left: 6px;
+  padding: 0 4px;
+  border-radius: 6px;
+  background: #f6e3b8;
+  color: #4b3d26;
+}
+.map-meter--error .map-meter__chip {
+  background: #f4d4d1;
+  color: #7a1a14;
+}
+.map-gauge__track {
+  position: relative;
+}
+.map-gauge__marker {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  border-left: 2px solid #3a2e1c;
+}
+.map-gauge__item--marker::before {
+  content: '';
+  display: inline-block;
+  width: 0;
+  height: 10px;
+  border-left: 2px solid #3a2e1c;
+}
+.map-gauge--replay .map-gauge__track,
+.map-gauge--replay .map-gauge__legend {
+  opacity: 0.6;
+}
+.map-gauge__replay {
+  margin-left: 8px;
+  padding: 0 6px;
+  border: 1px solid #3a2e1c;
+  border-radius: 8px;
+  background: #fffdf8;
+  font: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+/* Memory the kernel gives back when asked (the disk cache): light, dotted. */
+.map-gauge__seg--reclaimable {
+  background: repeating-radial-gradient(circle at 2px 2px, #c9bfa9 0 1px, #f3eee3 1px 4px);
+}

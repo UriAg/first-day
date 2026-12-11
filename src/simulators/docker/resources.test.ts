@@ -157,7 +157,9 @@ describe('memory and the OOM killer', () => {
     const w = byName(r.machine, 'lumen-worker');
     expect(w.state.exitCode).toBe(137);
     expect(w.state.oomKilled).toBe(true);
-    expect(r.events).toContainEqual({ type: 'container.oom', id: w.id, name: 'lumen-worker' });
+    expect(r.events).toContainEqual(
+      expect.objectContaining({ type: 'container.oom', id: w.id, name: 'lumen-worker' }),
+    );
   });
 
   it('a process killed by the kernel has no time to log anything else: its log is cut', () => {
