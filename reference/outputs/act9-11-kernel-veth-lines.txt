@@ -1,0 +1,30 @@
+## C9-11 — kernel lines when a container starts on a user bridge
+
+````text
+$ sudo journalctl -k --since '2026-12-11 11:59:41' --no-pager
+--- stdout
+Dec 11 11:59:52 prod-01 kernel: br-e88fe40d1005: port 3(vethae99974) entered disabled state
+Dec 11 11:59:52 prod-01 kernel: veth5c8478e: renamed from eth0
+Dec 11 11:59:53 prod-01 kernel: br-e88fe40d1005: port 3(vethae99974) entered disabled state
+Dec 11 11:59:53 prod-01 kernel: vethae99974 (unregistering): left allmulticast mode
+Dec 11 11:59:53 prod-01 kernel: vethae99974 (unregistering): left promiscuous mode
+Dec 11 11:59:53 prod-01 kernel: br-e88fe40d1005: port 3(vethae99974) entered disabled state
+Dec 11 11:59:53 prod-01 kernel: br-e88fe40d1005: port 3(veth8c3f462) entered blocking state
+Dec 11 11:59:53 prod-01 kernel: br-e88fe40d1005: port 3(veth8c3f462) entered disabled state
+Dec 11 11:59:53 prod-01 kernel: veth8c3f462: entered allmulticast mode
+Dec 11 11:59:53 prod-01 kernel: veth8c3f462: entered promiscuous mode
+Dec 11 11:59:53 prod-01 kernel: eth0: renamed from veth9fba2d4
+Dec 11 11:59:53 prod-01 kernel: br-e88fe40d1005: port 3(veth8c3f462) entered blocking state
+Dec 11 11:59:53 prod-01 kernel: br-e88fe40d1005: port 3(veth8c3f462) entered forwarding state
+--- stderr
+[exit 0] [0.0 s]
+
+$ docker network ls --filter name=lumen
+--- stdout
+NETWORK ID     NAME            DRIVER    SCOPE
+e88fe40d1005   lumen_default   bridge    local
+--- stderr
+[exit 0] [0.0 s]
+````
+
+**Matches**: `br-<network id>: port N(vethX) entered blocking/disabled/forwarding state`, `entered allmulticast/promiscuous mode`, `eth0: renamed from vethY`.

@@ -1,0 +1,170 @@
+## C9-06 — docker update on a running unlimited container
+
+````text
+# unlimited recos grown to: 726.5MiB / 3.824GiB
+$ docker update --memory 512m --memory-swap 512m lumen-recos
+--- stdout
+lumen-recos
+--- stderr
+[exit 0] [0.1 s]
+
+$ docker inspect -f 'Status={{.State.Status}} OOMKilled={{.State.OOMKilled}} ExitCode={{.State.ExitCode}} RestartCount={{.RestartCount}} Memory={{.HostConfig.Memory}} MemorySwap={{.HostConfig.MemorySwap}}' lumen-recos
+--- stdout
+Status=restarting OOMKilled=true ExitCode=137 RestartCount=1 Memory=536870912 MemorySwap=536870912
+--- stderr
+[exit 0] [0.2 s]
+
+$ docker inspect -f 'Status={{.State.Status}} OOMKilled={{.State.OOMKilled}} ExitCode={{.State.ExitCode}} RestartCount={{.RestartCount}} Memory={{.HostConfig.Memory}} MemorySwap={{.HostConfig.MemorySwap}}' lumen-recos
+--- stdout
+Status=running OOMKilled=false ExitCode=0 RestartCount=1 Memory=536870912 MemorySwap=536870912
+--- stderr
+[exit 0] [0.0 s]
+
+$ docker stats --no-stream --format "table {{.Name}}\t{{.MemUsage}}\t{{.MemPerc}}" lumen-recos
+--- stdout
+NAME          MEM USAGE / LIMIT   MEM %
+lumen-recos   7.586MiB / 512MiB   1.48%
+--- stderr
+[exit 0] [1.0 s]
+
+$ sudo journalctl -k --since '2026-12-11 12:15:30' --no-pager
+--- stdout
+Dec 11 12:15:30 prod-01 kernel: systemd invoked oom-killer: gfp_mask=0xcc0(GFP_KERNEL), order=0, oom_score_adj=0
+Dec 11 12:15:30 prod-01 kernel: CPU: 1 PID: 1 Comm: systemd Not tainted 6.8.0-147-generic #147-Ubuntu
+Dec 11 12:15:30 prod-01 kernel: Hardware name: QEMU Standard PC (i440FX + PIIX, 1996), BIOS 1.16.2-debian-1.16.2-1 04/01/2014
+Dec 11 12:15:30 prod-01 kernel: Call Trace:
+Dec 11 12:15:30 prod-01 kernel:  <TASK>
+Dec 11 12:15:30 prod-01 kernel:  dump_stack_lvl+0x76/0xa0
+Dec 11 12:15:30 prod-01 kernel:  dump_stack+0x10/0x20
+Dec 11 12:15:30 prod-01 kernel:  dump_header+0x49/0x210
+Dec 11 12:15:30 prod-01 kernel:  oom_kill_process+0x118/0x280
+Dec 11 12:15:30 prod-01 kernel:  out_of_memory+0x103/0x350
+Dec 11 12:15:30 prod-01 kernel:  mem_cgroup_out_of_memory+0x145/0x170
+Dec 11 12:15:30 prod-01 kernel:  memory_max_write+0x11c/0x1f0
+Dec 11 12:15:30 prod-01 kernel:  cgroup_file_write+0x8a/0x1b0
+Dec 11 12:15:30 prod-01 kernel:  ? __check_object_size.part.0+0x72/0x150
+Dec 11 12:15:30 prod-01 kernel:  kernfs_fop_write_iter+0x163/0x1f0
+Dec 11 12:15:30 prod-01 kernel:  vfs_write+0x2a4/0x470
+Dec 11 12:15:30 prod-01 kernel:  ksys_write+0x73/0x100
+Dec 11 12:15:30 prod-01 kernel:  __x64_sys_write+0x19/0x30
+Dec 11 12:15:30 prod-01 kernel:  x64_sys_call+0x7e/0x25a0
+Dec 11 12:15:30 prod-01 kernel:  do_syscall_64+0x87/0x180
+Dec 11 12:15:30 prod-01 kernel:  ? mntput_no_expire+0x51/0x270
+Dec 11 12:15:30 prod-01 kernel:  ? __x64_sys_fcntl+0xba/0xe0
+Dec 11 12:15:30 prod-01 kernel:  ? arch_exit_to_user_mode_prepare.isra.0+0x1a/0xe0
+Dec 11 12:15:30 prod-01 kernel:  ? syscall_exit_to_user_mode+0x43/0x1e0
+Dec 11 12:15:30 prod-01 kernel:  ? do_syscall_64+0x94/0x180
+Dec 11 12:15:30 prod-01 kernel:  ? do_filp_open+0xaf/0x170
+Dec 11 12:15:30 prod-01 kernel:  ? putname+0x5b/0x80
+Dec 11 12:15:30 prod-01 kernel:  ? do_sys_openat2+0x9f/0xe0
+Dec 11 12:15:30 prod-01 kernel:  ? arch_exit_to_user_mode_prepare.isra.0+0x1a/0xe0
+Dec 11 12:15:30 prod-01 kernel:  ? syscall_exit_to_user_mode+0x43/0x1e0
+Dec 11 12:15:30 prod-01 kernel:  ? do_syscall_64+0x94/0x180
+Dec 11 12:15:30 prod-01 kernel:  ? clear_bhb_loop+0x30/0x80
+Dec 11 12:15:30 prod-01 kernel:  ? clear_bhb_loop+0x30/0x80
+Dec 11 12:15:30 prod-01 kernel:  ? clear_bhb_loop+0x30/0x80
+Dec 11 12:15:30 prod-01 kernel:  entry_SYSCALL_64_after_hwframe+0x78/0x80
+Dec 11 12:15:30 prod-01 kernel: RIP: 0033:0x70fcf891c844
+Dec 11 12:15:30 prod-01 kernel: Code: c7 00 16 00 00 00 b8 ff ff ff ff c3 66 2e 0f 1f 84 00 00 00 00 00 f3 0f 1e fa 80 3d 05 f8 0e 00 00 74 13 b8 01 00 00 00 0f 05 <48> 3d 00 f0 ff ff 77 54 c3 0f 1f 00 55 48 89 e5 48 83 ec 20 48 89
+Dec 11 12:15:30 prod-01 kernel: RSP: 002b:00007fff09824eb8 EFLAGS: 00000202 ORIG_RAX: 0000000000000001
+Dec 11 12:15:30 prod-01 kernel: RAX: ffffffffffffffda RBX: 000000000000000a RCX: 000070fcf891c844
+Dec 11 12:15:30 prod-01 kernel: RDX: 000000000000000a RSI: 00007fff09825100 RDI: 0000000000000042
+Dec 11 12:15:30 prod-01 kernel: RBP: 00007fff09824ee0 R08: 000070fcf8a03228 R09: 0000000000000000
+Dec 11 12:15:30 prod-01 kernel: R10: 0000000000000000 R11: 0000000000000202 R12: 000000000000000a
+Dec 11 12:15:30 prod-01 kernel: R13: 00007fff09825100 R14: 00005e28a4c40a60 R15: 000000000000000a
+Dec 11 12:15:30 prod-01 kernel:  </TASK>
+Dec 11 12:15:30 prod-01 kernel: memory: usage 738016kB, limit 524288kB, failcnt 0
+Dec 11 12:15:30 prod-01 kernel: swap: usage 0kB, limit 9007199254740988kB, failcnt 0
+Dec 11 12:15:30 prod-01 kernel: Memory cgroup stats for /system.slice/docker-f8efb0f88928bc58ae0cdbee95409b16d187943b02a377198c473d408cef7790.scope:
+Dec 11 12:15:30 prod-01 kernel: anon 753143808
+Dec 11 12:15:30 prod-01 kernel: file 8192
+Dec 11 12:15:30 prod-01 kernel: kernel 2576384
+Dec 11 12:15:30 prod-01 kernel: kernel_stack 114688
+Dec 11 12:15:30 prod-01 kernel: pagetables 2064384
+Dec 11 12:15:30 prod-01 kernel: sec_pagetables 0
+Dec 11 12:15:30 prod-01 kernel: percpu 0
+Dec 11 12:15:30 prod-01 kernel: sock 0
+Dec 11 12:15:30 prod-01 kernel: vmalloc 16384
+Dec 11 12:15:30 prod-01 kernel: shmem 0
+Dec 11 12:15:30 prod-01 kernel: zswap 0
+Dec 11 12:15:30 prod-01 kernel: zswapped 0
+Dec 11 12:15:30 prod-01 kernel: file_mapped 0
+Dec 11 12:15:30 prod-01 kernel: file_dirty 0
+Dec 11 12:15:30 prod-01 kernel: file_writeback 0
+Dec 11 12:15:30 prod-01 kernel: swapcached 0
+Dec 11 12:15:30 prod-01 kernel: anon_thp 0
+Dec 11 12:15:30 prod-01 kernel: file_thp 0
+Dec 11 12:15:30 prod-01 kernel: shmem_thp 0
+Dec 11 12:15:30 prod-01 kernel: inactive_anon 753139712
+Dec 11 12:15:30 prod-01 kernel: active_anon 4096
+Dec 11 12:15:30 prod-01 kernel: inactive_file 0
+Dec 11 12:15:30 prod-01 kernel: active_file 8192
+Dec 11 12:15:30 prod-01 kernel: unevictable 0
+Dec 11 12:15:30 prod-01 kernel: slab_reclaimable 104640
+Dec 11 12:15:30 prod-01 kernel: slab_unreclaimable 253680
+Dec 11 12:15:30 prod-01 kernel: slab 358320
+Dec 11 12:15:30 prod-01 kernel: workingset_refault_anon 0
+Dec 11 12:15:30 prod-01 kernel: workingset_refault_file 1445
+Dec 11 12:15:30 prod-01 kernel: workingset_activate_anon 0
+Dec 11 12:15:30 prod-01 kernel: workingset_activate_file 0
+Dec 11 12:15:30 prod-01 kernel: workingset_restore_anon 0
+Dec 11 12:15:30 prod-01 kernel: workingset_restore_file 0
+Dec 11 12:15:30 prod-01 kernel: workingset_nodereclaim 0
+Dec 11 12:15:30 prod-01 kernel: pgscan 1511
+Dec 11 12:15:30 prod-01 kernel: pgsteal 1475
+Dec 11 12:15:30 prod-01 kernel: pgscan_kswapd 0
+Dec 11 12:15:30 prod-01 kernel: pgscan_direct 1511
+Dec 11 12:15:30 prod-01 kernel: pgscan_khugepaged 0
+Dec 11 12:15:30 prod-01 kernel: pgsteal_kswapd 0
+Dec 11 12:15:30 prod-01 kernel: pgsteal_direct 1475
+Dec 11 12:15:30 prod-01 kernel: pgsteal_khugepaged 0
+Dec 11 12:15:30 prod-01 kernel: pgfault 189013
+Dec 11 12:15:30 prod-01 kernel: pgmajfault 54
+Dec 11 12:15:30 prod-01 kernel: pgrefill 0
+Dec 11 12:15:30 prod-01 kernel: pgactivate 36
+Dec 11 12:15:30 prod-01 kernel: pgdeactivate 0
+Dec 11 12:15:30 prod-01 kernel: pglazyfree 0
+Dec 11 12:15:30 prod-01 kernel: pglazyfreed 0
+Dec 11 12:15:30 prod-01 kernel: zswpin 0
+Dec 11 12:15:30 prod-01 kernel: zswpout 0
+Dec 11 12:15:30 prod-01 kernel: zswpwb 0
+Dec 11 12:15:30 prod-01 kernel: thp_fault_alloc 0
+Dec 11 12:15:30 prod-01 kernel: thp_collapse_alloc 0
+Dec 11 12:15:30 prod-01 kernel: thp_swpout 0
+Dec 11 12:15:30 prod-01 kernel: thp_swpout_fallback 0
+Dec 11 12:15:30 prod-01 kernel: Tasks state (memory values in pages):
+Dec 11 12:15:30 prod-01 kernel: [  pid  ]   uid  tgid total_vm      rss rss_anon rss_file rss_shmem pgtables_bytes swapents oom_score_adj name
+Dec 11 12:15:30 prod-01 kernel: [  80047]     0 80047   348585   193160   183880     9280         0  2064384        0             0 node
+Dec 11 12:15:30 prod-01 kernel: oom-kill:constraint=CONSTRAINT_MEMCG,nodemask=(null),cpuset=init.scope,mems_allowed=0,oom_memcg=/system.slice/docker-f8efb0f88928bc58ae0cdbee95409b16d187943b02a377198c473d408cef7790.scope,task_memcg=/system.slice/docker-f8efb0f88928bc58ae0cdbee95409b16d187943b02a377198c473d408cef7790.scope,task=node,pid=80047,uid=0
+Dec 11 12:15:30 prod-01 kernel: Memory cgroup out of memory: Killed process 80047 (node) total-vm:1394340kB, anon-rss:735520kB, file-rss:37120kB, shmem-rss:0kB, UID:0 pgtables:2016kB oom_score_adj:0
+Dec 11 12:15:30 prod-01 kernel: br-e88fe40d1005: port 3(veth7f3c0e4) entered disabled state
+Dec 11 12:15:30 prod-01 kernel: vethf29a55b: renamed from eth0
+Dec 11 12:15:30 prod-01 kernel: br-e88fe40d1005: port 3(veth7f3c0e4) entered disabled state
+Dec 11 12:15:30 prod-01 kernel: veth7f3c0e4 (unregistering): left allmulticast mode
+Dec 11 12:15:30 prod-01 kernel: veth7f3c0e4 (unregistering): left promiscuous mode
+Dec 11 12:15:30 prod-01 kernel: br-e88fe40d1005: port 3(veth7f3c0e4) entered disabled state
+Dec 11 12:15:30 prod-01 kernel: br-e88fe40d1005: port 3(veth76f6c41) entered blocking state
+Dec 11 12:15:30 prod-01 kernel: br-e88fe40d1005: port 3(veth76f6c41) entered disabled state
+Dec 11 12:15:30 prod-01 kernel: veth76f6c41: entered allmulticast mode
+Dec 11 12:15:30 prod-01 kernel: veth76f6c41: entered promiscuous mode
+Dec 11 12:15:30 prod-01 kernel: eth0: renamed from veth0db1e49
+Dec 11 12:15:30 prod-01 kernel: br-e88fe40d1005: port 3(veth76f6c41) entered blocking state
+Dec 11 12:15:30 prod-01 kernel: br-e88fe40d1005: port 3(veth76f6c41) entered forwarding state
+--- stderr
+[exit 0] [0.0 s]
+
+# fresh unlimited recos, -m alone:
+$ docker update -m 512m lumen-recos
+--- stdout
+--- stderr
+Error response from daemon: Cannot update container c198fcb4a559d62528c3502deb0a3e7cf648e179d164cbbaa117e36b319b033a: Memory limit should be smaller than already set memoryswap limit, update the memoryswap at the same time
+[exit 1] [0.0 s]
+
+$ docker inspect -f 'Memory={{.HostConfig.Memory}} MemorySwap={{.HostConfig.MemorySwap}}' lumen-recos
+--- stdout
+Memory=0 MemorySwap=0
+--- stderr
+[exit 0] [0.0 s]
+````
+
+**Differs** on the invoker: it is `systemd`, not `runc` (with the systemd cgroup driver, runc asks systemd over D-Bus to set `MemoryMax`, and PID 1 writes `memory.max`: see `memory_max_write` in the trace), and `cpuset=init.scope`. **Matches**: `GFP_KERNEL`, `oom_score_adj=0`, `memory: usage 738016kB, limit 524288kB, failcnt 0` (usage above the new limit), `swap: usage 0kB, limit 9007199254740988kB` (swap limit not yet applied when it fired). The CLI prints the name and exits 0; the container dies at once (`restarting OOMKilled=true 137`), then restarts under the new 512m limit. `-m 512m` alone on a fresh unlimited container: `Memory limit should be smaller than already set memoryswap limit, update the memoryswap at the same time`, exit 1, and nothing changes.

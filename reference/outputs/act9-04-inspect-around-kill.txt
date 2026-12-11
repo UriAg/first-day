@@ -1,0 +1,47 @@
+## C9-04 — docker inspect around the kill
+
+A global OOM kill and the restart are almost simultaneous (~0.3–0.5 s), so two runs are shown. First, an earlier global-OOM run (same setup, invoker was the capture script) where `inspect` was polled every ~200 ms and caught the transient states (`uniq -c` of consecutive identical lines):
+
+````text
+# docker inspect polled every ~200 ms during the kill (uniq -c of consecutive states):
+$ docker inspect -f '{{.State.Status}} OOMKilled=… ExitCode=… RestartCount=… FinishedAt=… StartedAt=…' lumen-recos   (loop)
+    399 running OOMKilled=false ExitCode=0 RestartCount=0 FinishedAt=0001-01-01T00:00:00Z StartedAt=2026-12-11T13:39:47.186866987Z
+      1 running OOMKilled=true ExitCode=0 RestartCount=0 FinishedAt=0001-01-01T00:00:00Z StartedAt=2026-12-11T13:39:47.186866987Z
+      1 restarting OOMKilled=true ExitCode=137 RestartCount=1 FinishedAt=2026-12-11T13:41:23.299373731Z StartedAt=2026-12-11T13:39:47.186866987Z
+    399 running OOMKilled=false ExitCode=0 RestartCount=1 FinishedAt=2026-12-11T13:41:23.299373731Z StartedAt=2026-12-11T13:41:23.602997264Z
+
+$ docker inspect -f 'OOMKilled={{.State.OOMKilled}} ExitCode={{.State.ExitCode}} RestartCount={{.RestartCount}} FinishedAt={{.State.FinishedAt}} StartedAt={{.State.StartedAt}} Status={{.State.Status}}' lumen-recos
+--- stdout
+OOMKilled=false ExitCode=0 RestartCount=1 FinishedAt=2026-12-11T13:41:23.299373731Z StartedAt=2026-12-11T13:41:23.602997264Z Status=running
+--- stderr
+[exit 0] [0.0 s]
+
+$ docker inspect --format '{{json .State}}' lumen-recos
+--- stdout
+{"Status":"running","Running":true,"Paused":false,"Restarting":false,"OOMKilled":false,"Dead":false,"Pid":287170,"ExitCode":0,"Error":"","StartedAt":"2026-12-11T13:41:23.602997264Z","FinishedAt":"2026-12-11T13:41:23.299373731Z"}
+--- stderr
+[exit 0] [0.0 s]
+````
+
+Then the final C9-03 run (polling removed because it became the invoker; `inspect` fired by the `die` event):
+
+````text
+# docker inspect run as soon as the 'die' event arrived, then 1 s later:
+$ docker inspect -f '{{.State.Status}} OOMKilled=… ExitCode=… RestartCount=… FinishedAt=… StartedAt=…' lumen-recos   (on the die event, then +1 s)
+running OOMKilled=false ExitCode=0 RestartCount=1 FinishedAt=2026-12-11T13:48:41.464769399Z StartedAt=2026-12-11T13:48:41.989363852Z
+running OOMKilled=false ExitCode=0 RestartCount=1 FinishedAt=2026-12-11T13:48:41.464769399Z StartedAt=2026-12-11T13:48:41.989363852Z
+
+$ docker inspect -f 'OOMKilled={{.State.OOMKilled}} ExitCode={{.State.ExitCode}} RestartCount={{.RestartCount}} FinishedAt={{.State.FinishedAt}} StartedAt={{.State.StartedAt}} Status={{.State.Status}}' lumen-recos
+--- stdout
+OOMKilled=false ExitCode=0 RestartCount=1 FinishedAt=2026-12-11T13:48:41.464769399Z StartedAt=2026-12-11T13:48:41.989363852Z Status=running
+--- stderr
+[exit 0] [0.0 s]
+
+$ docker inspect --format '{{json .State}}' lumen-recos
+--- stdout
+{"Status":"running","Running":true,"Paused":false,"Restarting":false,"OOMKilled":false,"Dead":false,"Pid":292748,"ExitCode":0,"Error":"","StartedAt":"2026-12-11T13:48:41.989363852Z","FinishedAt":"2026-12-11T13:48:41.464769399Z"}
+--- stderr
+[exit 0] [0.0 s]
+````
+
+**Matches / differs**: right after the kill, for one poll, the state is `running OOMKilled=true ExitCode=0` (the oom event arrives before the exit), then `restarting OOMKilled=true ExitCode=137 RestartCount=1`. Once the policy brings it back (≈0.3 s later), `OOMKilled=false ExitCode=0 RestartCount=1`, `FinishedAt` = moment of the kill, `StartedAt` ≈0.3–0.5 s later. So the OOM evidence in `inspect` survives only a fraction of a second; `RestartCount` and `FinishedAt` are what remain.

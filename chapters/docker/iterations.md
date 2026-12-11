@@ -643,3 +643,19 @@ D166–D187 in the script (section 12, at the end of Act 9). The main ones:
 - **Act 5:**
   - M5.1 asks «¿En qué estado quedó prod?» only once the deploy ended.
   - M5.3: Uri compared variables, `inspect`, `history` and files and did not find the cause: a library version (`dbpool-lite`) that npm installed fresh. Lucía's opening now gives the symptom (`127.0.0.1` although `DB_HOST=db`), and three reactions narrow the path by what the user tries: variables (they are the same; Nico names the library), the v2's history (the libraries were installed today), and three minutes with no version seen (`npm ls` inside each image).
+
+### Act 9 captures applied (2026-12-11, D193)
+
+- **Inputs:** Uri ran the capture prompt (`reference/capture-act9-prompt.md`) on another machine. An agent produced C9-01…C9-18 on a disposable Ubuntu 24.04 VM: kernel 6.8, docker-ce 29.10, Compose 5.8, cgroup v2 with the systemd driver, no swap, 4 GB instead of 8 for safety. The outputs are in `reference/outputs/act9-*.txt` and the capture script is `reference/capture-act9.sh`.
+- **Matched:** `free` (`used` = total − available to the byte), `docker stats`, the global block's invoker `connection` and its `cpuset=`, `OOMKilled` and `FinishedAt` around the kill, `docker events`, `kern.log`, `--no-deps`, the veth lines, `journalctl --grep`, the cgroup OOM block, the SIGTERM timings and systemd's scope line.
+- **Differed (applied in the script, research 9.11):**
+  - No `oom_reaper:` line.
+  - The update-triggered kill's invoker is `systemd`, not `runc`.
+  - The natural cgroup kill uses `GFP_KERNEL`.
+  - `journalctl` without `sudo` exits 1 with `No journal files were opened…`.
+  - Node's heap cap has a 259 MiB floor, so under 256 MiB it is above the limit. This corrects Act 3's honesty line (D174) and the `node-memory` entry.
+  - A heap abort as PID 1 exits 139.
+  - Compose's pull lines name the image.
+  - The API sees `ECONNRESET`/`ECONNREFUSED` while recos restarts, never `ENOTFOUND`.
+- **Decision:** the OOM blocks are now printed whole, as captured. That replaces the "headers only" simplification: finding the three lines that matter among about 90 is what reading a real OOM is.
+- **Pending:** none from the captures. Act 9's implementation (P9-1…P9-15) waits for its block. The Mem-Info and counter values for 8 GB are implementation data.

@@ -1,0 +1,33 @@
+## C9-09 — V8 heap limit by container limit
+
+````text
+$ docker run --rm -m 256m node:20-alpine node -e 'console.log(v8.getHeapStatistics().heap_size_limit)'
+--- stdout
+271581184
+--- stderr
+Unable to find image 'node:20-alpine' locally
+20-alpine: Pulling from library/node
+Digest: sha256:fb4cd12c85ee03686f6af5362a0b0d56d50c58a04632e6c0fb8363f609372293
+Status: Downloaded newer image for node:20-alpine
+[exit 0] [2.4 s]
+
+$ docker run --rm -m 512m node:20-alpine node -e 'console.log(v8.getHeapStatistics().heap_size_limit)'
+--- stdout
+271581184
+--- stderr
+[exit 0] [0.3 s]
+
+$ docker run --rm node:20-alpine node -e 'console.log(v8.getHeapStatistics().heap_size_limit)'
+--- stdout
+2103443456
+--- stderr
+[exit 0] [0.3 s]
+
+$ docker run --rm node:20-alpine node --version
+--- stdout
+v20.20.2
+--- stderr
+[exit 0] [0.3 s]
+````
+
+**Differs** from the intuition that more memory gives a bigger heap: with `-m 256m` and with `-m 512m` the limit is the same, `271581184` (259 MiB); with no limit it is `2103443456` (≈2 GiB, on a 3.8 GiB VM). Node v20.20.2.

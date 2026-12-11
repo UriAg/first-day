@@ -1,0 +1,26 @@
+## C9-16 — the api calling recos during policy restarts
+
+````text
+$ docker exec lumen-api sh -c 'grep -v " recos 200" /tmp/calls.log | head -40'
+--- stdout
+2026-12-11T13:51:26.659Z Error: connect ECONNREFUSED 172.18.0.4:3001 code=ECONNREFUSED
+2026-12-11T13:51:39.102Z Error: connect ECONNREFUSED 172.18.0.4:3001 code=ECONNREFUSED
+2026-12-11T13:52:17.614Z Error: connect ECONNREFUSED 172.18.0.4:3001 code=ECONNREFUSED
+2026-12-11T13:52:30.057Z Error: read ECONNRESET code=ECONNRESET
+2026-12-11T13:52:43.083Z Error: connect ECONNREFUSED 172.18.0.4:3001 code=ECONNREFUSED
+2026-12-11T13:52:55.518Z Error: connect ECONNREFUSED 172.18.0.4:3001 code=ECONNREFUSED
+2026-12-11T13:53:08.559Z Error: connect ECONNREFUSED 172.18.0.4:3001 code=ECONNREFUSED
+2026-12-11T13:53:20.998Z Error: connect ECONNREFUSED 172.18.0.4:3001 code=ECONNREFUSED
+--- stderr
+[exit 0] [0.1 s]
+
+$ docker exec lumen-api sh -c 'sed -E "s/^[^ ]+ //" /tmp/calls.log | sort | uniq -c'
+--- stdout
+      7 Error: connect ECONNREFUSED 172.18.0.4:3001 code=ECONNREFUSED
+      1 Error: read ECONNRESET code=ECONNRESET
+    691 recos 200
+--- stderr
+[exit 0] [0.1 s]
+````
+
+**Differs**: never `ENOTFOUND`. The restart is immediate, so the name keeps resolving; the client sees `Error: connect ECONNREFUSED 172.18.0.4:3001` (port not listening yet) and, at the moment of the kill, `Error: read ECONNRESET`. Lines are from a Node `http.get` in `lumen-api` every 200 ms.

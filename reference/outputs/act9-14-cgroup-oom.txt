@@ -1,0 +1,129 @@
+## C9-14 — cgroup OOM (mem_limit 512m)
+
+````text
+$ docker inspect -f 'Memory={{.HostConfig.Memory}} MemorySwap={{.HostConfig.MemorySwap}}' lumen-recos
+--- stdout
+Memory=536870912 MemorySwap=1073741824
+--- stderr
+[exit 0] [0.0 s]
+
+$ sudo journalctl -k --since '2026-12-11 13:51:00' --no-pager | awk '/invoked oom-killer/{n++} n==1'
+--- stdout
+Dec 11 13:51:13 prod-01 kernel: node invoked oom-killer: gfp_mask=0xcc0(GFP_KERNEL), order=0, oom_score_adj=0
+Dec 11 13:51:13 prod-01 kernel: CPU: 1 PID: 294083 Comm: node Not tainted 6.8.0-147-generic #147-Ubuntu
+Dec 11 13:51:13 prod-01 kernel: Hardware name: QEMU Standard PC (i440FX + PIIX, 1996), BIOS 1.16.2-debian-1.16.2-1 04/01/2014
+Dec 11 13:51:13 prod-01 kernel: Call Trace:
+Dec 11 13:51:13 prod-01 kernel:  <TASK>
+Dec 11 13:51:13 prod-01 kernel:  dump_stack_lvl+0x76/0xa0
+Dec 11 13:51:13 prod-01 kernel:  dump_stack+0x10/0x20
+Dec 11 13:51:13 prod-01 kernel:  dump_header+0x49/0x210
+Dec 11 13:51:13 prod-01 kernel:  oom_kill_process+0x118/0x280
+Dec 11 13:51:13 prod-01 kernel:  out_of_memory+0x103/0x350
+Dec 11 13:51:13 prod-01 kernel:  mem_cgroup_out_of_memory+0x145/0x170
+Dec 11 13:51:13 prod-01 kernel:  try_charge_memcg+0x6d6/0x7d0
+Dec 11 13:51:13 prod-01 kernel:  ? vma_alloc_folio+0x7a/0xd0
+Dec 11 13:51:13 prod-01 kernel:  __mem_cgroup_charge+0x45/0xc0
+Dec 11 13:51:13 prod-01 kernel:  do_anonymous_page+0xb2/0x430
+Dec 11 13:51:13 prod-01 kernel:  handle_pte_fault+0x1cb/0x1d0
+Dec 11 13:51:13 prod-01 kernel:  __handle_mm_fault+0x654/0x790
+Dec 11 13:51:13 prod-01 kernel:  handle_mm_fault+0x18a/0x380
+Dec 11 13:51:13 prod-01 kernel:  do_user_addr_fault+0x169/0x670
+Dec 11 13:51:13 prod-01 kernel:  exc_page_fault+0x83/0x1b0
+Dec 11 13:51:13 prod-01 kernel:  asm_exc_page_fault+0x27/0x30
+Dec 11 13:51:13 prod-01 kernel: RIP: 0033:0x70ca8f5ff68a
+Dec 11 13:51:13 prod-01 kernel: Code: 48 89 44 17 c9 48 89 44 17 d1 48 89 44 17 d9 48 89 f8 c3 f7 c7 0f 00 00 00 49 89 f8 48 89 44 17 f8 48 89 d1 75 0b 48 c1 e9 03 <f3> 48 ab 4c 89 c0 c3 31 d2 29 fa 83 e2 0f 48 89 07 48 89 47 08 48
+Dec 11 13:51:13 prod-01 kernel: RSP: 002b:00007fffae64a908 EFLAGS: 00010206
+Dec 11 13:51:13 prod-01 kernel: RAX: b2b2b2b2b2b2b2b2 RBX: 00007fffae64aa50 RCX: 0000000000000556
+Dec 11 13:51:13 prod-01 kernel: RDX: 000000000004a000 RSI: 00000000000000b2 RDI: 000070ca6d134000
+Dec 11 13:51:13 prod-01 kernel: RBP: 00007fffae64a930 R08: 000070ca6d0ecab0 R09: 00007fffae64aa58
+Dec 11 13:51:13 prod-01 kernel: R10: 000016d13e8c04e9 R11: 0000000000000000 R12: 0000000000000000
+Dec 11 13:51:13 prod-01 kernel: R13: 000000000004a000 R14: 0000000000000018 R15: 00007fffae64aa50
+Dec 11 13:51:13 prod-01 kernel:  </TASK>
+Dec 11 13:51:13 prod-01 kernel: memory: usage 524288kB, limit 524288kB, failcnt 522
+Dec 11 13:51:13 prod-01 kernel: swap: usage 0kB, limit 524288kB, failcnt 0
+Dec 11 13:51:13 prod-01 kernel: Memory cgroup stats for /system.slice/docker-d596ab18c97d8830feac5853f25f1dfdf0911e27ecf522d7292b93c400cbb936.scope:
+Dec 11 13:51:13 prod-01 kernel: anon 534831104
+Dec 11 13:51:13 prod-01 kernel: file 0
+Dec 11 13:51:13 prod-01 kernel: kernel 2039808
+Dec 11 13:51:13 prod-01 kernel: kernel_stack 114688
+Dec 11 13:51:13 prod-01 kernel: pagetables 1540096
+Dec 11 13:51:13 prod-01 kernel: sec_pagetables 0
+Dec 11 13:51:13 prod-01 kernel: percpu 0
+Dec 11 13:51:13 prod-01 kernel: sock 0
+Dec 11 13:51:13 prod-01 kernel: vmalloc 16384
+Dec 11 13:51:13 prod-01 kernel: shmem 0
+Dec 11 13:51:13 prod-01 kernel: zswap 0
+Dec 11 13:51:13 prod-01 kernel: zswapped 0
+Dec 11 13:51:13 prod-01 kernel: file_mapped 0
+Dec 11 13:51:13 prod-01 kernel: file_dirty 0
+Dec 11 13:51:13 prod-01 kernel: file_writeback 0
+Dec 11 13:51:13 prod-01 kernel: swapcached 0
+Dec 11 13:51:13 prod-01 kernel: anon_thp 0
+Dec 11 13:51:13 prod-01 kernel: file_thp 0
+Dec 11 13:51:13 prod-01 kernel: shmem_thp 0
+Dec 11 13:51:13 prod-01 kernel: inactive_anon 533168128
+Dec 11 13:51:13 prod-01 kernel: active_anon 1662976
+Dec 11 13:51:13 prod-01 kernel: inactive_file 0
+Dec 11 13:51:13 prod-01 kernel: active_file 0
+Dec 11 13:51:13 prod-01 kernel: unevictable 0
+Dec 11 13:51:13 prod-01 kernel: slab_reclaimable 94248
+Dec 11 13:51:13 prod-01 kernel: slab_unreclaimable 250448
+Dec 11 13:51:13 prod-01 kernel: slab 344696
+Dec 11 13:51:13 prod-01 kernel: workingset_refault_anon 0
+Dec 11 13:51:13 prod-01 kernel: workingset_refault_file 375
+Dec 11 13:51:13 prod-01 kernel: workingset_activate_anon 0
+Dec 11 13:51:13 prod-01 kernel: workingset_activate_file 0
+Dec 11 13:51:13 prod-01 kernel: workingset_restore_anon 0
+Dec 11 13:51:13 prod-01 kernel: workingset_restore_file 0
+Dec 11 13:51:13 prod-01 kernel: workingset_nodereclaim 0
+Dec 11 13:51:13 prod-01 kernel: pgscan 406
+Dec 11 13:51:13 prod-01 kernel: pgsteal 406
+Dec 11 13:51:13 prod-01 kernel: pgscan_kswapd 0
+Dec 11 13:51:13 prod-01 kernel: pgscan_direct 406
+Dec 11 13:51:13 prod-01 kernel: pgscan_khugepaged 0
+Dec 11 13:51:13 prod-01 kernel: pgsteal_kswapd 0
+Dec 11 13:51:13 prod-01 kernel: pgsteal_direct 406
+Dec 11 13:51:13 prod-01 kernel: pgsteal_khugepaged 0
+Dec 11 13:51:13 prod-01 kernel: pgfault 135221
+Dec 11 13:51:13 prod-01 kernel: pgmajfault 12
+Dec 11 13:51:13 prod-01 kernel: pgrefill 0
+Dec 11 13:51:13 prod-01 kernel: pgactivate 0
+Dec 11 13:51:13 prod-01 kernel: pgdeactivate 0
+Dec 11 13:51:13 prod-01 kernel: pglazyfree 0
+Dec 11 13:51:13 prod-01 kernel: pglazyfreed 0
+Dec 11 13:51:13 prod-01 kernel: zswpin 0
+Dec 11 13:51:13 prod-01 kernel: zswpout 0
+Dec 11 13:51:13 prod-01 kernel: zswpwb 0
+Dec 11 13:51:13 prod-01 kernel: thp_fault_alloc 0
+Dec 11 13:51:13 prod-01 kernel: thp_collapse_alloc 0
+Dec 11 13:51:13 prod-01 kernel: thp_swpout 0
+Dec 11 13:51:13 prod-01 kernel: thp_swpout_fallback 0
+Dec 11 13:51:13 prod-01 kernel: Tasks state (memory values in pages):
+Dec 11 13:51:13 prod-01 kernel: [  pid  ]   uid  tgid total_vm      rss rss_anon rss_file rss_shmem pgtables_bytes swapents oom_score_adj name
+Dec 11 13:51:13 prod-01 kernel: [ 294083]     0 294083   295009   140869   130565    10304         0  1540096        0             0 node
+Dec 11 13:51:13 prod-01 kernel: oom-kill:constraint=CONSTRAINT_MEMCG,nodemask=(null),cpuset=docker-d596ab18c97d8830feac5853f25f1dfdf0911e27ecf522d7292b93c400cbb936.scope,mems_allowed=0,oom_memcg=/system.slice/docker-d596ab18c97d8830feac5853f25f1dfdf0911e27ecf522d7292b93c400cbb936.scope,task_memcg=/system.slice/docker-d596ab18c97d8830feac5853f25f1dfdf0911e27ecf522d7292b93c400cbb936.scope,task=node,pid=294083,uid=0
+Dec 11 13:51:13 prod-01 kernel: Memory cgroup out of memory: Killed process 294083 (node) total-vm:1180036kB, anon-rss:522260kB, file-rss:41216kB, shmem-rss:0kB, UID:0 pgtables:1504kB oom_score_adj:0
+Dec 11 13:51:13 prod-01 kernel: br-e88fe40d1005: port 3(vethcd828c4) entered disabled state
+Dec 11 13:51:13 prod-01 kernel: veth306524d: renamed from eth0
+Dec 11 13:51:13 prod-01 kernel: br-e88fe40d1005: port 3(vethcd828c4) entered disabled state
+Dec 11 13:51:13 prod-01 kernel: vethcd828c4 (unregistering): left allmulticast mode
+Dec 11 13:51:13 prod-01 kernel: vethcd828c4 (unregistering): left promiscuous mode
+Dec 11 13:51:13 prod-01 kernel: br-e88fe40d1005: port 3(vethcd828c4) entered disabled state
+Dec 11 13:51:13 prod-01 kernel: br-e88fe40d1005: port 3(vethab2d67b) entered blocking state
+Dec 11 13:51:13 prod-01 kernel: br-e88fe40d1005: port 3(vethab2d67b) entered disabled state
+Dec 11 13:51:13 prod-01 kernel: vethab2d67b: entered allmulticast mode
+Dec 11 13:51:13 prod-01 kernel: vethab2d67b: entered promiscuous mode
+Dec 11 13:51:13 prod-01 kernel: eth0: renamed from vethb7116a9
+Dec 11 13:51:13 prod-01 kernel: br-e88fe40d1005: port 3(vethab2d67b) entered blocking state
+Dec 11 13:51:13 prod-01 kernel: br-e88fe40d1005: port 3(vethab2d67b) entered forwarding state
+--- stderr
+[exit 0] [0.0 s]
+
+$ docker inspect -f 'OOMKilled={{.State.OOMKilled}} ExitCode={{.State.ExitCode}} RestartCount={{.RestartCount}} Status={{.State.Status}}' lumen-recos
+--- stdout
+OOMKilled=false ExitCode=0 RestartCount=11 Status=running
+--- stderr
+[exit 0] [0.0 s]
+````
+
+**Matches**: invoker `node` (recos itself), `GFP_KERNEL`, `memory: usage 524288kB, limit 524288kB, failcnt 1481`, `swap: usage 0kB, limit 524288kB, failcnt 0` (MemorySwap = 2 × mem_limit, but no swap on the host), `Memory cgroup stats for /system.slice/docker-<id>.scope:`, `oom-kill:constraint=CONSTRAINT_MEMCG`, `Memory cgroup out of memory: Killed process … (node)`. With `LEAK_MB_PER_SEC=40` it died every ~12.5 s (11 restarts in 140 s).

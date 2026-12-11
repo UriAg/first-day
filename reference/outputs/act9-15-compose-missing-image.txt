@@ -1,0 +1,28 @@
+## C9-15 — image tag that exists nowhere
+
+````text
+$ docker image ls lumen-recos
+--- stdout
+IMAGE                 ID             DISK USAGE   CONTENT SIZE   EXTRA
+lumen-recos:4f2a91c   937b5fafa221        193MB         48.4MB   U    
+--- stderr
+[exit 0] [0.0 s]
+
+$ RECOS_TAG=f2d7a60 docker compose up -d
+--- stdout
+--- stderr
+ Image lumen-recos:f2d7a60 Pulling 
+ Image lumen-recos:f2d7a60 Error pull access denied for lumen-recos, repository does not exist or may require 'docker login'
+Error response from daemon: pull access denied for lumen-recos, repository does not exist or may require 'docker login'
+[exit 1] [1.0 s]
+
+$ RECOS_TAG=f2d7a60 docker compose up -d recos
+--- stdout
+--- stderr
+ Image lumen-recos:f2d7a60 Pulling 
+ Image lumen-recos:f2d7a60 Error pull access denied for lumen-recos, repository does not exist or may require 'docker login'
+Error response from daemon: pull access denied for lumen-recos, repository does not exist or may require 'docker login'
+[exit 1] [1.0 s]
+````
+
+**Matches**: on stderr, `Image lumen-recos:f2d7a60 Pulling` / `Error pull access denied for lumen-recos, repository does not exist or may require 'docker login'` and the daemon's error line; exit 1, ~1 s; no container is touched.

@@ -1,0 +1,8 @@
+## C9-05 — docker events --filter event=oom
+
+````text
+$ docker events --filter event=oom   (running during the kill)
+2026-12-11T13:48:41.471774596Z container oom f22800a8609c6066d04e1bd2b88bafbb04376b6b86319bc4f1eac0fba6530075 (com.docker.compose.config-hash=83e8abe515a0b9b6d1d8287109226ee1337f58282a7b0e9e02b6d6b7781d86a6, com.docker.compose.container-number=1, com.docker.compose.depends_on=, com.docker.compose.image=sha256:190b94f2aeb5172b9607e8042d7251487623cfe83039e549be852894125790ee, com.docker.compose.oneoff=False, com.docker.compose.project=lumen, com.docker.compose.project.config_files=/srv/lumen/compose.yaml, com.docker.compose.project.working_dir=/srv/lumen, com.docker.compose.service=recos, com.docker.compose.version=5.8.1, image=lumen-recos:4f2a91c, name=lumen-recos)
+````
+
+**Matches**: one `container oom <id> (labels…)` line per kill, for a global OOM too.
