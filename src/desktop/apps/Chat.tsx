@@ -173,7 +173,10 @@ export function Chat({ me, conversations, onOpenLink, ...props }: ChatProps) {
               </Fragment>
             ))}
             {active.typing && (
-              <li className="chat__typing" aria-label={`${active.typingName ?? active.name} está escribiendo`}>
+              <li
+                className="chat__typing"
+                aria-label={`${active.typingName ?? active.name} está escribiendo`}
+              >
                 <span />
                 <span />
                 <span />

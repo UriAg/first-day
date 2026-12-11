@@ -1048,20 +1048,18 @@ export function DockerDesktop({
     const people = PEOPLE.filter(
       (p) =>
         p.id === LUCIA.id || chat.played.some((m) => m.from !== 'me' && conversationOf(m) === p.id),
-    ).map(
-      (person): ChatConversation => ({
-        id: person.id,
-        name: person.name,
-        subtitle: person.title,
-        initials: person.initials,
-        color: person.color,
-        messages: messagesOf(person.id),
-        typing: typingIn === person.id,
-        unread: unreadBy[person.id] ?? 0,
-        presence: 'available',
-        question: askedIn === person.id ? question : undefined,
-      }),
-    );
+    ).map((person): ChatConversation => ({
+      id: person.id,
+      name: person.name,
+      subtitle: person.title,
+      initials: person.initials,
+      color: person.color,
+      messages: messagesOf(person.id),
+      typing: typingIn === person.id,
+      unread: unreadBy[person.id] ?? 0,
+      presence: 'available',
+      question: askedIn === person.id ? question : undefined,
+    }));
     const team: ChatConversation = {
       id: TEAM.id,
       name: TEAM.name,
@@ -1071,17 +1069,16 @@ export function DockerDesktop({
       channel: true,
       messages: messagesOf(TEAM.id),
       typing: typingIn === TEAM.id,
-      ...(typingIn === TEAM.id && chat.typing ? { typingName: personOf(chat.typing.from).name } : {}),
+      ...(typingIn === TEAM.id && chat.typing
+        ? { typingName: personOf(chat.typing.from).name }
+        : {}),
       unread: unreadBy[TEAM.id] ?? 0,
       question: askedIn === TEAM.id ? question : undefined,
     };
     // The one with the latest message first, as chat apps sort them (an empty one goes last).
-    const last = (id: string) =>
-      chat.played.findLast((m) => conversationOf(m) === id)?.seq ?? -1;
+    const last = (id: string) => chat.played.findLast((m) => conversationOf(m) === id)?.seq ?? -1;
     return [...people, team].sort((a, b) => last(b.id) - last(a.id));
-  },
-    [chat.played, chat.typing, state.transcript, unreadBy, pending, question, today],
-  );
+  }, [chat.played, chat.typing, state.transcript, unreadBy, pending, question, today]);
 
   const terminalEvents = useCallback((events: WorkstationEvent[]) => report(events), [report]);
   const terminalOutput = useCallback(
