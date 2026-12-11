@@ -1,4 +1,5 @@
 /** The `docker` command: dispatches to subcommands. */
+import { groupHelp } from './help';
 import { simulatorMessage } from '../shell';
 import {
   composeLs,
@@ -120,8 +121,24 @@ const COMPOSE_KNOWN = new Set([
   'watch',
 ]);
 
-const COMPOSE_HELP =
-  "la ayuda completa de 'docker compose' todavía no está disponible. En este escenario podés usar: docker compose ps, ls, logs, exec, config, up -d, restart, stop, start, down y version";
+const COMPOSE_HELP = groupHelp(
+  'docker compose [OPTIONS] COMMAND',
+  'Define and run multi-container applications with Docker',
+  [
+    ['config', 'Parse, resolve and render compose file in canonical format'],
+    ['down', 'Stop and remove containers, networks'],
+    ['exec', 'Execute a command in a running container'],
+    ['logs', 'View output from containers'],
+    ['ls', 'List running compose projects'],
+    ['ps', 'List containers'],
+    ['restart', 'Restart service containers'],
+    ['start', 'Start services'],
+    ['stop', 'Stop services'],
+    ['up', 'Create and start containers'],
+    ['version', 'Show the Docker Compose version information'],
+  ],
+  'docker compose',
+);
 
 const notYet = (out: Out, what: string): number => {
   out.err(simulatorMessage(`'${what}' todavía no está disponible en este escenario`));
@@ -250,7 +267,7 @@ function compose(args: string[], env: CommandEnv, out: Out): number {
       return 0;
     } else if (arg.startsWith('-')) {
       if (arg === '--help' || arg === '-h') {
-        out.out(simulatorMessage(COMPOSE_HELP));
+        out.out(COMPOSE_HELP);
         return 0;
       }
       out.err(
@@ -263,7 +280,7 @@ function compose(args: string[], env: CommandEnv, out: Out): number {
   }
   const [sub, ...rest] = args.slice(i);
   if (sub === undefined) {
-    out.out(simulatorMessage(COMPOSE_HELP));
+    out.out(COMPOSE_HELP);
     return 0;
   }
   if (sub === 'ps') return composePs(options)(rest, env, out);

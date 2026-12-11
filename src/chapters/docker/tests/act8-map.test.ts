@@ -53,16 +53,9 @@ describe('Act 8 on the Map', () => {
     expect(cache()?.meter?.value ?? 0).toBeLessThan(before);
   });
 
-  it('M8.2: the envelopes are red until the recreation; then the boxes rotate', () => {
+  it('M8.2: the boxes rotate once the act knows why', () => {
     let play = reach8('M8.2');
-    const api = () => map(play).envelopes?.find((e) => e.node === 'lumen-api');
-    expect(api()?.rows.map((r) => [r.name, r.differs])).toEqual([
-      ['LOG_LEVEL', true],
-      ['logging', true],
-    ]);
-    expect(api()?.open).toBe(true);
     play = playAll(play, ['cd /srv/lumen', 'docker compose up -d', { wait: 6_000 }]);
-    expect(api()?.rows.every((r) => !r.differs)).toBe(true);
     expect(icons(play, 'lumen-api')).not.toContain('rota · 10m × 3');
     play = playAll(play, ['df -h', { answer: ['m82-daemon', 'until-recreated'] }]);
     for (const box of ['lumen-api', 'lumen-worker', 'lumen-web', 'lumen-recos']) {

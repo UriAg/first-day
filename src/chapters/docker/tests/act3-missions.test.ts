@@ -161,6 +161,36 @@ describe('M3.1 — Algo está mal', () => {
     play = playAll(play, ['docker inspect lumen-worker']);
     expect(pending(play)?.open).toBe(true);
   });
+
+  it('«No se puede saber» shows once the user left Charla and came back, before the ficha', () => {
+    let play = playAll(startAct3(), [
+      'ssh prod-01',
+      'docker ps',
+      { answer: ['m31-found', 'loop'] },
+    ]);
+    expect(pending(play)?.open).toBe(false);
+    play = playAll(play, [{ desk: { type: 'chat.left', question: 'm31-count' } }]);
+    expect(pending(play)?.options.map((o) => o.id)).toEqual(['unknown']);
+    const { said } = after(play, [{ answer: ['m31-count', 'unknown'] }]);
+    expect(said).toEqual(['Docker lo cuenta: está en la ficha del contenedor.']);
+    play = playAll(play, ['docker inspect lumen-worker']);
+    expect(pending(play)?.options.map((o) => o.id)).toEqual([
+      'over-500',
+      'none',
+      'one-two',
+      'unknown',
+    ]);
+  });
+
+  it('leaving Charla on another question does not offer it', () => {
+    const play = playAll(startAct3(), [
+      'ssh prod-01',
+      'docker ps',
+      { desk: { type: 'chat.left', question: 'm31-found' } },
+      { answer: ['m31-found', 'loop'] },
+    ]);
+    expect(pending(play)?.open).toBe(false);
+  });
 });
 
 describe('M3.2 — ¿Quién lo mata?', () => {
@@ -456,10 +486,10 @@ describe('M3.5 — Página de mantenimiento', () => {
     expect(said).toContain(M35_CLOSING);
   });
 
-  it('Browser reactions: the ssh alias, localhost and the wrong side of -p', () => {
+  it('Browser reactions: localhost and the wrong side of -p, on either name of the server', () => {
     const play = playAll(reach3('M3.5'), ['docker run -d --name status -p 8080:8080 nginx']);
     expect(after(play, [{ visit: 'http://prod-01:8080' }]).said[0]).toMatch(
-      /^`prod-01` es un alias/,
+      /^El de la derecha es el puerto adentro del contenedor/,
     );
     expect(after(play, [{ visit: 'http://localhost:8080' }]).said[0]).toMatch(
       /^Ojo: `localhost` en tu navegador/,
@@ -469,11 +499,29 @@ describe('M3.5 — Página de mantenimiento', () => {
     );
   });
 
+  it('Browser reactions: https on a plain HTTP nginx, and the store’s name with a port', () => {
+    const play = playAll(reach3('M3.5'), ['docker run -d --name status -p 8080:80 nginx']);
+    expect(after(play, [{ visit: 'https://prod-01.lumen.example:8080' }]).said[0]).toMatch(
+      /^Ese error es por el `https:\/\/`/,
+    );
+    expect(
+      after(play, [{ desk: { type: 'browser.visit', url: 'http://lumen.example:8080' } }]).said[0],
+    ).toMatch(/^`lumen.example` es la dirección de la tienda/);
+  });
+
   it('a run without -d is attached to the Terminal', () => {
     const { said } = after(reach3('M3.5'), ['docker run --name status -p 8080:80 nginx']);
     expect(said).toContain(
       'Así quedó pegado a tu terminal: si cortás con Ctrl+C, se frena. Con `-d` queda andando de fondo.',
     );
+  });
+
+  it('asking run for help (`-help`, `--help`) or a failed run is not attached to anything', () => {
+    for (const line of ['docker run -help', 'docker run --help', 'docker run']) {
+      expect(after(reach3('M3.5'), [line]).said).not.toContain(
+        'Así quedó pegado a tu terminal: si cortás con Ctrl+C, se frena. Con `-d` queda andando de fondo.',
+      );
+    }
   });
 });
 

@@ -129,6 +129,8 @@ export function Guide({
   if (focus && focus.seq !== handledFocus) {
     setHandledFocus(focus.seq);
     setTab(focus.tab);
+    // A notice about the Manual opens its index, where the new entries are marked.
+    if (focus.tab === 'manual') setEntryId(undefined);
   }
   const entry = manual.find((e) => e.id === entryId);
   const openEntry = (id: string) => {

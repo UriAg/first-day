@@ -31,13 +31,7 @@ import { eventsOn, hostsReached } from '../chapters/docker/map6';
 import { applyStagingEffect, isStagingEffect, stagingFor } from '../chapters/docker/world/act6';
 import { prodSudoer } from '../chapters/docker/world/act8';
 import { baseDirs, baseFiles, baseMeta, serverFiles } from '../chapters/docker/world/files';
-import {
-  applyEffect,
-  applyWorldEffect,
-  COMPOSE_PATH,
-  ENV_PATH,
-  readFile,
-} from '../chapters/docker/world/effects';
+import { applyEffect, applyWorldEffect } from '../chapters/docker/world/effects';
 import { createFS, type VirtualFS } from '../simulators/shell';
 import { clearJump, jumpedTo } from './jumpToAct';
 import {
@@ -67,7 +61,6 @@ import {
   revealed,
   shownHints,
   type Entry,
-  type MapModel,
 } from '../engine';
 import { SystemMap } from '../visualizations';
 import type { DockerWorld } from '../simulators/docker';
@@ -180,16 +173,6 @@ const STEP_APP: Record<string, string> = {
 /** "dev@prod-01:~$ " → "dev@prod-01: ~", like the title of a real terminal emulator. */
 const titleFromPrompt = (prompt: string) => prompt.replace(/\$ $/, '').replace(':', ': ');
 
-/** `/srv/lumen/.env` and `compose.yaml` as they are on the server's disk, for the Map's envelopes. */
-function envFileOf(files: VirtualFS): { envFile?: string; composeFile?: string } {
-  const env = readFile(files, ENV_PATH);
-  const compose = readFile(files, COMPOSE_PATH);
-  return {
-    ...(env === undefined ? {} : { envFile: env }),
-    ...(compose === undefined ? {} : { composeFile: compose }),
-  };
-}
-
 /** The server's disk at the start of an act. */
 function filesOf(actId: string): VirtualFS {
   const { files, dirs, meta } = serverFiles(actId);
@@ -239,11 +222,6 @@ function lastActStart(transcript: readonly Entry[]): number {
   let seq = 0;
   for (const entry of transcript) if (entry.kind === 'act.completed') seq = entry.seq;
   return seq;
-}
-
-/** The pulse of every envelope, as one comparable string (`node:pulse,…`). */
-function pulsesOf(model: MapModel): string {
-  return (model.envelopes ?? []).map((e) => `${e.node}:${e.pulse ?? 0}`).join(',');
 }
 
 /** The order number in a successful checkout's body (`{"order": 1043, …}`). */
@@ -712,11 +690,17 @@ export function DockerDesktop({
       reportOne({ type: 'chat.caughtUp' });
   }, [chatInFront, chat.caughtUp, chat.played.length, reportOne]);
 
+  /** The question asked and waiting for an answer (`chat.left` names it). */
+  const askedRef = useRef<string | undefined>(undefined);
   const onFocusChange = useCallback(
     (appId: string | null) => {
       const previous = focusedRef.current;
       focusedRef.current = appId;
       setFocusedApp(appId);
+      // Leaving Charla with a question waiting: the user went to look for the answer.
+      const asked = askedRef.current;
+      if (previous === CHAT_ID && appId !== CHAT_ID && asked)
+        reportOne({ type: 'chat.left', question: asked });
       if (appId === CHAT_ID && previous !== CHAT_ID) {
         setChatOpened(true);
         // Opening Charla shows whoever wrote last, if that conversation has something new.
@@ -728,7 +712,7 @@ export function DockerDesktop({
         setNotifications((prev) => prev.filter((n) => n.appId !== CHAT_ID));
       }
     },
-    [setActiveChat],
+    [setActiveChat, reportOne],
   );
 
   // Entering the Playground, Primer Día says where its strips and buttons are.
@@ -774,6 +758,10 @@ export function DockerDesktop({
   const ctx = context(state, world);
   const steps = mission?.steps?.map((s) => ({ id: s.id, label: s.label, done: s.done(ctx) }));
   const pending = playground ? undefined : pendingQuestion(dockerChapter, state, world);
+  const askedId = pending?.asked ? pending.question.id : undefined;
+  useEffect(() => {
+    askedRef.current = askedId;
+  }, [askedId]);
   // The options show once Lucía has asked (the chat caught up) and the gate holds.
   const caughtUp = chat.caughtUp;
   const question = useMemo(
@@ -808,6 +796,13 @@ export function DockerDesktop({
     [reportOne, setSeenManual],
   );
 
+  // A notice that opens a tab of Primer Día (a Manual entry, the Map).
+  const [guideFocus, setGuideFocus] = useState<{ tab: TabId; seq: number }>();
+  const focusGuide = useCallback(
+    (tab: TabId) => setGuideFocus((f) => ({ tab, seq: (f?.seq ?? 0) + 1 })),
+    [],
+  );
+
   // A new Manual entry: a notice outside the story.
   const [knownManual, setKnownManual] = useState(state.manual.length);
   if (state.manual.length !== knownManual) {
@@ -821,6 +816,7 @@ export function DockerDesktop({
           appId: GUIDE_ID,
           title: 'Primer Día',
           body: `Nueva entrada en el Manual: ${added.map((id) => manualEntry(id)?.title ?? id).join(', ')}`,
+          onOpen: () => focusGuide('manual'),
         },
       ]);
     }
@@ -1095,7 +1091,6 @@ export function DockerDesktop({
         events: state.events,
         layers,
         progress: state,
-        ...envFileOf(server.files),
         fs: server.files,
       });
     }
@@ -1116,35 +1111,11 @@ export function DockerDesktop({
       events,
       layers,
       progress: state,
-      ...envFileOf(server.files),
       fs: server.files,
     });
     // `world` changes on every tick (meters, the restart loop): the Map follows it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [server, staging, state, playground, world, mapHost]);
-
-  // An envelope that pulses with a notice: Primer Día points at the Map, outside the story.
-  const [guideFocus, setGuideFocus] = useState<{ tab: TabId; seq: number }>();
-  const [seenPulses, setSeenPulses] = useState(() => pulsesOf(mapModel));
-  const pulses = pulsesOf(mapModel);
-  if (pulses !== seenPulses) {
-    setSeenPulses(pulses);
-    for (const envelope of mapModel.envelopes ?? []) {
-      if (!envelope.notice || envelope.pulse === undefined) continue;
-      if (seenPulses.split(',').includes(`${envelope.node}:${envelope.pulse}`)) continue;
-      const notice = envelope.notice;
-      setNotifications((prev) => [
-        ...prev.filter((n) => !n.id.startsWith(`envelope-${envelope.node}-`)),
-        {
-          id: `envelope-${envelope.node}-${envelope.pulse}`,
-          appId: GUIDE_ID,
-          title: 'Primer Día',
-          body: notice,
-          onOpen: () => setGuideFocus((f) => ({ tab: 'map', seq: (f?.seq ?? 0) + 1 })),
-        },
-      ]);
-    }
-  }
 
   const actCard = useMemo((): ActCard | undefined => {
     if (!state.actDone && !state.finished) return undefined;
@@ -1262,10 +1233,9 @@ export function DockerDesktop({
               const group = entry && dockerChapter.acts[entry.act]?.title;
               return entry ? [{ ...entry, ...(group ? { group } : {}) }] : [];
             })}
-            // New: unlocked in this act and not opened yet (the Playground has no new ones).
-            isNew={(id) =>
-              !playground && manualEntry(id)?.act === state.act && !noticeSeen(`manual:${id}`)
-            }
+            // New: not opened yet, from any act (jumping to an act marks the earlier ones as
+            // seen). The Playground has no new ones.
+            isNew={(id) => !playground && !noticeSeen(`manual:${id}`)}
             onOpenEntry={(id) => markNoticeSeen(`manual:${id}`)}
             onRestartAct={() => {
               restart();

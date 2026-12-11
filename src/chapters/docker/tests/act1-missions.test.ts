@@ -494,7 +494,7 @@ describe('M1.5 — Escuchá a la app', () => {
   it('the expected path: logs, follow, browse the store', () => {
     const play = reach('M1.5');
     expect(saidSince(play, play.state.transcript.length - 2)).toEqual([
-      'Ahora escuchá a la app.',
+      'Ahora fijate los logs.',
       'Abrí la tienda en el navegador (https://lumen.example) y mirá qué registra la API mientras navegás.',
     ]);
     const follow = after(play, ['docker logs lumen-api --tail 20', 'docker logs -f lumen-api']);

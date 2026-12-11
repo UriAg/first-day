@@ -5,6 +5,7 @@
  * port is taken), the container stays `Created` and the error goes to stderr with exit 125.
  * Without `-d` the terminal stays attached to the container's output until Ctrl+C.
  */
+import { commandHelp } from './help';
 import { simulatorMessage } from '../shell';
 import { flagBool, flagValue, flagValues, parseFlags, type CommandSpec } from './args';
 import { behaviorFor, exitContainer, newContainer } from './daemon';
@@ -210,11 +211,7 @@ export const run: DockerCommand = (args, env: CommandEnv, out) => {
   }
   const flags = parsed.flags;
   if (flagBool(flags, 'help')) {
-    out.out(
-      simulatorMessage(
-        "la ayuda completa de 'docker run' todavía no está disponible. En este escenario podés usar -d, --name, -p, -e, -m, --restart y --rm",
-      ),
-    );
+    out.out(commandHelp('docker run', env) ?? '');
     return 0;
   }
   const notYet = NOT_YET.find((f) => flags.values.has(f));

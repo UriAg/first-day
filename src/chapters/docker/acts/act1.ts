@@ -397,10 +397,10 @@ const snapshotOfApi = (l: Look) =>
 
 const m15: LumenMission = {
   id: 'M1.5',
-  title: 'Escuchá a la app',
+  title: 'Fijate los logs',
   type: 'verify',
   trigger: [
-    lucia('Ahora escuchá a la app.'),
+    lucia('Ahora fijate los logs.'),
     lucia(
       'Abrí la tienda en el navegador (https://lumen.example) y mirá qué registra la API mientras navegás.',
     ),

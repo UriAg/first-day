@@ -36,6 +36,8 @@ export const notebookFiles: Record<string, string> = {
     'simulador: la clave privada existe, pero en este escenario no tiene contenido real.\n',
   '/home/dev/.ssh/id_ed25519.pub': publicKey,
   '/etc/hostname': `${NOTEBOOK_HOST}\n`,
+  // The office network (DHCP and the VPN) completes short names: `prod-01` → `prod-01.lumen.example`.
+  '/etc/resolv.conf': '# Generado por NetworkManager\nsearch lumen.example\nnameserver 10.8.0.1\n',
 };
 
 /**

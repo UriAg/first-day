@@ -66,7 +66,7 @@ export const WIKI_EDITS: Record<string, WikiEditDef> = {
   // script gap: W4's place in the table is not given ("a new runbook row"): the table's last row.
   'wiki.w4': {
     anchor: MAILS,
-    line: '| Un contenedor queda en `Restarting` | Mirá `docker logs` y `docker inspect` (`OOMKilled`, `RestartCount`) antes de tocar. Para cortar el loop: `docker update --restart=no <contenedor>` |',
+    line: '| Un contenedor queda en `Restarting` | Mirá `docker logs` y `docker inspect` (`OOMKilled`, `RestartCount`) antes de tocar. Para cortar el loop: `docker stop <contenedor>` lo frena ya; `docker update --restart=no <contenedor>` además cambia la política |',
     mode: 'after',
   },
   // Act 5's close. W5 changes one sentence of the "Imágenes" convention; the rest of the line stays.

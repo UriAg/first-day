@@ -16,16 +16,9 @@ import {
   type NodeProps,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { boxHeight, boxWidth } from '../../engine/mapModel';
-import type {
-  MapEdge,
-  MapEnvelope,
-  MapEnvelopeRow,
-  MapGauge,
-  MapModel,
-  MapNode,
-} from '../../engine';
+import type { MapEdge, MapGauge, MapModel, MapNode } from '../../engine';
 import './map.css';
 
 /** Size of a box, for the frames drawn around them. */
@@ -66,10 +59,6 @@ const DEFAULT_ROUTE: Record<MapEdge['kind'], keyof typeof ROUTES> = {
 const HOP_SECONDS = 0.45;
 
 type BoxData = { node: MapNode; highlight?: boolean };
-type EnvelopeData = { envelope: MapEnvelope; open: boolean; toggle: (node: string) => void };
-
-/** Where an envelope sits: to the right of its box, a little higher. */
-const ENVELOPE = { dx: BOX.width + 14, dy: -18, width: 270 };
 type FrameData = { label: string; kind: 'network' | 'project' | 'host'; gauge?: MapGauge };
 type TrafficData = {
   kind: MapEdge['kind'];
@@ -187,82 +176,6 @@ function Meter({ meter }: { meter: NonNullable<MapNode['meter']> }) {
         </span>
       )}
     </span>
-  );
-}
-
-function EnvelopeRows({ rows, columns }: { rows: MapEnvelopeRow[]; columns?: [string, string] }) {
-  return (
-    <table className="map-envelope__table">
-      {columns && (
-        <thead>
-          <tr>
-            <th scope="col">Variable</th>
-            <th scope="col">{withCode(columns[0])}</th>
-            <th scope="col">{withCode(columns[1])}</th>
-          </tr>
-        </thead>
-      )}
-      <tbody>
-        {rows.map((r) => (
-          <tr key={r.name} className={r.differs ? 'map-envelope__row--differs' : undefined}>
-            <th scope="row">{r.name}</th>
-            <td>{r.left}</td>
-            <td>
-              {r.right}
-              {!r.differs && <span aria-label="coincide"> ✓</span>}
-              {r.stamp && <span className="map-envelope__stamp">{withCode(r.stamp)}</span>}
-            </td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
-}
-
-/** Map texts mark commands and names with backticks, as the rest of the course. */
-const withCode = (text: string): ReactNode[] =>
-  text.split('`').map((part, i) => (i % 2 === 1 ? <code key={i}>{part}</code> : part));
-const plain = (text: string) => text.replaceAll('`', '');
-
-/** An envelope: open, a card next to its box; folded, a ✉ button that opens it. */
-function EnvelopeNode({ data }: NodeProps<Node<EnvelopeData>>) {
-  const { envelope, open, toggle } = data;
-  if (!open) {
-    return (
-      <button
-        type="button"
-        key={envelope.pulse}
-        className="map-envelope__badge nopan nodrag"
-        aria-label={`Abrir: ${plain(envelope.title)}`}
-        title={plain(envelope.title)}
-        onClick={() => toggle(envelope.node)}
-      >
-        ✉
-      </button>
-    );
-  }
-  return (
-    <section
-      key={envelope.pulse}
-      className="map-envelope nopan nodrag nowheel"
-      aria-label={plain(envelope.title)}
-      style={{ width: ENVELOPE.width }}
-    >
-      <header>
-        <strong>{withCode(envelope.title)}</strong>
-        <button type="button" aria-label="Cerrar el sobre" onClick={() => toggle(envelope.node)}>
-          ×
-        </button>
-      </header>
-      <EnvelopeRows rows={envelope.rows} columns={envelope.columns} />
-      {envelope.caption && <p className="map-envelope__caption">{withCode(envelope.caption)}</p>}
-      {envelope.ghost && (
-        <div className="map-envelope__ghost" aria-label={plain(envelope.ghost.title)}>
-          <span>{withCode(envelope.ghost.title)}</span>
-          <EnvelopeRows rows={envelope.ghost.rows} />
-        </div>
-      )}
-    </section>
   );
 }
 
@@ -412,36 +325,8 @@ function reuse<T extends { id: string }>(previous: Map<string, [string, T]>, ite
   return out;
 }
 
-const nodeTypes = { box: BoxNode, frame: FrameNode, envelope: EnvelopeNode };
+const nodeTypes = { box: BoxNode, frame: FrameNode };
 
-function envelopeNodes(
-  model: MapModel,
-  isOpen: (e: MapEnvelope) => boolean,
-  toggle: (node: string) => void,
-): Node<EnvelopeData>[] {
-  return (model.envelopes ?? []).flatMap((envelope) => {
-    const box = model.nodes.find((n) => n.id === envelope.node);
-    if (!box) return [];
-    const open = isOpen(envelope);
-    return [
-      {
-        id: `envelope:${envelope.node}`,
-        type: 'envelope',
-        position: open
-          ? { x: box.x + ENVELOPE.dx, y: box.y + ENVELOPE.dy }
-          : { x: box.x + BOX.width - 18, y: box.y - 12 },
-        data: { envelope, open, toggle },
-        // An estimate, so it shows before React Flow measures it (it never connects edges).
-        measured: open
-          ? { width: ENVELOPE.width, height: 90 + 22 * envelope.rows.length }
-          : { width: 26, height: 22 },
-        zIndex: 10,
-        draggable: false,
-        selectable: false,
-      },
-    ];
-  });
-}
 const edgeTypes = { map: MapEdgeView };
 
 function frameNodes(model: MapModel): Node<FrameData>[] {
@@ -511,23 +396,6 @@ export function SystemMap({ model, emptyText, hosts }: SystemMapProps) {
   // Requests made before the map was open are not replayed.
   const [openedAt] = useState(() => model.traffic?.seq ?? 0);
   const [nodeCache] = useState(() => new Map<string, [string, Node]>());
-  // What the user opened or folded by hand, until the model changes that envelope again.
-  const [handOpen, setHandOpen] = useState<Record<string, { open: boolean; key: string }>>({});
-  const envelopeKey = (e: MapEnvelope) => `${e.open}:${e.pulse ?? 0}`;
-  const isOpen = (e: MapEnvelope) => {
-    const hand = handOpen[e.node];
-    return hand && hand.key === envelopeKey(e) ? hand.open : e.open;
-  };
-  const toggle = (node: string) => {
-    const envelope = model.envelopes?.find((e) => e.node === node);
-    if (envelope) {
-      setHandOpen((h) => ({
-        ...h,
-        [node]: { open: !isOpen(envelope), key: envelopeKey(envelope) },
-      }));
-    }
-  };
-  const envelopes = envelopeNodes(model, isOpen, toggle);
   const [edgeCache] = useState(() => new Map<string, [string, Edge<TrafficData>]>());
   const nodes = useMemo<Node[]>(
     () =>
@@ -545,10 +413,8 @@ export function SystemMap({ model, emptyText, hosts }: SystemMapProps) {
           draggable: false,
           selectable: false,
         })),
-      ]).concat(envelopes),
-    // `envelopes` is rebuilt every render; its content is what `model` and `handOpen` say.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [model, nodeCache, highlightKey, handOpen],
+      ]),
+    [model, nodeCache, highlightKey],
   );
   const edges = useMemo<Edge<TrafficData>[]>(() => {
     const hops = model.traffic?.edges ?? [];

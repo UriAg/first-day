@@ -2,6 +2,7 @@
  * `docker exec`, shells inside containers and HTTP between containers (`curl`).
  * The container shell reuses the generic shell over the image's root filesystem.
  */
+import { commandHelp } from './help';
 import { freeBytes } from './disk';
 import { growLog, jsonLineBytes } from './logs';
 import {
@@ -419,11 +420,7 @@ export const exec: DockerCommand = (args, env, out) => {
   }
   const flags = parsed.flags;
   if (flagBool(flags, 'help')) {
-    out.out(
-      simulatorMessage(
-        `la ayuda completa de 'docker exec' todavía no está disponible. El Manual de Primer Día explica cada comando`,
-      ),
-    );
+    out.out(commandHelp('docker exec', env) ?? '');
     return 0;
   }
   const [ref, ...argv] = flags.operands;

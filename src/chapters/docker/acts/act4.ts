@@ -544,6 +544,8 @@ const m41: LumenMission = {
     {
       id: 'm41-why-commit',
       ask: [lucia('¡Bien! Una pregunta de las de Lucía: ¿por qué el commit y no `latest`?')],
+      // «¡Bien!» answers the image with its commit: never before it exists.
+      askWhen: v2Tagged,
       gate: (ctx) => v2Tagged(ctx) && latestOnV1(ctx),
       // script gap: no disabled text while the image is missing; the default one is used.
       disabledText: (ctx) =>

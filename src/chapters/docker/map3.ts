@@ -40,7 +40,7 @@ import {
   statsNow,
 } from './acts/resources';
 import type { LumenEvent } from './events';
-import type { MapProgress } from './mapEnvelope';
+import type { MapProgress } from './mapProgress';
 
 const REDIS = 'lumen-redis';
 const API = 'lumen-api';

@@ -11,13 +11,14 @@
  * - With the project frame comes its compose.yaml: picking a service highlights its box (M1.7).
  *   The YAML the user reads is in the Terminal, where nothing can be clicked, so the Map shows
  *   the file's services next to the boxes.
- * - Act 2 (script: the "Map:" lines of M2.1–M2.4 and the challenge, and "The frozen envelope"):
+ * - Act 2 (script: the "Map:" lines of M2.1–M2.4 and the challenge):
  *   a checkout's outcome flashes on the web → api hop; a box restarted in place pulses
  *   ("Reiniciado: mismo ID"); after M2.2 the `.env` file appears with a dashed edge to the API
- *   and the API carries a red badge while its key is empty; the frozen envelopes (mapEnvelope.ts).
- * - Act 3 (layer `act3`; all of it at once with `resources`): see map3.ts, and the worker's
- *   envelope against `compose.yaml` (mapEnvelope.ts). Each Browser load animates the notebook →
- *   the port it went to → the container.
+ *   and the API carries a red badge while its key is empty. What a container got when it was
+ *   created against what the files say now is the Manual's to explain, not a card on the Map
+ *   (Uri, 2026-12-10).
+ * - Act 3 (layer `act3`; all of it at once with `resources`): see map3.ts. Each Browser load
+ *   animates the notebook → the port it went to → the container.
  * - Acts 4 and 5 (layers `act4`/`images` and `act5`/`deploy`): see map4.ts. An image with no tag
  *   keeps its box, "sin nombre".
  */
@@ -25,7 +26,6 @@ import type { Behaviors, Container, DockerWorld } from '../../simulators/docker'
 import type {
   MapBadge,
   MapEdge,
-  MapEnvelope,
   MapFrame,
   MapLegend,
   MapModel,
@@ -34,7 +34,7 @@ import type {
 } from '../../engine';
 import { lumenBehaviors } from './apps/lumen';
 import type { LumenEvent } from './events';
-import { act3Envelope, envelopes, type MapProgress } from './mapEnvelope';
+import type { MapProgress } from './mapProgress';
 import { act3Pieces } from './map3';
 import { act4Pieces } from './map4';
 import { act6Pieces } from './map6';
@@ -76,12 +76,8 @@ export interface LumenMapInput {
   events: readonly LumenEvent[];
   /** Layers revealed by closed missions (`mapReveal`). */
   layers: ReadonlySet<string>;
-  /** The engine's state (Act 2: envelopes, the `.env` node's pulse). */
+  /** The engine's state (Act 2: the `.env` node's pulse). */
   progress?: MapProgress;
-  /** `/srv/lumen/.env` as it is on the server's disk now (Act 2: envelopes). */
-  envFile?: string;
-  /** `/srv/lumen/compose.yaml` on the server's disk now (Act 3: the worker's envelope). */
-  composeFile?: string;
   /** The apps' behaviors (Act 3: memory bars). Default: Lumen's. */
   behaviors?: Behaviors;
   /** The host drawn (Act 6 on: prod-01 or staging-01). Default: prod-01. */
@@ -158,8 +154,6 @@ export function lumenMap({
   events,
   layers,
   progress,
-  envFile,
-  composeFile,
   behaviors = lumenBehaviors,
   host = 'prod',
   fs,
@@ -481,12 +475,7 @@ export function lumenMap({
     }
   }
 
-  const versionCards = act4Pieces(
-    { world, events, layers, progress, envFile, composeFile },
-    nodes,
-    edges,
-    frames,
-  );
+  act4Pieces({ world, events, layers, progress }, nodes, edges, frames);
 
   if (layers.has('act3') || layers.has('resources')) {
     act3Pieces(
@@ -497,7 +486,6 @@ export function lumenMap({
     );
   }
 
-  let act8Cards: MapEnvelope[] = [];
   if (layers.has('storage') && fs) {
     act6Pieces({ world, events, host, fs, ...(progress ? { progress } : {}) }, nodes, edges);
     if (layers.has('act7')) {
@@ -517,11 +505,7 @@ export function lumenMap({
       }
     }
     if (layers.has('act8')) {
-      act8Cards = act8Pieces(
-        { world, events, layers, fs, ...(progress ? { progress } : {}) },
-        nodes,
-        frames,
-      );
+      act8Pieces({ world, events, layers, ...(progress ? { progress } : {}) }, nodes, frames);
     }
     // The files and volumes are on the machine too: its frame takes them in.
     const inside = nodes
@@ -537,18 +521,11 @@ export function lumenMap({
     if (gauge && hostFrame) hostFrame.gauge = gauge;
   }
 
-  const cards = progress && envFile !== undefined ? envelopes(world, progress, envFile) : [];
-  cards.unshift(...act8Cards.filter((a) => !cards.some((c) => c.node === a.node)));
-  const worker =
-    progress && composeFile !== undefined ? act3Envelope(world, progress, composeFile) : null;
-  if (worker) cards.push(worker);
-  cards.push(...versionCards.filter((v) => !cards.some((c) => c.node === v.node)));
   return {
     nodes,
     edges,
     frames,
     ...(traffic ? { traffic } : {}),
     ...(legend ? { legend } : {}),
-    ...(cards.length ? { envelopes: cards.filter((e) => shown.has(e.node)) } : {}),
   };
 }

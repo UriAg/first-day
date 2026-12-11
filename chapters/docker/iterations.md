@@ -542,3 +542,37 @@ Recorded as ideas, not implemented:
   - Every guided card first says what it is.
   - In Act 2 it stays open after the close, next to the Manual entry that explains it.
 - **Not reproduced:** Lucía's late reply in M1.7 that did not notify. In the browser, a message delivered after switching to the Terminal notified. The per-conversation tracking above also covers the case where Charla was in front on another conversation.
+
+## Polish — Uri's feedback on Acts 1–3, round 3 (2026-12-10)
+
+- **Manual notices:** clicking one opens Primer Día on the Manual's index, from any tab or open entry. Unread entries keep their red dot across acts. Jumping to an act marks the earlier acts' entries as read.
+- **M1.5:** «Ahora fijate los logs» instead of «Ahora escuchá a la app». The mission title follows.
+- **M2.2:** after «Está escrita en el `compose.yaml`», Lucía asks «¿Y qué hay ahí?», so the options answer that: «La línea de la key está vacía» or «La key está, con su valor». They wait for the `.env`.
+- **The Map's comparison card** (the "envelope") had no word the user could hold on to. It no longer says "sobre":
+  - The title says what it compares: «Variables de `lumen-api`», «Configuración de `lumen-worker`», «Versión de la API».
+  - A line under the title says when the container was created.
+  - A pill says «≠ No coinciden» or «= Coinciden».
+  - The explanation is plain and highlighted: a container gets its variables once, when it is created.
+  - The Manual entries that used the metaphor point at the card by its title.
+- **M3.1:** «No se puede saber» no longer waits for the ficha. It shows once the user leaves Charla with the question asked and comes back (the desktop reports `chat.left`), and its reply sends them to the ficha.
+- **M3.5:**
+  - Lucía's «quedó pegado a tu terminal» fires only when a `docker run` without `-d` really started a container, not on `docker run -help`.
+  - A third trigger line says where to look: the server in the browser is `http://prod-01.lumen.example`, the full name of `prod-01` from `~/.ssh/config`, and `lumen.example` is the store.
+  - New reactions for `https://` on the plain HTTP nginx, and for the store's name with a port.
+
+Open questions for Uri (not implemented): an act about a container without memory limits that saturates the server, and how much to teach before a problem versus after (a short intro, a per-act command list, or the Manual as it is).
+
+## Polish — Uri's feedback on round 3 (2026-12-10)
+
+- **The Map's comparison cards are gone, in every act** (Acts 2, 3, 5 and 8). Uri: the explanation belongs in the Manual, which already gives it. The Map keeps what the user sees happen: the restart pulse, the recreation, the API's red badge. The `restart-vs-recreate` entry now says how to check it by hand: `printenv` in the container against `grep` in the `.env`, and CREATED in `docker ps`.
+- **The server's address in the Browser.** Uri asked for `http://prod-01:8080`, then asked whether the full name was right. It was, and it is the safer one: it works from any network, while the short name works only thanks to the notebook's search domain (`/etc/resolv.conf`), never thanks to the ssh alias. So Lucía gives `http://prod-01.lumen.example:8080` again, the short name is accepted, and the Manual's `publishing-ports` entry explains name vs IP and why the short name works here. The reaction «`prod-01` es un alias…» stays gone: it is no longer true.
+- **`--help` explains the flags.** Instead of «en este escenario podés usar -d, --name…», every simulated command answers `--help` in Docker's format: the real usage line, description, aliases and option texts, only the options that work here, then a `simulador:` line saying the help is trimmed. The texts are the CLI reference's, in English, as Docker prints them.
+- **Decided with Uri:** no per-act command intro or dictionary. `docker --help` and each command's `--help` already list the commands, and now the flags too.
+
+Pending: the act about a container without memory limits that saturates the server.
+
+### Uri's feedback on the follow-up (2026-12-10)
+
+- **Act 3, the runbook question:** the right answer named only `update --restart=no`, but M3.3 accepts `docker stop` too. It now reads «cortar el loop con `docker stop` o `update --restart=no`», and Lucía's reply says the difference. The wiki row follows.
+- **Act 4, «¡Bien! … ¿por qué el commit y no `latest`?»:** asked only once the image with its commit tag exists (`askWhen`).
+- **Bug:** `docker build -h` fired «La construiste, pero sin nombre». A help request is no longer a build for any reaction. The help itself is buildx's, in the new format.

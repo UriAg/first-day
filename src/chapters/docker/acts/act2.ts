@@ -10,6 +10,7 @@ import {
   type ChatMessage,
   type Guard,
   type Mission,
+  type Option,
   type Reaction,
 } from '../../../engine';
 import type { DockerWorld } from '../../../simulators/docker';
@@ -63,6 +64,7 @@ import { PROJECT, PROJECT_DIR, isLook, look, names, resolveContainer } from './l
 import { dockerOnNotebook } from './shared';
 
 type LumenMission = Mission<DockerWorld, LumenEvent>;
+type LumenOption = Option<DockerWorld, LumenEvent>;
 type LumenReaction = Reaction<DockerWorld, LumenEvent>;
 type LumenGuard = Guard<DockerWorld, LumenEvent>;
 
@@ -489,6 +491,78 @@ const readCompose = (ctx: LumenCtx) =>
 const readEnv = (ctx: LumenCtx) =>
   ctx.missionEvents.some((e) => readsFile(e, ENV_FILE)) || composeConfig(ctx);
 
+const SOURCE_ASK = '¿Y de dónde sale ese valor?';
+
+/**
+ * Lucía already said the value comes from the `.env` («¿Y qué hay ahí?»): «Está escrita en el
+ * `compose.yaml`» was picked since the question was last asked (restarting the act asks again).
+ */
+const pointedToEnv = (ctx: LumenCtx): boolean => {
+  const transcript = ctx.transcript ?? [];
+  const asked = transcript.findLastIndex((e) => e.kind === 'message' && e.text === SOURCE_ASK);
+  return transcript
+    .slice(asked + 1)
+    .some(
+      (e) => e.kind === 'answer' && e.questionId === 'm22-source' && e.optionId === 'compose-yaml',
+    );
+};
+
+const ENV_EMPTY_REPLY = lucia(
+  '¡Bien visto! El `compose.yaml` tiene un hueco, `${PAYMENT_API_KEY}`, y Compose lo llena con lo que dice el `.env`. Si ahí está vacía, al contenedor le llega vacía.',
+);
+
+/** «¿Y de dónde sale ese valor?» */
+const whereFrom: LumenOption[] = [
+  {
+    id: 'env-empty',
+    text: 'Del `.env` de `/srv/lumen`, y ahí la línea está vacía',
+    when: readEnv,
+    correct: true,
+    reply: [ENV_EMPTY_REPLY],
+  },
+  {
+    id: 'compose-yaml',
+    text: 'Está escrita en el `compose.yaml`',
+    when: readCompose,
+    reply: [
+      lucia(
+        'El `compose.yaml` dice `PAYMENT_API_KEY: ${PAYMENT_API_KEY}`: el `${…}` es un hueco que Compose llena con lo que encuentra en el `.env` de la misma carpeta. ¿Y qué hay ahí?',
+      ),
+    ],
+  },
+  {
+    id: 'image',
+    text: 'Viene adentro de la imagen',
+    when: readEnv,
+    reply: [
+      lucia(
+        'La imagen trae algunas, como `NODE_ENV` o `PATH`, pero no secretos: la misma imagen corre en todos lados. Esta se la pone Compose al contenedor. Mirá el `compose.yaml`.',
+      ),
+    ],
+  },
+  {
+    id: 'env-fine',
+    text: 'Del `.env`, y ahí la key está bien',
+    when: readEnv,
+    reply: [lucia('Mirá de nuevo el `.env`: ¿qué hay después de `PAYMENT_API_KEY=`?')],
+  },
+];
+
+/** «¿Y qué hay ahí?», after «Está escrita en el `compose.yaml`»: the same ids, other words. */
+const whatIsInEnv: LumenOption[] = [
+  {
+    id: 'env-empty',
+    text: 'La línea de la key está vacía: `PAYMENT_API_KEY=`',
+    correct: true,
+    reply: [ENV_EMPTY_REPLY],
+  },
+  {
+    id: 'env-fine',
+    text: 'La key está, con su valor',
+    reply: [lucia('Mirá de nuevo: ¿qué hay después de `PAYMENT_API_KEY=`?')],
+  },
+];
+
 const m22: LumenMission = {
   id: 'M2.2',
   title: 'Confirmá la hipótesis',
@@ -542,50 +616,15 @@ const m22: LumenMission = {
     },
     {
       id: 'm22-source',
-      ask: [lucia('¿Y de dónde sale ese valor?')],
-      // Each option appears with the file it comes from (teaching principle 12).
-      gate: (ctx) => readCompose(ctx) || readEnv(ctx),
-      disabledText:
-        'Vas a poder responder cuando hayas mirado de dónde sale la variable en el server.',
-      options: [
-        {
-          id: 'env-empty',
-          text: 'Del `.env` de `/srv/lumen`, y ahí la línea está vacía',
-          when: readEnv,
-          correct: true,
-          reply: [
-            lucia(
-              '¡Bien visto! El `compose.yaml` tiene un hueco, `${PAYMENT_API_KEY}`, y Compose lo llena con lo que dice el `.env`. Si ahí está vacía, al contenedor le llega vacía.',
-            ),
-          ],
-        },
-        {
-          id: 'compose-yaml',
-          text: 'Está escrita en el `compose.yaml`',
-          when: readCompose,
-          reply: [
-            lucia(
-              'El `compose.yaml` dice `PAYMENT_API_KEY: ${PAYMENT_API_KEY}`: el `${…}` es un hueco que Compose llena con lo que encuentra en el `.env` de la misma carpeta. ¿Y qué hay ahí?',
-            ),
-          ],
-        },
-        {
-          id: 'image',
-          text: 'Viene adentro de la imagen',
-          when: readEnv,
-          reply: [
-            lucia(
-              'La imagen trae algunas, como `NODE_ENV` o `PATH`, pero no secretos: la misma imagen corre en todos lados. Esta se la pone Compose al contenedor. Mirá el `compose.yaml`.',
-            ),
-          ],
-        },
-        {
-          id: 'env-fine',
-          text: 'Del `.env`, y ahí la key está bien',
-          when: readEnv,
-          reply: [lucia('Mirá de nuevo el `.env`: ¿qué hay después de `PAYMENT_API_KEY=`?')],
-        },
-      ],
+      ask: [lucia(SOURCE_ASK)],
+      // Each option appears with the file it comes from (teaching principle 12). After «Está
+      // escrita en el `compose.yaml`», Lucía asks what is in the `.env`: the options answer that.
+      gate: (ctx) => (pointedToEnv(ctx) ? readEnv(ctx) : readCompose(ctx) || readEnv(ctx)),
+      disabledText: (ctx) =>
+        pointedToEnv(ctx)
+          ? 'Vas a poder responder cuando hayas mirado el `.env` de `/srv/lumen`.'
+          : 'Vas a poder responder cuando hayas mirado de dónde sale la variable en el server.',
+      options: (ctx) => (pointedToEnv(ctx) ? whatIsInEnv : whereFrom),
     },
   ],
   hints: [

@@ -79,7 +79,10 @@ describe('Browser on prod-01 (M3.5)', () => {
     expect(refused?.page.error).toBe(
       'No se puede acceder a este sitio · prod-01.lumen.example rechazó la conexión.',
     );
-    expect(browseServer(world, 'http://prod-01:8080')?.page.outcome).toBe('unknown-host');
+    // The short name resolves too: the notebook's DNS search domain completes it.
+    expect(browseServer(world, 'http://prod-01:8080')?.page.error).toBe(
+      'No se puede acceder a este sitio · prod-01 rechazó la conexión.',
+    );
     expect(browseServer(world, 'http://localhost')?.page.outcome).toBe('refused');
   });
 
@@ -92,6 +95,9 @@ describe('Browser on prod-01 (M3.5)', () => {
     expect(result?.page.outcome).toBe('page');
     expect(result?.page.body).toContain('Welcome to nginx!');
     expect(result?.page.served).toMatchObject({ name: 'status', standalone: true });
+    expect(browseServer(ran.world, 'http://prod-01:8080')?.page.body).toContain(
+      'Welcome to nginx!',
+    );
     const status = result?.world.containers.find((c) => c.name === 'status');
     expect(status?.logs.some((l) => l.text.includes('"GET / HTTP/1.1" 200 896'))).toBe(true);
     expect(browseServer(ran.world, 'https://prod-01.lumen.example:8080')?.page.outcome).toBe('tls');

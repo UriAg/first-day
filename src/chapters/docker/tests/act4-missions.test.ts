@@ -78,6 +78,19 @@ describe('M4.1 — La v2, con nombre y apellido', () => {
     expect(pending(built)?.open).toBe(true);
   });
 
+  it('«¡Bien!» is not said before the image exists', () => {
+    const ASK = '¡Bien! Una pregunta de las de Lucía: ¿por qué el commit y no `latest`?';
+    const play = inClone();
+    expect(saidSince(play, 0)).not.toContain(ASK);
+    const built = after(play, ['docker build -t lumen-api:b81e4d7 .']);
+    expect(built.said).toContain(ASK);
+  });
+
+  it('docker build -h prints the help and Lucía says nothing about a build', () => {
+    const help = after(inClone(), ['docker build -h']);
+    expect(help.said).toEqual([]);
+  });
+
   it('alternative paths: $(git rev-parse), an absolute context from anywhere, --no-cache', () => {
     for (const line of [
       'docker build -t lumen-api:$(git rev-parse --short HEAD) .',

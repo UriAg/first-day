@@ -36,6 +36,11 @@ export type DesktopEvent =
   | { type: 'store.product'; product: number; status: number | null; recommendations: boolean }
   /** Charla is in front and every message so far has arrived. */
   | { type: 'chat.caughtUp' }
+  /**
+   * The user left Charla (another window in front, or Charla minimized or closed) while a question
+   * was asked and waiting: they went to look for the answer.
+   */
+  | { type: 'chat.left'; question: string }
   /** Ctrl+C stopped a command that held a Terminal (a `logs -f`, an `up --wait`). */
   | { type: 'terminal.interrupted' }
   /** A tab of Primer Día was opened. */
