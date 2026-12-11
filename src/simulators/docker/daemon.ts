@@ -341,6 +341,7 @@ export function exitContainer(
       type: 'container.oom',
       id,
       name: container.name,
+      at: now,
       ...(world.kernel && cause ? { cause } : {}),
     });
   }

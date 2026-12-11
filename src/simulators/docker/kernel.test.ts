@@ -215,12 +215,14 @@ describe('the host memory model', () => {
     const worker = byName(r.machine, 'lumen-worker');
     expect(worker.state.oomKilled).toBe(true);
     expect(worker.state.exitCode).toBe(137);
-    expect(r.events).toContainEqual({
-      type: 'container.oom',
-      id: worker.id,
-      name: 'lumen-worker',
-      cause: 'server',
-    });
+    expect(r.events).toContainEqual(
+      expect.objectContaining({
+        type: 'container.oom',
+        id: worker.id,
+        name: 'lumen-worker',
+        cause: 'server',
+      }),
+    );
     // The database, not the victim, asked for the memory: its thread is the invoker.
     const text = r.machine.world.kernel?.messages.map((x) => x.text).join('\n') ?? '';
     expect(text).toContain('connection invoked oom-killer: gfp_mask=0x140cca');
@@ -357,12 +359,14 @@ describe('cgroup OOMs in the kernel log', () => {
     const w = byName(r.machine, 'lumen-worker');
     expect(w.state.oomKilled).toBe(true);
     expect(w.state.status).toBe('restarting');
-    expect(r.events).toContainEqual({
-      type: 'container.oom',
-      id: w.id,
-      name: 'lumen-worker',
-      cause: 'update',
-    });
+    expect(r.events).toContainEqual(
+      expect.objectContaining({
+        type: 'container.oom',
+        id: w.id,
+        name: 'lumen-worker',
+        cause: 'update',
+      }),
+    );
     const text = r.machine.world.kernel?.messages.map((x) => x.text).join('\n') ?? '';
     expect(text).toContain('systemd invoked oom-killer: gfp_mask=0xcc0(GFP_KERNEL)');
     expect(text).toContain('Comm: systemd Not tainted');

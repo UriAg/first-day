@@ -359,6 +359,7 @@ export const PROD_SUDOER: Record<string, boolean> = {
   act8: true,
   [`playground-act8`]: true,
   act9: true,
+  [`playground-act9`]: true,
 };
 export const prodSudoer = (actId: string): boolean | undefined => PROD_SUDOER[actId];
 

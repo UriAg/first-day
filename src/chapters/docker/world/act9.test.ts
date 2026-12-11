@@ -192,12 +192,14 @@ describe('Act 9 snapshot: prod-01 at Thursday 15:20', () => {
   it('capping recos below its use kills it at once, and the policy brings it back capped', () => {
     const r = sh(m, 'docker update --memory 512m --memory-swap 512m lumen-recos');
     expect(r.exit).toBe(0);
-    expect(r.events).toContainEqual({
-      type: 'container.oom',
-      id: recos.id,
-      name: 'lumen-recos',
-      cause: 'update',
-    });
+    expect(r.events).toContainEqual(
+      expect.objectContaining({
+        type: 'container.oom',
+        id: recos.id,
+        name: 'lumen-recos',
+        cause: 'update',
+      }),
+    );
     const back = advance(r.machine, 1000).machine;
     const c = byName(back, 'lumen-recos');
     expect(c.state.status).toBe('running');
@@ -228,6 +230,37 @@ describe('Act 9 snapshot: prod-01 at Thursday 15:20', () => {
     expect(plan.map((s) => s.service)).not.toContain('db');
     expect(plan.map((s) => s.service)).not.toContain('redis');
     expect(COMPOSE_PATH).toBe('/srv/lumen/compose.yaml');
+  });
+
+  it('compose up pulls a missing image before touching anything, and an unpullable one stops it', () => {
+    const edited = {
+      ...m,
+      host: { ...m.host, fs: applyEffect(m.host.fs, 'compose.recos-f2d7a60', m.world.now) },
+    };
+    const inDir = sh(edited, 'cd /srv/lumen').machine;
+    const expected =
+      ' Image lumen-recos:f2d7a60 Pulling \n' +
+      " Image lumen-recos:f2d7a60 Error pull access denied for lumen-recos, repository does not exist or may require 'docker login'\n" +
+      "Error response from daemon: pull access denied for lumen-recos, repository does not exist or may require 'docker login'\n";
+    for (const line of ['docker compose up -d', 'docker compose up -d recos']) {
+      const r = sh(inDir, line);
+      expect(r.exit).toBe(1);
+      expect(r.stdout).toBe('');
+      expect(r.stderr).toBe(expected);
+      expect(r.machine.world.containers).toEqual(inDir.world.containers);
+      expect(r.machine.world.now - inDir.world.now).toBe(1000);
+      expect(r.events.some((e) => e.type.startsWith('container.'))).toBe(false);
+    }
+  });
+
+  it('memory and kernel events carry the host clock when they happened', () => {
+    for (const line of ['docker stats --no-stream', 'free -h', 'sudo dmesg -T']) {
+      const r = sh(m, line);
+      const e = r.events.find((x) =>
+        ['memory.stats', 'memory.free', 'kernel.read'].includes(x.type),
+      );
+      expect(e && 'at' in e ? e.at : undefined).toBe(m.world.now);
+    }
   });
 });
 

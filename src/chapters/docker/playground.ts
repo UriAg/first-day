@@ -19,6 +19,7 @@ import { PLAYGROUND_ID } from './world/files';
 import { PLAYGROUND_START, playgroundWorld } from './world/act3';
 import { PLAYGROUND5_ID, PLAYGROUND5_START, playground5World } from './world/act6';
 import { PLAYGROUND8_ID, PLAYGROUND8_START, playground8World } from './world/act8';
+import { PLAYGROUND9_ID, PLAYGROUND9_START, playground9Prod } from './world/playground9';
 
 /** Primer Día's strip on entering (dismissible). */
 export const PLAYGROUND_INTRO =
@@ -43,8 +44,8 @@ export type DockerPlayground = Playground<DockerWorld> & {
   start: number;
 };
 
-/** The acts whose end opens a Playground (D126): Act 3's, Act 5's, then Act 8's. */
-export type PlaygroundMilestone = 3 | 5 | 8;
+/** The acts whose end opens a Playground (D126): Act 3's, Act 5's, Act 8's, then Act 9's (D190). */
+export type PlaygroundMilestone = 3 | 5 | 8 | 9;
 
 export const dockerPlayground: DockerPlayground = {
   /** Its server's files and saved state go by this id (`serverFiles(PLAYGROUND_ID)`). */
@@ -132,8 +133,46 @@ export const dockerPlayground8: DockerPlayground = {
     '¿Volver al estado del final del Acto 8? Se pierde lo que hiciste en el Playground.',
 };
 
+/** Primer Día's strip on entering the Playground after Act 9 (dismissible). */
+export const PLAYGROUND9_INTRO =
+  'Playground: prod-01 y staging-01, como quedaron al final del Acto 9: recos arreglado y con techo, como la web, la API y el worker. La base y redis todavía esperan el suyo. Probá lo que quieras: acá nada llega a los clientes. «Reiniciar el servidor» los deja como al final del Acto 9.';
+
+export const PLAYGROUND9_IDEAS =
+  'Ideas para probar: lo de esta noche, `docker compose up -d`, y después `docker stats --no-stream` · `docker update --memory 100m --memory-swap 100m lumen-api` y después `sudo journalctl -k | grep -i oom` · `docker update --memory 40m --memory-swap 40m lumen-recos` · `free -h` antes y después de un `docker compose down`';
+
+/**
+ * The Playground after Act 9 (script, section 12, "The Playground after Act 9"; D175, D190): both
+ * hosts at Thursday 16:30, with the host's memory and kernel model; every Manual entry.
+ */
+export const dockerPlayground9: DockerPlayground = {
+  id: PLAYGROUND9_ID,
+  milestone: 9,
+  start: PLAYGROUND9_START,
+  initialState: () => playground9Prod().world,
+  manual: MANUAL.map((e) => e.id),
+  mapLayers: [
+    ...dockerPlayground8.mapLayers,
+    'act9',
+    'act9-restarts',
+    'act9-replay',
+    'act9-live-limit',
+    'act9-ceilings',
+    'act9-done',
+  ],
+  effects: WIKI_EFFECTS,
+  notices: [PLAYGROUND9_INTRO, PLAYGROUND9_IDEAS],
+  resetConfirm:
+    '¿Volver al estado del final del Acto 9? Se pierde lo que hiciste en el Playground.',
+};
+
 export const playgroundAt = (milestone: PlaygroundMilestone): DockerPlayground =>
-  milestone === 8 ? dockerPlayground8 : milestone === 5 ? dockerPlayground5 : dockerPlayground;
+  milestone === 9
+    ? dockerPlayground9
+    : milestone === 8
+      ? dockerPlayground8
+      : milestone === 5
+        ? dockerPlayground5
+        : dockerPlayground;
 
 /** The act is done in this progress (its close reached, or a later act started). */
 function actDone<W, E extends EngineEvent>(
@@ -161,6 +200,7 @@ export function playgroundMilestone<W, E extends EngineEvent>(
   chapter: Chapter<W, E>,
   state: EngineState<W, E>,
 ): PlaygroundMilestone {
+  if (actDone(chapter, state, 'act9')) return 9;
   if (actDone(chapter, state, 'act8')) return 8;
   return actDone(chapter, state, 'act5') ? 5 : 3;
 }

@@ -753,13 +753,22 @@ export type SimEvent =
    * with a kernel log): `limit` (it reached its own limit), `update` (`docker update` lowered the
    * limit below its usage) or `server` (the whole server ran out: the global OOM killer chose it).
    */
-  | { type: 'container.oom'; id: string; name: string; cause?: 'limit' | 'update' | 'server' }
+  | {
+      type: 'container.oom';
+      id: string;
+      name: string;
+      cause?: 'limit' | 'update' | 'server';
+      /** When the kernel killed it (the host's clock, ms). */
+      at: number;
+    }
   /**
    * `free` printed the host's memory (bytes): the columns as `free` computes them, plus what the
    * model knows behind them (`system`: outside the containers; `containers`: their sum).
    */
   | {
       type: 'memory.free';
+      /** When it was printed (the host's clock, ms); so are `memory.stats` and `kernel.read`. */
+      at: number;
       total: number;
       used: number;
       free: number;
@@ -772,6 +781,7 @@ export type SimEvent =
   /** `docker stats --no-stream` printed these rows (any `--format`): a snapshot, in bytes. */
   | {
       type: 'memory.stats';
+      at: number;
       rows: { id: string; name: string; memory: number; limit: number }[];
     }
   /**
@@ -780,6 +790,7 @@ export type SimEvent =
    */
   | {
       type: 'kernel.read';
+      at: number;
       via: 'dmesg' | 'journalctl';
       from: number;
       to: number;

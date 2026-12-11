@@ -29,6 +29,8 @@ import {
   type ServiceModel,
 } from './compose-project';
 import { newContainer } from './daemon';
+import { lookupRegistry } from './pull';
+import { findImage } from './world';
 import { hexId } from './format';
 import { dropVolumes, isAnonymous } from './volumes';
 import type { OutputChunk } from '../shell';
@@ -284,6 +286,44 @@ export function composeUp(options: ComposeOptions): DockerCommand {
   };
 }
 
+/** Target services whose image is not on the server and the registry refuses (not built here). */
+function missingImages(
+  world: DockerWorld,
+  services: ServiceModel[],
+): { ref: string; error: string }[] {
+  const out: { ref: string; error: string }[] = [];
+  for (const s of services) {
+    const ref = typeof s.config.image === 'string' ? s.config.image : '';
+    if (!ref || s.config.build !== undefined || findImage(world, ref)) continue;
+    const found = lookupRegistry(world, ref);
+    if (!found.ok && 'error' in found && !out.some((m) => m.ref === ref)) {
+      out.push({ ref, error: found.error });
+    }
+  }
+  return out;
+}
+
+/**
+ * Compose's pull of images that do not exist (C9-15, without a terminal): each image's `Pulling`
+ * and `Error` lines, then the daemon's error; about a second; nothing else happens.
+ * TODO(reference): the same failure in a terminal (Compose's progress view).
+ */
+function pullFailure(out: Out, env: CommandEnv, missing: { ref: string; error: string }[]): number {
+  const tl = new Timeline(out.world, env.behaviors, env.shell.fs);
+  const start = tl.now;
+  const daemon = (e: string) => e.replace(/^Error response from daemon: /, '');
+  for (const m of missing) out.write('stderr', ` Image ${m.ref} Pulling \n`, start);
+  for (const m of missing) {
+    out.write('stderr', ` Image ${m.ref} Error ${daemon(m.error)}\n`, start + 980);
+  }
+  out.write('stderr', `${missing[0]?.error ?? ''}\n`, start + 1000);
+  tl.after(1000, () => undefined);
+  tl.run();
+  out.world = tl.world;
+  out.events.push(...tl.events);
+  return 1;
+}
+
 function up(
   project: ComposeProject,
   names: string[],
@@ -301,6 +341,11 @@ function up(
   const forced = (s: ServiceModel) =>
     flagBool(flags, 'force-recreate') && (names.length === 0 || names.includes(s.name));
   const timeout = Number.parseInt(flagValue(flags, 'timeout') ?? '10', 10) || 10;
+
+  // With `pull_policy` missing (the default), Compose pulls the images it lacks before it touches
+  // anything; one that no registry has stops the whole command (C9-15).
+  const unpullable = missingImages(out.world, order);
+  if (unpullable.length) return pullFailure(out, env, unpullable);
 
   const tl = new Timeline(out.world, env.behaviors, env.shell.fs);
   const printedBefore = new Map(out.world.containers.map((c) => [c.id, c.logs.length]));

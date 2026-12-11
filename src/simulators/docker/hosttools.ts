@@ -149,6 +149,7 @@ function freeCommand(
     if (!memory) return result(state, '', msg(UNAVAILABLE('free')), 1);
     events.push({
       type: 'memory.free',
+      at: w.now,
       total: memory.total,
       used: memory.used,
       free: memory.free,
@@ -184,7 +185,7 @@ function dmesgCommand(world: () => DockerWorld, events: SimEvent[]): ExternalCom
     const kernel = w.kernel;
     if (!kernel) return result(state, '', msg(UNAVAILABLE('dmesg')), 1);
     const messages = kernel.messages.filter((m) => m.source === 'kernel');
-    events.push(readEvent('dmesg', messages, kernel.boot));
+    events.push(readEvent('dmesg', messages, kernel.boot, w.now));
     const out = messages
       .map((m) => renderMessage(ctime ? ctimePrefix(m) : uptimePrefix(m, kernel.boot), m.text))
       .join('');
@@ -196,11 +197,13 @@ function readEvent(
   via: 'dmesg' | 'journalctl',
   messages: KernelMessage[],
   fallback: number,
+  at: number,
 ): SimEvent {
   const first = messages[0];
   const last = messages.at(-1);
   return {
     type: 'kernel.read',
+    at,
     via,
     from: first ? Math.floor(first.us / 1000) : fallback,
     to: last ? Math.floor(last.us / 1000) : fallback,
@@ -372,7 +375,7 @@ function journalctlCommand(world: () => DockerWorld, events: SimEvent[]): Extern
     }
     if (options.lines !== undefined)
       messages = messages.slice(Math.max(0, messages.length - options.lines));
-    events.push(readEvent('journalctl', messages, w.now));
+    events.push(readEvent('journalctl', messages, w.now, w.now));
     if (!messages.length) return result(state, '-- No entries --\n', '', 0);
     const host = state.host;
     return result(

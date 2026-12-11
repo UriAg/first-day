@@ -57,6 +57,7 @@ export {
   dockerPlayground,
   dockerPlayground5,
   dockerPlayground8,
+  dockerPlayground9,
   newerPlayground,
   playgroundAt,
   playgroundOpen,

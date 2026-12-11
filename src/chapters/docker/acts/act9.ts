@@ -142,29 +142,15 @@ const hhmm = (ms: number): string => new Date(ms).toISOString().slice(11, 16);
 // --- When each event happened ---------------------------------------------------------------------
 
 /*
- * The simulator's events carry no time, and "two snapshots" needs one (section 12). Every event is
- * stamped with prod-01's clock when the engine first sees it (an act-wide reaction that never
- * fires): the moment the command ran, or the clock tick that brought it. An event with an `at`
- * of its own is read from it. Stamps live in memory: after a reload the earlier snapshots have
- * none, and only the new ones count.
+ * "Two snapshots" needs to know when each one was taken (section 12): the memory, kernel and OOM
+ * events carry `at`, prod-01's clock when they happened. Other events have no time.
  */
-const stamps = new WeakMap<object, number>();
 
-/** When the event happened (prod-01's clock, ms), if known. */
+/** When the event happened (prod-01's clock, ms), if it carries one. */
 export function eventTime(e: LumenEvent): number | undefined {
   const at = (e as { at?: unknown }).at;
-  return typeof at === 'number' ? at : stamps.get(e);
+  return typeof at === 'number' ? at : undefined;
 }
-
-const stampEvents: LumenReaction = {
-  id: 'act9-clock',
-  once: false,
-  when: (e, ctx) => {
-    if (!stamps.has(e)) stamps.set(e, prodWorld(ctx).now);
-    return false;
-  },
-  say: [],
-};
 
 // --- recos's memory: snapshots, runs, the ceiling --------------------------------------------------
 
@@ -1464,25 +1450,27 @@ const m94: LumenMission = {
     'Respuesta: «`1g`» (más del doble de sus 385 MB, y la suma da 3.1 GB en 8). Después, desde `/srv/lumen`: `docker compose up -d --no-deps web api worker recos`. Sin `--no-deps`, Compose recrearía también la base y redis, porque la API y el worker dependen de ellas y a ellas también les cambió el archivo. En `docker stats --no-stream`, esos cuatro tienen su techo en LIMIT; la base y redis siguen en `7.765GiB` hasta esta noche.',
   ],
   reactions: [leftOneOut, restartedInstead, changedByHand],
-  closing: (ctx) => [
-    ...(guard8Fired(ctx)
-      ? []
-      : [
-          lucia(
-            'Bien el `--no-deps`: sin él, Compose recreaba también la base y redis, porque la API y el worker dependen de ellas y a ellas también les cambió el archivo.',
-          ),
-        ]),
-    lucia(
-      'Contenido 👌 Ahora, si uno de estos se desboca, se queda sin memoria él, contra su techo: muere solo, Docker lo levanta y el resto ni se entera. Esta noche, lo mismo para la base y redis. El techo no arregla la pérdida de memoria: la encierra. Lo que falta es de Nico.',
-    ),
-    nicoSays(
-      ctx,
-      `Lucía me pasó lo de recos 🙈 Ya lo encontré: es mi caché. Cada entrada guarda una copia del catálogo entero, unos 300 KB, y nunca borro ninguna.${readLeak(ctx) ? ' Y veo que ya lo leíste 🙈' : ''}`,
-    ),
-    nico(
-      'Lo que no entendía es por qué Node no se cayó antes, si el heap tiene tope. Las copias son Buffers, y los Buffers viven fuera del heap: el tope nunca saltó. Ya lo arreglo.',
-    ),
-  ],
+  // In the team channel: Lucía hands the leak to Nico and he answers her there (D195).
+  closing: (ctx) =>
+    [
+      ...(guard8Fired(ctx)
+        ? []
+        : [
+            lucia(
+              'Bien el `--no-deps`: sin él, Compose recreaba también la base y redis, porque la API y el worker dependen de ellas y a ellas también les cambió el archivo.',
+            ),
+          ]),
+      lucia(
+        'Contenido 👌 Ahora, si uno de estos se desboca, se queda sin memoria él, contra su techo: muere solo, Docker lo levanta y el resto ni se entera. Esta noche, lo mismo para la base y redis. El techo no arregla la pérdida de memoria: la encierra. Lo que falta es de Nico.',
+      ),
+      nicoSays(
+        ctx,
+        `🙈 Ya lo encontré: es mi caché. Cada entrada guarda una copia del catálogo entero, unos 300 KB, y nunca borro ninguna.${readLeak(ctx) ? ' Y veo que ya lo leíste 🙈' : ''}`,
+      ),
+      nico(
+        'Lo que no entendía es por qué Node no se cayó antes, si el heap tiene tope. Las copias son Buffers, y los Buffers viven fuera del heap: el tope nunca saltó. Ya lo arreglo.',
+      ),
+    ].map(inTeam),
   // `node-memory` comes with Nico's line 3, which is part of the closing (D181).
   manual: ['limits-for-all', 'node-memory'],
   mapReveal: ['act9-ceilings'],
@@ -1646,9 +1634,9 @@ const deployedAroundRecos: LumenReaction = {
 };
 
 /**
- * A Compose `up` that includes recos, failed, while the fix's image does not exist. script gap:
- * the script gives Compose's captured pull error (C9-15); the simulator answers with its own
- * "todavía no puede descargarla" line, so the failure is read from the state, not the text.
+ * A Compose `up` that includes recos and failed on the fix's image: Compose tried to pull it and
+ * no registry has it (C9-15), so nothing was touched. The event carries no output: a failed `up`
+ * with the image absent is that failure, because Compose pulls before anything else.
  */
 const deployBeforeImage: LumenReaction = {
   id: 'deploy-before-image',
@@ -1911,8 +1899,6 @@ export const act9: Act<DockerWorld, LumenEvent> = {
   ],
   mapReveal: ['act9-done'],
   reactions: [
-    // First: it stamps every event with the clock before any condition reads it.
-    stampEvents,
     dockerOnNotebook,
     sshFromProd,
     literalPassword,

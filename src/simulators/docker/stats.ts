@@ -117,6 +117,7 @@ export const stats: DockerCommand = (args, env, out) => {
   }));
   out.events.push({
     type: 'memory.stats',
+    at: world.now,
     rows: measured.map(({ c, s }) => ({
       id: c.id,
       name: c.name,
