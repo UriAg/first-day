@@ -69,7 +69,7 @@ type BoxData = { node: MapNode; highlight?: boolean };
 type EnvelopeData = { envelope: MapEnvelope; open: boolean; toggle: (node: string) => void };
 
 /** Where an envelope sits: to the right of its box, a little higher. */
-const ENVELOPE = { dx: BOX.width + 14, dy: -18, width: 270 };
+const ENVELOPE = { dx: BOX.width + 14, dy: -18, width: 310 };
 type FrameData = { label: string; kind: 'network' | 'project' | 'host'; gauge?: MapGauge };
 type TrafficData = {
   kind: MapEdge['kind'];
@@ -224,20 +224,24 @@ const withCode = (text: string): ReactNode[] =>
   text.split('`').map((part, i) => (i % 2 === 1 ? <code key={i}>{part}</code> : part));
 const plain = (text: string) => text.replaceAll('`', '');
 
-/** An envelope: open, a card next to its box; folded, a ✉ button that opens it. */
+/**
+ * A comparison card: open, next to its box; folded, a button on it that opens it. It says what it
+ * compares in plain words (title, columns) and whether both sides match, before the details.
+ */
 function EnvelopeNode({ data }: NodeProps<Node<EnvelopeData>>) {
   const { envelope, open, toggle } = data;
+  const differs = envelope.rows.some((r) => r.differs);
   if (!open) {
     return (
       <button
         type="button"
         key={envelope.pulse}
-        className="map-envelope__badge nopan nodrag"
+        className={`map-envelope__badge nopan nodrag${differs ? ' map-envelope__badge--differs' : ''}`}
         aria-label={`Abrir: ${plain(envelope.title)}`}
         title={plain(envelope.title)}
         onClick={() => toggle(envelope.node)}
       >
-        ✉
+        {differs ? '≠' : '='}
       </button>
     );
   }
@@ -249,11 +253,17 @@ function EnvelopeNode({ data }: NodeProps<Node<EnvelopeData>>) {
       style={{ width: ENVELOPE.width }}
     >
       <header>
-        <strong>{withCode(envelope.title)}</strong>
-        <button type="button" aria-label="Cerrar el sobre" onClick={() => toggle(envelope.node)}>
+        <div>
+          <strong>{withCode(envelope.title)}</strong>
+          {envelope.subtitle && <span className="map-envelope__subtitle">{envelope.subtitle}</span>}
+        </div>
+        <button type="button" aria-label="Cerrar" onClick={() => toggle(envelope.node)}>
           ×
         </button>
       </header>
+      <p className={`map-envelope__status map-envelope__status--${differs ? 'differs' : 'same'}`}>
+        {differs ? '≠ No coinciden' : '= Coinciden'}
+      </p>
       <EnvelopeRows rows={envelope.rows} columns={envelope.columns} />
       {envelope.caption && <p className="map-envelope__caption">{withCode(envelope.caption)}</p>}
       {envelope.ghost && (

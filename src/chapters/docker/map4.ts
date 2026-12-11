@@ -445,7 +445,7 @@ export function act4Pieces(
     const would = wouldDeploy(input.envFile, input.composeFile);
     cards.push({
       node: API,
-      title: 'Sobre de la versión',
+      title: 'Versión de la API',
       columns: ['Lo que corre', 'Lo que levantaría un up -d'],
       rows: [{ name: 'API_TAG', left: runs, right: would, differs: runs !== would }],
       open: true,

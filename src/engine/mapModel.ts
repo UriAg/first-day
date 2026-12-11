@@ -165,6 +165,8 @@ export interface MapEnvelope {
   /** The box it belongs to. */
   node: string;
   title: string;
+  /** A line under the title ("Contenedor creado hace 15 horas"). */
+  subtitle?: string;
   columns: [string, string];
   rows: MapEnvelopeRow[];
   caption?: string;
@@ -174,7 +176,7 @@ export interface MapEnvelope {
   ghost?: { title: string; rows: MapEnvelopeRow[] };
   /** Pulses each time it changes (a signal from outside the story points at it). */
   pulse?: number;
-  /** With a new `pulse`, the course also says this outside the map ("Mirá el sobre…"). */
+  /** With a new `pulse`, the course also says this outside the map ("En el Mapa, …"). */
   notice?: string;
 }
 

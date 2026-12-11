@@ -109,6 +109,16 @@ const lineArgvs = (ctx: LumenCtx): string[][] =>
     e.type === 'command.executed' && e.exitCode === 0 ? [e.argv] : [],
   );
 
+/** The docker command of the line the current event belongs to (null if none). */
+function commandOfLine(ctx: LumenCtx): ReturnType<typeof dockerCall> {
+  for (let i = current(ctx) - 1; i >= 0; i--) {
+    const e = ctx.events[i];
+    if (!e || e.type === 'shell.line') return null;
+    if (e.type === 'command.executed') return dockerCall(e.argv);
+  }
+  return null;
+}
+
 // --- Guards (script: "Act 3 conventions", "Guards") --------------------------------------------
 
 /** 3. Act 2's, except removing an image pulled during this act (`nginx`). */
@@ -367,6 +377,16 @@ const sawWorkerState = (ctx: LumenCtx): boolean => {
   return false;
 };
 
+/** The worker's `RestartCount` was looked at in this mission. */
+const sawRestartCount = looked(
+  (l) => l.kind === 'inspect' && names(l, WORKER) && showsField(l, '.RestartCount'),
+  'mission',
+);
+
+/** The user left Charla with this question asked (and came back to answer it). */
+const leftChatOn = (ctx: LumenCtx, question: string): boolean =>
+  ctx.missionEvents.some((e) => e.type === 'chat.left' && e.question === question);
+
 const m31: LumenMission = {
   id: 'M3.1',
   title: 'Algo está mal',
@@ -432,15 +452,15 @@ const m31: LumenMission = {
     {
       id: 'm31-count',
       ask: [lucia('¿Y cuántas veces lo reinició Docker?')],
-      gate: looked(
-        (l) => l.kind === 'inspect' && names(l, WORKER) && showsField(l, '.RestartCount'),
-        'mission',
-      ),
+      // «No se puede saber» does not need the ficha: it shows once the user went to look and came
+      // back to Charla without it (Uri, 2026-12-10). The numbers need the ficha.
+      gate: (ctx) => sawRestartCount(ctx) || leftChatOn(ctx, 'm31-count'),
       disabledText: 'Vas a poder responder cuando lo hayas mirado en la ficha del contenedor.',
       options: [
         {
           id: 'over-500',
           text: 'Más de 500',
+          when: sawRestartCount,
           correct: true,
           reply: [
             lucia(
@@ -451,16 +471,19 @@ const m31: LumenMission = {
         {
           id: 'none',
           text: 'Ninguna: está `Up`',
+          when: sawRestartCount,
           reply: [lucia('Fijate el número que devuelve `RestartCount` en su ficha.')],
         },
         {
           id: 'one-two',
           text: 'Una o dos',
+          when: sawRestartCount,
           reply: [lucia('Mirá el número exacto: `RestartCount`, en su ficha.')],
         },
         {
           id: 'unknown',
           text: 'No se puede saber',
+          when: (ctx) => leftChatOn(ctx, 'm31-count'),
           reply: [lucia('Docker lo cuenta: está en la ficha del contenedor.')],
         },
       ],
@@ -956,6 +979,9 @@ const m35: LumenMission = {
     lucia(
       'Arranquemos por lo básico: levantá un nginx a mano con `docker run`, llamalo `status`, publicalo en el 80, que es por donde entran los clientes, y miralo desde el navegador.',
     ),
+    lucia(
+      'En el navegador, el server es `http://prod-01.lumen.example`: el nombre completo de `prod-01`, el que figura como `HostName` en tu `~/.ssh/config`. `lumen.example` es la dirección de la tienda, no la del server.',
+    ),
   ],
   goal: 'Levantá un nginx de prueba con `docker run`, miralo desde el navegador y después borralo.',
   // (1) the page, and (3) the cleanup: no container from `docker run` of this act is left.
@@ -1104,6 +1130,27 @@ const m35: LumenMission = {
       ],
     },
     {
+      id: 'm35-https',
+      when: (e) => e.type === 'browser.visit' && e.outcome === 'tls' && visited(e, [PROD01_NAME]),
+      say: [
+        lucia(
+          'Ese error es por el `https://`: nginx recién instalado habla HTTP pelado, sin certificado. Probá con `http://`.',
+        ),
+      ],
+    },
+    {
+      id: 'm35-store-name',
+      // The store's address with a port: the user looks for the container on the store's name.
+      when: (e) =>
+        visited(e, ['lumen.example']) &&
+        /lumen\.example:\d+/i.test(e.type === 'browser.visit' ? e.url : ''),
+      say: [
+        lucia(
+          '`lumen.example` es la dirección de la tienda, no la del server. El server, en el navegador, es `prod-01.lumen.example`: el nombre completo que tenés en el `~/.ssh/config`.',
+        ),
+      ],
+    },
+    {
       id: 'm35-localhost',
       when: (e) => visited(e, ['localhost', '127.0.0.1']),
       say: [
@@ -1114,15 +1161,15 @@ const m35: LumenMission = {
     },
     {
       id: 'm35-foreground',
-      when: (e) => {
-        if (e.type !== 'command.executed') return false;
-        const call = dockerCall(e.argv);
+      // When the container starts: a help request (`-help`) or a failed run starts none.
+      when: (e, ctx) => {
+        if (e.type !== 'container.started') return false;
+        const call = commandOfLine(ctx);
         return (
           call !== null &&
           call.group === '' &&
           call.sub === 'run' &&
-          !hasShort(call.args, 'd', 'detach') &&
-          !call.args.includes('--help')
+          !hasShort(call.args, 'd', 'detach')
         );
       },
       say: [

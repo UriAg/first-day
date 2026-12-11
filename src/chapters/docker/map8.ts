@@ -191,7 +191,7 @@ export function act8Pieces(
       const differs = rows.some((r) => r.differs);
       envelopes.push({
         node: c.name,
-        title: `Sobre de \`${c.name}\``,
+        title: `Configuración de \`${c.name}\``,
         columns: ['Lo que corre', 'Lo que levantaría un `up -d`'],
         rows,
         ...(differs

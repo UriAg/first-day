@@ -65,10 +65,9 @@ describe('Act 3 on the Map', () => {
     const play = playAll(reach3('M3.3'), EXPECTED3['M3.3'] ?? []);
     const card = envelope(play);
     expect(card).toMatchObject({
-      title: 'Sobre de `lumen-worker`',
-      columns: ['En el contenedor', 'En el `compose.yaml`'],
-      caption:
-        '`docker update` abre el sobre para cambiar unas pocas cosas, sin recrear el contenedor.',
+      title: 'Configuración de `lumen-worker`',
+      columns: ['Tiene el contenedor', 'Dice el `compose.yaml`'],
+      caption: '`docker update` cambia unas pocas cosas en el mismo contenedor, sin recrearlo.',
       open: true,
     });
     expect(card?.rows).toEqual([
@@ -99,7 +98,7 @@ describe('Act 3 on the Map', () => {
       'Contenedor nuevo: todo como dice el `compose.yaml`, también `restart`.',
     );
     expect(card?.rows.every((r) => !r.differs && r.stamp === undefined)).toBe(true);
-    expect(card?.ghost?.title).toBe('Sobre anterior de `lumen-worker`');
+    expect(card?.ghost?.title).toBe('Antes: el contenedor anterior');
     expect(card?.ghost?.rows[1]).toMatchObject({
       left: 'no',
       stamp: 'cambiado con `docker update`',

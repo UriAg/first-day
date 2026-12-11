@@ -712,11 +712,17 @@ export function DockerDesktop({
       reportOne({ type: 'chat.caughtUp' });
   }, [chatInFront, chat.caughtUp, chat.played.length, reportOne]);
 
+  /** The question asked and waiting for an answer (`chat.left` names it). */
+  const askedRef = useRef<string | undefined>(undefined);
   const onFocusChange = useCallback(
     (appId: string | null) => {
       const previous = focusedRef.current;
       focusedRef.current = appId;
       setFocusedApp(appId);
+      // Leaving Charla with a question waiting: the user went to look for the answer.
+      const asked = askedRef.current;
+      if (previous === CHAT_ID && appId !== CHAT_ID && asked)
+        reportOne({ type: 'chat.left', question: asked });
       if (appId === CHAT_ID && previous !== CHAT_ID) {
         setChatOpened(true);
         // Opening Charla shows whoever wrote last, if that conversation has something new.
@@ -728,7 +734,7 @@ export function DockerDesktop({
         setNotifications((prev) => prev.filter((n) => n.appId !== CHAT_ID));
       }
     },
-    [setActiveChat],
+    [setActiveChat, reportOne],
   );
 
   // Entering the Playground, Primer Día says where its strips and buttons are.
@@ -774,6 +780,10 @@ export function DockerDesktop({
   const ctx = context(state, world);
   const steps = mission?.steps?.map((s) => ({ id: s.id, label: s.label, done: s.done(ctx) }));
   const pending = playground ? undefined : pendingQuestion(dockerChapter, state, world);
+  const askedId = pending?.asked ? pending.question.id : undefined;
+  useEffect(() => {
+    askedRef.current = askedId;
+  }, [askedId]);
   // The options show once Lucía has asked (the chat caught up) and the gate holds.
   const caughtUp = chat.caughtUp;
   const question = useMemo(
@@ -808,6 +818,13 @@ export function DockerDesktop({
     [reportOne, setSeenManual],
   );
 
+  // A notice that opens a tab of Primer Día (a Manual entry, the Map).
+  const [guideFocus, setGuideFocus] = useState<{ tab: TabId; seq: number }>();
+  const focusGuide = useCallback(
+    (tab: TabId) => setGuideFocus((f) => ({ tab, seq: (f?.seq ?? 0) + 1 })),
+    [],
+  );
+
   // A new Manual entry: a notice outside the story.
   const [knownManual, setKnownManual] = useState(state.manual.length);
   if (state.manual.length !== knownManual) {
@@ -821,6 +838,7 @@ export function DockerDesktop({
           appId: GUIDE_ID,
           title: 'Primer Día',
           body: `Nueva entrada en el Manual: ${added.map((id) => manualEntry(id)?.title ?? id).join(', ')}`,
+          onOpen: () => focusGuide('manual'),
         },
       ]);
     }
@@ -1124,7 +1142,6 @@ export function DockerDesktop({
   }, [server, staging, state, playground, world, mapHost]);
 
   // An envelope that pulses with a notice: Primer Día points at the Map, outside the story.
-  const [guideFocus, setGuideFocus] = useState<{ tab: TabId; seq: number }>();
   const [seenPulses, setSeenPulses] = useState(() => pulsesOf(mapModel));
   const pulses = pulsesOf(mapModel);
   if (pulses !== seenPulses) {
@@ -1140,7 +1157,7 @@ export function DockerDesktop({
           appId: GUIDE_ID,
           title: 'Primer Día',
           body: notice,
-          onOpen: () => setGuideFocus((f) => ({ tab: 'map', seq: (f?.seq ?? 0) + 1 })),
+          onOpen: () => focusGuide('map'),
         },
       ]);
     }
@@ -1262,10 +1279,9 @@ export function DockerDesktop({
               const group = entry && dockerChapter.acts[entry.act]?.title;
               return entry ? [{ ...entry, ...(group ? { group } : {}) }] : [];
             })}
-            // New: unlocked in this act and not opened yet (the Playground has no new ones).
-            isNew={(id) =>
-              !playground && manualEntry(id)?.act === state.act && !noticeSeen(`manual:${id}`)
-            }
+            // New: not opened yet, from any act (jumping to an act marks the earlier ones as
+            // seen). The Playground has no new ones.
+            isNew={(id) => !playground && !noticeSeen(`manual:${id}`)}
             onOpenEntry={(id) => markNoticeSeen(`manual:${id}`)}
             onRestartAct={() => {
               restart();

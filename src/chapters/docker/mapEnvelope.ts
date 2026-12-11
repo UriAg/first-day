@@ -1,6 +1,7 @@
 /**
  * Act 2's "frozen envelope" on the Map: a card next to a container's box that compares the
- * variables the container got from `.env` when it was created with what `.env` says now.
+ * variables the container got from `.env` when it was created with what `.env` says now. The UI
+ * calls it by what it shows ("Variables de `lumen-api`"), not "sobre" (Uri, 2026-12-10).
  * Source of truth: chapters/docker/script.md, "The frozen envelope (Map)". Act 3's form (the
  * worker's `mem_limit` and `restart` against `compose.yaml`): "The Map in Act 3".
  *
@@ -44,14 +45,13 @@ const ENVELOPES: EnvelopeDef[] = [
   { container: 'lumen-worker', service: 'worker', mission: 'M2.challenge', guided: false },
 ];
 
-const COLUMNS: [string, string] = ['En el contenedor (al crearlo)', 'En el `.env` (ahora)'];
+const COLUMNS: [string, string] = ['Tiene el contenedor', 'Dice el `.env` hoy'];
+/** Why they differ (shown once M2.3 explains it: evidence after a restart, or the close). */
 const FROZEN =
-  'El sobre se cerró al crear el contenedor. Lo que cambia en el `.env` le llega solo a un contenedor nuevo.';
-const FRESH = 'Contenedor nuevo, sobre nuevo: al día.';
-/** What the card is, from the first moment, without answering M2.3 (Uri, 2026-12-07). */
-const INTRO =
-  'El sobre: las variables que el contenedor recibió cuando se creó, al lado de lo que dice el `.env` hoy.';
-const NOTICE = (name: string) => `Mirá el sobre de \`${name}\` en el Mapa.`;
+  'Un contenedor recibe sus variables una sola vez: cuando se crea. Reiniciarlo arranca el mismo contenedor, con las mismas variables. Lo nuevo del `.env` le llega solo a un contenedor nuevo.';
+const FRESH = 'Contenedor nuevo: se creó con el `.env` de ahora, por eso coinciden.';
+const NOTICE = (name: string) =>
+  `En el Mapa, al lado de \`${name}\`: sus variables, comparadas con el \`.env\`.`;
 
 /** M2.3's reaction that is also the envelope's "evidence after a restart" (branch A). */
 const STILL_EMPTY = 'm23-still-empty';
@@ -107,8 +107,8 @@ function rows(
   });
 }
 
-const title = (name: string, created: number, now: number) =>
-  `Sobre de \`${name}\` · cerrado al crearlo, ${ago(now - created)}`;
+const title = (name: string) => `Variables de \`${name}\``;
+const createdAgo = (created: number, now: number) => `Contenedor creado ${ago(now - created)}`;
 
 /** The events of a mission of the act: from its start to the next mission's start. */
 function missionRange(progress: MapProgress, mission: string): [number, number] | null {
@@ -164,13 +164,14 @@ export function envelopes(
       (def.guided && evidence ? 1 : 0) +
       (def.guided && progress.answers['m23-restart'] === 'same-container' ? 1 : 0);
     const explained = strips > 0 || closed;
-    const caption = !def.guided
-      ? undefined
-      : [INTRO, recreated ? FRESH : '', explained ? FROZEN : ''].filter(Boolean).join(' ');
+    const caption = def.guided
+      ? [explained ? FROZEN : '', recreated ? FRESH : ''].filter(Boolean).join(' ') || undefined
+      : undefined;
     const old = progress.initial.containers.find((c) => c.name === def.container);
     out.push({
       node: def.container,
-      title: title(def.container, container.created, world.now),
+      title: title(def.container),
+      subtitle: createdAgo(container.created, world.now),
       columns: COLUMNS,
       rows: rows(keys, container.config.env, file),
       ...(caption ? { caption } : {}),
@@ -179,7 +180,7 @@ export function envelopes(
       ...(recreated && old
         ? {
             ghost: {
-              title: title(def.container, old.created, world.now),
+              title: `Antes: el contenedor anterior, creado ${ago(world.now - old.created)}`,
               rows: rows(keys, old.config.env, file),
             },
           }
@@ -192,12 +193,12 @@ export function envelopes(
 
 // --- Act 3: the worker's envelope against compose.yaml -------------------------------------------
 
-const ACT3_TITLE = 'Sobre de `lumen-worker`';
-const ACT3_GHOST = 'Sobre anterior de `lumen-worker`';
-const ACT3_COLUMNS: [string, string] = ['En el contenedor', 'En el `compose.yaml`'];
+const ACT3_TITLE = 'Configuración de `lumen-worker`';
+const ACT3_GHOST = 'Antes: el contenedor anterior';
+const ACT3_COLUMNS: [string, string] = ['Tiene el contenedor', 'Dice el `compose.yaml`'];
 const UPDATED = 'cambiado con `docker update`';
 const OPENED_BY_UPDATE =
-  '`docker update` abre el sobre para cambiar unas pocas cosas, sin recrear el contenedor.';
+  '`docker update` cambia unas pocas cosas en el mismo contenedor, sin recrearlo.';
 const RECREATED = 'Contenedor nuevo: todo como dice el `compose.yaml`, también `restart`.';
 
 /** A service's `mem_limit` and `restart` in a compose.yaml (unquoted). */

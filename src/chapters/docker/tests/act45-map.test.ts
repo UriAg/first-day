@@ -94,12 +94,12 @@ describe('Act 5 on the Map', () => {
   it('M5.2: the override pulses; the version envelope only after looking at what Compose would do', () => {
     let play = playAll(reach5('M5.2'), (EXPECTED5['M5.2'] ?? []).slice(0, 2));
     expect(node(play, 'lumen-api')?.pulse?.label).toBe('API_TAG=4f2a91c · solo este comando');
-    expect(map(play).envelopes?.find((e) => e.title === 'Sobre de la versión')).toBeUndefined();
+    expect(map(play).envelopes?.find((e) => e.title === 'Versión de la API')).toBeUndefined();
     play = playAll(play, ['docker compose config --images']);
-    const card = map(play).envelopes?.find((e) => e.title === 'Sobre de la versión');
+    const card = map(play).envelopes?.find((e) => e.title === 'Versión de la API');
     expect(card?.rows[0]).toMatchObject({ left: '4f2a91c', right: 'c5a09f3', differs: true });
     play = playAll(play, (EXPECTED5['M5.2'] ?? []).slice(3));
-    const after = map(play).envelopes?.find((e) => e.title === 'Sobre de la versión');
+    const after = map(play).envelopes?.find((e) => e.title === 'Versión de la API');
     expect(after?.rows[0]).toMatchObject({ left: '4f2a91c', right: '4f2a91c', differs: false });
   });
 
