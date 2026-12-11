@@ -15,11 +15,14 @@ import {
   pending,
   playAll,
   reach4,
+  linesSince,
   saidSince,
   startAct4,
   type Action,
   type Play,
 } from './harness';
+import { LUMEN } from '../../../companies/lumen';
+import { TEAM } from '../events';
 
 const STOPPED = 'simulador: Lucía te frenó antes de que corriera: no se ejecutó.\n';
 const LATEST =
@@ -281,6 +284,26 @@ describe('M4.2 — ¿Qué se metió?', () => {
     ]);
     const { said } = after(play, [{ answer: ['m42-rotate', 'rotate'] }]);
     expect(said).toContain('Y veo que la de acá ya la borraste 👌');
+  });
+});
+
+describe("Nico's line and the challenge's message", () => {
+  it('Lucía finds the .env in the team channel, and Nico answers there', () => {
+    const start = reach4(M42);
+    const play = playAll(start, ['docker run --rm lumen-api:b81e4d7 ls -la /app']);
+    const lines = linesSince(play, start.state.transcript.length);
+    const found = lines.findIndex((l) => l.text.startsWith('Ahí está: un `.env`.'));
+    expect(found).toBeGreaterThan(-1);
+    const nicoLine = lines.slice(found).find((l) => l.from === LUMEN.people.nico.id);
+    expect(nicoLine?.text).toMatch(/Fácil: agrego `RUN rm \.env`/);
+    expect(lines.slice(found).every((l) => l.to === TEAM)).toBe(true);
+  });
+
+  it('the task and the tag question are one message', () => {
+    const { said } = after(reach4(M42), EXPECTED4[M42] ?? []);
+    const asks = said.filter((t) => t.includes('qué tag anoto'));
+    expect(asks).toHaveLength(1);
+    expect(asks[0]).toMatch(/^Traelo, construí la imagen/);
   });
 });
 

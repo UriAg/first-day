@@ -13,7 +13,14 @@ export interface EngineEvent {
 
 /** An entry of the chat's transcript, as the engine keeps it (see `EngineState.transcript`). */
 export type TranscriptEntry =
-  | { kind: 'message'; seq: number; from: string; text: string }
+  | {
+      kind: 'message';
+      seq: number;
+      from: string;
+      text: string;
+      /** A channel the line goes to (the team's); missing: the speaker's chat with the user. */
+      to?: string;
+    }
   /** The user picked an option. */
   | {
       kind: 'answer';
@@ -62,10 +69,14 @@ export interface Ctx<W, E extends EngineEvent> {
 
 export type Condition<W, E extends EngineEvent> = (ctx: Ctx<W, E>) => boolean;
 
-/** A chat line from a character. `from` is a person id of the company. */
+/**
+ * A chat line from a character. `from` is a person id of the company; `to`, a channel of the
+ * company (the team's), when the line is said there instead of in the speaker's chat with the user.
+ */
 export interface ChatMessage {
   from: string;
   text: string;
+  to?: string;
 }
 
 /**

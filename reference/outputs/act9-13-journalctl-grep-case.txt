@@ -1,0 +1,72 @@
+## C9-13 — journalctl -k headers and --grep case
+
+````text
+$ sudo journalctl -k | head -3
+--- stdout
+Dec 11 11:46:07 prod-01 kernel: Linux version 6.8.0-147-generic (buildd@lcy02-amd64-081) (x86_64-linux-gnu-gcc-13 (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, GNU ld (GNU Binutils for Ubuntu) 2.42) #147-Ubuntu SMP PREEMPT_DYNAMIC Thu Sep 24 11:33:16 UTC 2026 (Ubuntu 6.8.0-147.147-generic 6.8.12)
+Dec 11 11:46:07 prod-01 kernel: Command line: BOOT_IMAGE=/vmlinuz-6.8.0-147-generic root=LABEL=cloudimg-rootfs ro console=tty1 console=ttyS0
+Dec 11 11:46:07 prod-01 kernel: KERNEL supported cpus:
+--- stderr
+[exit 0] [0.0 s]
+
+$ sudo journalctl -k --no-pager | head -3
+--- stdout
+Dec 11 11:46:07 prod-01 kernel: Linux version 6.8.0-147-generic (buildd@lcy02-amd64-081) (x86_64-linux-gnu-gcc-13 (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, GNU ld (GNU Binutils for Ubuntu) 2.42) #147-Ubuntu SMP PREEMPT_DYNAMIC Thu Sep 24 11:33:16 UTC 2026 (Ubuntu 6.8.0-147.147-generic 6.8.12)
+Dec 11 11:46:07 prod-01 kernel: Command line: BOOT_IMAGE=/vmlinuz-6.8.0-147-generic root=LABEL=cloudimg-rootfs ro console=tty1 console=ttyS0
+Dec 11 11:46:07 prod-01 kernel: KERNEL supported cpus:
+--- stderr
+[exit 0] [0.0 s]
+
+$ sudo journalctl -k --grep OOM --no-pager | tail -8
+--- stdout
+-- No entries --
+--- stderr
+[exit 0] [0.0 s]
+
+$ sudo journalctl -k --grep oom --no-pager | tail -8
+--- stdout
+Dec 11 12:18:01 prod-01 kernel: [  pid  ]   uid  tgid total_vm      rss rss_anon rss_file rss_shmem pgtables_bytes swapents oom_score_adj name
+Dec 11 12:18:01 prod-01 kernel: oom-kill:constraint=CONSTRAINT_MEMCG,nodemask=(null),cpuset=docker-442d8fa37aa8dd8ade7dab6bb83b4b57c32183bf3b5490657c5d5eb61d8ff799.scope,mems_allowed=0,oom_memcg=/system.slice/docker-442d8fa37aa8dd8ade7dab6bb83b4b57c32183bf3b5490657c5d5eb61d8ff799.scope,task_memcg=/system.slice/docker-442d8fa37aa8dd8ade7dab6bb83b4b57c32183bf3b5490657c5d5eb61d8ff799.scope,task=node,pid=82550,uid=0
+Dec 11 12:18:01 prod-01 kernel: Memory cgroup out of memory: Killed process 82550 (node) total-vm:1180124kB, anon-rss:522288kB, file-rss:41088kB, shmem-rss:0kB, UID:0 pgtables:1516kB oom_score_adj:0
+Dec 11 12:18:21 prod-01 kernel: node invoked oom-killer: gfp_mask=0xcc0(GFP_KERNEL), order=0, oom_score_adj=0
+Dec 11 12:18:21 prod-01 kernel:  oom_kill_process+0x118/0x280
+Dec 11 12:18:21 prod-01 kernel: [  pid  ]   uid  tgid total_vm      rss rss_anon rss_file rss_shmem pgtables_bytes swapents oom_score_adj name
+Dec 11 12:18:21 prod-01 kernel: oom-kill:constraint=CONSTRAINT_MEMCG,nodemask=(null),cpuset=docker-86ca54f837cb89d8df753137eb16909a7939e6afcc6298cccc3edbd5ead6aef0.scope,mems_allowed=0,oom_memcg=/system.slice/docker-86ca54f837cb89d8df753137eb16909a7939e6afcc6298cccc3edbd5ead6aef0.scope,task_memcg=/system.slice/docker-86ca54f837cb89d8df753137eb16909a7939e6afcc6298cccc3edbd5ead6aef0.scope,task=node,pid=83344,uid=0
+Dec 11 12:18:21 prod-01 kernel: Memory cgroup out of memory: Killed process 83344 (node) total-vm:921708kB, anon-rss:260284kB, file-rss:34176kB, shmem-rss:0kB, UID:0 pgtables:1284kB oom_score_adj:0
+--- stderr
+[exit 0] [0.0 s]
+
+$ sudo journalctl -k --grep OOM --no-pager | wc -l
+--- stdout
+1
+--- stderr
+[exit 0] [0.0 s]
+
+$ sudo journalctl -k --grep oom --no-pager | wc -l
+--- stdout
+100
+--- stderr
+[exit 0] [0.0 s]
+
+$ sudo journalctl -k --grep Oom --no-pager | wc -l
+--- stdout
+1
+--- stderr
+[exit 0] [0.0 s]
+
+$ sudo journalctl -k --grep oom --case-sensitive=true --no-pager | wc -l
+--- stdout
+100
+--- stderr
+[exit 0] [0.0 s]
+
+$ sudo journalctl -k | cat | head -3
+--- stdout
+Dec 11 11:46:07 prod-01 kernel: Linux version 6.8.0-147-generic (buildd@lcy02-amd64-081) (x86_64-linux-gnu-gcc-13 (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, GNU ld (GNU Binutils for Ubuntu) 2.42) #147-Ubuntu SMP PREEMPT_DYNAMIC Thu Sep 24 11:33:16 UTC 2026 (Ubuntu 6.8.0-147.147-generic 6.8.12)
+Dec 11 11:46:07 prod-01 kernel: Command line: BOOT_IMAGE=/vmlinuz-6.8.0-147-generic root=LABEL=cloudimg-rootfs ro console=tty1 console=ttyS0
+Dec 11 11:46:07 prod-01 kernel: KERNEL supported cpus:
+--- stderr
+[exit 0] [0.0 s]
+````
+
+**Matches**: no header line in this systemd (255) output, piped or not; `-k` shows the current boot only. `--grep OOM` (has an uppercase letter → case-sensitive) gives `-- No entries --`, `--grep oom` matches 100 lines, `--grep Oom` 1 (the `-- No entries --` line, counted by `wc`). Note: `--case-sensitive=true` with `oom` still gave 100, because every match is lowercase `oom`.

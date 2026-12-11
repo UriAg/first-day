@@ -20,7 +20,7 @@ import {
 } from '../../../simulators/docker';
 import { normalizePath } from '../../../simulators/shell';
 import { LUMEN } from '../../../companies/lumen';
-import { caro, lucia, nico, type LumenEvent } from '../events';
+import { caro, lucia, nico, teamMission, type LumenEvent } from '../events';
 import { MANUAL } from '../manual';
 import { API_DIR } from '../world/clone';
 import { act8World } from '../world/act8';
@@ -1109,8 +1109,9 @@ export const act8: Act<DockerWorld, LumenEvent> = {
     checkoutsHang,
   ],
   guards: GUARDS,
-  missions: [m81, m82, m83],
-  challenge,
+  // M8.1, M8.3 and the challenge are talks with Nico: they happen in the team's channel.
+  missions: [teamMission(m81), m82, teamMission(m83)],
+  challenge: teamMission(challenge),
   epilogue: wikiClose,
   closing: [
     lucia(

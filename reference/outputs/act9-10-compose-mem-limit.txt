@@ -1,0 +1,146 @@
+## C9-10 — mem_limit everywhere and compose up
+
+````text
+$ diff compose.orig.yaml compose.limits.yaml
+--- stdout
+8a9
+>     mem_limit: 128m
+17a19
+>     mem_limit: 512m
+61a64
+>     mem_limit: 128m
+66a70
+>     mem_limit: 1g
+79a84
+>     mem_limit: 512m
+--- stderr
+[exit 1] [0.0 s]
+
+# (a) limits file, --no-deps; curl probe every 0.1 s
+$ docker compose up -d --no-deps web api worker recos
+--- stdout
+--- stderr
+ Container lumen-worker Running 
+ Container lumen-api Recreate 
+ Container lumen-recos Recreate 
+ Container lumen-recos Recreated 
+ Container lumen-api Recreated 
+ Container lumen-web Recreate 
+ Container lumen-web Recreated 
+ Container lumen-recos Starting 
+ Container lumen-api Starting 
+ Container lumen-recos Started 
+ Container lumen-api Started 
+ Container lumen-web Starting 
+ Container lumen-web Started 
+[exit 0] [11.1 s]
+
+# curl http://localhost/ failed 5 times, first 11.5 s, last 11.9 s after start: window 0.5 s (probe started 1 s before the command)
+$ docker compose ps --format "table {{.Name}}\t{{.Status}}"
+--- stdout
+NAME           STATUS
+lumen-api      Up 20 seconds (health: starting)
+lumen-db       Up 23 minutes
+lumen-recos    Up 20 seconds
+lumen-redis    Up 23 minutes
+lumen-web      Up 20 seconds
+lumen-worker   Up 37 seconds
+--- stderr
+[exit 0] [0.1 s]
+
+# (b) back to the original file (no limits), then the limits file WITHOUT --no-deps
+$ docker compose up -d web api worker recos
+--- stdout
+--- stderr
+ Container lumen-worker Running 
+ Container lumen-db Recreate 
+ Container lumen-recos Recreate 
+ Container lumen-redis Recreate 
+ Container lumen-redis Recreated 
+ Container lumen-db Recreated 
+ Container lumen-api Recreate 
+ Container lumen-recos Recreated 
+ Container lumen-api Recreated 
+ Container lumen-web Recreate 
+ Container lumen-web Recreated 
+ Container lumen-db Starting 
+ Container lumen-recos Starting 
+ Container lumen-redis Starting 
+ Container lumen-db Started 
+ Container lumen-recos Started 
+ Container lumen-redis Started 
+ Container lumen-api Starting 
+ Container lumen-api Started 
+ Container lumen-web Starting 
+ Container lumen-web Started 
+[exit 0] [13.1 s]
+
+$ docker compose ps --format "table {{.Name}}\t{{.Status}}"
+--- stdout
+NAME           STATUS
+lumen-api      Up Less than a second (health: starting)
+lumen-db       Up Less than a second
+lumen-recos    Up Less than a second
+lumen-redis    Up Less than a second
+lumen-web      Up Less than a second
+lumen-worker   Up 24 seconds
+--- stderr
+[exit 0] [0.1 s]
+
+# (c) original file again, then a plain up -d with the limits file
+$ docker compose up -d
+--- stdout
+--- stderr
+ Container lumen-worker Running 
+ Container lumen-db Recreate 
+ Container lumen-recos Recreate 
+ Container lumen-redis Recreate 
+ Container lumen-redis Recreated 
+ Container lumen-db Recreated 
+ Container lumen-api Recreate 
+ Container lumen-recos Recreated 
+ Container lumen-api Recreated 
+ Container lumen-web Recreate 
+ Container lumen-web Recreated 
+ Container lumen-redis Starting 
+ Container lumen-recos Starting 
+ Container lumen-db Starting 
+ Container lumen-redis Started 
+ Container lumen-recos Started 
+ Container lumen-db Started 
+ Container lumen-migrations Starting 
+ Container lumen-api Starting 
+ Container lumen-migrations Started 
+ Container lumen-api Started 
+ Container lumen-web Starting 
+ Container lumen-web Started 
+[exit 0] [12.9 s]
+
+$ docker compose ps --format "table {{.Name}}\t{{.Status}}"
+--- stdout
+NAME           STATUS
+lumen-api      Up Less than a second (health: starting)
+lumen-db       Up Less than a second
+lumen-recos    Up Less than a second
+lumen-redis    Up 1 second
+lumen-web      Up Less than a second
+lumen-worker   Up 23 seconds
+--- stderr
+[exit 0] [0.2 s]
+
+# (d) plain up -d again, nothing changed
+$ docker compose up -d
+--- stdout
+--- stderr
+ Container lumen-redis Running 
+ Container lumen-db Running 
+ Container lumen-recos Running 
+ Container lumen-web Running 
+ Container lumen-api Running 
+ Container lumen-worker Running 
+ Container lumen-migrations Starting 
+ Container lumen-migrations Started 
+[exit 0] [0.4 s]
+````
+
+**Matches**: (a) `--no-deps web api worker recos` recreates api, recos and web only (worker `Running`: its limit did not change), 11.1 s, and `curl http://localhost/` failed for ~0.5 s. (b) Without `--no-deps`, db and redis **are recreated** too (their config changed), 13.1 s. (c) A plain `up -d` recreates the same five and also starts the one-off `migrations`; dependents are recreated, not just restarted. (d) Repeated with nothing changed: everything `Running`, only `migrations` starts again.

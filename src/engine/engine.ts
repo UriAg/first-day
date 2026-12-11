@@ -211,6 +211,7 @@ function say<W, E extends EngineEvent>(
     seq: ++seq,
     from: m.from,
     text: m.text,
+    ...(m.to ? { to: m.to } : {}),
   }));
   return { ...state, seq, transcript: [...state.transcript, ...entries] };
 }
@@ -551,7 +552,10 @@ export function answer<W, E extends EngineEvent>(
         questionId,
         optionId,
         text: option.text,
-        ...(pending.question.ask[0] ? { to: pending.question.ask[0].from } : {}),
+        // The answer goes where the question was asked: a channel, or the asker's chat.
+        ...(pending.question.ask[0]
+          ? { to: pending.question.ask[0].to ?? pending.question.ask[0].from }
+          : {}),
       },
     ],
   };

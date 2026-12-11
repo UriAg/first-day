@@ -3,7 +3,14 @@
  * HTTP requests, the ssh connection) and the desktop's (an app opened, the Wiki read, a page
  * visited in the Browser). The desktop emits the second group; it never decides a mission.
  */
-import { happened, type ChatMessage, type Condition } from '../../engine';
+import {
+  happened,
+  inChannel,
+  type ChatMessage,
+  type Condition,
+  type EngineEvent,
+  type Mission,
+} from '../../engine';
 import { LUMEN } from '../../companies/lumen';
 import { dockerArgs, type CommandEvent, type DockerWorld } from '../../simulators/docker';
 import type { Place, WorkstationEvent } from '../../simulators/ssh';
@@ -128,3 +135,16 @@ export const caro = (text: string): ChatMessage => ({ from: LUMEN.people.caro.id
 
 /** A line from Nico, from the API team (his own conversation in Charla, from Act 4). */
 export const nico = (text: string): ChatMessage => ({ from: LUMEN.people.nico.id, text });
+
+/** The team's channel in Charla, where the characters talk with each other in front of the user. */
+export const TEAM = LUMEN.channels.team.id;
+
+/** The same line, said in the team's channel. */
+export const inTeam = (m: ChatMessage): ChatMessage => ({ ...m, to: TEAM });
+
+/**
+ * A mission whose conversation happens in the team's channel: characters answer each other, so
+ * every line (and its questions) goes there (D195).
+ */
+export const teamMission = <W, E extends EngineEvent>(m: Mission<W, E>): Mission<W, E> =>
+  inChannel(TEAM, m);

@@ -1,0 +1,420 @@
+## C9-03 — global OOM
+
+````text
+# try 1: invoker=redis-server victim=node
+# try 2: invoker=connection victim=node
+# since=2026-12-11 13:47:08
+$ sudo journalctl -k --since '2026-12-11 13:47:08' --no-pager
+--- stdout
+Dec 11 13:48:41 prod-01 kernel: connection invoked oom-killer: gfp_mask=0x140cca(GFP_HIGHUSER_MOVABLE|__GFP_COMP), order=0, oom_score_adj=0
+Dec 11 13:48:41 prod-01 kernel: CPU: 0 PID: 207345 Comm: connection Not tainted 6.8.0-147-generic #147-Ubuntu
+Dec 11 13:48:41 prod-01 kernel: Hardware name: QEMU Standard PC (i440FX + PIIX, 1996), BIOS 1.16.2-debian-1.16.2-1 04/01/2014
+Dec 11 13:48:41 prod-01 kernel: Call Trace:
+Dec 11 13:48:41 prod-01 kernel:  <TASK>
+Dec 11 13:48:41 prod-01 kernel:  dump_stack_lvl+0x76/0xa0
+Dec 11 13:48:41 prod-01 kernel:  dump_stack+0x10/0x20
+Dec 11 13:48:41 prod-01 kernel:  dump_header+0x49/0x210
+Dec 11 13:48:41 prod-01 kernel:  oom_kill_process+0x118/0x280
+Dec 11 13:48:41 prod-01 kernel:  ? oom_evaluate_task+0x143/0x1e0
+Dec 11 13:48:41 prod-01 kernel:  out_of_memory+0x103/0x350
+Dec 11 13:48:41 prod-01 kernel:  __alloc_pages_may_oom+0x10c/0x1d0
+Dec 11 13:48:41 prod-01 kernel:  __alloc_pages_slowpath.constprop.0+0x4d9/0xa70
+Dec 11 13:48:41 prod-01 kernel:  __alloc_pages+0x31f/0x350
+Dec 11 13:48:41 prod-01 kernel:  alloc_pages_mpol+0x91/0x210
+Dec 11 13:48:41 prod-01 kernel:  alloc_pages+0x5b/0xd0
+Dec 11 13:48:41 prod-01 kernel:  folio_alloc+0x15/0x40
+Dec 11 13:48:41 prod-01 kernel:  filemap_alloc_folio+0xf4/0x100
+Dec 11 13:48:41 prod-01 kernel:  __filemap_get_folio+0x199/0x2e0
+Dec 11 13:48:41 prod-01 kernel:  filemap_fault+0x15c/0x8e0
+Dec 11 13:48:41 prod-01 kernel:  __do_fault+0x3d/0x190
+Dec 11 13:48:41 prod-01 kernel:  do_read_fault+0x133/0x200
+Dec 11 13:48:41 prod-01 kernel:  do_fault+0xf0/0x260
+Dec 11 13:48:41 prod-01 kernel:  handle_pte_fault+0x114/0x1d0
+Dec 11 13:48:41 prod-01 kernel:  __handle_mm_fault+0x654/0x790
+Dec 11 13:48:41 prod-01 kernel:  handle_mm_fault+0x18a/0x380
+Dec 11 13:48:41 prod-01 kernel:  do_user_addr_fault+0x169/0x670
+Dec 11 13:48:41 prod-01 kernel:  exc_page_fault+0x83/0x1b0
+Dec 11 13:48:41 prod-01 kernel:  asm_exc_page_fault+0x27/0x30
+Dec 11 13:48:41 prod-01 kernel: RIP: 0033:0x7066f4935817
+Dec 11 13:48:41 prod-01 kernel: Code: Unable to access opcode bytes at 0x7066f49357ed.
+Dec 11 13:48:41 prod-01 kernel: RSP: 002b:00007066c840c7e8 EFLAGS: 00010246
+Dec 11 13:48:41 prod-01 kernel: RAX: 0000706672307485 RBX: 0000000004f2df2b RCX: 0000000014dc9361
+Dec 11 13:48:41 prod-01 kernel: RDX: fffffffffffffffd RSI: 000070666246c030 RDI: 0000706672307485
+Dec 11 13:48:41 prod-01 kernel: RBP: 00007066c840c830 R08: 00007066c002fcc8 R09: 0000000000000000
+Dec 11 13:48:41 prod-01 kernel: R10: 0000000000000022 R11: 0000000000000246 R12: 00007066c0030360
+Dec 11 13:48:41 prod-01 kernel: R13: 00007066c002fcc8 R14: 0000000000000001 R15: 0000000014dc9380
+Dec 11 13:48:41 prod-01 kernel:  </TASK>
+Dec 11 13:48:41 prod-01 kernel: Mem-Info:
+Dec 11 13:48:41 prod-01 kernel: active_anon:776161 inactive_anon:167549 isolated_anon:0
+                                 active_file:0 inactive_file:103 isolated_file:0
+                                 unevictable:6823 dirty:0 writeback:0
+                                 slab_reclaimable:3888 slab_unreclaimable:14350
+                                 mapped:2192 shmem:397 pagetables:3974
+                                 sec_pagetables:0 bounce:0
+                                 kernel_misc_reclaimable:0
+                                 free:20371 free_pcp:2035 free_cma:0
+Dec 11 13:48:41 prod-01 kernel: Node 0 active_anon:3104644kB inactive_anon:670196kB active_file:0kB inactive_file:412kB unevictable:27292kB isolated(anon):0kB isolated(file):0kB mapped:8768kB dirty:0kB writeback:0kB shmem:1588kB shmem_thp:0kB shmem_pmdmapped:0kB anon_thp:0kB writeback_tmp:0kB kernel_stack:5856kB pagetables:15896kB sec_pagetables:0kB all_unreclaimable? yes
+Dec 11 13:48:41 prod-01 kernel: Node 0 DMA free:14784kB boost:0kB min:260kB low:324kB high:388kB reserved_highatomic:0KB active_anon:0kB inactive_anon:0kB active_file:0kB inactive_file:0kB unevictable:0kB writepending:0kB present:15992kB managed:15360kB mlocked:0kB bounce:0kB free_pcp:0kB local_pcp:0kB free_cma:0kB
+Dec 11 13:48:41 prod-01 kernel: lowmem_reserve[]: 0 2962 3862 3862 3862
+Dec 11 13:48:41 prod-01 kernel: Node 0 DMA32 free:55144kB boost:0kB min:51628kB low:64532kB high:77436kB reserved_highatomic:0KB active_anon:2843840kB inactive_anon:143992kB active_file:16kB inactive_file:164kB unevictable:0kB writepending:0kB present:3129192kB managed:3063656kB mlocked:0kB bounce:0kB free_pcp:8kB local_pcp:8kB free_cma:0kB
+Dec 11 13:48:41 prod-01 kernel: lowmem_reserve[]: 0 0 900 900 900
+Dec 11 13:48:41 prod-01 kernel: Node 0 Normal free:11556kB boost:0kB min:15688kB low:19608kB high:23528kB reserved_highatomic:0KB active_anon:260792kB inactive_anon:526216kB active_file:156kB inactive_file:84kB unevictable:27292kB writepending:0kB present:1048576kB managed:930836kB mlocked:27292kB bounce:0kB free_pcp:8132kB local_pcp:72kB free_cma:0kB
+Dec 11 13:48:41 prod-01 kernel: lowmem_reserve[]: 0 0 0 0 0
+Dec 11 13:48:41 prod-01 kernel: Node 0 DMA: 0*4kB 0*8kB 0*16kB 0*32kB 1*64kB (U) 1*128kB (U) 1*256kB (U) 0*512kB 0*1024kB 1*2048kB (M) 3*4096kB (M) = 14784kB
+Dec 11 13:48:41 prod-01 kernel: Node 0 DMA32: 145*4kB (UME) 442*8kB (UME) 339*16kB (UME) 215*32kB (UME) 152*64kB (UME) 82*128kB (UE) 27*256kB (UE) 9*512kB (UME) 1*1024kB (M) 1*2048kB (M) 1*4096kB (M) = 55332kB
+Dec 11 13:48:41 prod-01 kernel: Node 0 Normal: 442*4kB (UE) 326*8kB (UME) 108*16kB (UME) 34*32kB (UE) 19*64kB (UME) 4*128kB (U) 3*256kB (UM) 2*512kB (UM) 1*1024kB (M) 0*2048kB 0*4096kB = 11736kB
+Dec 11 13:48:41 prod-01 kernel: Node 0 hugepages_total=0 hugepages_free=0 hugepages_surp=0 hugepages_size=1048576kB
+Dec 11 13:48:41 prod-01 kernel: Node 0 hugepages_total=0 hugepages_free=0 hugepages_surp=0 hugepages_size=2048kB
+Dec 11 13:48:41 prod-01 kernel: 2701 total pagecache pages
+Dec 11 13:48:41 prod-01 kernel: 0 pages in swap cache
+Dec 11 13:48:41 prod-01 kernel: Free swap  = 0kB
+Dec 11 13:48:41 prod-01 kernel: Total swap = 0kB
+Dec 11 13:48:41 prod-01 kernel: 1048440 pages RAM
+Dec 11 13:48:41 prod-01 kernel: 0 pages HighMem/MovableOnly
+Dec 11 13:48:41 prod-01 kernel: 45977 pages reserved
+Dec 11 13:48:41 prod-01 kernel: 0 pages hwpoisoned
+Dec 11 13:48:41 prod-01 kernel: Tasks state (memory values in pages):
+Dec 11 13:48:41 prod-01 kernel: [  pid  ]   uid  tgid total_vm      rss rss_anon rss_file rss_shmem pgtables_bytes swapents oom_score_adj name
+Dec 11 13:48:41 prod-01 kernel: [    300]     0   300    18765     1085      288      797         0   143360        0          -250 systemd-journal
+Dec 11 13:48:41 prod-01 kernel: [    356]     0   356    72240     6752     4576     2176         0   110592        0         -1000 multipathd
+Dec 11 13:48:41 prod-01 kernel: [    367]     0   367     6495     1280      640      640         0    77824        0         -1000 systemd-udevd
+Dec 11 13:48:41 prod-01 kernel: [    471]   991   471     5401     1280      544      736         0    90112        0             0 systemd-resolve
+Dec 11 13:48:41 prod-01 kernel: [    474]   996   474    22759      992      224      768         0    86016        0             0 systemd-timesyn
+Dec 11 13:48:41 prod-01 kernel: [    612]   998   612     5638     1024      288      736         0    81920        0             0 systemd-network
+Dec 11 13:48:41 prod-01 kernel: [    660]     0   660     1807      576       32      544         0    57344        0             0 cron
+Dec 11 13:48:41 prod-01 kernel: [    661]   101   661     2483     1120      224      896         0    65536        0          -900 dbus-daemon
+Dec 11 13:48:41 prod-01 kernel: [    665]   989   665    77045     1088      224      864         0    98304        0             0 polkitd
+Dec 11 13:48:41 prod-01 kernel: [    671]     0   671     4543     1056      288      768         0    77824        0             0 systemd-logind
+Dec 11 13:48:41 prod-01 kernel: [    673]     0   673   117243     1440      512      928         0   143360        0             0 udisksd
+Dec 11 13:48:41 prod-01 kernel: [    691]     0   691     1538      480       32      448         0    53248        0             0 agetty
+Dec 11 13:48:41 prod-01 kernel: [    698]     0   698   528192     6267     5894      373         0   348160        0          -999 containerd
+Dec 11 13:48:41 prod-01 kernel: [    706]     0   706     1527      448       32      416         0    53248        0             0 agetty
+Dec 11 13:48:41 prod-01 kernel: [    729]     0   729    27504     3200     2336      864         0   114688        0             0 unattended-upgr
+Dec 11 13:48:41 prod-01 kernel: [    732]     0   732    98025     1376      512      864         0   135168        0             0 ModemManager
+Dec 11 13:48:41 prod-01 kernel: [    742]   102   742    55629     1216      384      832         0    86016        0             0 rsyslogd
+Dec 11 13:48:41 prod-01 kernel: [    800]     0   800   642879    12121    11513      608         0   626688        0          -500 dockerd
+Dec 11 13:48:41 prod-01 kernel: [   1081]     0  1081     3007      864      256      608         0    69632        0         -1000 sshd
+Dec 11 13:48:41 prod-01 kernel: [  89611]     0 89611   317012      895      895        0         0   118784        0          -998 containerd-shim
+Dec 11 13:48:41 prod-01 kernel: [  89645]   999 89645    32855      576      576        0         0   114688        0             0 redis-server
+Dec 11 13:48:41 prod-01 kernel: [  89690]     0 89690   317076      887      887        0         0   122880        0          -998 containerd-shim
+Dec 11 13:48:41 prod-01 kernel: [  89710]     0 89710   166143     1781     1781        0         0   471040        0             0 node
+Dec 11 13:48:41 prod-01 kernel: [  89769]     0 89769   317012     1023     1023        0         0   131072        0          -998 containerd-shim
+Dec 11 13:48:41 prod-01 kernel: [  89794]     0 89794   166304     1862     1862        0         0   516096        0             0 node
+Dec 11 13:48:41 prod-01 kernel: [  89843]     0 89843   317076      938      938        0         0   126976        0          -998 containerd-shim
+Dec 11 13:48:41 prod-01 kernel: [  89870]     0 89870     2385      320      320        0         0    61440        0             0 nginx
+Dec 11 13:48:41 prod-01 kernel: [  89917]     0 89917   418323      672      288      384         0   155648        0          -500 docker-proxy
+Dec 11 13:48:41 prod-01 kernel: [  89924]     0 89924   436756      704      288      416         0   155648        0          -500 docker-proxy
+Dec 11 13:48:41 prod-01 kernel: [  89974]   101 89974     2501      454      422       32         0    57344        0             0 nginx
+Dec 11 13:48:41 prod-01 kernel: [  89975]   101 89975     2501      454      422       32         0    57344        0             0 nginx
+Dec 11 13:48:41 prod-01 kernel: [ 171666]     0 171666   140090     2994     2016      978         0   557056        0             0 fwupd
+Dec 11 13:48:41 prod-01 kernel: [ 203089]     0 203089   317076     1101     1101        0         0   131072        0          -998 containerd-shim
+Dec 11 13:48:41 prod-01 kernel: [ 203113]   999 203113   778625   351771   351771        0         0  3223552        0             0 mysqld
+Dec 11 13:48:41 prod-01 kernel: [ 290833]  1000 290833     5073     1184      480      704         0    81920        0           100 systemd
+Dec 11 13:48:41 prod-01 kernel: [ 290834]  1000 290834     5293      688      432      256         0    69632        0           100 (sd-pam)
+Dec 11 13:48:41 prod-01 kernel: [ 290957]     0 290957     3686     1056      384      672         0    77824        0             0 sshd
+Dec 11 13:48:41 prod-01 kernel: [ 291005]  1000 291005     3750      872      456      416         0    77824        0             0 sshd
+Dec 11 13:48:41 prod-01 kernel: [ 291006]  1000 291006     1936      544       64      480         0    61440        0             0 bash
+Dec 11 13:48:41 prod-01 kernel: [ 291008]  1000 291008     2035      595      147      448         0    57344        0             0 capture-act9.sh
+Dec 11 13:48:41 prod-01 kernel: [ 292031]     0 292031   317076     1041     1041        0         0   131072        0          -998 containerd-shim
+Dec 11 13:48:41 prod-01 kernel: [ 292055]     0 292055   699100   534673   534673        0         0  4870144        0             0 node
+Dec 11 13:48:41 prod-01 kernel: [ 292118]  1000 292118     1531      416        0      416         0    53248        0             0 timeout
+Dec 11 13:48:41 prod-01 kernel: [ 292119]  1000 292119     2035      313      153      160         0    49152        0             0 capture-act9.sh
+Dec 11 13:48:41 prod-01 kernel: [ 292120]  1000 292120   435036     2848     2432      416         0   241664        0             0 docker
+Dec 11 13:48:41 prod-01 kernel: [ 292121]  1000 292121   434972     2848     2464      384         0   245760        0             0 docker
+Dec 11 13:48:41 prod-01 kernel: [ 292122]  1000 292122   453469     2816     2432      384         0   258048        0             0 docker
+Dec 11 13:48:41 prod-01 kernel: [ 292123]  1000 292123   435036     2816     2400      416         0   237568        0             0 docker
+Dec 11 13:48:41 prod-01 kernel: [ 292125]  1000 292125     1531      416        0      416         0    53248        0             0 timeout
+Dec 11 13:48:41 prod-01 kernel: [ 292126]  1000 292126   434892     2720     2304      416         0   241664        0             0 docker
+Dec 11 13:48:41 prod-01 kernel: [ 292127]  1000 292127     2035      409      153      256         0    49152        0             0 capture-act9.sh
+Dec 11 13:48:41 prod-01 kernel: [ 292131]  1000 292131   435036     2848     2432      416         0   249856        0             0 docker
+Dec 11 13:48:41 prod-01 kernel: [ 292169]     0 292169     9392      320      288       32         0    94208        0             0 mysql
+Dec 11 13:48:41 prod-01 kernel: [ 292207]     0 292207     9392      320      288       32         0    81920        0             0 mysql
+Dec 11 13:48:41 prod-01 kernel: [ 292218]     0 292218     9392      288      288        0         0    81920        0             0 mysql
+Dec 11 13:48:41 prod-01 kernel: [ 292234]     0 292234     9392      320      288       32         0    86016        0             0 mysql
+Dec 11 13:48:41 prod-01 kernel: [ 292640]  1000 292640     1529      384        0      384         0    57344        0             0 sleep
+Dec 11 13:48:41 prod-01 kernel: oom-kill:constraint=CONSTRAINT_NONE,nodemask=(null),cpuset=docker-0ae7554dc7efb611acb3afb82723f57a782eb752b9cab171ba25ca9ff04967ed.scope,mems_allowed=0,global_oom,task_memcg=/system.slice/docker-f22800a8609c6066d04e1bd2b88bafbb04376b6b86319bc4f1eac0fba6530075.scope,task=node,pid=292055,uid=0
+Dec 11 13:48:41 prod-01 kernel: Out of memory: Killed process 292055 (node) total-vm:2796400kB, anon-rss:2138692kB, file-rss:0kB, shmem-rss:0kB, UID:0 pgtables:4756kB oom_score_adj:0
+Dec 11 13:48:41 prod-01 kernel: br-e88fe40d1005: port 3(veth2370bc3) entered disabled state
+Dec 11 13:48:41 prod-01 kernel: veth17575eb: renamed from eth0
+Dec 11 13:48:41 prod-01 kernel: br-e88fe40d1005: port 3(veth2370bc3) entered disabled state
+Dec 11 13:48:41 prod-01 kernel: veth2370bc3 (unregistering): left allmulticast mode
+Dec 11 13:48:41 prod-01 kernel: veth2370bc3 (unregistering): left promiscuous mode
+Dec 11 13:48:41 prod-01 kernel: br-e88fe40d1005: port 3(veth2370bc3) entered disabled state
+Dec 11 13:48:42 prod-01 kernel: br-e88fe40d1005: port 3(vethe353b1f) entered blocking state
+Dec 11 13:48:42 prod-01 kernel: br-e88fe40d1005: port 3(vethe353b1f) entered disabled state
+Dec 11 13:48:42 prod-01 kernel: vethe353b1f: entered allmulticast mode
+Dec 11 13:48:42 prod-01 kernel: vethe353b1f: entered promiscuous mode
+Dec 11 13:48:42 prod-01 kernel: eth0: renamed from veth75dc9f7
+Dec 11 13:48:42 prod-01 kernel: br-e88fe40d1005: port 3(vethe353b1f) entered blocking state
+Dec 11 13:48:42 prod-01 kernel: br-e88fe40d1005: port 3(vethe353b1f) entered forwarding state
+--- stderr
+[exit 0] [0.0 s]
+
+$ sudo dmesg -T | awk -f /tmp/tmp.4WKcV7sa6v/block.awk
+--- stdout
+[Fri Dec 11 13:48:41 2026] connection invoked oom-killer: gfp_mask=0x140cca(GFP_HIGHUSER_MOVABLE|__GFP_COMP), order=0, oom_score_adj=0
+[Fri Dec 11 13:48:41 2026] CPU: 0 PID: 207345 Comm: connection Not tainted 6.8.0-147-generic #147-Ubuntu
+[Fri Dec 11 13:48:41 2026] Hardware name: QEMU Standard PC (i440FX + PIIX, 1996), BIOS 1.16.2-debian-1.16.2-1 04/01/2014
+[Fri Dec 11 13:48:41 2026] Call Trace:
+[Fri Dec 11 13:48:41 2026]  <TASK>
+[Fri Dec 11 13:48:41 2026]  dump_stack_lvl+0x76/0xa0
+[Fri Dec 11 13:48:41 2026]  dump_stack+0x10/0x20
+[Fri Dec 11 13:48:41 2026]  dump_header+0x49/0x210
+[Fri Dec 11 13:48:41 2026]  oom_kill_process+0x118/0x280
+[Fri Dec 11 13:48:41 2026]  ? oom_evaluate_task+0x143/0x1e0
+[Fri Dec 11 13:48:41 2026]  out_of_memory+0x103/0x350
+[Fri Dec 11 13:48:41 2026]  __alloc_pages_may_oom+0x10c/0x1d0
+[Fri Dec 11 13:48:41 2026]  __alloc_pages_slowpath.constprop.0+0x4d9/0xa70
+[Fri Dec 11 13:48:41 2026]  __alloc_pages+0x31f/0x350
+[Fri Dec 11 13:48:41 2026]  alloc_pages_mpol+0x91/0x210
+[Fri Dec 11 13:48:41 2026]  alloc_pages+0x5b/0xd0
+[Fri Dec 11 13:48:41 2026]  folio_alloc+0x15/0x40
+[Fri Dec 11 13:48:41 2026]  filemap_alloc_folio+0xf4/0x100
+[Fri Dec 11 13:48:41 2026]  __filemap_get_folio+0x199/0x2e0
+[Fri Dec 11 13:48:41 2026]  filemap_fault+0x15c/0x8e0
+[Fri Dec 11 13:48:41 2026]  __do_fault+0x3d/0x190
+[Fri Dec 11 13:48:41 2026]  do_read_fault+0x133/0x200
+[Fri Dec 11 13:48:41 2026]  do_fault+0xf0/0x260
+[Fri Dec 11 13:48:41 2026]  handle_pte_fault+0x114/0x1d0
+[Fri Dec 11 13:48:41 2026]  __handle_mm_fault+0x654/0x790
+[Fri Dec 11 13:48:41 2026]  handle_mm_fault+0x18a/0x380
+[Fri Dec 11 13:48:41 2026]  do_user_addr_fault+0x169/0x670
+[Fri Dec 11 13:48:41 2026]  exc_page_fault+0x83/0x1b0
+[Fri Dec 11 13:48:41 2026]  asm_exc_page_fault+0x27/0x30
+[Fri Dec 11 13:48:41 2026] RIP: 0033:0x7066f4935817
+[Fri Dec 11 13:48:41 2026] Code: Unable to access opcode bytes at 0x7066f49357ed.
+[Fri Dec 11 13:48:41 2026] RSP: 002b:00007066c840c7e8 EFLAGS: 00010246
+[Fri Dec 11 13:48:41 2026] RAX: 0000706672307485 RBX: 0000000004f2df2b RCX: 0000000014dc9361
+[Fri Dec 11 13:48:41 2026] RDX: fffffffffffffffd RSI: 000070666246c030 RDI: 0000706672307485
+[Fri Dec 11 13:48:41 2026] RBP: 00007066c840c830 R08: 00007066c002fcc8 R09: 0000000000000000
+[Fri Dec 11 13:48:41 2026] R10: 0000000000000022 R11: 0000000000000246 R12: 00007066c0030360
+[Fri Dec 11 13:48:41 2026] R13: 00007066c002fcc8 R14: 0000000000000001 R15: 0000000014dc9380
+[Fri Dec 11 13:48:41 2026]  </TASK>
+[Fri Dec 11 13:48:41 2026] Mem-Info:
+[Fri Dec 11 13:48:41 2026] active_anon:776161 inactive_anon:167549 isolated_anon:0
+                            active_file:0 inactive_file:103 isolated_file:0
+                            unevictable:6823 dirty:0 writeback:0
+                            slab_reclaimable:3888 slab_unreclaimable:14350
+                            mapped:2192 shmem:397 pagetables:3974
+                            sec_pagetables:0 bounce:0
+                            kernel_misc_reclaimable:0
+                            free:20371 free_pcp:2035 free_cma:0
+[Fri Dec 11 13:48:41 2026] Node 0 active_anon:3104644kB inactive_anon:670196kB active_file:0kB inactive_file:412kB unevictable:27292kB isolated(anon):0kB isolated(file):0kB mapped:8768kB dirty:0kB writeback:0kB shmem:1588kB shmem_thp:0kB shmem_pmdmapped:0kB anon_thp:0kB writeback_tmp:0kB kernel_stack:5856kB pagetables:15896kB sec_pagetables:0kB all_unreclaimable? yes
+[Fri Dec 11 13:48:41 2026] Node 0 DMA free:14784kB boost:0kB min:260kB low:324kB high:388kB reserved_highatomic:0KB active_anon:0kB inactive_anon:0kB active_file:0kB inactive_file:0kB unevictable:0kB writepending:0kB present:15992kB managed:15360kB mlocked:0kB bounce:0kB free_pcp:0kB local_pcp:0kB free_cma:0kB
+[Fri Dec 11 13:48:41 2026] lowmem_reserve[]: 0 2962 3862 3862 3862
+[Fri Dec 11 13:48:41 2026] Node 0 DMA32 free:55144kB boost:0kB min:51628kB low:64532kB high:77436kB reserved_highatomic:0KB active_anon:2843840kB inactive_anon:143992kB active_file:16kB inactive_file:164kB unevictable:0kB writepending:0kB present:3129192kB managed:3063656kB mlocked:0kB bounce:0kB free_pcp:8kB local_pcp:8kB free_cma:0kB
+[Fri Dec 11 13:48:41 2026] lowmem_reserve[]: 0 0 900 900 900
+[Fri Dec 11 13:48:41 2026] Node 0 Normal free:11556kB boost:0kB min:15688kB low:19608kB high:23528kB reserved_highatomic:0KB active_anon:260792kB inactive_anon:526216kB active_file:156kB inactive_file:84kB unevictable:27292kB writepending:0kB present:1048576kB managed:930836kB mlocked:27292kB bounce:0kB free_pcp:8132kB local_pcp:72kB free_cma:0kB
+[Fri Dec 11 13:48:41 2026] lowmem_reserve[]: 0 0 0 0 0
+[Fri Dec 11 13:48:41 2026] Node 0 DMA: 0*4kB 0*8kB 0*16kB 0*32kB 1*64kB (U) 1*128kB (U) 1*256kB (U) 0*512kB 0*1024kB 1*2048kB (M) 3*4096kB (M) = 14784kB
+[Fri Dec 11 13:48:41 2026] Node 0 DMA32: 145*4kB (UME) 442*8kB (UME) 339*16kB (UME) 215*32kB (UME) 152*64kB (UME) 82*128kB (UE) 27*256kB (UE) 9*512kB (UME) 1*1024kB (M) 1*2048kB (M) 1*4096kB (M) = 55332kB
+[Fri Dec 11 13:48:41 2026] Node 0 Normal: 442*4kB (UE) 326*8kB (UME) 108*16kB (UME) 34*32kB (UE) 19*64kB (UME) 4*128kB (U) 3*256kB (UM) 2*512kB (UM) 1*1024kB (M) 0*2048kB 0*4096kB = 11736kB
+[Fri Dec 11 13:48:41 2026] Node 0 hugepages_total=0 hugepages_free=0 hugepages_surp=0 hugepages_size=1048576kB
+[Fri Dec 11 13:48:41 2026] Node 0 hugepages_total=0 hugepages_free=0 hugepages_surp=0 hugepages_size=2048kB
+[Fri Dec 11 13:48:41 2026] 2701 total pagecache pages
+[Fri Dec 11 13:48:41 2026] 0 pages in swap cache
+[Fri Dec 11 13:48:41 2026] Free swap  = 0kB
+[Fri Dec 11 13:48:41 2026] Total swap = 0kB
+[Fri Dec 11 13:48:41 2026] 1048440 pages RAM
+[Fri Dec 11 13:48:41 2026] 0 pages HighMem/MovableOnly
+[Fri Dec 11 13:48:41 2026] 45977 pages reserved
+[Fri Dec 11 13:48:41 2026] 0 pages hwpoisoned
+[Fri Dec 11 13:48:41 2026] Tasks state (memory values in pages):
+[Fri Dec 11 13:48:41 2026] [  pid  ]   uid  tgid total_vm      rss rss_anon rss_file rss_shmem pgtables_bytes swapents oom_score_adj name
+[Fri Dec 11 13:48:41 2026] [    300]     0   300    18765     1085      288      797         0   143360        0          -250 systemd-journal
+[Fri Dec 11 13:48:41 2026] [    356]     0   356    72240     6752     4576     2176         0   110592        0         -1000 multipathd
+[Fri Dec 11 13:48:41 2026] [    367]     0   367     6495     1280      640      640         0    77824        0         -1000 systemd-udevd
+[Fri Dec 11 13:48:41 2026] [    471]   991   471     5401     1280      544      736         0    90112        0             0 systemd-resolve
+[Fri Dec 11 13:48:41 2026] [    474]   996   474    22759      992      224      768         0    86016        0             0 systemd-timesyn
+[Fri Dec 11 13:48:41 2026] [    612]   998   612     5638     1024      288      736         0    81920        0             0 systemd-network
+[Fri Dec 11 13:48:41 2026] [    660]     0   660     1807      576       32      544         0    57344        0             0 cron
+[Fri Dec 11 13:48:41 2026] [    661]   101   661     2483     1120      224      896         0    65536        0          -900 dbus-daemon
+[Fri Dec 11 13:48:41 2026] [    665]   989   665    77045     1088      224      864         0    98304        0             0 polkitd
+[Fri Dec 11 13:48:41 2026] [    671]     0   671     4543     1056      288      768         0    77824        0             0 systemd-logind
+[Fri Dec 11 13:48:41 2026] [    673]     0   673   117243     1440      512      928         0   143360        0             0 udisksd
+[Fri Dec 11 13:48:41 2026] [    691]     0   691     1538      480       32      448         0    53248        0             0 agetty
+[Fri Dec 11 13:48:41 2026] [    698]     0   698   528192     6267     5894      373         0   348160        0          -999 containerd
+[Fri Dec 11 13:48:41 2026] [    706]     0   706     1527      448       32      416         0    53248        0             0 agetty
+[Fri Dec 11 13:48:41 2026] [    729]     0   729    27504     3200     2336      864         0   114688        0             0 unattended-upgr
+[Fri Dec 11 13:48:41 2026] [    732]     0   732    98025     1376      512      864         0   135168        0             0 ModemManager
+[Fri Dec 11 13:48:41 2026] [    742]   102   742    55629     1216      384      832         0    86016        0             0 rsyslogd
+[Fri Dec 11 13:48:41 2026] [    800]     0   800   642879    12121    11513      608         0   626688        0          -500 dockerd
+[Fri Dec 11 13:48:41 2026] [   1081]     0  1081     3007      864      256      608         0    69632        0         -1000 sshd
+[Fri Dec 11 13:48:41 2026] [  89611]     0 89611   317012      895      895        0         0   118784        0          -998 containerd-shim
+[Fri Dec 11 13:48:41 2026] [  89645]   999 89645    32855      576      576        0         0   114688        0             0 redis-server
+[Fri Dec 11 13:48:41 2026] [  89690]     0 89690   317076      887      887        0         0   122880        0          -998 containerd-shim
+[Fri Dec 11 13:48:41 2026] [  89710]     0 89710   166143     1781     1781        0         0   471040        0             0 node
+[Fri Dec 11 13:48:41 2026] [  89769]     0 89769   317012     1023     1023        0         0   131072        0          -998 containerd-shim
+[Fri Dec 11 13:48:41 2026] [  89794]     0 89794   166304     1862     1862        0         0   516096        0             0 node
+[Fri Dec 11 13:48:41 2026] [  89843]     0 89843   317076      938      938        0         0   126976        0          -998 containerd-shim
+[Fri Dec 11 13:48:41 2026] [  89870]     0 89870     2385      320      320        0         0    61440        0             0 nginx
+[Fri Dec 11 13:48:41 2026] [  89917]     0 89917   418323      672      288      384         0   155648        0          -500 docker-proxy
+[Fri Dec 11 13:48:41 2026] [  89924]     0 89924   436756      704      288      416         0   155648        0          -500 docker-proxy
+[Fri Dec 11 13:48:41 2026] [  89974]   101 89974     2501      454      422       32         0    57344        0             0 nginx
+[Fri Dec 11 13:48:41 2026] [  89975]   101 89975     2501      454      422       32         0    57344        0             0 nginx
+[Fri Dec 11 13:48:41 2026] [ 171666]     0 171666   140090     2994     2016      978         0   557056        0             0 fwupd
+[Fri Dec 11 13:48:41 2026] [ 203089]     0 203089   317076     1101     1101        0         0   131072        0          -998 containerd-shim
+[Fri Dec 11 13:48:41 2026] [ 203113]   999 203113   778625   351771   351771        0         0  3223552        0             0 mysqld
+[Fri Dec 11 13:48:41 2026] [ 290833]  1000 290833     5073     1184      480      704         0    81920        0           100 systemd
+[Fri Dec 11 13:48:41 2026] [ 290834]  1000 290834     5293      688      432      256         0    69632        0           100 (sd-pam)
+[Fri Dec 11 13:48:41 2026] [ 290957]     0 290957     3686     1056      384      672         0    77824        0             0 sshd
+[Fri Dec 11 13:48:41 2026] [ 291005]  1000 291005     3750      872      456      416         0    77824        0             0 sshd
+[Fri Dec 11 13:48:41 2026] [ 291006]  1000 291006     1936      544       64      480         0    61440        0             0 bash
+[Fri Dec 11 13:48:41 2026] [ 291008]  1000 291008     2035      595      147      448         0    57344        0             0 capture-act9.sh
+[Fri Dec 11 13:48:41 2026] [ 292031]     0 292031   317076     1041     1041        0         0   131072        0          -998 containerd-shim
+[Fri Dec 11 13:48:41 2026] [ 292055]     0 292055   699100   534673   534673        0         0  4870144        0             0 node
+[Fri Dec 11 13:48:41 2026] [ 292118]  1000 292118     1531      416        0      416         0    53248        0             0 timeout
+[Fri Dec 11 13:48:41 2026] [ 292119]  1000 292119     2035      313      153      160         0    49152        0             0 capture-act9.sh
+[Fri Dec 11 13:48:41 2026] [ 292120]  1000 292120   435036     2848     2432      416         0   241664        0             0 docker
+[Fri Dec 11 13:48:41 2026] [ 292121]  1000 292121   434972     2848     2464      384         0   245760        0             0 docker
+[Fri Dec 11 13:48:41 2026] [ 292122]  1000 292122   453469     2816     2432      384         0   258048        0             0 docker
+[Fri Dec 11 13:48:41 2026] [ 292123]  1000 292123   435036     2816     2400      416         0   237568        0             0 docker
+[Fri Dec 11 13:48:41 2026] [ 292125]  1000 292125     1531      416        0      416         0    53248        0             0 timeout
+[Fri Dec 11 13:48:41 2026] [ 292126]  1000 292126   434892     2720     2304      416         0   241664        0             0 docker
+[Fri Dec 11 13:48:41 2026] [ 292127]  1000 292127     2035      409      153      256         0    49152        0             0 capture-act9.sh
+[Fri Dec 11 13:48:41 2026] [ 292131]  1000 292131   435036     2848     2432      416         0   249856        0             0 docker
+[Fri Dec 11 13:48:41 2026] [ 292169]     0 292169     9392      320      288       32         0    94208        0             0 mysql
+[Fri Dec 11 13:48:41 2026] [ 292207]     0 292207     9392      320      288       32         0    81920        0             0 mysql
+[Fri Dec 11 13:48:41 2026] [ 292218]     0 292218     9392      288      288        0         0    81920        0             0 mysql
+[Fri Dec 11 13:48:41 2026] [ 292234]     0 292234     9392      320      288       32         0    86016        0             0 mysql
+[Fri Dec 11 13:48:41 2026] [ 292640]  1000 292640     1529      384        0      384         0    57344        0             0 sleep
+[Fri Dec 11 13:48:41 2026] oom-kill:constraint=CONSTRAINT_NONE,nodemask=(null),cpuset=docker-0ae7554dc7efb611acb3afb82723f57a782eb752b9cab171ba25ca9ff04967ed.scope,mems_allowed=0,global_oom,task_memcg=/system.slice/docker-f22800a8609c6066d04e1bd2b88bafbb04376b6b86319bc4f1eac0fba6530075.scope,task=node,pid=292055,uid=0
+[Fri Dec 11 13:48:41 2026] Out of memory: Killed process 292055 (node) total-vm:2796400kB, anon-rss:2138692kB, file-rss:0kB, shmem-rss:0kB, UID:0 pgtables:4756kB oom_score_adj:0
+--- stderr
+[exit 0] [0.0 s]
+
+$ sudo dmesg | awk -f /tmp/tmp.4WKcV7sa6v/block.awk
+--- stdout
+[ 7356.418984] connection invoked oom-killer: gfp_mask=0x140cca(GFP_HIGHUSER_MOVABLE|__GFP_COMP), order=0, oom_score_adj=0
+[ 7356.418999] CPU: 0 PID: 207345 Comm: connection Not tainted 6.8.0-147-generic #147-Ubuntu
+[ 7356.419002] Hardware name: QEMU Standard PC (i440FX + PIIX, 1996), BIOS 1.16.2-debian-1.16.2-1 04/01/2014
+[ 7356.419004] Call Trace:
+[ 7356.419009]  <TASK>
+[ 7356.419017]  dump_stack_lvl+0x76/0xa0
+[ 7356.419062]  dump_stack+0x10/0x20
+[ 7356.419065]  dump_header+0x49/0x210
+[ 7356.419069]  oom_kill_process+0x118/0x280
+[ 7356.419071]  ? oom_evaluate_task+0x143/0x1e0
+[ 7356.419074]  out_of_memory+0x103/0x350
+[ 7356.419077]  __alloc_pages_may_oom+0x10c/0x1d0
+[ 7356.419080]  __alloc_pages_slowpath.constprop.0+0x4d9/0xa70
+[ 7356.419082]  __alloc_pages+0x31f/0x350
+[ 7356.419086]  alloc_pages_mpol+0x91/0x210
+[ 7356.419089]  alloc_pages+0x5b/0xd0
+[ 7356.419091]  folio_alloc+0x15/0x40
+[ 7356.419093]  filemap_alloc_folio+0xf4/0x100
+[ 7356.419096]  __filemap_get_folio+0x199/0x2e0
+[ 7356.419099]  filemap_fault+0x15c/0x8e0
+[ 7356.419101]  __do_fault+0x3d/0x190
+[ 7356.419104]  do_read_fault+0x133/0x200
+[ 7356.419107]  do_fault+0xf0/0x260
+[ 7356.419110]  handle_pte_fault+0x114/0x1d0
+[ 7356.419112]  __handle_mm_fault+0x654/0x790
+[ 7356.419115]  handle_mm_fault+0x18a/0x380
+[ 7356.419116]  do_user_addr_fault+0x169/0x670
+[ 7356.419120]  exc_page_fault+0x83/0x1b0
+[ 7356.419124]  asm_exc_page_fault+0x27/0x30
+[ 7356.419126] RIP: 0033:0x7066f4935817
+[ 7356.419144] Code: Unable to access opcode bytes at 0x7066f49357ed.
+[ 7356.419145] RSP: 002b:00007066c840c7e8 EFLAGS: 00010246
+[ 7356.419148] RAX: 0000706672307485 RBX: 0000000004f2df2b RCX: 0000000014dc9361
+[ 7356.419149] RDX: fffffffffffffffd RSI: 000070666246c030 RDI: 0000706672307485
+[ 7356.419150] RBP: 00007066c840c830 R08: 00007066c002fcc8 R09: 0000000000000000
+[ 7356.419151] R10: 0000000000000022 R11: 0000000000000246 R12: 00007066c0030360
+[ 7356.419153] R13: 00007066c002fcc8 R14: 0000000000000001 R15: 0000000014dc9380
+[ 7356.419155]  </TASK>
+[ 7356.419156] Mem-Info:
+[ 7356.419157] active_anon:776161 inactive_anon:167549 isolated_anon:0
+                active_file:0 inactive_file:103 isolated_file:0
+                unevictable:6823 dirty:0 writeback:0
+                slab_reclaimable:3888 slab_unreclaimable:14350
+                mapped:2192 shmem:397 pagetables:3974
+                sec_pagetables:0 bounce:0
+                kernel_misc_reclaimable:0
+                free:20371 free_pcp:2035 free_cma:0
+[ 7356.419162] Node 0 active_anon:3104644kB inactive_anon:670196kB active_file:0kB inactive_file:412kB unevictable:27292kB isolated(anon):0kB isolated(file):0kB mapped:8768kB dirty:0kB writeback:0kB shmem:1588kB shmem_thp:0kB shmem_pmdmapped:0kB anon_thp:0kB writeback_tmp:0kB kernel_stack:5856kB pagetables:15896kB sec_pagetables:0kB all_unreclaimable? yes
+[ 7356.419165] Node 0 DMA free:14784kB boost:0kB min:260kB low:324kB high:388kB reserved_highatomic:0KB active_anon:0kB inactive_anon:0kB active_file:0kB inactive_file:0kB unevictable:0kB writepending:0kB present:15992kB managed:15360kB mlocked:0kB bounce:0kB free_pcp:0kB local_pcp:0kB free_cma:0kB
+[ 7356.419169] lowmem_reserve[]: 0 2962 3862 3862 3862
+[ 7356.419172] Node 0 DMA32 free:55144kB boost:0kB min:51628kB low:64532kB high:77436kB reserved_highatomic:0KB active_anon:2843840kB inactive_anon:143992kB active_file:16kB inactive_file:164kB unevictable:0kB writepending:0kB present:3129192kB managed:3063656kB mlocked:0kB bounce:0kB free_pcp:8kB local_pcp:8kB free_cma:0kB
+[ 7356.419176] lowmem_reserve[]: 0 0 900 900 900
+[ 7356.419179] Node 0 Normal free:11556kB boost:0kB min:15688kB low:19608kB high:23528kB reserved_highatomic:0KB active_anon:260792kB inactive_anon:526216kB active_file:156kB inactive_file:84kB unevictable:27292kB writepending:0kB present:1048576kB managed:930836kB mlocked:27292kB bounce:0kB free_pcp:8132kB local_pcp:72kB free_cma:0kB
+[ 7356.419183] lowmem_reserve[]: 0 0 0 0 0
+[ 7356.419186] Node 0 DMA: 0*4kB 0*8kB 0*16kB 0*32kB 1*64kB (U) 1*128kB (U) 1*256kB (U) 0*512kB 0*1024kB 1*2048kB (M) 3*4096kB (M) = 14784kB
+[ 7356.419196] Node 0 DMA32: 145*4kB (UME) 442*8kB (UME) 339*16kB (UME) 215*32kB (UME) 152*64kB (UME) 82*128kB (UE) 27*256kB (UE) 9*512kB (UME) 1*1024kB (M) 1*2048kB (M) 1*4096kB (M) = 55332kB
+[ 7356.419209] Node 0 Normal: 442*4kB (UE) 326*8kB (UME) 108*16kB (UME) 34*32kB (UE) 19*64kB (UME) 4*128kB (U) 3*256kB (UM) 2*512kB (UM) 1*1024kB (M) 0*2048kB 0*4096kB = 11736kB
+[ 7356.419225] Node 0 hugepages_total=0 hugepages_free=0 hugepages_surp=0 hugepages_size=1048576kB
+[ 7356.419226] Node 0 hugepages_total=0 hugepages_free=0 hugepages_surp=0 hugepages_size=2048kB
+[ 7356.419227] 2701 total pagecache pages
+[ 7356.419228] 0 pages in swap cache
+[ 7356.419229] Free swap  = 0kB
+[ 7356.419230] Total swap = 0kB
+[ 7356.419231] 1048440 pages RAM
+[ 7356.419232] 0 pages HighMem/MovableOnly
+[ 7356.419232] 45977 pages reserved
+[ 7356.419233] 0 pages hwpoisoned
+[ 7356.419234] Tasks state (memory values in pages):
+[ 7356.419235] [  pid  ]   uid  tgid total_vm      rss rss_anon rss_file rss_shmem pgtables_bytes swapents oom_score_adj name
+[ 7356.419240] [    300]     0   300    18765     1085      288      797         0   143360        0          -250 systemd-journal
+[ 7356.419244] [    356]     0   356    72240     6752     4576     2176         0   110592        0         -1000 multipathd
+[ 7356.419246] [    367]     0   367     6495     1280      640      640         0    77824        0         -1000 systemd-udevd
+[ 7356.419249] [    471]   991   471     5401     1280      544      736         0    90112        0             0 systemd-resolve
+[ 7356.419251] [    474]   996   474    22759      992      224      768         0    86016        0             0 systemd-timesyn
+[ 7356.419253] [    612]   998   612     5638     1024      288      736         0    81920        0             0 systemd-network
+[ 7356.419255] [    660]     0   660     1807      576       32      544         0    57344        0             0 cron
+[ 7356.419257] [    661]   101   661     2483     1120      224      896         0    65536        0          -900 dbus-daemon
+[ 7356.419259] [    665]   989   665    77045     1088      224      864         0    98304        0             0 polkitd
+[ 7356.419261] [    671]     0   671     4543     1056      288      768         0    77824        0             0 systemd-logind
+[ 7356.419263] [    673]     0   673   117243     1440      512      928         0   143360        0             0 udisksd
+[ 7356.419265] [    691]     0   691     1538      480       32      448         0    53248        0             0 agetty
+[ 7356.419267] [    698]     0   698   528192     6267     5894      373         0   348160        0          -999 containerd
+[ 7356.419269] [    706]     0   706     1527      448       32      416         0    53248        0             0 agetty
+[ 7356.419271] [    729]     0   729    27504     3200     2336      864         0   114688        0             0 unattended-upgr
+[ 7356.419273] [    732]     0   732    98025     1376      512      864         0   135168        0             0 ModemManager
+[ 7356.419275] [    742]   102   742    55629     1216      384      832         0    86016        0             0 rsyslogd
+[ 7356.419276] [    800]     0   800   642879    12121    11513      608         0   626688        0          -500 dockerd
+[ 7356.419279] [   1081]     0  1081     3007      864      256      608         0    69632        0         -1000 sshd
+[ 7356.419282] [  89611]     0 89611   317012      895      895        0         0   118784        0          -998 containerd-shim
+[ 7356.419285] [  89645]   999 89645    32855      576      576        0         0   114688        0             0 redis-server
+[ 7356.419291] [  89690]     0 89690   317076      887      887        0         0   122880        0          -998 containerd-shim
+[ 7356.419294] [  89710]     0 89710   166143     1781     1781        0         0   471040        0             0 node
+[ 7356.419296] [  89769]     0 89769   317012     1023     1023        0         0   131072        0          -998 containerd-shim
+[ 7356.419299] [  89794]     0 89794   166304     1862     1862        0         0   516096        0             0 node
+[ 7356.419302] [  89843]     0 89843   317076      938      938        0         0   126976        0          -998 containerd-shim
+[ 7356.419304] [  89870]     0 89870     2385      320      320        0         0    61440        0             0 nginx
+[ 7356.419307] [  89917]     0 89917   418323      672      288      384         0   155648        0          -500 docker-proxy
+[ 7356.419310] [  89924]     0 89924   436756      704      288      416         0   155648        0          -500 docker-proxy
+[ 7356.419312] [  89974]   101 89974     2501      454      422       32         0    57344        0             0 nginx
+[ 7356.419315] [  89975]   101 89975     2501      454      422       32         0    57344        0             0 nginx
+[ 7356.419331] [ 171666]     0 171666   140090     2994     2016      978         0   557056        0             0 fwupd
+[ 7356.419334] [ 203089]     0 203089   317076     1101     1101        0         0   131072        0          -998 containerd-shim
+[ 7356.419337] [ 203113]   999 203113   778625   351771   351771        0         0  3223552        0             0 mysqld
+[ 7356.419341] [ 290833]  1000 290833     5073     1184      480      704         0    81920        0           100 systemd
+[ 7356.419344] [ 290834]  1000 290834     5293      688      432      256         0    69632        0           100 (sd-pam)
+[ 7356.419347] [ 290957]     0 290957     3686     1056      384      672         0    77824        0             0 sshd
+[ 7356.419350] [ 291005]  1000 291005     3750      872      456      416         0    77824        0             0 sshd
+[ 7356.419352] [ 291006]  1000 291006     1936      544       64      480         0    61440        0             0 bash
+[ 7356.419355] [ 291008]  1000 291008     2035      595      147      448         0    57344        0             0 capture-act9.sh
+[ 7356.419359] [ 292031]     0 292031   317076     1041     1041        0         0   131072        0          -998 containerd-shim
+[ 7356.419362] [ 292055]     0 292055   699100   534673   534673        0         0  4870144        0             0 node
+[ 7356.419364] [ 292118]  1000 292118     1531      416        0      416         0    53248        0             0 timeout
+[ 7356.419381] [ 292119]  1000 292119     2035      313      153      160         0    49152        0             0 capture-act9.sh
+[ 7356.419383] [ 292120]  1000 292120   435036     2848     2432      416         0   241664        0             0 docker
+[ 7356.419386] [ 292121]  1000 292121   434972     2848     2464      384         0   245760        0             0 docker
+[ 7356.419388] [ 292122]  1000 292122   453469     2816     2432      384         0   258048        0             0 docker
+[ 7356.419391] [ 292123]  1000 292123   435036     2816     2400      416         0   237568        0             0 docker
+[ 7356.419393] [ 292125]  1000 292125     1531      416        0      416         0    53248        0             0 timeout
+[ 7356.419396] [ 292126]  1000 292126   434892     2720     2304      416         0   241664        0             0 docker
+[ 7356.419399] [ 292127]  1000 292127     2035      409      153      256         0    49152        0             0 capture-act9.sh
+[ 7356.419402] [ 292131]  1000 292131   435036     2848     2432      416         0   249856        0             0 docker
+[ 7356.419404] [ 292169]     0 292169     9392      320      288       32         0    94208        0             0 mysql
+[ 7356.419406] [ 292207]     0 292207     9392      320      288       32         0    81920        0             0 mysql
+[ 7356.419408] [ 292218]     0 292218     9392      288      288        0         0    81920        0             0 mysql
+[ 7356.419410] [ 292234]     0 292234     9392      320      288       32         0    86016        0             0 mysql
+[ 7356.419411] [ 292640]  1000 292640     1529      384        0      384         0    57344        0             0 sleep
+[ 7356.419413] oom-kill:constraint=CONSTRAINT_NONE,nodemask=(null),cpuset=docker-0ae7554dc7efb611acb3afb82723f57a782eb752b9cab171ba25ca9ff04967ed.scope,mems_allowed=0,global_oom,task_memcg=/system.slice/docker-f22800a8609c6066d04e1bd2b88bafbb04376b6b86319bc4f1eac0fba6530075.scope,task=node,pid=292055,uid=0
+[ 7356.419453] Out of memory: Killed process 292055 (node) total-vm:2796400kB, anon-rss:2138692kB, file-rss:0kB, shmem-rss:0kB, UID:0 pgtables:4756kB oom_score_adj:0
+--- stderr
+[exit 0] [0.0 s]
+````
+
+**Matches**: invoker `connection` (a MySQL thread), `oom-kill:constraint=CONSTRAINT_NONE`, `global_oom`, victim `Out of memory: Killed process … (node)`. Notes: `cpuset=` is the **invoker's** cgroup (`docker-<db id>.scope`), while `task_memcg=` is the victim's (recos); **no `oom_reaper:` line** was printed in any of the 20+ global kills on this kernel (6.8.0-147). It took several tries: in most, the invoker was whatever process faulted first (`docker`, `dockerd`, `redis-server`, `sshd`, `node`, the capture script itself); with 5 × 400 MB the victim became `mysqld` (bigger than recos). The note lines at the top list the tries of the final run.

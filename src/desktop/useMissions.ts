@@ -146,7 +146,10 @@ export interface PlayedMessage {
   seq: number;
   /** Person id, or `me` for the user's answers. */
   from: string;
-  /** For the user's answers: who they answer (the person whose conversation it goes to). */
+  /**
+   * For the user's answers: who they answer (the person whose conversation it goes to). For a
+   * character's line: the channel it was said in, if not their chat with the user.
+   */
   to?: string;
   text: string;
   time: string;
@@ -180,7 +183,8 @@ export function useChatPlayback(
   const [played, setPlayed] = useState<PlayedMessage[]>(() =>
     toMessages(transcript.slice(0, options.startAt), options.time(), options.timeOf),
   );
-  const [typing, setTyping] = useState<string | null>(null);
+  // Who is typing, and where (a channel, or their chat with the user).
+  const [typing, setTyping] = useState<{ from: string; to?: string } | null>(null);
   const [cursor, setCursor] = useState(options.startAt);
   const onDeliver = useRef(options.onDeliver);
   useEffect(() => {
@@ -227,9 +231,18 @@ export function useChatPlayback(
     if (blockedUntilOpened) return;
     const typeFor = typingTime(entry.text);
     const pause = messagesSoFar === 0 ? Math.max(PAUSE_MS, FIRST_MESSAGE_MS - typeFor) : PAUSE_MS;
-    const typingTimer = setTimeout(() => setTyping(entry.from), pause);
+    const typingTimer = setTimeout(
+      () => setTyping({ from: entry.from, ...(entry.to ? { to: entry.to } : {}) }),
+      pause,
+    );
     const sendTimer = setTimeout(() => {
-      const message = { seq: entry.seq, from: entry.from, text: entry.text, time: time.current() };
+      const message: PlayedMessage = {
+        seq: entry.seq,
+        from: entry.from,
+        text: entry.text,
+        time: time.current(),
+        ...(entry.to ? { to: entry.to } : {}),
+      };
       setTyping(null);
       setPlayed((p) => [...p, message]);
       setCursor((c) => c + 1);
@@ -254,7 +267,7 @@ function toMessages(
   return transcript.flatMap((e): PlayedMessage[] => {
     const time = timeOf?.(e.seq) ?? now;
     return e.kind === 'message'
-      ? [{ seq: e.seq, from: e.from, text: e.text, time }]
+      ? [{ seq: e.seq, from: e.from, text: e.text, time, ...(e.to ? { to: e.to } : {}) }]
       : e.kind === 'answer'
         ? [{ seq: e.seq, from: 'me', text: e.text, time, ...(e.to ? { to: e.to } : {}) }]
         : [];

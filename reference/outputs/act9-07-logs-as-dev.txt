@@ -1,0 +1,109 @@
+## C9-07 — logs as dev (no sudo, not in adm)
+
+````text
+$ sudo -u dev -H bash -c 'cd ~; id' | head -20
+--- stdout
+uid=1001(dev) gid=1001(dev) groups=1001(dev),988(docker)
+--- stderr
+[exit 0] [0.0 s]
+
+$ sudo -u dev -H bash -c 'cd ~; dmesg' | head -20
+--- stdout
+--- stderr
+dmesg: read kernel buffer failed: Operation not permitted
+[exit 0] [0.0 s]
+
+$ sudo -u dev -H bash -c 'cd ~; journalctl -k' | head -20
+--- stdout
+--- stderr
+Hint: You are currently not seeing messages from other users and the system.
+      Users in groups 'adm', 'systemd-journal' can see all messages.
+      Pass -q to turn off this notice.
+No journal files were opened due to insufficient permissions.
+[exit 0] [0.0 s]
+
+$ sudo -u dev -H bash -c 'cd ~; journalctl' | head -20
+--- stdout
+--- stderr
+Hint: You are currently not seeing messages from other users and the system.
+      Users in groups 'adm', 'systemd-journal' can see all messages.
+      Pass -q to turn off this notice.
+No journal files were opened due to insufficient permissions.
+[exit 0] [0.0 s]
+
+$ sudo -u dev -H bash -c 'cd ~; cat /var/log/kern.log' | head -20
+--- stdout
+--- stderr
+cat: /var/log/kern.log: Permission denied
+[exit 0] [0.0 s]
+
+$ sudo -u dev -H bash -c 'cd ~; grep oom /var/log/kern.log' | head -20
+--- stdout
+--- stderr
+grep: /var/log/kern.log: Permission denied
+[exit 0] [0.0 s]
+
+$ sudo -u dev -H bash -c 'cd ~; tail /var/log/kern.log' | head -20
+--- stdout
+--- stderr
+tail: cannot open '/var/log/kern.log' for reading: Permission denied
+[exit 0] [0.0 s]
+
+$ sudo -u dev -H bash -c 'cd ~; ls -l /var/log/kern.log' | head -20
+--- stdout
+-rw-r----- 1 syslog adm 139982 Dec 11 11:59 /var/log/kern.log
+--- stderr
+[exit 0] [0.0 s]
+
+# pipelines above end in 'head -20' only to cut long output; exit codes of the dev command alone:
+$ sudo -u dev -H bash -c 'cd ~; dmesg >/dev/null'
+--- stdout
+--- stderr
+dmesg: read kernel buffer failed: Operation not permitted
+[exit 1] [0.0 s]
+
+$ sudo -u dev -H bash -c 'cd ~; journalctl -k >/dev/null'
+--- stdout
+--- stderr
+Hint: You are currently not seeing messages from other users and the system.
+      Users in groups 'adm', 'systemd-journal' can see all messages.
+      Pass -q to turn off this notice.
+No journal files were opened due to insufficient permissions.
+[exit 1] [0.0 s]
+
+$ sudo -u dev -H bash -c 'cd ~; journalctl >/dev/null'
+--- stdout
+--- stderr
+Hint: You are currently not seeing messages from other users and the system.
+      Users in groups 'adm', 'systemd-journal' can see all messages.
+      Pass -q to turn off this notice.
+No journal files were opened due to insufficient permissions.
+[exit 1] [0.0 s]
+
+$ sudo -u dev -H bash -c 'cd ~; cat /var/log/kern.log >/dev/null'
+--- stdout
+--- stderr
+cat: /var/log/kern.log: Permission denied
+[exit 1] [0.0 s]
+
+$ sudo -u dev -H bash -c 'cd ~; grep oom /var/log/kern.log >/dev/null'
+--- stdout
+--- stderr
+grep: /var/log/kern.log: Permission denied
+[exit 2] [0.0 s]
+
+$ sudo -u dev -H bash -c 'cd ~; tail /var/log/kern.log >/dev/null'
+--- stdout
+--- stderr
+tail: cannot open '/var/log/kern.log' for reading: Permission denied
+[exit 1] [0.0 s]
+
+$ sudo grep -m2 " kernel: " /var/log/kern.log
+--- stdout
+2026-12-11T11:32:37.162912+00:00 prod-01 kernel: Linux version 6.8.0-147-generic (buildd@lcy02-amd64-081) (x86_64-linux-gnu-gcc-13 (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0, GNU ld (GNU Binutils for Ubuntu) 2.42) #147-Ubuntu SMP PREEMPT_DYNAMIC Thu Sep 24 11:33:16 UTC 2026 (Ubuntu 6.8.0-147.147-generic 6.8.12)
+2026-12-11T11:32:37.162921+00:00 prod-01 kernel: Command line: BOOT_IMAGE=/vmlinuz-6.8.0-147-generic root=LABEL=cloudimg-rootfs ro console=tty1 console=ttyS0
+--- stderr
+[exit 0] [0.0 s]
+````
+
+**Matches**: all errors go to stderr. `dmesg` → `read kernel buffer failed: Operation not permitted` (exit 1); `journalctl` and `journalctl -k` → the `Hint:` lines plus `No journal files were opened due to insufficient permissions.` (exit 1); `cat`/`tail` → exit 1, `grep` → exit 2. `kern.log` is `-rw-r----- syslog adm`; its prefix is RFC 3339 with microseconds and offset: `2026-12-11T11:32:37.162912+00:00 prod-01 kernel: …`. (The first block pipes into `head`, so its exit codes are `head`'s; the second block has the real ones.)
