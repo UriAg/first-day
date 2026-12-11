@@ -576,3 +576,59 @@ Pending: the act about a container without memory limits that saturates the serv
 - **Act 3, the runbook question:** the right answer named only `update --restart=no`, but M3.3 accepts `docker stop` too. It now reads «cortar el loop con `docker stop` o `update --restart=no`», and Lucía's reply says the difference. The wiki row follows.
 - **Act 4, «¡Bien! … ¿por qué el commit y no `latest`?»:** asked only once the image with its commit tag exists (`askWhen`).
 - **Bug:** `docker build -h` fired «La construiste, pero sin nombre». A help request is no longer a build for any reaction. The help itself is buildx's, in the new format.
+
+## Iteration 10 — v0.10 → v0.11 (2026-12-11)
+
+### Inputs
+
+- Uri: "el acto del contenedor sin limite lo podemos agregar como un bis del acto que toca ese tema, o estructuralo como te parezca mejor, iteralo". The idea: a container without a memory limit saturates prod-01; contain it with a limit first, then optimize.
+- New research, section 9 of [research](research.md): global vs cgroup OOM, how the kernel picks its victim, `OOMKilled` after a global OOM, `docker update -m` below current usage on cgroup v2, Node 20's heap sizing and Buffers outside the heap, reading the kernel log without root.
+- Script only. Implementation is a later block.
+
+### Decisions
+
+D166–D187 in the script (section 12, at the end of Act 9). The main ones:
+
+- **D166** Act 9 "Sin techo" goes after Act 8, not as an Act 3 bis. Acts 4–8 keep every snapshot and output (`HostConfig.Memory` 0, 7.765GiB, `Up` times). recos (Act 7, Nico's service) is the only credible culprit, and `dev` has `sudo` on prod-01 since Act 8, which reading the kernel log needs. It also works as spaced recall of Act 3 from the other side.
+- **D167** The leak: recos's new response cache keys on the whole query string, which now carries the cart, and every entry keeps a copy of the catalog as Buffers. It grows outside V8's heap, so Node's ~2 GB heap cap never stops it. The victim of the global OOM is recos itself, the biggest process. That is honest; a MySQL victim would need a multi-GB buffer pool that contradicts `lumen-db`'s 384.8 MiB. The trap is the invoker line: a database thread (`connection`) asked for memory when none was left.
+- **D168** The act starts at 15:20, after the 14:52 OOM: "se arregló sola". Safety net, never a visible timer: a second global OOM at about 19:45.
+- **D169** The kernel log is read with `sudo` (`journalctl -k`, `dmesg -T`, `kern.log`). The non-root forms give their real refusals.
+- **D170/D177** Contain in two steps: a live `docker update --memory 512m --memory-swap 512m`, then `mem_limit` in the file. Lucía says before the user acts that 512 is below recos's use and the kernel will kill it at once, and owns that choice.
+- **D171/D181** "Optimize" is Nico's code fix, which the user builds, deploys and measures as a plateau. The challenge also asks the user to confirm in the kernel log that recos did not die after the deploy.
+- **D172/D176/D179** The Map: no cards. A host memory gauge, Act 3's bars in the boxes, a caption-free replay of 14:52 when the user reads the kill line. Memory is drawn only from the user's own `docker stats` and `free`; a second snapshot leaves a ghost tick and a growth chip, so the Map shows "una foto engaña" without answering it.
+- **D174** Act 3's worker batch is PDF Buffers outside the heap, so its 137 stays consistent with Act 9's Node memory lesson.
+- **D178** M9.4 asks the user to size the database's limit from `docker stats` («¿Cuánto le damos a la base?»), so the user decides one number.
+- **D183/D184** `free`'s `used` is total − available (procps-ng 4.0.4); the kernel lines follow v6.8's format, with separate templates for a natural cgroup OOM and one triggered by `docker update`.
+- **D185** recos's `server.js` handles SIGTERM from `a41c6d2` on, so its existing fast stop in Acts 7–8 is honest.
+
+### Rubric (only ⚠️ and ❌)
+
+| Criterion         | Status | Detail                                                                                                                                                            |
+| ----------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A/E, Map rule     | ✅     | Was ❌: the 14:52 replay's captions answered M9.2's question and explained on the Map. Neutral labels only (D176).                                                |
+| A8 Mentor honesty | ✅     | Was ❌: Lucía ordered a limit below recos's use and then blamed the user. She warns and owns it (D177).                                                           |
+| A2 ≤2 concepts    | ⚠️     | M9.2 still carries the kernel log and the global OOM; matching `docker-<id>.scope` moved to the Manual and a reaction (D180).                                     |
+| A6 Skills used    | ✅     | Was ⚠️: `free -h` was optional but expected by the Wiki. M9.2's second question needs it now.                                                                     |
+| A7 Recall         | ✅     | Was ⚠️: the challenge recalled mostly Acts 4–8. It now asks to confirm with the kernel log, and introduces nothing new.                                           |
+| E4 Length         | ⚠️     | 25–27 min. Remaining trims: W16 applied by Lucía, M9.1's first question as a statement.                                                                           |
+| C1 Realism        | ✅     | Was ❌ on `free`'s `used`, the cgroup OOM template, a distractor that contradicted M9.2, and several numbers (dmesg seconds, PIDs, the Playground's drop). Fixed. |
+
+### Review
+
+- **Teaching reviewer:** 2 ❌ and about 10 ⚠️ (overloaded M9.2, optional `free`, M9.4's repeated question, the live Map, breaker guards, continuity). All applied in one round.
+- **Technical verifier:** 7 ❌ (4 realism, 3 numeric), 11 ⚠️ and 4 missing supported actions. All applied. From moby's source, `docker update -m` alone on an unlimited container gives the memoryswap conflict error, as the script already had.
+- **Mental playtest:** see the review. The Novice's slow point is reading the kernel block in M9.2; the Practitioner now has the sizing question; the Breaker's `update` on api/web and very low limits on recos have guards.
+
+### Pending
+
+- Captures on a real Ubuntu 24.04 host with Docker 29 (all marked ⚠️ verify): C9-01 `free`, C9-03/C9-14 the global and cgroup OOM blocks (including the invoker thread name), C9-04 `OOMKilled`/`FinishedAt` after a global OOM, C9-06 `docker update` below usage, C9-07 non-root `journalctl`/`dmesg`/`kern.log`, C9-09/C9-12 Node's heap limit and the heap-abort exit code as PID 1, C9-10 `compose up -d` adding limits everywhere, C9-13, C9-15, C9-16, C9-17 recos's stop time, C9-18 systemd's scope line.
+- Simulator and UI work (section 12, P9-1…14): a host memory model with global OOM, a kernel log per host, `free`, the journalctl/dmesg/kern.log forms, `docker update` killing below usage, `stats --format`, `logs -t`, `ps --no-trunc`, the two recos versions and the API's cart parameter, the gauge component with two gauges per frame, the catalog's ninth act and saved progress, and the SIGTERM line in recos's `server.js` (`clone.ts`).
+- The Act 3 worker check (256m limit and Node's heap sizing) is covered by D174 and C9-09.
+
+### Questions for Uri
+
+- **Q9-1** Act 9 after Act 8, instead of an Act 3 bis?
+- **Q9-2** recos as the victim (honest), or a variant where MySQL dies? That needs a big buffer pool and new `lumen-db` numbers from Act 9 on.
+- **Q9-3** A fourth Playground milestone at Act 9's end, or move the third one there?
+- **Q9-4** Recreate `lumen-db` in the afternoon in M9.4 (a few seconds without checkouts), or leave the database's and Redis's limits for the night?
+- **Q9-5** Is "optimize" Nico's code fix (D171), or should the user size more of the limits than the database's (D178)?

@@ -377,6 +377,168 @@ docker exec -i lumen-db sh -c 'exec mysql -uroot -p"$MYSQL_ROOT_PASSWORD"' < bac
 
 ---
 
+## 9. A container with no memory limit saturates the host
+
+Scope: the incident where one container **without** `-m` / `mem_limit` grows until the whole of `prod-01` runs out of memory. World facts taken from `script.md`: Ubuntu, **8 GB of RAM (`docker stats` LIMIT `7.765GiB`), 2 vCPUs, no swap**; services `lumen-web` (nginx), `lumen-api`, `lumen-worker` (`mem_limit: 512m` after Act 3), `lumen-redis`, `lumen-db` (`mysql:8.0`) and, in later acts, `lumen-recos`; the Node services build from `node:20-alpine`. Target stack: **Docker Engine 29, cgroup v2 with the systemd cgroup driver, Ubuntu 24.04 (kernel 6.8 GA)**. Same confidence legend as section 8 (High / Medium / Capture).
+
+This incident is the mirror of Act 3: there the **cgroup** OOM killer enforced a limit and killed the right process; here there is no limit, so the **global** OOM killer acts for the whole machine and may kill a bystander.
+
+### 9.1 What really happens without a limit
+
+- **No limit is the default.** Docker docs: by default a container has no resource constraints, and if the host runs out of memory the kernel "starts killing processes to free up memory. Any process is subject to killing, including Docker and other important applications" ([Resource constraints](https://docs.docker.com/engine/containers/resource_constraints/)). High.
+- **The order of degradation on a host with no swap** (Medium-High: kernel reclaim behavior, consistent across troubleshooting write-ups; Capture for timings):
+  1. Free memory falls; the kernel reclaims **page cache** first (`buff/cache` in `free -h` shrinks). Reads that used to hit cache go to disk: MySQL and the apps get slower.
+  2. Without swap, **anonymous memory (heaps, buffer pools) cannot be reclaimed at all**; only file-backed pages can. When cache is gone, the kernel keeps evicting the code pages of running programs, which must be re-read from disk: the machine **thrashes**. SSH logins, `docker` commands and the store itself become very slow, sometimes for minutes; `kswapd0` shows up with high CPU in `top` and I/O wait rises. With swap, the same phase is longer and slower, and the kill comes later.
+  3. When reclaim makes no progress, the kernel runs the **global OOM killer** and kills one process with SIGKILL.
+- **Who dies: the badness score.** `oom_badness()` in the kernel scores each process as resident memory + swap entries + page tables, then adds `oom_score_adj` scaled to the machine's size; `-1000` means "never" ([mm/oom_kill.c](https://github.com/torvalds/linux/blob/v6.8/mm/oom_kill.c)). High. Visible per process in `/proc/<pid>/oom_score` and `/proc/<pid>/oom_score_adj`.
+  - **Containers default to `oom_score_adj` 0** ("The OOM priority on containers isn't adjusted", [Resource constraints](https://docs.docker.com/engine/containers/resource_constraints/)). High.
+  - **dockerd runs at `-500` and containerd at `-999`**, set by the systemd units shipped with the packages (`OOMScoreAdjust=-500` in [docker.service](https://github.com/moby/moby/blob/master/contrib/init/systemd/docker.service), `OOMScoreAdjust=-999` in [containerd.service](https://github.com/containerd/containerd/blob/main/containerd.service)). The daemon flag `--oom-score-adjust` that used to do it was deprecated in v24 and removed in v25; since v20.10 the daemon no longer adjusts its own score ([Deprecated features](https://docs.docker.com/engine/deprecated/)). High. Old blog posts that say "dockerd sets -500 on itself" describe the old mechanism; the value is the same.
+  - **Honesty point for the script (High, from the formula):** with every container at 0, the victim is simply **the process with the most memory at that moment**. That is usually the **leaker itself**, not MySQL. MySQL is the victim only if `mysqld` is bigger than the culprit when the kill happens. That happens for real, and it is the classic "MySQL died but it wasn't MySQL's fault" story, when MySQL was sized for a dedicated server on a shared host: the MySQL manual says "On dedicated servers, up to 80% of physical memory is often assigned to the buffer pool" ([Buffer Pool](https://dev.mysql.com/doc/refman/8.4/en/innodb-buffer-pool.html)), and `innodb_dedicated_server` sets the pool to 0.75 × detected memory above 4 GB ([dedicated server](https://dev.mysql.com/doc/refman/8.4/en/innodb-dedicated-server.html)). The default pool is 128 MB ([resize page](https://dev.mysql.com/doc/refman/8.4/en/innodb-buffer-pool-resize.html)), with which `mysqld` stays far smaller than a leaking app. The manual does not say whether `innodb_dedicated_server` reads a cgroup limit or host RAM inside a container: not verified. So, for the script: **if the story needs MySQL to die, `lumen-db` must be configured with a large buffer pool** (for example `--innodb-buffer-pool-size=4G` in the Compose `command:`) and the culprit must still be smaller than `mysqld` when the memory runs out. After the restart MySQL's pool starts empty and small, so the **next** OOM kills the culprit: a believable sawtooth.
+  - **The process that triggers the OOM is not necessarily the victim or the culprit.** The first line names whoever happened to ask for memory (`<comm> invoked oom-killer: ...`). High (source). A classic misreading in forums.
+- **`memory.oom.group`** (kill a whole cgroup together) exists in cgroup v2 ([cgroup v2 docs](https://docs.kernel.org/admin-guide/cgroup-v2.html)); Docker does not expose it as a flag. Medium (no `docker run` flag documented for it). Out of scope.
+
+### 9.2 What the kernel log shows
+
+Format strings from the kernel source ([mm/oom_kill.c](https://github.com/torvalds/linux/blob/v6.8/mm/oom_kill.c), [mm/memcontrol.c](https://github.com/torvalds/linux/blob/v6.8/mm/memcontrol.c), v6.8 = Ubuntu 24.04 GA), High for the format:
+
+```
+<comm> invoked oom-killer: gfp_mask=%#x(%pGg), order=%d, oom_score_adj=%hd
+...                                   (Mem-Info, per-zone counters)
+Tasks state (memory values in pages):
+[  pid  ]   uid  tgid total_vm      rss rss_anon rss_file rss_shmem pgtables_bytes swapents oom_score_adj name
+...                                   (one row per process: mysqld, node, nginx, redis-server, dockerd...)
+oom-kill:constraint=<CONSTRAINT>,nodemask=...,cpuset=...,mems_allowed=0,<context>,task=<comm>,pid=<pid>,uid=<uid>
+<message>: Killed process <pid> (<comm>) total-vm:<n>kB, anon-rss:<n>kB, file-rss:<n>kB, shmem-rss:<n>kB, UID:<uid> pgtables:<n>kB oom_score_adj:<n>
+oom_reaper: reaped process <pid> (<comm>), now anon-rss:0kB, file-rss:0kB, shmem-rss:0kB
+```
+
+How to tell the two kinds of OOM apart:
+
+|                   | Global OOM (no limit, host out of memory)                | cgroup OOM (container over its limit, Act 3)                   |
+| ----------------- | -------------------------------------------------------- | -------------------------------------------------------------- |
+| `constraint=`     | `CONSTRAINT_NONE`                                        | `CONSTRAINT_MEMCG`                                             |
+| Context           | `,global_oom,task_memcg=/system.slice/docker-<id>.scope` | `,oom_memcg=/system.slice/docker-<id>.scope,task_memcg=...`    |
+| Kill line starts  | `Out of memory: Killed process ...`                      | `Memory cgroup out of memory: Killed process ...`              |
+| Extra lines       | Host-wide Mem-Info                                       | `memory: usage <n>kB, limit <n>kB, failcnt <n>` for the cgroup |
+| Candidate victims | **Every** process on the host                            | Only the processes in that container                           |
+
+- **A real global-OOM capture with a container** (MySQL 5.7 image, from a [Docker forum thread](https://forums.docker.com/t/mysql-5-7-docker-image-breaks-the-system/132678)): `oom-kill:constraint=CONSTRAINT_NONE,nodemask=(null),cpuset=user.slice,mems_allowed=0,global_oom,task_memcg=/system.slice/docker-<id>.scope,task=mysqld,...` and `Out of memory: Killed process 874860 (mysqld) total-vm:16859328kB, anon-rss:11693008kB, file-rss:4kB, ...`. It confirms the shape and that `task_memcg` is how you map the victim to a container: the `<id>` in `docker-<id>.scope` is the full container ID. Medium-High (one real capture plus the source).
+- **Where to read it:** `sudo dmesg -T | grep -i -A1 'killed process'` or `journalctl -k --since "1 hour ago" | grep -i oom` (journal lines look like `<date> prod-01 kernel: Out of memory: Killed process ...`). High.
+- **Permissions gotcha (Medium-High):** Ubuntu has restricted `dmesg` to root since 20.10 (`kernel.dmesg_restrict=1`, [Launchpad](https://launchpad.net/bugs/1886112)): a non-root user gets `dmesg: read kernel buffer failed: Operation not permitted` ([bug 1952353](https://bugs.launchpad.net/bugs/1952353)). `journalctl` without `sudo` shows only the user's own messages unless the user is in `adm` or `systemd-journal` (Medium, standard systemd behavior). **World decision needed:** the `dev` user on `prod-01` has no `sudo` so far. Either `dev` is in `adm` (then `journalctl -k` works), or Lucía reads the kernel log, or the simulator gives `sudo` for these two commands. Capture the exact `journalctl` hint text on 24.04.
+
+### 9.3 What Docker shows for the victim
+
+- **`docker ps` / `inspect`:** if the victim is the container's main process (PID 1, like `mysqld` in `lumen-db`), the container exits with **137** and the restart policy brings it back (`unless-stopped`): `RestartCount` +1, `Up 2 minutes` while the others say `Up 3 days`. MySQL then runs **crash recovery** on start (InnoDB log lines about recovery). High for 137 and the restart; Capture for MySQL 8.0's exact recovery lines.
+- **`State.OOMKilled` for a global OOM: probably `true` on cgroup v2. Medium, Capture required.** The chain, read in source code:
+  1. The kernel increments `oom_kill` in the victim's cgroup `memory.events` for **any** OOM kill: "The number of processes belonging to this cgroup killed by any kind of OOM killer" ([cgroup v2 docs](https://docs.kernel.org/admin-guide/cgroup-v2.html); the call is `memcg_memory_event_mm(mm, MEMCG_OOM_KILL)` in `__oom_kill_process`, global or not).
+  2. containerd's cgroup v2 OOM watcher publishes the OOM event when that `oom_kill` counter grows (it used to watch `oom`, which a global OOM does not raise; changed in [containerd commit 1c68f50](https://github.com/containerd/containerd/commit/1c68f50378b3562e7497d42973ba610945c4bc66)).
+  3. dockerd sets `c.State.OOMKilled = true` on that event and emits the `oom` event ([daemon/monitor.go](https://github.com/moby/moby/blob/master/daemon/monitor.go)); `setRunning` resets it to `false` on the next start ([daemon/container/state.go](https://github.com/moby/moby/blob/master/daemon/container/state.go)).
+  - Consequences, if the capture confirms it: (a) on cgroup v2, `OOMKilled: true` does **not** prove the container exceeded **its own** limit: `HostConfig.Memory` `0` plus `OOMKilled: true` means "the host ran out and the kernel picked this one". That contrast is the diagnostic key of the incident. (b) On cgroup v1 the old OOM notification only fired for limit OOMs, which is why older forum answers say `OOMKilled` stays `false` for host OOMs ([forum](https://forums.docker.com/t/understanding-the-oom-killer/94575)). (c) It is set even if the killed process was not PID 1 and the container kept running. (d) After the restart, `OOMKilled` is back to `false`, so after an `unless-stopped` restart the evidence is in `docker events`, the kernel log and `RestartCount`, not in `inspect`. Detection has also been reported as flaky on cgroup v2 ([moby#41929](https://github.com/moby/moby/issues/41929)). The script should not hinge on `OOMKilled` alone.
+- **`docker events --filter event=oom --since 1h`** lists the `oom` events with the container name. Medium; Capture the exact line format on 29.x.
+
+### 9.4 How a dev sees it (day-to-day order)
+
+| Need                                 | Command                                                                                   | What it teaches / gotcha                                                                                                                                                                                                                                                                                                                                                                  |
+| ------------------------------------ | ----------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Is the host short of memory?         | `free -h`                                                                                 | Columns `total used free shared buff/cache available`, rows `Mem:` and `Swap:` (procps). Look at **`available`**, not `free`: Linux uses free RAM as cache. `Swap: 0B 0B 0B` on prod-01. High (format); Capture with prod-01's numbers.                                                                                                                                                   |
+| Which container is eating it?        | `docker stats --no-stream` (or `--format "table {{.Name}}\t{{.MemUsage}}\t{{.MemPerc}}"`) | **Without a limit, LIMIT shows the host's total** (`7.765GiB` on prod-01, already captured in block R) and MEM % is relative to the host. Misconception: "it has a 7.7 GiB limit". On cgroup v2, MEM USAGE subtracts `inactive_file` (cache) ([stats reference](https://docs.docker.com/reference/cli/docker/container/stats/)). High.                                                    |
+| Which process, from the host's side? | `top` (Shift+M sorts by memory), `ps -eo pid,rss,comm --sort=-rss \| head`                | Containers are host processes: `top` shows `mysqld`, three `node`, `nginx`, `redis-server`. **Three `node` processes**: which container is which? `cat /proc/<pid>/cgroup` → `0::/system.slice/docker-<id>.scope`, or `docker top <c>`, or `docker inspect -f '{{.State.Pid}}' <c>`. Medium-High ([runmetrics](https://docs.docker.com/engine/containers/runmetrics/) gives the v2 path). |
+| Who was killed, and why?             | `journalctl -k \| grep -i oom`, `dmesg -T`                                                | Section 9.2.                                                                                                                                                                                                                                                                                                                                                                              |
+| Is the host under pressure now?      | `cat /proc/pressure/memory`                                                               | PSI: `some avg10=... avg60=... avg300=... total=...` and `full ...`; "some" = share of time at least some tasks stall on memory, "full" = all non-idle tasks stall ([PSI docs](https://docs.kernel.org/accounting/psi.html)). High for the format; Medium that it is enabled on Ubuntu's kernel (Capture). **Rare** for an app dev: monitoring tools read it, people seldom do.           |
+| Per-container kernel counters        | `cat /sys/fs/cgroup/system.slice/docker-<id>.scope/memory.events`                         | `oom`, `oom_kill`, `max`, `high`... **Rare**; useful only to confirm 9.3.                                                                                                                                                                                                                                                                                                                 |
+
+Misconception worth an explicit beat: the `docker stats` of the **culprit** may look small right after the kill (it was the victim and restarted, or it was not killed but MySQL was), so the evidence is a **time series**: `docker stats` twice a few minutes apart, or the monitoring graph, showing one container climbing. Medium (consequence of the mechanics).
+
+### 9.5 Containing it
+
+**Live, on the running container: `docker update`.**
+
+- `docker update --memory 1g --memory-swap 1g lumen-recos` "dynamically updates container configuration" ([update reference](https://docs.docker.com/reference/cli/docker/container/update/)); on cgroup v2 runc writes `memory.max` (and `memory.swap.max`, and `memory.low` for a reservation) of the running container's cgroup ([opencontainers/cgroups fs2/memory.go](https://github.com/opencontainers/cgroups/blob/main/fs2/memory.go)). It applies **immediately**, no restart. High (docs) / Medium (source for the file names).
+- **If current usage is above the new limit (cgroup v2):** the write does **not** fail. The kernel's `memory_max_write` loops: drains per-CPU stock, tries reclaim, and when reclaim cannot bring usage under the new max it records an `oom` event and **runs the cgroup OOM killer** inside that container ([mm/memcontrol.c](https://github.com/torvalds/linux/blob/v6.8/mm/memcontrol.c)). With a single-process Node container that means: the container dies at once with 137 (`CONSTRAINT_MEMCG` in the kernel log, `OOMKilled: true`) and restarts under its policy, now capped. Medium-High (kernel source); Capture the exact `docker update` output and the container state on 29.x.
+  - runc has a pre-check that would refuse instead (`rejecting memory limit %d <= usage %d`, `CheckMemoryUsage` in [fs2/fs2.go](https://github.com/opencontainers/cgroups/blob/main/fs2/fs2.go)), but it only runs when the runtime spec asks for `checkBeforeUpdate`, and dockerd does not set it ([daemon/update_linux.go](https://github.com/moby/moby/blob/master/daemon/update_linux.go) sets only Limit, Reservation and Swap). Medium.
+  - On **cgroup v1** the same write fails with `EBUSY` and runc reports `unable to set memory limit to <n> (current usage: <n>, peak usage: <n>)` ([runc#3986](https://github.com/opencontainers/runc/issues/3986)). Old answers describe that behavior; it is not prod-01's. Medium.
+- **Swap pairing:** the script already captured the `Memory limit should be smaller than already set memoryswap limit` error for a container that **had** a limit (act3-17). For a container with **no** limit, `-m 1g` alone: Capture what `HostConfig.MemorySwap` becomes (`2147483648`, `-1` or `0`). Irrelevant in behavior on a host without swap, relevant for `inspect`.
+- **`docker update` is a tourniquet, not the fix:** the next `docker compose up -d` recreates the container from the file and the limit disappears if it is not in `compose.yaml` (Act 3's lesson). High.
+
+**Durable, in `compose.yaml`.**
+
+- `mem_limit: 1g` (service attribute) or `deploy.resources.limits.memory: 1G`; "When both are set, `mem_limit` must be consistent with the `limits.memory` attribute" ([Compose container spec](https://github.com/compose-spec/compose-spec/blob/main/container_spec.md), [deploy spec](https://docs.docker.com/reference/compose-file/deploy/)). High.
+- `memswap_limit` equal to the memory value means no swap; unset means as much swap again "if the host ... has swap memory configured" (same spec). High.
+- Misconception: "`deploy:` is only for Swarm and Compose ignores it". That was true for the old `docker-compose` v1 without `--compatibility`; Compose v2 applies `deploy.resources.limits` to plain containers. Medium (practice and community consensus; the deploy page itself does not say). Capture: `docker compose up -d` with `deploy.resources.limits.memory` and `inspect .HostConfig.Memory`.
+- `mem_reservation` / `--memory-reservation`: Docker calls it a soft limit "activated when Docker detects contention or low memory" ([Resource constraints](https://docs.docker.com/engine/containers/resource_constraints/)); on cgroup v2 runc writes it to `memory.low`, a best-effort **protection** from reclaim, not a cap. Medium. Occasional; not the fix for this incident.
+- `oom_score_adj` / `--oom-score-adj` (range -1000 to 1000): makes a container a preferred or protected victim. The docs warn not to "circumvent these safeguards by manually setting `--oom-score-adj` to an extreme negative number ... or by setting `--oom-kill-disable`", and to disable the OOM killer only where `-m` is also set ([Resource constraints](https://docs.docker.com/engine/containers/resource_constraints/)). High. **Rare** in day-to-day work; a senior might give `lumen-db` a negative value so that a leak elsewhere does not take the database, but it only moves the problem: the real protection is limits everywhere.
+
+**Why every service gets a limit.** With a limit, a leak becomes a **local** cgroup OOM (the culprit dies, Act 3) instead of a **global** one (anyone dies). Sizing practice (Medium, consensus of guides, not an official rule): observe `docker stats` under normal load, set each limit above the observed peak with headroom, and keep the **sum of limits** below host RAM minus a reserve for the OS, dockerd and the page cache. On prod-01 that means something like: MySQL's limit above its buffer pool plus per-connection memory; Redis with its own `maxmemory` (default `0`, no limit, on 64-bit: [Redis docs](https://redis.io/docs/latest/develop/reference/eviction/)) and a container limit above it; Node services sized from their heap plus off-heap. A limit set **below** what a service really needs turns it into a restart loop (Act 3 again).
+
+### 9.6 Root cause in a Node.js service, and what "optimize" means
+
+**Typical causes (Medium, consensus of troubleshooting articles; High for the Node APIs named):** an unbounded in-memory cache (`const cache = new Map()` keyed by product, user or query, never evicted: by far the most common story); arrays or maps that only grow (sessions, per-request records); event listeners or timers added per request and never removed; closures holding large objects; big `Buffer`s kept around (images, PDFs, response bodies).
+
+**The Node heap limit changes the story. Read before writing the incident.**
+
+- V8 caps the JavaScript heap. `--max-old-space-size=SIZE` (MiB) "Sets the max memory size of V8's old memory section"; the docs suggest 1536 on a 2 GiB machine "to leave some memory for other uses" ([Node CLI](https://nodejs.org/api/cli.html)). Newer Node lines also have `--max-old-space-size-percentage` ("percentage of available system memory"). High. Both work in `NODE_OPTIONS`.
+- **Default size:** Node reads the memory it may use (cgroup limit or host RAM) through libuv; Kubernetes' docs state that Node "reads cgroup v2 memory limits (through libuv) starting with Node.js v20.3.0", and that older lines "may read the host's total memory" ([Kubernetes cgroups](https://kubernetes.io/docs/concepts/architecture/cgroups/)). High. Red Hat measured on Node 20: heap about 50 % of the container's memory up to 4 GiB, then flat at about 2 GiB (table: 1 Gi → 520 Mi, 4 Gi → 2080 Mi, 5 Gi → 2080 Mi) ([Red Hat](https://developers.redhat.com/articles/2025/10/10/nodejs-20-memory-management-containers)). Medium (one vendor measurement).
+- **Consequence for an unlimited container on an 8 GB host:** a pure **JS-heap** leak in one Node process hits V8's ~2 GiB cap and the process **aborts itself** with `FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory` (often preceded by `Ineffective mark-compacts near heap limit`), exit code **134** (SIGABRT), **no** OOM killer involved. Medium-High (very consistent across community reports; the exit code follows from abort). That is **not** enough to exhaust 8 GB. For the host to saturate honestly, the story needs one of:
+  1. **Off-heap growth:** `Buffer`/`ArrayBuffer` memory is outside the old-space limit (visible as `external` / `arrayBuffers` in `process.memoryUsage()`), so a cache of Buffers grows RSS without a heap-limit crash. Medium-High.
+  2. **A raised heap cap:** someone "fixed" an earlier heap crash with `NODE_OPTIONS=--max-old-space-size=6144`. Very realistic, and it teaches that raising the cap "only delays an OutOfMemory exception" (Red Hat). Medium-High.
+  3. **Several big processes** together (e.g. a 4 GB MySQL pool plus a 2.5 GB Node leak plus the rest), which also makes `mysqld` the largest process and the global victim (9.1).
+     Option 3 combined with 1 or 2 is the most believable way to get "MySQL dies, recos is the culprit".
+- **Honesty check for Act 3 (flag, not a research claim):** the worker runs on `node:20-alpine` with `mem_limit: 256m`. If Node 20 sizes its heap at roughly half the cgroup limit, a JS-heap leak in the worker would end in the **heap-limit abort (134, `OOMKilled: false`)** before the cgroup kill at 256 MiB. Act 3's 137 + `OOMKilled: true` is honest if the batch's memory is mostly off-heap (for example PDF or file Buffers) or the worker sets a higher `--max-old-space-size`. Capture: `docker run --rm -m 256m node:20-alpine node -e "console.log(require('v8').getHeapStatistics().heap_size_limit/1048576)"`, and the same without `-m` on an 8 GB host.
+
+**What "optimize" realistically means, after containing** (Medium, consensus practice):
+
+1. **Contain first:** a limit on the culprit (and on everything), so the next leak kills only the culprit. A restart policy turns the leak into periodic restarts while the fix is written. This is a **stopgap**, and teams say so.
+2. **Confirm it is a leak and not just a working set that needs more:** memory that plateaus is a size problem (raise the limit); memory that grows with traffic or time and never comes back after GC is a leak. `docker stats` over time, `process.memoryUsage()` in a debug endpoint or log line.
+3. **Find what holds the memory:** heap snapshots (`node --heapsnapshot-signal=SIGUSR2`, `v8.writeHeapSnapshot()`, `--heapsnapshot-near-heap-limit`, Chrome DevTools via `--inspect`) and compare two snapshots taken minutes apart. High (Node APIs); in practice this is done on staging or a local repro, not on prod-01.
+4. **Fix the code:** bound the cache (an LRU with `max` entries / `maxSize` / TTL), or move it to Redis with `maxmemory` and an eviction policy such as `allkeys-lru` ([Redis eviction](https://redis.io/docs/latest/develop/reference/eviction/)); remove listeners; stop keeping Buffers. **Trap (High, from the Redis docs):** `lumen-redis` also holds the email queue, and `allkeys-*` policies may evict **any** key, queue included. The docs suggest `volatile-*` policies (only keys with a TTL) when one instance mixes cache and persistent keys, or better "two separate Redis instances".
+5. **Make heap and limit coherent:** keep the default (Node ≥20.3 follows the cgroup limit) or set `--max-old-space-size` explicitly **below** the container limit, leaving room for off-heap memory. Common advice is around 75 % of the limit: Medium, blog consensus, not an official figure.
+
+For a first-week dev, steps 1 and 2 are the job; 3 and 4 are "open the ticket with evidence" for whoever owns `recos`. Medium (judgment, matches the chapter's operate-first stance).
+
+### 9.7 Production problems for the incident
+
+| Symptom                                                                     | Cause                                                                     | Diagnosis                                                                                                    | Concept                                               |
+| --------------------------------------------------------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------- |
+| The whole store is slow, SSH is slow, then recovers                         | Host near OOM: page cache gone, thrashing                                 | `free -h` (`available` low, `buff/cache` tiny), `top` (`kswapd0`, I/O wait), PSI                             | Memory is shared by every container on the host       |
+| `lumen-db` restarted on its own, checkout errors for a minute               | Global OOM killer picked `mysqld` (largest RSS)                           | `docker ps` (`Up 2 minutes`), `inspect` (137, `RestartCount`), `journalctl -k` (`CONSTRAINT_NONE`, `mysqld`) | The victim is not the culprit; badness = biggest RSS  |
+| `OOMKilled: true` on a container with `HostConfig.Memory` `0`               | Global OOM, counted in the container's cgroup (cgroup v2, to be captured) | `inspect` both fields, then the kernel log                                                                   | Global vs cgroup OOM                                  |
+| `docker stats` shows LIMIT `7.765GiB` for almost everything                 | No limits set                                                             | `stats`, `inspect .HostConfig.Memory`, `compose.yaml`                                                        | Unlimited = the whole host                            |
+| `recos` restarts every few hours, exit 134, "JavaScript heap out of memory" | JS-heap leak reaching V8's cap                                            | `logs`, exit code                                                                                            | 134 (abort) vs 137 (killed); heap cap vs cgroup limit |
+| After `docker update -m` the container died at once                         | New limit below current usage: the kernel OOM-killed inside the cgroup    | `inspect` (137, OOMKilled), kernel log (`CONSTRAINT_MEMCG`)                                                  | Limits are enforced immediately on cgroup v2          |
+| The limit "came back off" after a deploy                                    | `docker update` only; `compose up -d` recreated from the file             | `inspect .HostConfig.Memory` → `0`                                                                           | The file is the source of truth                       |
+
+**Day-to-day vs rare** (Medium, judgment from the sources' emphasis): daily or weekly: `docker stats`, `free -h`, reading `OOMKilled`/exit codes, setting `mem_limit` in Compose. Occasional (a few times a year, during an incident): the kernel log, `docker update` on a live container, mapping a PID to a container. Rare for an app dev: `oom_score_adj`, `memory-reservation`, PSI, `memory.events`, `--oom-kill-disable`.
+
+### 9.8 Where this differs from the classic progression
+
+- Books present `--memory` in a "resource constraints" chapter as a tuning option, usually after Compose. Here limits arrive as **the cure for an outage**, and in two steps: Act 3 shows a limit doing its job (local OOM), this incident shows what the absence of a limit costs (global OOM, wrong victim). The concept is the same, seen from both sides.
+- Books stop at the container; this incident forces one step **below Docker** (host memory, kernel log, process-to-container mapping), which is where real on-call work happens and where the "a container is a process on the host" model from Act 1 pays off.
+- Books treat "optimize memory" as code work. Here the order is the operator's: **contain, then measure, then fix**, and the dev's deliverable is evidence for the owner of the service.
+
+### 9.9 Captures needed (Engine 29, Ubuntu 24.04, cgroup v2, no swap)
+
+1. `free -h` on an 8 GB VM: idle, and near OOM.
+2. `docker stats --no-stream` with one unlimited container climbing (LIMIT and MEM % columns).
+3. A full global-OOM kernel log (`journalctl -k`) where `mysqld` in a container is the victim: the `invoked oom-killer` line, the `oom-kill:constraint=CONSTRAINT_NONE,...` line with Ubuntu's real `cpuset=` value, the `Out of memory: Killed process` line and the `oom_reaper` line.
+4. `docker inspect lumen-db` right after that kill and after its restart: `State.OOMKilled`, `ExitCode`, `RestartCount` (confirms or refutes 9.3).
+5. `docker events --filter event=oom` line format.
+6. `docker update --memory <below usage>` on a running unlimited Node container: CLI output, exit code, container state, kernel log; and `HostConfig.MemorySwap` after `-m` alone on an unlimited container.
+7. `dmesg` as a non-root user and `journalctl -k` as a user outside `adm` on Ubuntu 24.04 (exact error and hint texts).
+8. `cat /proc/pressure/memory` on Ubuntu 24.04's kernel (PSI enabled by default?).
+9. `node:20-alpine` heap limit with `-m 256m`, `-m 1g` and no limit on an 8 GB host; the exact heap-OOM output and exit code.
+10. MySQL 8.0's error-log lines on restart after a SIGKILL (crash recovery).
+11. `compose up -d` with `deploy.resources.limits.memory` (no Swarm): `HostConfig.Memory` set.
+
+### 9.10 Questions to check against real experience
+
+1. Was the victim in a real host OOM the culprit or a bystander (and which one: the DB, Redis, a sidecar)?
+2. How was it noticed: an alert (which metric), slowness, or a DB restart? Was the kernel log consulted, or only Docker?
+3. Do real teams set limits on every service in Compose, or only on the ones that once misbehaved?
+4. Is the database usually on the same host as the apps at Lumen's size, and with what buffer pool?
+5. Is `NODE_OPTIONS=--max-old-space-size=...` common in real Dockerfiles, and was it ever the cause of a host OOM?
+
+---
+
 ## Sources
 
 - [Docker Docs — Get Started workshop](https://docs.docker.com/get-started/workshop/)
@@ -440,3 +602,38 @@ docker exec -i lumen-db sh -c 'exec mysql -uroot -p"$MYSQL_ROOT_PASSWORD"' < bac
 - [Docker forums — restoring a dump file no longer works](https://forums.docker.com/t/restoring-a-dump-file-no-longer-works-change-in-command/99127)
 - [Baeldung — network has active endpoints](https://www.baeldung.com/ops/docker-networking-network-has-active-endpoints-error)
 - [GitHub — trino-gateway issue with `up --wait` unhealthy output](https://www.github.com/trinodb/trino-gateway/issues/223)
+
+**Section 9 (host memory saturation)**
+
+- [Docker Docs — Resource constraints](https://docs.docker.com/engine/containers/resource_constraints/)
+- [Docker Docs — Runtime metrics (cgroup paths)](https://docs.docker.com/engine/containers/runmetrics/)
+- [docker container stats reference](https://docs.docker.com/reference/cli/docker/container/stats/)
+- [docker container update reference](https://docs.docker.com/reference/cli/docker/container/update/)
+- [Docker Docs — Deprecated features (`oom-score-adjust`)](https://docs.docker.com/engine/deprecated/)
+- [Compose spec — container attributes (`mem_limit`, `memswap_limit`, `oom_score_adj`)](https://github.com/compose-spec/compose-spec/blob/main/container_spec.md)
+- [Compose — Deploy specification (`resources`)](https://docs.docker.com/reference/compose-file/deploy/)
+- [moby — contrib/init/systemd/docker.service](https://github.com/moby/moby/blob/master/contrib/init/systemd/docker.service)
+- [containerd — containerd.service](https://github.com/containerd/containerd/blob/main/containerd.service)
+- [moby — daemon/monitor.go (OOM event → `OOMKilled`)](https://github.com/moby/moby/blob/master/daemon/monitor.go)
+- [moby — daemon/container/state.go (`setRunning` resets `OOMKilled`)](https://github.com/moby/moby/blob/master/daemon/container/state.go)
+- [moby — daemon/update_linux.go](https://github.com/moby/moby/blob/master/daemon/update_linux.go)
+- [moby#41929 — TestInspectOomKilledTrue flaky on cgroup2](https://github.com/moby/moby/issues/41929)
+- [containerd commit 1c68f50 — cgroup2: monitor OOMKill instead of OOM](https://github.com/containerd/containerd/commit/1c68f50378b3562e7497d42973ba610945c4bc66)
+- [opencontainers/cgroups — fs2/memory.go](https://github.com/opencontainers/cgroups/blob/main/fs2/memory.go) and [fs2/fs2.go (`CheckMemoryUsage`)](https://github.com/opencontainers/cgroups/blob/main/fs2/fs2.go)
+- [runc#3986 — `unable to set memory limit` (cgroup v1 EBUSY)](https://github.com/opencontainers/runc/issues/3986)
+- [Linux v6.8 — mm/oom_kill.c](https://github.com/torvalds/linux/blob/v6.8/mm/oom_kill.c)
+- [Linux v6.8 — mm/memcontrol.c](https://github.com/torvalds/linux/blob/v6.8/mm/memcontrol.c)
+- [Kernel docs — Control Group v2](https://docs.kernel.org/admin-guide/cgroup-v2.html)
+- [Kernel docs — PSI](https://docs.kernel.org/accounting/psi.html)
+- [Launchpad — Enabling DMESG_RESTRICT from Groovy](https://launchpad.net/bugs/1886112)
+- [Launchpad bug 1952353 — dmesg: read kernel buffer failed](https://bugs.launchpad.net/bugs/1952353)
+- [Docker forums — MySQL 5.7 image breaks the system (global OOM capture)](https://forums.docker.com/t/mysql-5-7-docker-image-breaks-the-system/132678)
+- [Docker forums — Understanding the OOM killer](https://forums.docker.com/t/understanding-the-oom-killer/94575)
+- [MySQL 8.4 — The InnoDB buffer pool](https://dev.mysql.com/doc/refman/8.4/en/innodb-buffer-pool.html)
+- [MySQL 8.4 — Automatic configuration for a dedicated server](https://dev.mysql.com/doc/refman/8.4/en/innodb-dedicated-server.html)
+- [MySQL 8.4 — Configuring buffer pool size](https://dev.mysql.com/doc/refman/8.4/en/innodb-buffer-pool-resize.html)
+- [Node.js — Command-line options](https://nodejs.org/api/cli.html)
+- [Kubernetes — About cgroup v2 (Node.js ≥ 20.3.0 reads cgroup v2 limits)](https://kubernetes.io/docs/concepts/architecture/cgroups/)
+- [Red Hat Developer — Node.js 20 memory management in containers](https://developers.redhat.com/articles/2025/10/10/nodejs-20-memory-management-containers)
+- [nodejs/node#47259 — libuv constrained memory without cgroup v2](https://github.com/nodejs/node/issues/47259)
+- [Redis — Key eviction](https://redis.io/docs/latest/develop/reference/eviction/)

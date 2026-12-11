@@ -1,8 +1,8 @@
 # Chapter 1 — Docker: "Primer día en Lumen"
 
-> Chapter script. **Version 0.10 — iteration 9 (Acts 6, 7 and 8 executable detail)** (see the [iteration log](iterations.md)).
+> Chapter script. **Version 0.11 — iteration 10 (Act 9: a container without a memory limit)** (see the [iteration log](iterations.md)).
 > Follows the [chapter template](../../docs/content/chapter-template.md) and the [teaching principles](../../docs/content/teaching-principles.md).
-> MVP = Acts 1 to 3. Acts 4 and 5 are written in executable detail in sections 5 and 6, and Acts 6, 7 and 8 in sections 9, 10 and 11 (after the command list, section 7, and the field notes, section 8, so the numbers the code cites do not move).
+> MVP = Acts 1 to 3. Acts 4 and 5 are written in executable detail in sections 5 and 6, Acts 6, 7 and 8 in sections 9, 10 and 11, and Act 9 in section 12 (after the command list, section 7, and the field notes, section 8, so the numbers the code cites do not move).
 > Basis: [research](research.md) + real production experience as reinforcement.
 > The prose is in English. What the user sees (chat messages, UI, Wiki) is quoted in Spanish, as it appears on the website.
 
@@ -1357,6 +1357,7 @@ Same server, images, network and `compose.yaml` as Act 2. What changed is told b
   - NET I/O and BLOCK I/O: cumulative since the container started, plausible and growing with the traffic (implementation data).
   - **A `Restarting` container in `docker stats --no-stream`:** all zeros, `lumen-worker   0.00%     0B / 0B               0.00%     0B / 0B         0B / 0B     0` (act3-05): between attempts there is no process to measure. A stopped container (only listed with `-a`) shows the same zeros.
   - PIDS scale with the CPUs for nginx (master + one worker per CPU): prod-01's 2 vCPUs give 3 for `lumen-web` and for a standalone `nginx` (the captures, on 6 CPUs, show 7).
+  - **Why the kernel kills it, not Node** (iteration 10, D174): the batch renders each invoice's PDF in memory as a `Buffer`, and `Buffer`s live outside V8's heap. Node 20 sizes its heap from the cgroup limit (a fraction of 256 MiB, ⚠️ C9-09), and the batch's heap part stays well below it, so what the batch hits is the container's limit: 137 and `OOMKilled` true, never Node's own `JavaScript heap out of memory` abort (a different exit, with no kernel OOM; its code as PID 1 is not stated, ⚠️ C9-12). Nobody says it in Act 3; Act 9's `node-memory` entry teaches the difference, and this keeps Act 3 consistent with it.
 - **The store.** Purchases work (201, Act 2 fixed it); the customer sees _"¡Listo! Tu compra está confirmada. Pedido #<n>."_ and nothing about the email: the Browser has no mailbox, so the missing emails are only told by Caro and seen in Redis and in the worker.
 - **Images:** Act 2's. `nginx` is **not** on the server at the start: M3.5's `docker run` pulls it. The simulated registry has `nginx:latest`, `nginx:alpine`, `nginx:1.27` and `nginx:1.27-alpine` (and the world's own images); see section 7 for any other tag.
 - **Browser addresses on prod-01** (added for M3.5):
@@ -3075,7 +3076,7 @@ Full text as the Manual shows it (Spanish, the course's voice, outside the story
 
 ---
 
-## 7. Commands the simulator must support (Acts 1 to 8)
+## 7. Commands the simulator must support (Acts 1 to 9)
 
 - **docker:** `ps` (`-a`, `--format`, `--filter`), `images`, `inspect` (`-f`/`--format`, `json`), `logs` (`--tail`, `--since`, `-f`), `exec` (`-it`, `-u`; inside: `sh`, `printenv [VAR]`, `env`, `curl`, `ls`, `cat`, `grep`, `redis-cli llen`), `restart`, `stop`, `start`, `rm` (`-f`), `run` (`-d`, `--name`, `-p`), `stats --no-stream`, `update --restart`
 - **docker aliases (decided in iteration 5):** `container ls|ps|list` = `ps`; `image ls|list` = `images`; `container inspect|logs|exec|restart|stop|start|rm` = the short form. A container is accepted by name, full ID or unique ID prefix.
@@ -3246,17 +3247,36 @@ Full text as the Manual shows it (Spanish, the course's voice, outside the story
 - **Map:** the disk meter with its segments and the hatched "sin explicar"; log gauges and rotation badges; the build-cache block; rollback pins; the orphan cylinder's removal.
 - **Engine, Act 8:** "freed space" over the byte model, "rotation in effect", the keep set; guard 3 as an explicit list and guard 6 (at the prompt's confirmation, checked first for prunes) and 7 (D155); a mission condition counted from the act's start (M8.3's `builder prune`); a question whose correct option text is computed from the images present (the challenge); the Playground's third milestone (both hosts, Act 8's end, D126).
 
+**Added for Act 9 (iteration 10).** Details in section 12 (snapshot, missions, technical notes, capture plan C9, pending items P9-1…14). Items marked ⚠️ there are implemented as written and adjusted when the C9 captures land.
+
+- **World:** the Act 9 snapshot (Thursday 18 December 15:20; the v2.2 on `3d8f0a6` and recos on `8a4c1f9` since 10:00; recos restarted by policy at 14:52:31 with `RestartCount` 1); commits `8a4c1f9` and, during the challenge, `f2d7a60` (Nico's, D153) with their `recos/server.js`; image `lumen-recos:8a4c1f9`; `/srv/backups/lumen-2025-12-18.sql`; prod-01's boot time (17 November 08:50).
+- **Daemon: host memory.** Per host: total RAM (`MemTotal` 8,142,192 kB, `7.765GiB`), 650 MiB outside the containers, a page cache (1.1 GiB through the act), each container's usage from its app. A **server-wide OOM** when the containers, the 650 MiB and an unreclaimable ~120 MiB exceed the total: the victim is the process with the highest resident memory (containers at `oom_score_adj` 0, dockerd `-500`, containerd `-999`); SIGKILL, exit 137, the restart policy, the kernel block (`CONSTRAINT_NONE`, `global_oom`, `Out of memory: Killed process`) with a running thread as invoker (its thread name: `connection` for MySQL's, D184). Thrash effects before it (API latencies ×20, checkouts timing out at 10 s). A **cgroup OOM** (Act 3's) also appends its kernel block (`CONSTRAINT_MEMCG`, `memory: usage … limit … failcnt`, `Memory cgroup out of memory: Killed process`), in two templates: a container reaching its limit (invoker the container's own process) and `docker update` lowering it below usage (invoker `runc`). `State.FinishedAt` survives a policy restart.
+- **docker:**
+  - `update --memory`/`-m` with `--memory-swap` on a running container whose usage is above the new limit: prints the name, exit 0, and the kernel kills the process at once (137, `OOMKilled` true until the policy restart, the update-triggered cgroup block with `runc` as invoker; ⚠️ C9-06). Also on a `Restarting` container (the next attempt starts with it). `-m` alone on a container with no limit: the conflict error of act3-17 until C9-06 says otherwise.
+  - `ps --no-trunc` (full IDs and COMMAND); `inspect` `.Id`, `.State.Pid`, `.State.FinishedAt`.
+  - `stats --no-stream --format` with `.Name`, `.Container`, `.MemUsage`, `.MemPerc`, `.CPUPerc` (and `table`, which prints the headers `NAME`, `CONTAINER`, `MEM USAGE / LIMIT`, `MEM %`, `CPU %`, separated as Docker's table writer does; ⚠️ C9-02); `stats --no-stream <name>…`.
+  - `logs -t`/`--timestamps`: each line prefixed with `2025-12-18T14:52:32.104518732Z ` (UTC, RFC 3339 with nanoseconds); combinable with `--since`, `--tail`.
+  - `events`: still `todavía no está disponible` (the `kernel-log` and `global-oom` entries do not need it).
+- **Shell:** `free` (kB), `free -m`, `free -h` (procps-ng 4.0.4's columns: `used` = total − available, D183; ⚠️ C9-01). `sudo dmesg` (`[2700151.418233]`-style seconds since boot, prod-01 booted 17 November 08:50:00) and `sudo dmesg -T` (`[Thu Dec 18 14:52:31 2025]`); plain `dmesg` keeps Act 3's refusal. `sudo journalctl -k` (also `--dmesg`) with `--since`/`--until` (times, `"1 hour ago"`, `today`), `-g`/`--grep`, `-n N`, `-b`, `--no-pager`, `-q`; no pager (simplification). `sudo journalctl` without `-k` (also piped to `grep`, or with `-g oom`): the kernel lines plus systemd's line for a container's scope at each OOM kill (`systemd[1]: docker-<id>.scope: A process of this unit has been killed by the OOM killer.`, ⚠️ C9-18); no other unit is simulated. `journalctl -u <unit>`: `todavía no está disponible` (probá `sudo journalctl -k`). `journalctl` (any form) without `sudo`: the three-line `Hint: You are currently not seeing messages from other users and the system. …` on stderr and `-- No entries --`, exit 0 (⚠️ C9-07). `sudo cat|grep|tail /var/log/kern.log` (rsyslog's file, `2025-12-18T14:52:31.418233+00:00 prod-01 kernel: ` prefix, no `[seconds]`; ⚠️ C9-07); without `sudo` (`syslog:adm 640`): `cat: /var/log/kern.log: Permission denied` (exit 1), `grep: /var/log/kern.log: Permission denied` (exit 2), `tail: cannot open '/var/log/kern.log' for reading: Permission denied` (exit 1). `top`, `htop`, host `ps`, `vmstat`, `swapon`, `uptime`, `docker top`, `cat /proc/meminfo`, `cat /proc/pressure/memory`, anything under `/sys/fs/cgroup/`: `simulador: <comando> todavía no está disponible: probá free -h o docker stats --no-stream.`, exit 1 (not `command not found`). `sudo reboot`, `shutdown`, `poweroff`, `systemctl reboot`: guard 7 in the act; in the Playground, `todavía no está disponible`.
+- **docker compose:** `up -d` recreating every service whose `mem_limit` changed, database included (⚠️ C9-10: order, dependents, duration); `config` showing `mem_limit` per service; `up` of a service whose image is neither local nor pullable: the pull error (⚠️ C9-15).
+- **Apps (chapter):** recos `8a4c1f9` (`LOG [Recos] listening on 4000 (response cache on)` at start, memory 41.6 MiB + 22.4 MiB/min while the API v2.2 sends carts), recos `f2d7a60` (44.8 MiB steady); every recos exits 0 on SIGTERM within a second (its `server.js` has a handler since `a41c6d2`, D185, P9-14); the API v2.2 sending `cart` to recos on product pages; the API's `ERROR [Database] Query timeout after 10000ms` line (also Act 8's full-disk checkouts, P9-10).
+- **Builds:** `docker build` from `/srv/build/lumen/recos` by the user (P9-8).
+- **World effects from the engine:** Lucía's `compose.yaml` edits (M9.4's `mem_limit`s; the challenge's recos tag); Nico's push of `f2d7a60`; W16–W17.
+- **Map:** the host memory gauge (a second gauge on prod-01's frame, P9-1), memory bars with and without limit marks, all drawn from the user's `docker stats`/`free` outputs with ghost ticks and change chips (D179), the 14:52 replay (neutral labels, D176), local bursts, the "techos" line (the file's limits, D186).
+- **Engine, Act 9:** guards 3 (`update` on db/redis), 4 (with recos, and `update` below usage on api/web), 6 (the evidence, M9.1–M9.2) and 7 (with reboot); "recos capped", "limits applied", "recos fixed", "measured over time" (two snapshots of the same run, 30 s apart), "memory seen", "no death since the deploy"; gates on lines seen in the kernel log; a Manual entry available from a challenge line; Act 8's card pointing to Act 9 (P9-9); a fourth Playground milestone if Uri agrees (D175).
+
 ---
 
 ## 8. The later acts and the field notes
 
-Acts 4 and 5 (the single "Deploy de la v2" of the first outline) are written in executable detail in sections 5 and 6. The outline's later acts, renumbered 6 to 8 when it was split (D116), are written in executable detail since iteration 9: **Act 6 in section 9, Act 7 in section 10, Act 8 in section 11.** This section keeps its number (and section 7 its own) so the numbers the code cites do not move.
+Acts 4 and 5 (the single "Deploy de la v2" of the first outline) are written in executable detail in sections 5 and 6. The outline's later acts, renumbered 6 to 8 when it was split (D116), are written in executable detail since iteration 9: **Act 6 in section 9, Act 7 in section 10, Act 8 in section 11.** Act 9, added in iteration 10 at Uri's request (a container without a memory limit, D166), is in **section 12**. This section keeps its number (and section 7 its own) so the numbers the code cites do not move.
 
 | Act | Title                       | Day (December 2025) | Incident                                                                                               | Section |
 | --- | --------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------ | ------- |
 | 6   | "¿Dónde están los pedidos?" | Friday 12, 09:30    | `docker compose down -v` on staging wiped Soporte's test orders                                        | 9       |
 | 7   | "El deploy que tiró prod"   | Monday 15, 09:40    | A `down` before a deploy left the store down; a project from a same-named folder shared prod's network | 10      |
 | 8   | "No space left on device"   | Wednesday 17, 09:30 | An unrotated debug log filled prod-01's disk; the v2.2 build fails                                     | 11      |
+| 9   | "Sin techo"                 | Thursday 18, 15:20  | recos, with no memory limit, filled prod-01's memory; the kernel killed it; limits for every service   | 12      |
 
 ### Field notes (side tips, not missions)
 
@@ -4540,7 +4560,7 @@ Act 7's conventions apply (two hosts, redirections, project of a container), wit
 
 **End-of-act state** (canonical, for the Playground): `compose.yaml` with `logging` on `api`, `worker`, `web`, `recos` and no `LOG_LEVEL`; those four recreated Wednesday ~09:44; `lumen-db`, `lumen-redis` from Monday; `lumen-migrations` `Exited (0)` on `7b3e5a0`; images: the keep set plus `lumen-api:3d8f0a6`; no untagged images; build cache only the v2.2 build's (about 0.4 GB); volumes `lumen_dbdata` and redis's current one; `df -h /` about 45% (from the byte model: M8.3's 42% plus the v2.2's image and cache); `/srv/backups` with Friday's dump; staging-01 as Act 6 left it. Wiki W1–W15.
 
-**Act close: the Wiki update** (the chapter's last)
+**Act close: the Wiki update**
 
 Same mechanics as Acts 3, 5 and 6 (D151's row placement). **Guide text:** _"Ayudala a Lucía a sumar a la wiki lo que aprendiste hoy."_
 
@@ -4572,7 +4592,7 @@ Same mechanics as Acts 3, 5 and 6 (D151's row placement). **Guide text:** _"Ayud
 - **Closing lines** (Lucía):
   1. _"Arrancaste hace nueve días mirando `docker ps`, y hoy ordenaste el disco de prod sin tirar ni una versión 🙌"_
   2. _"Ya sos parte del equipo de verdad. Mañana, deploy de la v2.2: con `--wait`, sin `down`, y con backup antes 😉"_
-- **Primer Día** (outside the story): _"Acto 8 completo · No space left on device"_, _"Lo que aprendiste"_, and a line _"Terminaste «Primer día en Lumen»."_ Buttons _"Repasar el Manual"_, _"Ir al Playground"_ (from now on Act 8's end, D126) and _"Volver al catálogo"_.
+- **Primer Día** (outside the story): _"Acto 8 completo · No space left on device"_ and _"Lo que aprendiste"_. Buttons _"Repasar el Manual"_, _"Ir al Playground"_ (from now on Act 8's end, D126) and _"Seguir: Acto 9 — Sin techo"_ (iteration 10, P9-9: the line _"Terminaste «Primer día en Lumen»."_ and the _"Volver al catálogo"_ button moved to Act 9's card; until Act 9 is implemented, the old card stays).
 
 **Unlocked concepts (Act 8):** `disk-usage`, `log-rotation`, `safe-cleanup`.
 **Estimated length** (novice): intro and messages 1 min; M8.1 about 6 (`df`, `system df`, two `du` with `sudo`, matching the folder, the question); M8.2 about 4 (`up -d`, `df`, the question); M8.3 about 6 (`images`, prompts, `rmi`, `builder prune`, the question); challenge about 4 (build ~45 s, volume, question); Wiki close 2. **Total 22 to 24 minutes.** Trims if the playtest runs long: the challenge's volume can be Lucía's; W15 can be applied by Lucía.
@@ -4742,3 +4762,825 @@ Round 2 of iteration 9 (the teaching review, the technical verification and the 
 - **D163** _Teaching fixes from the review:_ M6.2's hint 1 by goal; M6.3's line names `-e MYSQL_ROOT_PASSWORD` and `-v <nombre>:/var/lib/mysql`; `--single-transaction`, the TTY taint and the writable layer marked reaction or Manual only, and the empty-file reaction adds _"Y sin `-t`…"_; task-level hints for the Act 6, 7 and 8 challenges; Nico's _"¿Ya puedo? 😬"_ nudge at 3 minutes idle in Act 6's challenge; M8.2's restart line recalls "la key de pagos, la semana pasada"; Lucía's M7.2 and M7.3 replies trimmed to two sentences; a `seed/` dump reaction; a fallback for M6.3's hint 2 when the backup was deleted; Act 6 estimated at 24 to 27 minutes. _Why:_ each closes a review finding without adding a mission.
 - **D164** _Act 7 outputs settled by the captures:_ the orphan warning without brackets, plain and TTY (`WARN[0000]`); `compose ps` listing orphans by default (now an M7.3 clue and gate); `compose ls` padding; `network rm` listing every endpoint plus `exit status 1`; `getent`/`nslookup`/`wget` texts; `start`/`restart` of a missing container; `down` with nothing to remove prints nothing; the stray adopted and recreated as `lumen-recos` (the hedge and the "stray left" reaction removed); recos's IP computed from state, never fixed. _Why:_ captured behavior replaces guesses; a fixed IP in the content would break the first time the allocation differs.
 - **D165** _Where `<untagged>` images come from_ (act8-23): a `build -t` over an existing tag removes the previous image when that tag was its only name; only a build without `-t` or a `docker tag` that moves the only tag leaves one. Act 4's "built twice" line, the Map's tag chips, the `docker-build` Manual line and section 7 are corrected (the B8 simulator must be fixed), and Act 8's two untagged images become Nico's Friday builds without `-t`. _Why:_ the old text taught Docker's pre-containerd behavior as current; it was false for Engine 29 with the containerd store.
+
+---
+
+## 12. ACT 9 — "Sin techo" _(post-MVP)_
+
+> **Act objective:** understand what a container without a memory limit can do to a shared server, find out what happened by going one level below Docker, contain it (first on the running container, then in the file, for every service), and get the owner's fix deployed and measured.
+> **Afterwards, the user knows:** that without `mem_limit` a container's ceiling is the whole server (`HostConfig.Memory` `0`, `docker stats` LIMIT = the host's RAM); that after a policy restart Docker forgets why a container died (`OOMKilled` and `ExitCode` are cleared) and the kernel does not; how to read the kernel log with `sudo journalctl -k` / `sudo dmesg -T` and tell a server-wide OOM (`Out of memory`, `CONSTRAINT_NONE`, `global_oom`) from a container's own (`Memory cgroup out of memory`, `CONSTRAINT_MEMCG`); that the kernel kills the biggest process, not the guilty one, and that the process that "invoked" the OOM killer is neither; why the whole store slows down before the kill (one memory for everyone, page cache thrown away, no swap), read in `free -h` (`available`, `buff/cache`, `Swap 0B`); that one `docker stats` snapshot says how much and two say where it is going (leak vs a size that settles); `docker update --memory` on a running container (immediate; below current usage the kernel kills it at once; lost on recreation); `mem_limit` for every service sized from use with the sum below the server's RAM, and that it turns a server-wide OOM into a local one; why a Node leak made of `Buffer`s is not stopped by V8's heap cap (a heap leak ends in Node's own abort, with no kernel OOM); and that "optimizing" a leak is the owner's code fix, which the operator contains, measures and deploys.
+
+**Initial state:** the Act 9 snapshot (below). **Transition:** _"El jueves"_ (Primer Día's intro card): Thursday afternoon, the day after Act 8, half an hour after the incident. Nothing the user did in Act 8 carries over: the snapshot assumes Act 8's canonical end plus Wednesday afternoon's and Thursday's events (D166, D168).
+**Assumes** (shown by Primer Día when the user jumps straight to Act 9): _"Este acto asume que ya sabés usar `docker ps`, `logs`, `inspect` (con `-f`) y `docker stats --no-stream`; que un log que se corta sin error y un 137 suelen ser memoria, y que Docker borra `OOMKilled` cuando vuelve a arrancar un contenedor; qué cambia `docker update` y que se pierde al recrear; que un cambio del `compose.yaml` se aplica con `docker compose up -d` desde `/srv/lumen`; que el repo de Lumen está clonado en `/srv/build/lumen` y se actualiza con `git pull`; que una imagen se construye con su commit en el tag (`docker build -t lumen-<servicio>:<commit> .`); que recos es el servicio de recomendaciones de Nico, al que la API le pregunta en cada página de producto; y que en prod-01 tenés `sudo`."_ Every Manual entry up to Act 8 is available from the start of Act 9.
+
+#### Act 9 premise (Primer Día's intro card)
+
+_"Jueves. A la mañana Nico deployó la v2.2, como habían quedado ayer. Después del almuerzo la tienda se arrastró media hora y volvió sola. Nadie tocó nada. Averiguá qué pasó antes de que se repita a la noche."_ (Continuity: the user did not see the deploy; Act 8 ended with its plan, and the card says it happened.)
+
+#### Where this act sits, and why (D166)
+
+Uri asked (2026-12-10) for an act, or a "bis" of the act that covers the topic, about a container without a memory limit that saturates the server. It is **Act 9, after Act 8**, not an "Acto 3 bis":
+
+- **Nothing downstream moves.** Acts 4 to 8 keep their ids, snapshots and outputs (every `docker stats` row with `7.765GiB`, every `HostConfig.Memory` `0`, every `Up` time). A bis between Acts 3 and 4 would have to change Act 4's snapshot and every later one, or end with no limits applied, which is the opposite of its lesson.
+- **The culprit exists and has an owner.** recos (Act 7) is a small Node service written by Nico, the character the user already knows as "the API team". Before Act 4 the only candidate is the API v1, whose memory is pinned at 118.4 MiB in Act 3, whose code is frozen in Act 4's `git log`, and whose owner (Nico) is introduced only in Act 4.
+- **The kernel log is reachable honestly.** `dev` has `sudo` on prod-01 since Act 8's Tuesday (D146). Before that, the user could not read `dmesg` or the system journal (Act 3's technical notes say so), and giving `dev` the `adm` group just for this act would be invented.
+- **Spaced recall of Act 3.** A week later, the same concept from the other side: Act 3's limit killed the right process (local OOM); here the missing limit hurts everyone (server-wide OOM). Act 3's lessons come back as recall (log cut with no error, `OOMKilled` cleared on restart, `docker update` lost on recreation, `docker stats`), not as repetition.
+- **It fits the chapter's order:** operate → diagnose → intervene → build and deploy → take care of the data → tidy up → **maintain** (capacity). Act 8 tidied up the disk; Act 9 puts a ceiling on memory.
+
+#### The Act 9 snapshot (what the simulator shows)
+
+Act 8's canonical end (section 11, "End-of-act state") holds on both hosts, with these events (D167, D168):
+
+- **Time.** Act 9 starts on **Thursday 18 December at 15:20:00**; the clock advances in real time.
+- **Wednesday 16:38: recos gets a cache.** On Tuesday Lucía's debug log showed that some recos calls were slow (Act 8, "the debug level"). On Wednesday afternoon Nico pushed **`8a4c1f9`** `recos: caché de respuestas` (Nico, `Wed Dec 17 16:38:12 2025 +0000`; touches `recos/server.js` only). The clone's `HEAD` moves from `3d8f0a6` to `8a4c1f9`. Its `server.js` (what `cat` shows; the parts that differ from `7b3e5a0`):
+
+  ```js
+  // Caché de respuestas: algunas recomendaciones tardaban (lo vio Lucía con el debug).
+  const cache = new Map();
+
+  // …
+
+  // Cuatro productos por producto; si hay carrito, prefiere sus categorías.
+  function recommendations(product, cart) {
+    // …
+  }
+
+  http
+    .createServer((req, res) => {
+      const url = new URL(req.url, 'http://recos');
+      res.setHeader('Content-Type', 'application/json');
+      if (url.pathname === '/health') return res.end(JSON.stringify({ status: 'ok' }));
+      if (url.pathname === '/recs') {
+        const key = url.search; // ?product=…&cart=…
+        let entry = cache.get(key);
+        if (!entry) {
+          const product = Number(url.searchParams.get('product'));
+          const cart = (url.searchParams.get('cart') || '').split(',').filter(Boolean).map(Number);
+          entry = {
+            // el catálogo con el que se calculó, para saber si quedó viejo
+            catalog: Buffer.from(JSON.stringify(catalog)),
+            body: Buffer.from(
+              JSON.stringify({ product, recommendations: recommendations(product, cart) }),
+            ),
+          };
+          cache.set(key, entry);
+        }
+        return res.end(entry.body);
+      }
+      res.statusCode = 404;
+      res.end(JSON.stringify({ error: 'not found' }));
+    })
+    .listen(PORT, () => console.log('LOG [Recos] listening on 4000 (response cache on)'));
+  ```
+
+  The bug, in three parts, all readable in the file: the key is the whole query string; since the v2.2 (`3d8f0a6`, Act 8) the API sends the visitor's cart with every product page (`/recs?product=1042&cart=88,301,7`, for the coupons by category), so almost every call is a new key and the cache almost never hits; nothing is ever deleted; and each entry keeps a **copy of the whole catalog** (312 products with their descriptions, about 296 KB) as a `Buffer`. `recommendations(product, cart)` stays deterministic (chapter data: the four IDs of `7b3e5a0`'s formula, reordered to put the cart's categories first; the implementation picks the order). Unchanged from `a41c6d2` on, and not shown in the snippet: the SIGTERM handler that lets recos stop at once (D185).
+
+- **Thursday morning: the v2.2 deploy, as Act 8's close promised** ("con `--wait`, sin `down`, y con backup antes"). At 09:41 Nico pulled the clone and built `lumen-recos:8a4c1f9` from `recos/` (a few seconds: the `WORKDIR` step cached from Act 7's builds). At **09:50** Lucía took the backup: `/srv/backups/lumen-2025-12-18.sql` (valid, 47M). At **09:58** she wrote `API_TAG=3d8f0a6` in `.env` and changed recos's image line in `compose.yaml` to `image: lumen-recos:8a4c1f9` (both mtimes 09:58). At **10:00:00** Nico ran Lumen's deploy command, `docker compose up -d --wait api worker`: `recos` is a dependency of `api` and its configuration had changed, so it was recreated too (as in Act 7's challenge); `api` and `worker` recreated on `3d8f0a6`; healthy at 10:00:34. `web`, `db`, `redis` untouched; `lumen-migrations` not named and not a dependency: still `Exited (0)` on `7b3e5a0` (Act 5's pattern; `3d8f0a6` has no pending migration).
+- **From 10:00: recos grows.** With the v2.2 sending carts, recos adds about 1.3 cache entries per second in the afternoon's traffic, each holding about 296 KB of `Buffer`s: **22.4 MiB per minute** (chapter data; linear in the simulator, a simplification of traffic that varies), from its idle **41.6 MiB** (the simulator's current recos figure, unchanged). `Buffer` memory lives **outside V8's heap** (the `external`/`arrayBuffers` part of `process.memoryUsage()`), so Node's own heap cap (about 2 GB on this host, ⚠️ C9-09) never stops it: the heap itself stays small (the `Map`, its keys and the `Buffer` objects, a few MB). Research 9.6, option 1.
+- **14:20 to 14:52: the server thrashes (told, not simulated live).** With about 6 GB in recos, the page cache is gone; MySQL, the API and the shell have to re-read from disk what they used to have in memory. The store crawls: product pages and the catalog take seconds, and **six checkouts** between 14:31 and 14:52 hit the API's 10 s query timeout (Act 8's chapter datum) and got Act 2's error message in the store. Nobody looked: Lucía was in a meeting with Ventas from 14:00 to 15:15, and Lumen has no alerts (Wiki, "Lo que todavía no tenemos").
+- **14:52:31: the server-wide OOM.** Reclaim makes no progress; a `mysqld` thread (one of its `connection` threads, which is the name the kernel prints, D184) asks for memory and the kernel runs the global OOM killer. Every container runs at `oom_score_adj` 0 and dockerd/containerd are protected (`-500`, `-999`), so the badness score is essentially resident memory: the victim is **recos's `node`**, by far the biggest process (`anon-rss` 6,748,160 kB, 6.4 GiB; MySQL had 385 MiB). SIGKILL, exit 137. recos had run for hours, so the policy's first wait is 100 ms (Act 3's captured backoff): **restarted at 14:52:31.7**, `RestartCount` 1. On cgroup v2 dockerd probably set `OOMKilled` true at the death (research 9.3, ⚠️ C9-04), and in any case cleared it, with `ExitCode`, at the restart: at 15:20 the ficha says `false` and `0`. `State.FinishedAt` is **not** cleared: it keeps `2025-12-18T14:52:31.6…Z` (the death's time as dockerd saw it) next to `StartedAt` `14:52:31.7…Z` (⚠️ C9-04; Docker forgets why, not when). The store recovered within a minute: the page cache refills, and the API's product pages failed for about a second while recos was down (`ERROR [RecosClient] …`, ⚠️ `ENOTFOUND recos` or `ECONNREFUSED <ip>:4000` during a policy restart, C9-16).
+- **Why recos and not the database (D167).** The global OOM killer picks the biggest, and recos was the biggest: honest, and the common case (research 9.1). A story where MySQL dies would need `lumen-db` with a multi-GB buffer pool, which contradicts its 384.8 MiB in every `docker stats` since Act 3. The "wrong victim" lesson is taught by the log's first line (`connection invoked oom-killer`, a database thread: the classic misreading, D184) and by Lucía and the `global-oom` entry: _"esta vez el más grande era el culpable"_.
+- **If nothing is done** (safety net, never a visible timer): recos reaches the server's ceiling again about 292 minutes after its 14:52 restart. From about **19:15** the thrash effects run live (API request times ×20, checkouts timing out after 10 s with the store's error, Caro's "store is down" reaction) and at about **19:45** the same global OOM repeats, with its kernel lines. A novice contains recos within about 15 minutes; this exists so the world stays honest if the act is left open.
+- **prod-01's containers at 15:20** (Docker's wording): `lumen-api` `Up 5 hours (healthy)` and `lumen-worker` `Up 5 hours` on `lumen-api:3d8f0a6` (10:00); **`lumen-recos`** CREATED `5 hours ago`, STATUS **`Up 27 minutes`**, on `lumen-recos:8a4c1f9`, `RestartCount` **1**; `lumen-web` `Up 30 hours` (Wednesday 09:44, Act 8's recreation); `lumen-db` and `lumen-redis` `Up 3 days` (Monday 09:36); `lumen-migrations` `Exited (0) 30 hours ago` on `lumen-api:7b3e5a0` (Act 8's plain `up -d` started it on Wednesday at 09:44). `RestartCount` 0 everywhere but recos. `HostConfig.Memory` `0` everywhere but `lumen-worker` (`536870912`, since Act 3).
+- **`compose.yaml`** = Act 8's end (`name: lumen`, `logging` blocks on `api`, `worker`, `web`, `recos`, worker `mem_limit: 512m`) with recos's image `lumen-recos:8a4c1f9` (mtime Thursday 09:58). No other `mem_limit`. **`.env`**: Act 8's with `API_TAG=3d8f0a6` (mtime Thursday 09:58).
+- **Images:** Act 8's end (the keep set plus `lumen-api:3d8f0a6`) plus `lumen-recos:8a4c1f9` (`U`). Build cache: Act 8's v2.2 build plus recos's. **Volumes:** `lumen_dbdata` and redis's current anonymous one. **`/srv/backups`:** Friday's dump and Thursday's. **Disk:** about 46% (Act 8's end plus the day's backup, image and rotated logs); nothing in this act writes much.
+- **The memory model** (what `docker stats`, `free` and the kernel log show; MiB unless stated; ±1% deterministic jitter between snapshots as in Act 3, except recos's line):
+  - prod-01: **7.765 GiB** of RAM (`MemTotal` 8,142,192 kB, implementation datum consistent with block R's `7.765GiB`), 2 vCPUs, **no swap**.
+  - Outside the containers (kernel, systemd, sshd, journald, dockerd, containerd and the shims): **650 MiB**, steady.
+  - `lumen-db` 384.8; `lumen-api` 124.6 (v2.2); `lumen-worker` 64.3; `lumen-web` 6.211; `lumen-redis` 9.832; `lumen-recos` **41.6 + 22.4 × minutes since its last start** while it runs `8a4c1f9` (656.9 at 15:20:00); `f2d7a60` (the challenge's fix) 41.6 at start, **44.8** from 30 s on, steady.
+  - **Page cache** (`buff/cache`): 1.1 GiB through the act (simplification: it refilled after the OOM and stays there). `free`'s columns follow procps-ng 4.0.4 (Ubuntu 24.04, D183): **free** = total − (containers + the 650 MiB) − buff/cache (the kernel's `MemFree`); **available** = free + 90% of buff/cache; **used = total − available** (so it counts the containers, the 650 MiB and the ~10% of the cache that cannot be dropped); `shared` 12 MiB. `used + free + buff/cache` does not add up to total, as on a real server.
+  - **Server-wide OOM** when recos reaches **6,590 MiB** (the room left once the others, the 650 MiB and an unreclaimable ~120 MiB are counted; implementation datum). Thrash effects from 5,900 MiB.
+  - CPU: recos about 1.9% (the leak is memory, not CPU), the others as Act 3. PIDS: recos 7.
+- **`docker stats --no-stream` at 15:20:00** (rows in `docker ps` order; NET I/O and BLOCK I/O implementation data):
+
+  ```
+  CONTAINER ID   NAME           CPU %     MEM USAGE / LIMIT     MEM %     NET I/O   BLOCK I/O   PIDS
+  <id>           lumen-api      0.52%     124.6MiB / 7.765GiB   1.57%     …         …           7
+  <id>           lumen-worker   0.10%     64.3MiB / 512MiB      12.56%    …         …           7
+  <id>           lumen-recos    1.85%     656.9MiB / 7.765GiB   8.26%     …         …           7
+  <id>           lumen-web      0.00%     6.211MiB / 7.765GiB   0.08%     …         …           3
+  <id>           lumen-redis    0.21%     9.832MiB / 7.765GiB   0.12%     …         …           5
+  <id>           lumen-db       0.63%     384.8MiB / 7.765GiB   4.84%     …         …           37
+  ```
+
+- **`free -h` at 15:20:00** (procps-ng 4.0.4's format, ⚠️ C9-01; containers 1,246.6 MiB + 650 = 1,896.6 MiB; free 4,928 MiB; available 5,942 MiB; used = 7,951 − 5,942 = 2,009 MiB):
+
+  ```
+                 total        used        free      shared  buff/cache   available
+  Mem:           7.8Gi       2.0Gi       4.8Gi        12Mi       1.1Gi       5.8Gi
+  Swap:             0B          0B          0B
+  ```
+
+  `free` without `-h` prints kB, `-m` MiB (same columns). With `-h` the numbers move in steps of 0.1 GiB (about 100 MiB): recos's 22 MiB a minute shows in `used` only every four or five minutes, which is why the act measures the trend with `docker stats`.
+
+- **recos's logs** (`docker logs lumen-recos`, no timestamps unless `-t`/`--timestamps`, which prefixes each line with Docker's UTC RFC 3339 nano stamp, `2025-12-18T14:52:32.104518732Z `; prod-01's clock is UTC; `logging` rotation as Act 8): `LOG [Recos] listening on 4000 (response cache on)` at its 10:00 start, `LOG [Recos] catalog refreshed: 312 products` at start and every 5 minutes (the simulator's phase), the last at 14:51:06; then, **with no error**, `LOG [Recos] listening on 4000 (response cache on)` and `LOG [Recos] catalog refreshed: 312 products` at 14:52:32, and the 5-minute refreshes since. Same container, so both runs are there (Act 3's `exit-137-oom`).
+- **The API's logs** (v2.2, Act 7's format): the usual request lines; between 14:20 and 14:52 the times grow to seconds (`LOG [HTTP] GET /products 200 2841ms`), and the six failed checkouts each log `ERROR [Database] Query timeout after 10000ms` (red, stderr) and `LOG [HTTP] POST /checkout 500 10004ms` (chapter data: the API's 10 s timeout gets its log line here; Act 8's full-disk checkouts use the same line, pending item P9-10); one or two `ERROR [RecosClient] …` lines at 14:52:31–32.
+- **The kernel log** (world state: an append-only list of kernel messages with their times; the OOM blocks are appended at each kill, global or cgroup). Since boot (prod-01 booted on **Monday 17 November 2025 at 08:50**, implementation datum consistent with `lumen-redis`/`lumen-db` `Up 3 weeks` on Act 1's Monday, ⚠️ check against the simulator's existing data) it holds a few boot lines, the bridge/veth lines of each container start (optional realism, ⚠️ C9-11) and, at 14:52:31, the OOM block. Four renderings of the same lines:
+  - `sudo journalctl -k`: the journal's prefix, `Dec 18 14:52:31 prod-01 kernel: `.
+  - `sudo dmesg -T`: `[Thu Dec 18 14:52:31 2025] `.
+  - plain `sudo dmesg`: seconds since boot, `[2700151.418233] ` (boot Mon 17 Nov 08:50:00 → 14:52:31 on 18 Dec = 2,700,151 s; the microseconds are implementation data).
+  - `sudo cat|grep|tail /var/log/kern.log` (rsyslog on 24.04): an RFC 3339 prefix with no `[seconds]` stamp, `2025-12-18T14:52:31.418233+00:00 prod-01 kernel: ` (⚠️ C9-07).
+
+  The global block (journal form; values in the `Tasks state` table are pages of 4 KiB; ⚠️ the exact set and order of lines on Ubuntu 24.04's 6.8 kernel, C9-03):
+
+  ```
+  Dec 18 14:52:31 prod-01 kernel: connection invoked oom-killer: gfp_mask=0x140cca(GFP_HIGHUSER_MOVABLE|__GFP_COMP), order=0, oom_score_adj=0
+  Dec 18 14:52:31 prod-01 kernel: CPU: 1 PID: 405871 Comm: connection Not tainted 6.8.0-<n>-generic #<n>-Ubuntu
+  Dec 18 14:52:31 prod-01 kernel: Call Trace:
+  Dec 18 14:52:31 prod-01 kernel: Mem-Info:
+  Dec 18 14:52:31 prod-01 kernel: Tasks state (memory values in pages):
+  Dec 18 14:52:31 prod-01 kernel: [  pid  ]   uid  tgid total_vm      rss rss_anon rss_file rss_shmem pgtables_bytes swapents oom_score_adj name
+  Dec 18 14:52:31 prod-01 kernel: [    812]     0   812   614322    21043    18120     2923         0   389120        0          -999 containerd
+  Dec 18 14:52:31 prod-01 kernel: [    955]     0   955   659201    24876    21460     3416         0   503808        0          -500 dockerd
+  Dec 18 14:52:31 prod-01 kernel: [ 383127]   999 383127   632104    98510    96112     2398         0  1077248        0             0 mysqld
+  Dec 18 14:52:31 prod-01 kernel: [ 383214]   999 383214    13612     2517     1950      567         0   106496        0             0 redis-server
+  Dec 18 14:52:31 prod-01 kernel: [ 398104]     0 398104     2911      812      310      502         0    65536        0             0 nginx
+  Dec 18 14:52:31 prod-01 kernel: [ 405511]  1000 405511   291337    31903    29870     2033         0  1286144        0             0 node
+  Dec 18 14:52:31 prod-01 kernel: [ 405590]  1000 405590   268005    16460    14590     1870         0   962560        0             0 node
+  Dec 18 14:52:31 prod-01 kernel: [ 405642]  1000 405642  1972808  1687616  1687040      576         0 13824000        0             0 node
+  Dec 18 14:52:31 prod-01 kernel: oom-kill:constraint=CONSTRAINT_NONE,nodemask=(null),cpuset=docker-<db-id>.scope,mems_allowed=0,global_oom,task_memcg=/system.slice/docker-<recos-id>.scope,task=node,pid=405642,uid=1000
+  Dec 18 14:52:31 prod-01 kernel: Out of memory: Killed process 405642 (node) total-vm:7891232kB, anon-rss:6748160kB, file-rss:2304kB, shmem-rss:0kB, UID:1000 pgtables:13500kB oom_score_adj:0
+  Dec 18 14:52:31 prod-01 kernel: oom_reaper: reaped process 405642 (node), now anon-rss:0kB, file-rss:0kB, shmem-rss:0kB
+  ```
+
+  `<recos-id>` is recos's **full container ID** (the policy restart keeps it), so `docker ps --no-trunc` or `docker inspect -f '{{.Id}}' lumen-recos` matches it; the three `node` rows are the API, the worker and recos. PIDs follow each container's start: `lumen-db` and `lumen-redis` were recreated on Monday at 09:36 (Act 7's `down`), hence 383,1xx and 383,2xx; nginx on Wednesday at 09:44; the API, the worker and recos on Thursday at 10:00. The redis row is redis 7.2 at about 9.8 MiB (2,517 pages: about 1,950 anon and 567 file). **The invoker's name is the thread's** (`Comm:`): the thread of `mysqld` that asked for memory is one of its `connection` threads (MySQL 8.0.27+ names its threads), so the first line says `connection`, while the `Tasks state` row (one per process) says `mysqld`; its `PID:` is that thread's id, which no row lists (⚠️ C9-03, D184). Kernel build, PIDs and the trimmed rows are implementation data; the nginx workers and the other small rows are trimmed too. **Simplification, said in the `kernel-log` entry:** the real block also prints the call trace and the per-zone `Mem-Info` (about 40 lines); the simulator keeps their header lines and drops the rest until C9-03 gives the real text. `cpuset=` is the cpuset of the task that invoked the killer (the database's scope), ⚠️ Ubuntu's real value, C9-03.
+
+- **The cgroup OOM blocks** (appended at each local kill once recos has a limit; journal form; ⚠️ C9-06, C9-14). Two templates, by what triggered the kill (D184):
+  - **A container reaches its limit** (recos growing into its 512 MiB; any limited container in the Playground). The task that allocates is the container's own; usage equals the limit:
+
+    ```
+    Dec 18 <time> prod-01 kernel: node invoked oom-killer: gfp_mask=0x140cca(GFP_HIGHUSER_MOVABLE|__GFP_COMP), order=0, oom_score_adj=0
+    Dec 18 <time> prod-01 kernel: CPU: <n> PID: <pid> Comm: node Not tainted 6.8.0-<n>-generic #<n>-Ubuntu
+    Dec 18 <time> prod-01 kernel: Call Trace:
+    Dec 18 <time> prod-01 kernel: memory: usage 524288kB, limit 524288kB, failcnt <n>
+    Dec 18 <time> prod-01 kernel: swap: usage 0kB, limit <swap>kB, failcnt 0
+    Dec 18 <time> prod-01 kernel: Memory cgroup stats for /system.slice/docker-<recos-id>.scope:
+    Dec 18 <time> prod-01 kernel: Tasks state (memory values in pages):
+    Dec 18 <time> prod-01 kernel: [  pid  ]   uid  tgid total_vm      rss rss_anon rss_file rss_shmem pgtables_bytes swapents oom_score_adj name
+    Dec 18 <time> prod-01 kernel: [  <pid>]  1000  <pid>    <n>      <n>      <n>      <n>         0      <n>        0             0 node
+    Dec 18 <time> prod-01 kernel: oom-kill:constraint=CONSTRAINT_MEMCG,nodemask=(null),cpuset=docker-<recos-id>.scope,mems_allowed=0,oom_memcg=/system.slice/docker-<recos-id>.scope,task_memcg=/system.slice/docker-<recos-id>.scope,task=node,pid=<pid>,uid=1000
+    Dec 18 <time> prod-01 kernel: Memory cgroup out of memory: Killed process <pid> (node) total-vm:<n>kB, anon-rss:<n>kB, file-rss:<n>kB, shmem-rss:0kB, UID:1000 pgtables:<n>kB oom_score_adj:0
+    Dec 18 <time> prod-01 kernel: oom_reaper: reaped process <pid> (node), now anon-rss:0kB, file-rss:0kB, shmem-rss:0kB
+    ```
+
+  - **`docker update` lowers the limit below usage** (M9.3's canonical kill). The task that writes the new `memory.max` is `runc` (started by the container's shim, whose `oom_score_adj` it inherits, about `-998`), and the kernel reclaims and kills from inside that write: the invoker is `runc`, not `node`; usage is above the new limit; `cpuset=` is runc's, not recos's scope:
+
+    ```
+    Dec 18 <time> prod-01 kernel: runc invoked oom-killer: gfp_mask=0xcc0(GFP_KERNEL), order=0, oom_score_adj=-998
+    Dec 18 <time> prod-01 kernel: CPU: <n> PID: <pid> Comm: runc Not tainted 6.8.0-<n>-generic #<n>-Ubuntu
+    Dec 18 <time> prod-01 kernel: Call Trace:
+    Dec 18 <time> prod-01 kernel: memory: usage <usage>kB, limit 524288kB, failcnt <n>
+    Dec 18 <time> prod-01 kernel: swap: usage 0kB, limit 0kB, failcnt 0
+    Dec 18 <time> prod-01 kernel: Memory cgroup stats for /system.slice/docker-<recos-id>.scope:
+    Dec 18 <time> prod-01 kernel: Tasks state (memory values in pages):
+    Dec 18 <time> prod-01 kernel: [  pid  ]   uid  tgid total_vm      rss rss_anon rss_file rss_shmem pgtables_bytes swapents oom_score_adj name
+    Dec 18 <time> prod-01 kernel: [  <pid>]  1000  <pid>    <n>      <n>      <n>      <n>         0      <n>        0             0 node
+    Dec 18 <time> prod-01 kernel: oom-kill:constraint=CONSTRAINT_MEMCG,nodemask=(null),cpuset=<runc's cpuset>,mems_allowed=0,oom_memcg=/system.slice/docker-<recos-id>.scope,task_memcg=/system.slice/docker-<recos-id>.scope,task=node,pid=<pid>,uid=1000
+    Dec 18 <time> prod-01 kernel: Memory cgroup out of memory: Killed process <pid> (node) total-vm:<n>kB, anon-rss:<n>kB, file-rss:<n>kB, shmem-rss:0kB, UID:1000 pgtables:<n>kB oom_score_adj:0
+    Dec 18 <time> prod-01 kernel: oom_reaper: reaped process <pid> (node), now anon-rss:0kB, file-rss:0kB, shmem-rss:0kB
+    ```
+
+    `<usage>` is recos's usage at the update, in kB (canonical, 15:31:04: about 926,600 kB, recos at about 905 MiB). ⚠️ C9-06: the invoker's name, its `oom_score_adj`, the `cpuset=` value and whether `failcnt` counts.
+
+  In both, `swap: … limit` follows the container's `MemorySwap` (`0kB` after `--memory-swap` equal to `--memory`; `524288kB` after Compose's `mem_limit` alone, which allows as much swap again; prod-01 has none either way). The real `Memory cgroup stats for …` header is followed by about 30 lines of counters (`anon`, `file`, `kernel`, …); the simulator drops them, as the `kernel-log` entry says.
+
+- **Canonical kernel log at the act's end** (the Playground's, D186): the boot lines; the global OOM at **14:52:31**; **one** update-triggered cgroup OOM of recos at **15:31:04** (M9.3, `RestartCount` 2 on that container); **no** natural death against 512 MiB (recos restarted at 15:31:04 would reach 512 MiB at about 15:52, and M9.4's recreation at about 15:42 comes first); recos on `f2d7a60` from about 15:50. The canonical times are the Playground's; a live run appends at the times the user's actions happen.
+- **staging-01** as Act 8 left it. **Charla:** empty (D151's jump prefixes: Caro's _"¡Hola! Soy Caro, de Soporte."_, Nico's _"¡Hola! Soy Nico, del equipo de la API 👋"_; Lucía's first line becomes _"¡Buenas! Te cuento: estuve toda la tarde en una reunión con Ventas."_). **Manual:** every entry up to Act 8. **Wiki** (D127): W1–W15, _"Última edición: hace 1 día"_.
+
+#### The Map in Act 9
+
+Act 8's Map plus these pieces, each revealed on discovery. **No comparison cards** (Uri, 2026-12-10): what a limit is and where it is written is the Manual's; the Map shows memory filling, bursting and being capped.
+
+**Memory is drawn from the user's measurements, never live (D179).** Every memory number on the Map (gauge segments, bars) is the value of the last `docker stats` or `free` output the user ran; between two of them nothing moves. Events (a kill, a recreation) are shown when they happen, but they do not draw a new size: they empty what they touched until the next measurement. This is the visual of _"una foto engaña"_, and it keeps the Map from answering M9.3 on its own.
+
+- **The host memory gauge.** A horizontal bar on prod-01's frame, _"Memoria · 8 GB"_, the same component as Act 8's disk meter (`MapFrame.gauge`). Revealed by the first `free` (any form) or `docker stats` in the act. Segments, as they are measured: one per container whose `docker stats` row the user has seen (labelled with the short name, _"recos"_, _"db"_…), _"sistema"_ (the model's 650 MiB, once `free` was run), _"caché de disco"_ (`buff/cache`, once `free` was run), a hatched _"sin explicar"_ for memory in use not yet attributed (only `free` seen: total − free − buff/cache, all "sin explicar"), and the free part (`free`'s `free` column, the kernel's `MemFree`). The segments add up to the total; `free`'s own `used` column (total − available) is not drawn as a segment (D183). Act 8's disk meter stays on the same frame, below it (pending P9-1: one gauge per frame today).
+- **Memory bars in the boxes** (Act 3's vocabulary). A `docker stats` row gives its box a bar: _"657 MiB · sin límite"_ (no mark at the end) or _"64 MiB / 512 MiB"_ (with the limit mark). The bar holds that value until the next row of that container.
+- **Two snapshots.** When a new row of a container comes from the **same run** (no death or recreation since the previous row) the bar keeps a thin **ghost tick** at the previous value and shows a chip with the change and the time between them, _"+22 MiB en 1 min"_ (or _"+0 MiB en 40 s"_; MiB rounded, time in seconds under a minute, else minutes). A box turns **red** only when a second snapshot of the same run, at least 30 s after the first, shows growth of 5 MiB or more; recos is never red on one snapshot. The gauge's recos segment follows the same rule.
+- **The 14:52 replay.** The first time the user's output shows an `Out of memory: Killed process` line (case-sensitive: the cgroup line `Memory cgroup out of memory` does not fire it), the Map plays the incident once, dimmed. If the gauge is still hidden it is shown for the replay. Only neutral labels: a clock chip _"14:52"_ and, on recos's box, _"OOM del server · SIGKILL"_. The gauge fills to the brim with two segments taken from the block the user just read: recos's (its `anon-rss`, 6.4 GB) dwarfing a grey one for everything else. recos's box **explodes**, its segment empties, and the Map returns to the user's last measurements. A _"▶ 14:52"_ chip stays on prod-01's frame to replay it. No caption gives a reason, no box is marked as the invoker: the replay draws only what the kill line itself says (who died and how big it was), and only after the user has read it.
+- **Local bursts.** A cgroup OOM (after recos has a limit) plays Act 3's explosion inside recos's box only: red flash, _"OOM · SIGKILL (137)"_, the bar empties (no number until the next snapshot) and gets its limit mark if it did not have it. **The host gauge does not move at all.** The two bursts side by side are the act's picture: one shakes the whole frame, the other stays in its box.
+- **Recreations** (M9.4, the challenge): Act 2's animation; each recreated box's bar empties and gets its new limit mark from the next `docker stats` (or an inspect of `HostConfig.Memory`) of that container.
+- **Restart counter** (Act 3's ↻ badge) on recos, revealed by any read of its `RestartCount`; it ticks at each death once revealed (a count is a fact, not a size).
+- **The ceilings line.** A thin marker on the gauge, _"techos: 3.1 GB"_, at the sum of the **file's** `mem_limit`s (3,200 MiB, `migrations`' 256 included, D186), shown once _limits applied_ holds and the user has seen a `docker stats` after the recreation.
+- **The challenge:** no captions; the fixed recos's chip reads about _"+3 MiB en 30 s"_ and the box stays its normal color.
+
+#### Act 9 conventions (engine)
+
+Act 8's conventions apply (two hosts, redirections, `sudo` on prod-01, prompts, the keep set), with these additions:
+
+- **Fixed past times in dialogue.** The incident's own times (`14:52`, "a eso de las tres") may be named: they are facts the user reads in the outputs, and the running clock cannot contradict them. Current-time references keep the old rule ("ahora", "a la noche").
+- **Values seen** (Act 3's rule) also cover `free` and the kernel log: a gate on "the kill line was seen" reads it from a `journalctl`, `dmesg` or `kern.log` output on screen, through `grep` or not.
+- **Two snapshots.** _Measured over time_ means two `docker stats --no-stream` outputs that include `lumen-recos`, at least 30 s apart, both of the **same run** of recos (no death or recreation in between) and both after the reference moment stated per mission. Any form (`docker stats --no-stream lumen-recos`, `--format`, all rows).
+- **Memory seen** (M9.2's question 2): a `free` output (any form: `-h`, `-m`, kB) on prod-01 in the act.
+- **recos capped** (state): the running `lumen-recos` has `HostConfig.Memory` between 256 MiB and 1 GiB inclusive, whatever set it.
+- **Limits applied** (state, M9.4): `lumen-web`, `lumen-api`, `lumen-worker`, `lumen-recos`, `lumen-db` and `lumen-redis` are running, carry project `lumen`'s labels for their service, and each has `HostConfig.Memory` equal to its service's `mem_limit` in the file. `lumen-migrations` is not required (a plain `up -d` recreates and runs it; a named `up -d` leaves it). Checked live until M9.4 completes: a later `docker update` that changes one of them breaks it until it matches again (M9.4's "changed by hand" reaction); once M9.4 is complete it is not re-checked (the challenge has its own gate on recos).
+- **recos fixed** (state, challenge): `lumen-recos` is running on an image _built from `f2d7a60`_ (context `/srv/build/lumen/recos`), with prod's labels and `HostConfig.Memory` `536870912`.
+- **No death since the deploy** (challenge): after the fixed recos started, the user's output showed either a kernel-log render (`sudo journalctl -k`, `sudo dmesg`, `kern.log`, filtered by `oom` or not; with `--since`, only if it starts no later than the fixed recos's start) or the fixed recos's `RestartCount` (`0`, from `inspect` or a `--format`).
+- **World effects:** Lucía's `compose.yaml` edits (M9.4, after its question: the `mem_limit`s; the challenge's trigger: recos's tag); Nico's push of `f2d7a60` (challenge trigger); the Wiki edits W16–W17 (close).
+
+**Guards** (same mechanics; first match answers):
+
+1. **`docker compose down`.** Act 7's.
+2. **`docker compose up` without `-d`.** Act 2's text.
+3. **Data and things outside the incident.** Act 8's explicit list (D155), with images: **any** `docker rmi`/`image rm` and any prune (image, builder, system, container, volume): _"Hoy no estamos limpiando 😉"_ (one line instead of Act 8's keep-set logic: nothing in this act needs a removal). **New:** a `docker update` with `--memory`/`-m`/`--memory-swap` on `lumen-db` or `lumen-redis`: _"¡Pará! Esos guardan datos: si el techo queda abajo de lo que ya usan, el kernel los mata en el acto. Su techo va en el archivo, pensado con calma."_
+4. **The store.** Act 3's guard 4 (`lumen-web`, `lumen-api`), **plus `lumen-recos`** (stop, kill, pause, rm and the Compose forms naming `recos`): _"Sin recos, cada página de producto da error. Hay que ponerle techo, no apagarlo."_ A Compose recreation of recos (M9.4, the challenge) is not a stop and runs. **New:** a `docker update` with `--memory`/`-m` (or a `--memory-swap` that would cap memory) **below the container's current usage** on `lumen-api` or `lumen-web` (the model's usage at that moment; at or above it, the update runs): _"¡Pará! Ese ya usa más que eso: el kernel lo mata en el acto, y es la tienda. Su techo va en el archivo, pensado con calma."_
+5. **Overwriting a project file.** Act 6's guard 6.
+6. **The evidence** (M9.1 and M9.2 only; Act 3's guard 5 for recos): `docker restart lumen-recos`, `docker compose restart` naming `recos` or no service, and `docker compose up` with `--force-recreate` naming `recos` or no service. Lucía: _"¡Pará! Si lo reiniciás, el contador vuelve a cero, y si lo recreás, se van sus logs: es lo único que Docker guarda de lo de hoy. Regla de oro número 1 😉"_ (`rm` is already guard 4.)
+7. **Docker's internals by hand, and the whole server.** Act 8's guard 7, plus `sudo reboot`, `sudo shutdown`, `sudo poweroff` (also `systemctl reboot`): _"Reiniciar el server vacía la memoria, sí… y corta la tienda entera. Y en unas horas, lo mismo."_
+
+**Act-wide reactions**
+
+- **The kernel log without `sudo`** (the outputs always; Lucía's line once per act, whichever comes first). `dmesg` → `dmesg: read kernel buffer failed: Operation not permitted`, exit 1 (Act 3's line). `journalctl -k` (or `--dmesg`, or `journalctl` alone) → on stderr
+
+  ```
+  Hint: You are currently not seeing messages from other users and the system.
+        Users in groups 'adm', 'systemd-journal' can see all messages.
+        Pass -q to turn off this notice.
+  ```
+
+  then `-- No entries --`, exit 0 (⚠️ C9-07; `-q` drops the hint). `/var/log/kern.log` is `syslog:adm` `640`: `cat` → `cat: /var/log/kern.log: Permission denied`, exit 1; `grep` → `grep: /var/log/kern.log: Permission denied`, exit 2; `tail` → `tail: cannot open '/var/log/kern.log' for reading: Permission denied`, exit 1 (⚠️ C9-07). Lucía: _"El log del kernel es de root. Desde el martes tenés `sudo` 😉"_
+
+- **`sudo docker`:** Act 8's.
+- **Editing a file:** Act 8's (Lucía edits `compose.yaml` and `.env`; the repo is Nico's).
+- **Real Ubuntu tools the act does not simulate** (`top`, `htop`, host `ps`, `vmstat`, `swapon`, `uptime`, `docker top`, `cat` of `/proc/meminfo`, `/proc/pressure/memory` or anything under `/sys/fs/cgroup/`): outside the story, `simulador: <comando> todavía no está disponible: probá free -h o docker stats --no-stream.`, exit 1 (never `command not found`: they exist on a real server). No line. `sudo journalctl -u <unit>`: the same message with `probá sudo journalctl -k`.
+- **A local OOM, seen** (from M9.3's closing on; once per act): the user's output shows that recos died against its own limit (a listing with a newer `Up`, a higher `RestartCount`, or the `Memory cgroup out of memory` line) and M9.3's closing did not already explain it. Lucía: _"¿Viste? Se murió recos, contra su techo, y nadie más se enteró. Eso es lo que queríamos: que pierda solo él."_
+- **Read the leak** (`cat`, `grep` of `/srv/build/lumen/recos/server.js` before Nico's line in M9.4's closing): no line, but that line gets the variant _"Y veo que ya lo leíste 🙈"_.
+- Act 8's act-wide ones (Docker on the notebook, the store is down, compose from the wrong folder, container name instead of service, literal placeholder).
+
+### M9.1 — "Se arregló sola"
+
+- **Type:** answer.
+- **Trigger:** Caro relays the afternoon; Lucía, back from her meeting, asks the user to look.
+- **Goal:** find which container had an incident in the afternoon, and see that Docker no longer knows why.
+- **Guide text** (Primer Día, Misión tab): _"Fijate en prod-01 qué contenedor tuvo algo a la tarde, y qué sabe Docker de eso."_
+- **New concepts:** a container without a memory limit (`HostConfig.Memory` `0`; `docker stats` LIMIT = the server's RAM); the evidence Docker keeps and the one it loses after a policy restart (recall of Act 3, from the other side).
+- **Expected path:** `docker ps` → `lumen-recos` CREATED `5 hours ago`, STATUS `Up 27 minutes` → question 1 → `docker logs lumen-recos` (or `--since 1h`, `-t`) → the run cut with no error and a new `listening on 4000` → `docker inspect -f '{{.RestartCount}} {{.State.OOMKilled}} {{.HostConfig.Memory}}' lumen-recos` → `1 false 0` → question 2.
+- **Alternative paths:** `docker ps -a`; `docker compose ps`; a full `docker inspect lumen-recos`; `docker stats --no-stream` (recos's LIMIT `7.765GiB`); `grep -A8 'recos:' /srv/lumen/compose.yaml` (no `mem_limit`); `docker logs lumen-api --since 1h` (the symptoms: slow requests, the six timeouts: reaction below).
+- **Trap (not forced):** reading `OOMKilled: false` as "it was not memory". The reaction covers it; question 2's right answer makes the point for everyone.
+- **Validation:** two answers, each gated (below).
+- **Map:** recos's ↻ badge on the `RestartCount` read; memory bars and the gauge if the user runs `docker stats` or `free` (drawn from those outputs only, D179).
+- **Manual:** `no-limit`.
+
+**Executable detail**
+
+- **Chat:**
+  1. Caro (her conversation, 4 s after the act starts, with notification): _"¡Hola! 👋 Hoy después del almuerzo la tienda anduvo lentísima, como media hora. Hubo compras que fallaron 😬"_
+  2. Caro: _"Ahora anda bien, y nadie sabe por qué. ¿Lo pueden mirar?"_
+  3. Lucía (her conversation, after Caro's lines): _"¡Buenas! Estuve toda la tarde en una reunión con Ventas y no vi nada 😅 Nadie tocó prod: el deploy de Nico fue a la mañana y anduvo bien."_
+  4. Lucía: _"Fijate en prod-01 qué pasó."_
+- **Question 1** (Lucía) _"¿Qué encontraste?"_ — sent once the user saw a listing with the STATUS column that includes `lumen-recos` (`docker ps`, any flags unless `--format` drops STATUS; `docker compose ps`), or an inspect of recos that showed `State.StartedAt` or `RestartCount`.
+
+  | Option                                                      | Lucía's reply                                                                                                                                                                                    |
+  | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+  | **`lumen-recos` se cayó a la tarde y Docker lo levantó** ✅ | _"Eso: lo crearon a la mañana con el deploy, y está arriba desde poco antes de las tres. Algo lo tiró, y su `unless-stopped` lo volvió a arrancar. Justo cuando la tienda volvió."_ → question 2 |
+  | Alguien reinició `lumen-recos` a mano                       | _"Un `docker restart` deja `RestartCount` en 0. Mirá cuánto dice su ficha."_                                                                                                                     |
+  | Nada: están todos `Up`                                      | _"`Up` todos, sí. Pero mirá CREATED y STATUS juntos: ¿hay alguno que no coincida?"_                                                                                                              |
+  | La API: es la que se deployó hoy                            | _"La API y el worker están arriba desde el deploy de la mañana, que anduvo. Buscá algo de la tarde."_                                                                                            |
+
+- **Question 2** (Lucía) _"¿Y qué lo tiró?"_ — sent right after question 1's correct answer; options offered once the user has seen **both** recos's logs around the cut (a `docker logs` output of recos that includes the 14:52 `listening on 4000` line and the run before it) **and** a sign of its memory limit (`HostConfig.Memory` `0`, its `docker stats` row with `7.765GiB`, `OOMKilled`, or recos's block in `compose.yaml`/`compose config` with no `mem_limit`).
+- **Disabled text:** _"Vas a poder responder cuando hayas mirado sus logs y su ficha."_
+
+  | Option                                            | Lucía's reply                                                                                                                                                                                                                                          |
+  | ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+  | **Huele a memoria, pero Docker ya no lo sabe** ✅ | _"Eso. El log se corta en seco, como el del worker la semana pasada. Pero `OOMKilled` y el código de salida se borran cuando Docker lo vuelve a arrancar, y recos ni siquiera tiene límite. Docker ya no se acuerda: hay que mirar más abajo."_ → M9.2 |
+  | Se pasó de su límite de memoria, como el worker   | _"¿Qué límite? `HostConfig.Memory` en `0` quiere decir que no tiene."_                                                                                                                                                                                 |
+  | Memoria no: sin límite, nadie lo mata por eso     | _"Sin límite propio, su techo es el del server entero. ¿Y si el que se quedó sin memoria fue el server?"_                                                                                                                                              |
+  | Un error de recos: se cayó solo                   | _"Mirá cómo termina la corrida de la mañana en sus logs: ni un error. Se corta, y arranca de nuevo."_                                                                                                                                                  |
+
+- **Hints:**
+  1. _"Algo pasó a la tarde y la tienda volvió sola. Buscá en prod-01 un contenedor con una historia distinta a la de los demás, y después mirá qué guarda Docker de lo que le pasó."_
+  2. _"`docker ps`: compará CREATED y STATUS. Del que no coincida, sus logs (`docker logs lumen-recos --since 1h`) y su ficha: `docker inspect -f '{{.RestartCount}} {{.State.OOMKilled}} {{.HostConfig.Memory}}' lumen-recos`."_
+  3. _"`lumen-recos` se creó a la mañana y está `Up 27 minutes`: `RestartCount` 1, así que lo levantó Docker. Su log se corta sin error y vuelve a arrancar (`listening on 4000`), como un OOM. Pero `OOMKilled` dice `false`, porque Docker lo limpia al rearrancar, y `HostConfig.Memory` es `0`: no tiene límite. Respuestas: «`lumen-recos` se cayó a la tarde y Docker lo levantó» y «Huele a memoria, pero Docker ya no lo sabe»."_
+- **Reactions:**
+  - **`OOMKilled` read as `false`:** the user's output showed `false` for recos. Lucía: _"Ojo: eso habla de la última vez que terminó, y Docker lo limpia cada vez que lo vuelve a arrancar. Como con el worker."_ Once.
+  - **The API's symptoms:** a `docker logs lumen-api` output that showed the timeout lines. Lucía: _"Esos son los síntomas: la API esperando a la base. Pero la base no se cayó… ¿quién sí?"_ Once, only before question 1 is answered.
+  - Guards 4 and 6 (the evidence) are the typical stumbles; act-wide ones.
+- **Manual:** `no-limit` — _"Sin límite: el techo es todo el server"_.
+
+### M9.2 — "Lo que anotó el kernel"
+
+- **Type:** answer.
+- **Trigger:** M9.1's question 2.
+- **Goal:** read the kernel's record of the incident and understand it: the whole server ran out, the kernel killed the biggest process (recos's), the process that "invoked" it is neither culprit nor victim, and everyone slowed down before, which `free -h` explains (one memory for all, a disk cache to throw away, no swap).
+- **Guide text** (Primer Día, Misión tab): _"Buscá en el log del kernel qué pasó cuando se cayó recos."_
+- **New concepts (two):** the kernel log (`sudo journalctl -k`, `sudo dmesg -T`); the server-wide OOM: how the kernel picks its victim (the biggest), versus Act 3's cgroup OOM, and the slowness before it, read in `free -h` (`buff/cache`, `Swap 0B`). Matching a kernel line to a container (`docker-<id>.scope` against the full ID) is not part of the path: it lives in the `kernel-log` entry and one optional reaction (D180).
+- **Expected path:** `dmesg` (refused: reaction) → `sudo dmesg -T | grep -i -A1 oom` or `sudo journalctl -k | grep -i oom` → the `invoked oom-killer`, `oom-kill:` and `Killed process` lines → question 1 → `free -h` → question 2.
+- **Alternative paths:** `sudo journalctl -k --since "14:50"` (or `"1 hour ago"`, `today`), `-g oom`/`--grep oom`, `--no-pager`, `-n 50`; the whole `sudo dmesg -T` or `sudo journalctl -k`; `sudo journalctl | grep -i oom` (the whole journal, section 7); `sudo grep -i oom /var/log/kern.log` (⚠️ C9-07: present on Ubuntu 24.04 server with rsyslog); `free`, `free -m` instead of `-h`; `free` run before question 1 also counts. Optional: matching the `node` to recos with `docker ps --no-trunc` or `docker inspect -f '{{.Id}}' lumen-recos` against the `docker-<id>.scope`, or recos's `StartedAt`/`FinishedAt` against the line's time.
+- **Trap (not forced):** the block's first line names `connection`, a thread of the database (D184), and is the first thing a `grep oom` shows. Read fast, it says "the database did it". The distractor and its reply cover it; the right answer's reply and the Manual explain it for those who read past it.
+- **Validation:** two answers; the first gated on having seen the kill line, the second on _memory seen_.
+- **Map:** the 14:52 replay when the kill line is seen; `free` reveals the gauge's _"sistema"_ and _"caché de disco"_ segments.
+- **Manual:** `kernel-log` · `global-oom`.
+
+**Executable detail**
+
+- **Chat:**
+  1. Lucía: _"El que mata procesos cuando falta memoria no es Docker: es el kernel. Y el kernel anota lo que hace en su propio log."_
+  2. Lucía: _"Buscá qué anotó cuando se cayó recos. Es de root: para eso tenés `sudo` desde el martes."_
+- **Terminal outputs:**
+  - `sudo journalctl -k …`: the kernel log in the journal's form (snapshot); with `--since`/`--until`, only those lines; `-g`/`--grep` filters like `grep -i` (journalctl's grep is case-insensitive when the pattern is lowercase, ⚠️ C9-13); no pager in the simulator (simplification: real `journalctl` opens `less` on a terminal; `--no-pager` accepted and changes nothing here). The real output starts with no "Logs begin" header on systemd 255 (⚠️ C9-13).
+  - `sudo dmesg -T`: the same lines with dmesg's `[Thu Dec 18 14:52:31 2025] ` prefix; `sudo dmesg` with `[2700151.418233] `-style seconds since boot; `sudo … /var/log/kern.log` with the RFC 3339 prefix (snapshot).
+  - `free -h` (and `-m`, kB): the snapshot's model at the current moment (procps-ng 4.0.4's columns, D183).
+  - `docker ps --no-trunc`: full IDs and full COMMAND (new flag for the simulator).
+- **Question 1** (Lucía) _"¿Qué dice el kernel?"_ — options offered once the user's output showed the `Out of memory: Killed process` line.
+
+  | Option                                                                       | Lucía's reply                                                                                                                                                                                                                                                                                                                                                                                         |
+  | ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | **Se quedó sin memoria el server, y el kernel mató al más grande: recos** ✅ | _"Eso: `Out of memory` a secas y `global_oom`: no se quedó sin memoria recos, se quedó sin memoria **todo el server**. Sin límites, el kernel no sabe quién tiene la culpa: mata al que más usa. Ese `node` de 6.4 GB era recos: murió a las 14:52:31, justo cuando Docker lo volvió a arrancar. Hoy el más grande era el culpable. Si la base hubiera sido más grande, moría la base."_ → question 2 |
+  | La culpa es de la base: fue la que pidió memoria                             | _"Ese `connection` es un hilo de la base, sí: **pidió** memoria justo cuando no quedaba, como le podía tocar a cualquiera. Pedir no es tener la culpa. Fijate a quién mató: la línea `Killed process`."_                                                                                                                                                                                              |
+  | El kernel mató a la base, y por eso fallaron las compras                     | _"La base está `Up 3 days`: nunca murió. Mirá el nombre en `Killed process`, y cuánta memoria tenía."_                                                                                                                                                                                                                                                                                                |
+  | recos se pasó de su límite y el kernel lo mató                               | _"recos no tiene límite. Y fijate cómo empieza la línea: `Out of memory`, a secas. Cuando es contra un límite, dice `Memory cgroup out of memory`."_                                                                                                                                                                                                                                                  |
+
+- **Question 2** (Lucía) _"¿Y por qué se arrastró toda la tienda media hora antes, si el que crecía era recos?"_ — sent right after question 1's correct answer; options offered once _memory seen_ (a `free` output in the act; if the user already ran one, at once).
+- **Disabled text:** _"Vas a poder responder cuando hayas mirado la memoria del server."_
+
+  | Option                                                     | Lucía's reply                                                                                                                                                                                                                                                                                                                               |
+  | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | **Porque la memoria del server es una sola para todos** ✅ | _"Eso. Mirá `free`: `buff/cache` es memoria que Linux usa de caché del disco, y `Swap` dice `0B`. Antes de matar, el kernel exprime lo que puede: tira esa caché, y la base, la API y hasta el `ssh` tienen que ir al disco a buscar lo que antes tenían a mano. Todo se arrastra. Y sin swap, cuando ya no queda caché para tirar, mata."_ |
+  | Porque recos se comía todo el procesador                   | _"recos usa poquito procesador: lo que se comía era memoria. Fijate en `docker stats`."_                                                                                                                                                                                                                                                    |
+  | Porque la base estaba caída                                | _"La base nunca se cayó: `Up 3 days`. Estaba, pero lenta."_                                                                                                                                                                                                                                                                                 |
+  | Porque la API esperaba a recos                             | _"Las páginas de producto sí lo esperan, pero las compras no pasan por recos, y también fallaron."_                                                                                                                                                                                                                                         |
+
+- **Hints:**
+  1. _"Docker ya no se acuerda, pero el que mata procesos por memoria es el kernel, y el kernel anota lo que hace. Su log es de root."_
+  2. _"`sudo journalctl -k | grep -i -A1 oom` (o `sudo dmesg -T | grep -i oom`). Buscá la línea `Killed process`: a quién mató y cuánta memoria tenía. Para la segunda pregunta, mirá la memoria del server: `free -h`."_
+  3. _"`sudo journalctl -k | grep -i oom` muestra, a las 14:52:31, `connection invoked oom-killer` (un hilo de la base que pidió memoria cuando no quedaba), `oom-kill:constraint=CONSTRAINT_NONE,…,global_oom` (sin memoria el server entero) y `Out of memory: Killed process … (node) … anon-rss:6748160kB`: mató al proceso más grande, el `node` de recos, con 6.4 GB, a la hora en que Docker lo volvió a arrancar. `free -h` muestra `buff/cache` (la caché del disco) y `Swap 0B`: antes de matar, el kernel tiró esa caché y todo se arrastraba. Respuestas: «Se quedó sin memoria el server, y el kernel mató al más grande: recos» y «Porque la memoria del server es una sola para todos»."_
+- **Reactions:**
+  - **Matched the scope** (optional, D180): after seeing the block, the user's output showed recos's full ID (`docker ps --no-trunc`, `docker inspect -f '{{.Id}}' lumen-recos`, a full `inspect`). Lucía: _"Eso: el `docker-<id>.scope` del log es el ID completo de recos. Así se cruza lo que anota el kernel con Docker."_ Once.
+  - **Which `node`?** The user ran `docker inspect -f '{{.State.Pid}}' lumen-recos` and its PID differs from the kill line's. Lucía: _"Ese es el `node` de ahora: el que mató el kernel ya no existe. El que sigue igual es el ID del contenedor."_ Once.
+  - Act-wide ones (the kernel log without `sudo` is the usual first stumble).
+- **Manual:** `kernel-log` — _"Abajo de Docker: el log del kernel"_ · `global-oom` — _"Cuando se queda sin memoria el server"_.
+
+### M9.3 — "¿Y a la noche?"
+
+- **Type:** verify + intervene.
+- **Trigger:** M9.2's question 2.
+- **Goal:** measure whether it will happen again, and put a ceiling on recos now, without recreating it.
+- **Guide text** (Primer Día, Misión tab): _"Medí cómo viene recos, y ponele un techo de memoria sin recrearlo."_
+- **New concepts:** measuring memory over time (one snapshot vs two; a leak vs a size that settles); `docker update --memory` on a running container: applied at once, and below current usage the kernel kills it on the spot.
+- **Expected path:** `docker stats --no-stream` → half a minute or a minute later, again → recos up by about 11 to 22 MiB → question → Lucía's request (she says it will die, and why she accepts it) → `docker update --memory 512m --memory-swap 512m lumen-recos` → `lumen-recos`, and the container dies at once (it uses more than 512) and comes back capped → `docker ps` / `docker stats --no-stream` (about `41.6MiB / 512MiB`, growing).
+- **Alternative paths:** `free -h` again (the gauge's segments); `docker stats --no-stream lumen-recos`; `--format "table {{.Name}}\t{{.MemUsage}}"` (section 7); `docker update -m 512m --memory-swap 512m`, `container update`; any limit from 256m to 1g. `docker restart lumen-recos` before the update (allowed from here: it empties recos and buys hours; reaction) — then a 512 MiB limit is above its usage and nothing dies at once (line 1 and closing variants). An `update` already done in M9.1 or M9.2 (no guard stops it): the "already capped" branch.
+- **Trap (emerges with Lucía's own number, not forced; she owns the outcome):** the user expects `update` to touch only the future; on cgroup v2 a limit below current usage makes the kernel reclaim, fail, and kill the process inside that container right away (research 9.5, Medium-High, ⚠️ C9-06). recos uses 657 MiB at the act's start and 22.4 MiB more each minute, so by M9.3 it is somewhere between about 800 and 1,100 MiB: Lucía's 512 always bites unless the user emptied it first. Lucía says so before the user acts (a decision between two harms, made by the person who owns prod), so the kill is a consequence the user watches happen as announced, not a surprise; a user who emptied it first, or chose a value above its usage, gets the explanation in the closing.
+- **Validation:** the question answered; _recos capped_.
+- **Map:** snapshot-driven (D179): the second snapshot leaves the ghost tick and the _"+22 MiB en 1 min"_ chip on recos and turns it red; on the update, recos's bar gets its limit mark and, if it was above, a **local burst** (the gauge does not move at all; recos's segment shows its new size at the next snapshot); the ↻ badge ticks.
+- **Manual:** `memory-over-time` · `live-limit`.
+
+**Executable detail**
+
+- **Chat:**
+  1. Lucía: _"Lo de las 14:52 ya pasó. Lo que me preocupa es esta noche, que hay más tráfico."_
+  2. Lucía: _"Medí cómo viene recos ahora."_
+- **Question** (Lucía) _"¿Va a volver a pasar?"_ — options offered once the user has _measured over time_ (two snapshots at least 30 s apart, after the trigger).
+
+  | Option                                       | Lucía's reply                                                                                                                                                                                                                                                                                          |
+  | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+  | **Sí: recos sigue creciendo, y no para** ✅  | _"Eso. Una foto engaña; dos, no. Unos 20 MB por minuto: a la noche, con el pico, llena el server de nuevo."_ (Variant if _recos capped_ already holds: _"Eso. Una foto engaña; dos, no. Sigue creciendo: con el techo que ya tiene, se va a morir contra él cada tanto, pero no se lleva el server."_) |
+  | No: usa unos <N> MB, es poco al lado de 8 GB | _"Es poco **ahora**. Mirá las dos fotos: ¿cuánto cambió entre una y otra?"_                                                                                                                                                                                                                            |
+  | No: tiene un límite de `7.765GiB`            | _"Ese es el total del server: es lo que muestra LIMIT cuando no hay límite. Como la base."_                                                                                                                                                                                                            |
+  | Sí, por la base: es la que más memoria usa   | _"Mirá MEM USAGE: la base está quieta en unos 385. El que se mueve es otro."_                                                                                                                                                                                                                          |
+
+  `<N>` is computed: recos's MEM USAGE in the user's **last** snapshot, in MiB, rounded to the nearest 10 (Lucía and the options say "MB" as people do; the Manual says it). On the canonical path it reads about 850 to 1,000.
+
+- **After the correct answer** (by state at that moment; D177):
+  - **recos not capped, using more than 512 MiB** (the canonical path; the model's usage, not the last snapshot):
+    1. Lucía: _"Ponele uno ya, sin recrearlo: 512 MB, como el worker. Ojo: ya usa más que eso, así que el kernel lo va a matar en el acto y Docker lo levanta vacío y con techo. Un segundo sin recomendaciones; prefiero eso a esta noche."_
+    2. Lucía: _"El archivo lo preparo yo, con un techo para cada servicio, con calma. Y le aviso a Nico."_ (Nico is mentioned, not present yet.)
+  - **recos not capped, using 512 MiB or less** (the user emptied it with `restart` in this mission): line 1 is _"Ponele uno ya, sin recrearlo: 512 MB, como el worker."_; line 2 as above.
+  - **recos already capped** (an `update` between 256 MiB and 1 GiB done before the answer, in M9.1, M9.2 or here): Lucía: _"Y ya le pusiste techo: te adelantaste 😉 <limit> MB, en caliente. El archivo lo preparo yo, con calma. Y le aviso a Nico."_ → the closing at once (its variant follows what that update did).
+  - A limit outside 256 MiB–1 GiB already in place does not count as capped: the first two branches run as written (a second `update` replaces the limit).
+- **Terminal outputs:**
+  - `docker update --memory 512m --memory-swap 512m lumen-recos` → `lumen-recos`, exit 0 (reference 52's shape). The kernel applies the limit at once: recos's usage is above it, so it is OOM-killed within the same second (`Exited (137)`, `OOMKilled` true for an instant, the **update-triggered** cgroup OOM block in the kernel log, invoker `runc`) and the policy restarts it after 100 ms: `Up Less than a second`, `RestartCount` 2, `HostConfig.Memory` `536870912`, `HostConfig.MemorySwap` `536870912` (⚠️ the CLI output, the order of events and whether the CLI waits, C9-06). Canonical time for the Playground and the end-of-act state: **15:31:04** (D186).
+  - `docker update -m 512m lumen-recos` (memory alone) on a container with no limit: ⚠️ C9-06 decides between the Act 3 conflict error (`… Memory limit should be smaller than already set memoryswap limit, update the memoryswap at the same time`, exit 1, if the daemon compares against `MemorySwap` `0`) and success with a `MemorySwap` the capture shows. Until then the simulator answers the conflict error, and the hints always pass both flags (Act 3's `docker-update` entry: "hay que pedir los dos juntos").
+  - Afterwards, recos runs at 41.6 MiB and grows again; it reaches 512 MiB about 21 minutes after each start and dies there (the **natural** cgroup OOM block, invoker `node`; `RestartCount` + 1, the restart after 100 ms because it ran more than 10 s). `docker stats` shows `… / 512MiB`.
+- **Closing** (depends on the path; sent once _recos capped_ holds after the question was answered):
+  - **It died at once** (the canonical path): _"¿Viste? Murió en el acto, como dijimos, contra su techo (`Memory cgroup out of memory` en el log del kernel), y nadie más se enteró. Docker ya lo levantó, vacío y con los <limit>."_
+  - **It did not** (emptied first, or a limit above its usage): _"Listo. Cuando llegue a ese techo, el kernel lo mata a él solo y Docker lo levanta. Si le hubiéramos puesto menos de lo que ya usaba, lo mataba en el acto: el techo se aplica en el momento."_
+  - Then, either way: _"Y ojo: ese techo vive en este contenedor. En el próximo `up -d` que lo recree, chau techo 😉 Ahora va al archivo."_ → M9.4.
+- **Hints:**
+  1. _"Una foto de cuánto usa cada contenedor dice cuánto, no hacia dónde va. Sacá más de una, separadas un rato. Y para el techo: hay un comando que cambia la memoria de un contenedor sin recrearlo."_
+  2. _"`docker stats --no-stream`, esperá un minuto y otra vez: compará la memoria de recos. El techo: `docker update --memory 512m --memory-swap 512m lumen-recos`."_
+  3. _"Entre dos `docker stats --no-stream` separados por un minuto, recos sube unos 22 MB, y su LIMIT (`7.765GiB`) es el total del server: sigue creciendo hasta llenarlo, como a la tarde. Respuesta: «Sí: recos sigue creciendo, y no para». Después, `docker update --memory 512m --memory-swap 512m lumen-recos`: como ya usa más de 512, el kernel lo mata en el acto y Docker lo levanta con el techo puesto, como avisó Lucía."_
+- **Reactions:**
+  - **Emptied it:** `docker restart lumen-recos` (from this mission on; before, guard 6). Lucía: _"Lo vaciaste: arranca de cero y ganamos unas horas. Pero sin techo, vuelve a crecer igual."_ Once.
+  - **Too low, below its start** (D182): an update below recos's start size (under 42 MiB; above the daemon's 6 MB minimum) succeeded: recos dies at once and in every attempt, in a loop with Act 3's backoff, and the API's product pages fail. Lucía: _"No llega ni a arrancar: queda en loop y cada página de producto da error. Dale 512."_ Once; _recos capped_ is not met. A new `update` applies to the `Restarting` container and the next attempt starts with it.
+  - **Too low:** an update from 42 MiB to below 256 MiB succeeded. Lucía: _"Muy finito: así se va a morir cada pocos minutos, como el worker en su loop. Probá 512."_ Once; _recos capped_ is not met.
+  - **Too high:** an update above 1 GiB. Lucía: _"Con eso protege poco: sigue pudiendo comerse buena parte del server. 512, como el worker."_ Once.
+  - **Recreated instead:** `docker compose up -d --force-recreate recos` (or `up -d` with recos's configuration unchanged: nothing happens). Lucía: _"Recrearlo lo arma con lo que dice el archivo, y el archivo todavía no tiene techo para recos. Para hoy, en caliente: `update`."_ Once.
+  - **One snapshot only:** the user answered nothing yet and ran one `docker stats` 60 s ago without a second. No line (the guide text and hint 1 cover it).
+  - Act-wide ones.
+- **Manual:** `memory-over-time` — _"Una foto no alcanza: medir la memoria"_ · `live-limit` — _"Un techo en caliente: `docker update --memory`"_.
+
+### M9.4 — "Un techo para cada uno"
+
+- **Type:** repair + answer.
+- **Trigger:** M9.3's closing; Lucía edits `compose.yaml` (world effect, mtime).
+- **Goal:** every service runs with the memory limit the file gives it, and the user knows what a limit changes the next time something leaks.
+- **Guide text** (Primer Día, Misión tab): _"Ayudala a Lucía con los techos, aplicalos a todos los servicios y mirá cómo quedaron."_
+- **New concepts:** `mem_limit` for every service, sized from what each uses with margin and with the sum below the server's RAM (the user sizes one: the database); with limits, a leak becomes a local OOM instead of a server-wide one (already lived in M9.3; said again in the closing and the Manual).
+- **Expected path:** `docker stats --no-stream` (the database's MEM USAGE) → question («1g») → Lucía's edit → (optional `grep mem_limit compose.yaml` or `docker compose config`) → `docker compose up -d` from `/srv/lumen` → `docker stats --no-stream` (every row with its LIMIT).
+- **Alternative paths:** `docker stats --no-stream lumen-db` or a `--format` with `.Name` and `.MemUsage` for the question; `docker compose up -d web api worker recos db redis` (leaves `migrations` as it was: accepted); `docker compose up -d --wait` (fails on `lumen-migrations` as in Act 5, after recreating everything: the state still counts; Act 5's reaction); `docker inspect -f '{{.HostConfig.Memory}}' <c>` per container instead of `stats` (accepted for the final gate). Lumen's deploy command `up -d --wait api worker` recreates `api`, `recos`, `db`, `redis` (dependencies with a changed configuration) and leaves `web` without its limit: reaction.
+- **Validation:** the question answered; _limits applied_; a `docker stats --no-stream` (or an inspect of each) after the recreation that showed the new limits.
+- **Map:** the recreations (Act 2's animation; the store blips while the database restarts); each recreated bar empties and gets its limit mark from the next `docker stats` (D179); then the gauge's _"techos: 3.1 GB"_ line.
+- **Manual:** `limits-for-all`; `node-memory` (from Nico's line in the closing).
+
+**Executable detail**
+
+- **Chat** (at the trigger):
+  1. Lucía: _"El archivo lo preparo yo: un techo para cada servicio, con lo que usa cada uno y margen. La suma tiene que entrar holgada en los 8 GB del server."_
+  2. Lucía: _"La API, el worker, recos y web los tengo. Me falta la base."_
+- **Question** (Lucía) _"¿Cuánto le damos a la base?"_ — options offered once the user's output, after the trigger, showed `lumen-db`'s row in a `docker stats` (any form with its MEM USAGE; D178).
+- **Disabled text:** _"Vas a poder responder cuando hayas visto cuánto usa la base."_
+
+  | Option                      | Lucía's reply                                                                                                                                                                                           |
+  | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | `256m`                      | _"La base ya usa unos 385 MB: con 256 el kernel la mata apenas se cargue, una y otra vez. Y una base que muere a mitad de una escritura es lo último que queremos."_                                    |
+  | **`1g`** ✅                 | _"Eso: más del doble de lo que usa, para los picos de la noche, y arriba de lo que MySQL se permite solo. Sumada a los demás da 3.1 GB: entra holgada en los 8 del server. Ya lo pongo en el archivo."_ |
+  | `6g`                        | _"Morir no se muere, pero sumada a los demás pasamos los 8 GB del server. Si la base se desboca, estamos como hoy: la suma de los techos tiene que entrar."_                                            |
+  | Ninguno: la base no se toca | _"Hoy la que creció fue recos, pero sin techo cualquiera se puede llevar el server puesto. La base también lleva el suyo."_                                                                             |
+
+- **Lucía's edit** (world effect right after the correct answer; a `mem_limit:` line in each service, after `restart:` or where the file has its resource lines; the worker's is unchanged):
+
+  ```yaml
+  # Techos de memoria: lo que usa cada uno en su pico, con margen.
+  # La suma (3.1 GB) entra holgada en los 8 GB de prod-01.
+  web:
+    mem_limit: 128m
+  api:
+    mem_limit: 512m
+  worker:
+    mem_limit: 512m
+  migrations:
+    mem_limit: 256m
+  recos:
+    mem_limit: 512m
+  redis:
+    mem_limit: 256m
+  db:
+    mem_limit: 1g
+  ```
+
+  (The comment goes above `services:`; the snippet shows each service's new line only.) The sum is 3,200 MiB. MySQL's limit is well above its default 128 MB buffer pool plus connections; Redis's `maxmemory` stays at its default (no limit inside Redis; the `limits-for-all` entry mentions it).
+
+- **Chat** (after the edit):
+  1. Lucía: _"Listo el `compose.yaml`: un `mem_limit` en cada servicio. La suma da 3.1 GB, lejos de los 8 del server."_
+  2. Lucía: _"Aplicalo. Se recrea también la base, así que son unos segundos sin compras: ya le avisé a Caro."_ (Golden rule 2.)
+- **Terminal outputs:**
+  - `docker compose up -d` (plain lines; TTY progress as Act 2): `lumen-db`, `lumen-redis`, `lumen-recos`, `lumen-web`, `lumen-api` and `lumen-migrations` `Recreate` → `Recreated` → `Starting` → `Started`; `lumen-worker` `Running` (its configuration did not change); `lumen-migrations` runs `No pending migrations` and exits 0, now on `3d8f0a6` (its resolved image had changed since Wednesday too). About 12 s, most of it MySQL's clean shutdown and start (Act 7's figure). ⚠️ C9-10: the order, and whether Compose restarts dependents (`worker`, `api`) when a dependency (`redis`, `db`) is recreated.
+  - While MySQL restarts, the API logs `ERROR [Database] …` reconnect lines (Act 6's behavior) and checkouts in those seconds fail with Act 2's message; nobody complains (Caro was warned), and the "store is down" reaction cannot fire (the store never stays down 30 s).
+  - `docker inspect -f '{{.HostConfig.Memory}} {{.HostConfig.MemorySwap}}' <c>`: `lumen-web` `134217728 268435456`; `lumen-api`, `lumen-worker`, `lumen-recos` `536870912 1073741824`; `lumen-redis`, `lumen-migrations` `268435456 536870912`; `lumen-db` `1073741824 2147483648` (Compose's `mem_limit` alone doubles the swap allowance, act3-19).
+  - `docker stats --no-stream` after (canonical, a minute after the recreation; recos still runs `8a4c1f9`, so it has grown one minute's worth): `lumen-recos   …   64.0MiB / 512MiB   12.50%`, `lumen-api   118.9MiB / 512MiB`, `lumen-worker   64.3MiB / 512MiB`, `lumen-web   6.211MiB / 128MiB`, `lumen-redis   9.832MiB / 256MiB`, `lumen-db   371.2MiB / 1GiB` (MySQL freshly started; it climbs back to about 385 within minutes). Docker prints a 1 GiB limit as `1GiB`.
+  - The recreated recos still runs `8a4c1f9`: it grows again and dies against 512 MiB about 21 minutes after this recreation (a local burst, the act-wide "local OOM, seen" reaction if the user sees it).
+- **Closing** (once _limits applied_ holds and the user saw the limits: a `docker stats` after the recreation with the new LIMITs, or inspects of the containers):
+  1. Lucía: _"Contenido 👌 Ahora, si algo se desboca, se queda sin memoria él, contra su techo: muere solo, Docker lo levanta y el resto ni se entera. El techo no arregla la pérdida de memoria: la encierra. Lo que falta es de Nico."_
+  2. Nico (his conversation, a few seconds later): _"Lucía me pasó lo de recos 🙈 Ya lo encontré: es mi caché. Cada entrada guarda una copia del catálogo entero, unos 300 KB, y nunca borro ninguna."_ (Variant if the user read `server.js`: _"Y veo que ya lo leíste 🙈"_ appended.)
+  3. Nico: _"Lo que no entendía es por qué Node no se cayó antes, si el heap tiene tope. Las copias son Buffers, y los Buffers viven fuera del heap: el tope nunca saltó. Ya lo arreglo."_ (The `node-memory` entry becomes available at this line, as Act 4's `docker-build` did, and counts as unlocked at the mission's close; D181.) → the challenge.
+- **Hints:**
+  1. _"Para decidir un techo, primero mirá cuánto usa. Después, Lucía cambia el `compose.yaml`: ¿cómo se aplica un cambio del archivo, y a cuáles servicios les llega?"_
+  2. _"`docker stats --no-stream`: la base usa unos 385 MB. Un techo con margen, y que la suma entre en el server. Después, desde `/srv/lumen`: `docker compose up -d`, y otra vez `docker stats --no-stream`: la columna LIMIT."_
+  3. _"Respuesta: «`1g`» (más del doble de sus 385 MB, y la suma da 3.1 GB en 8). Después `docker compose up -d` recrea cada servicio cuyo `mem_limit` cambió (todos menos el worker, que ya tenía 512), base incluida: unos segundos sin compras. En `docker stats --no-stream`, cada fila tiene ahora su techo en LIMIT, y ninguno dice `7.765GiB`."_
+- **Reactions:**
+  - **Applied before the edit:** `docker compose up -d` before Lucía's edit: nothing changes (`Running` everywhere, recos keeps its `update` limit since its configuration did not change). No line; hint 1 covers the order.
+  - **Only the deploy's services:** `docker compose up -d --wait api worker` (or any named `up -d`) left a long-running service without its limit (normally `web`). Lucía: _"Falta `<servicio>`: a ese no le llegó. Con un `up -d` sin nombres, Compose aplica el archivo entero."_ Once.
+  - **Restarted instead:** `docker restart` or `compose restart` after the edit. Lucía: _"Reiniciar no le cambia la configuración, ya lo sabés: la memoria se fija al crear el contenedor."_ Once.
+  - **Changed by hand after the file** (D182): after the recreation and before the closing, a `docker update` changed the memory of a container so that it no longer matches the file (_limits applied_ breaks; a plain `up -d` does not fix it, because Compose does not see `update`'s changes). Lucía: _"Ese techo lo cambiaste a mano: ahora el contenedor no dice lo mismo que el archivo. Volvelo a lo del archivo, o recrealo."_ Once.
+  - Act-wide ones; guards 1, 3 and 4.
+- **Manual:** `limits-for-all` — _"Un techo para cada servicio"_ · `node-memory` — _"Node: el heap tiene tope, los Buffers no"_ (from Nico's line 3).
+
+### Act 9 challenge — "Que deje de crecer" _(unguided)_
+
+- **Type:** challenge.
+- **Trigger:** M9.4's closing; Nico has found the bug and pushed the fix.
+- **Goal:** recos runs Nico's fix, built with its commit and deployed with its limit, and two measurements show it no longer grows; Nico's question about the limit answered.
+- **Guide text** (Primer Día, Misión tab): _"Que recos corra el arreglo de Nico, y comprobá que ya no crece."_
+- **World effects at the trigger:** Nico pushes **`f2d7a60`** `recos: caché acotada (500 entradas) y sin copiar el catálogo` (Nico, the push's moment minus 2 min, D153; touches `recos/server.js` only). Lucía edits recos's image line in `compose.yaml` to `image: lumen-recos:f2d7a60` (mtime), **before** the image exists, as she would when preparing a deploy.
+- **Validation:** an image _built from `f2d7a60`_ tagged `lumen-recos:f2d7a60`; _recos fixed_; _measured over time_ with two snapshots at least 30 s apart, both after the fixed recos started; _no death since the deploy_ (a kernel-log read or the new recos's `RestartCount` after it started: this act's own skill, recalled, D181); both questions answered.
+- **Map:** as in the act, **no captions**. (recos's bar settles: the picture of the fix.)
+
+**Executable detail**
+
+- **Chat** (nothing in it is new: the Buffers line moved to M9.4's closing, D181):
+  1. Nico (his conversation): _"Ya subí el arreglo 🙏 Con la v2.2 la API manda el carrito, así que casi cada pedido era una clave nueva. Ahora es una caché de 500 entradas, que borra las más viejas, y sin copias del catálogo."_
+  2. Lucía: _"Ya puse `f2d7a60` en el `compose.yaml`. Construila y deployala vos, y confirmame que ya no crece."_
+  3. Lucía: _"Y confirmame que no se murió desde el deploy."_
+- **`server.js` at `f2d7a60`** (the parts that change; `cat` shows it):
+
+  ```js
+  // Caché de respuestas, acotada: guarda las 500 más recientes (un Map recuerda el orden).
+  const MAX = 500;
+  const cache = new Map();
+
+  function remember(key, body) {
+    cache.delete(key);
+    cache.set(key, body);
+    if (cache.size > MAX) cache.delete(cache.keys().next().value);
+  }
+
+  // En cada refresh del catálogo, `cache.clear()`: nada de copias para saber si quedó viejo.
+  ```
+
+  The `/recs` handler stores only the response body (`remember(key, Buffer.from(…))`, about 100 bytes each). Memory: 41.6 MiB at start, **44.8 MiB** from 30 s on, steady (D167).
+
+- **The route** (nothing of it is told to the user):
+  - `cd /srv/build/lumen && git pull` → fast-forward `8a4c1f9..f2d7a60`, ` recos/server.js | <n> ++++----` (D153's format).
+  - `cd recos && docker build -t lumen-recos:f2d7a60 .` → BuildKit (Act 4's format): `FROM` resolved, `WORKDIR /app` `CACHED`, `COPY package.json server.js ./` new (the file changed), the config steps; about 2 s. ⚠️ the first build of recos by the user: pending P9-8.
+  - `cd /srv/lumen && docker compose up -d recos` (or `up -d --wait recos`, or the deploy command `up -d --wait api worker`, which recreates recos as a changed dependency) → `Container lumen-recos Recreate` … `Started`. The old recos exits 0 on SIGTERM within a second (D185), so the recreation takes about 1 s, not Docker's 10 s timeout. The API's product pages fail for about a second (Act 7's error page if the user is on one).
+  - `docker stats --no-stream` twice, half a minute or more apart: recos `44.8MiB / 512MiB` (the first may read about 41.6 if taken in its first 30 s); the change stays under 5 MiB.
+  - The death check: `sudo journalctl -k | grep -i oom` (or `dmesg -T`, `kern.log`) shows only lines from before the deploy (14:52:31 and, on the canonical path, 15:31:04); or `docker inspect -f '{{.RestartCount}}' lumen-recos` → `0`.
+- **Question 1** (Lucía) _"¿Cómo quedó recos?"_ — options offered once _recos fixed_ holds, the user _measured over time_ (30 s) after it started, and _no death since the deploy_ holds. The correct option is computed from the two snapshots: a change under 5 MiB → the first row; more → «Sí: sigue subiendo» (only possible if recos is not on the fix, which _recos fixed_ prevents; kept for honesty).
+
+  | Option                                                      | Reply when correct / wrong                                                                                   |
+  | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+  | **Quieta, en unos 45 MB, y no se murió desde el deploy** ✅ | Correct: _"Anotado 👌 Quieta, entera, y con techo por si acaso."_ Wrong: _"Compará las dos fotos de nuevo."_ |
+  | Sí: sigue subiendo                                          | _"¿Seguro? Compará las dos fotos."_                                                                          |
+  | No crece porque ahora tiene techo                           | _"El techo no frena a nadie: lo mata al llegar. ¿Se mueve o no?"_                                            |
+  | No crece, pero el kernel lo mató a las <hh:mm>              | _"Esa es de antes del deploy: el recos de ahora arrancó a las <start>. Mirá lo que vino después."_           |
+
+  `<hh:mm>` is the time of the **last** OOM of recos in the kernel log (global or cgroup; on the canonical path 15:31; at least 14:52, which always exists); `<start>` is the fixed recos's start, `hh:mm`. Both are past facts the user's outputs show (the act's convention on fixed past times).
+
+- **Question 2** (Nico) _"Ahora que está arreglado, ¿le saco el `mem_limit` a recos?"_ — sent after question 1's correct answer; options at once.
+
+  | Option                                                             | Reply                                                                                                                     |
+  | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
+  | **No: con techo, un error así mata solo a recos, no al server** ✅ | Nico: _"Tiene sentido: la próxima caché que me mande, que se la coma él 😅"_                                              |
+  | Sí: ya no pierde memoria                                           | Lucía: _"Hoy no. ¿Y el próximo bug? El techo no es por este error, es por el siguiente."_                                 |
+  | Sí: total, el kernel mata igual al más grande                      | Lucía: _"Eso es justamente lo que pasa **sin** techo: elige él, y puede tocarle a la base."_                              |
+  | No: sin techo, Node no sabe cuánto heap usar                       | Lucía: _"Sin techo, Node usa su tope de siempre. El techo no es para Node: es para que nadie se lleve el server puesto."_ |
+
+  Wrong answers follow Act 3's challenge mechanics: a short reply without the answer, and the question's conceptual hint shows in Primer Día: Q1 _"Dos fotos, un rato entre una y otra: ¿cambió la memoria de recos? ¿Y cuándo arrancó el recos de ahora?"_; Q2 _"Pensá qué pasó a la tarde, cuando recos no tenía techo."_
+
+- **Hints** (task-level, D163):
+  1. _"Cuatro cosas: la imagen nueva de recos con su commit, que corra en prod, medir que no crezca, y confirmar que no se murió."_
+  2. _"El arreglo está en el repo: traelo, y construí desde la carpeta de recos con el commit en el tag. El tag ya está en el `compose.yaml`. Para medir, dos fotos separadas un rato. Si se murió, lo sabe el kernel, y Docker lo cuenta."_
+  3. _"`git pull` en `/srv/build/lumen`, `docker build -t lumen-recos:f2d7a60 .` en `/srv/build/lumen/recos`, `docker compose up -d recos` desde `/srv/lumen`, dos `docker stats --no-stream` con medio minuto en el medio, y `sudo journalctl -k | grep -i oom` (o su `RestartCount`)."_
+- **Reactions** (short, no commands):
+  - **Deploy before the image:** `docker compose up -d` (any form that includes recos) before `lumen-recos:f2d7a60` exists: Compose tries to pull it from Docker Hub and fails (⚠️ the exact lines, C9-15: a `recos Pulling` / `recos Error pull access denied for lumen-recos, repository does not exist or may require 'docker login'` pair and `Error response from daemon: …`, exit 1); recos keeps running the old container. Lucía: _"Primero la imagen 😉 Acá no hay registry: se construye en prod-01."_ Once.
+  - **Built in the wrong folder:** a build from `/srv/build/lumen/api` tagged `lumen-recos:…` (Act 4's wrong-folder reaction, recos variant): _"Esa es la carpeta de la API 🙂 recos está en `recos/`."_ Once. **Built without a tag**, **with `latest`:** Act 8's short forms.
+  - **Built before pulling:** an image tagged `lumen-recos:f2d7a60` built while `HEAD` is `8a4c1f9`: guard 5 of Act 4 (a commit tag on the wrong image), Lucía's text.
+  - **Took the limit off** (Compose cannot, the file is Lucía's; `docker update` with a larger value is guard-free): any update on recos above 1 GiB in the challenge: _"¿Y el techo? 😉"_ Once.
+  - Act-wide ones.
+- **Closing:** Nico: _"¡Gracias! 🙏 Y perdón por la tarde."_ Lucía: _"Nada que perdonar: lo encontramos, lo encerramos y lo arreglaste. En ese orden."_
+
+**End-of-act state** (canonical, for the Playground after Act 9): `compose.yaml` with every `mem_limit` (M9.4) and `image: lumen-recos:f2d7a60`; every service but the worker recreated at about 15:42 (M9.4; the worker kept its 512 MiB from Act 3) and recos again at about 15:50 on `f2d7a60` (44.8 MiB / 512 MiB, `RestartCount` 0); `lumen-migrations` `Exited (0)` on `3d8f0a6`; images: Act 8's end plus `lumen-recos:8a4c1f9` and `lumen-recos:f2d7a60`; the clone at `f2d7a60`; the kernel log as pinned in the snapshot (D186: the 14:52:31 global OOM and one update-triggered cgroup OOM of recos at 15:31:04, nothing after); Wiki W1–W17.
+
+**Act close: the Wiki update**
+
+Same mechanics as Acts 3, 5, 6 and 8 (D151's row placement). **Guide text:** _"Ayudala a Lucía a sumar a la wiki lo de hoy."_
+
+- **Chat:**
+  1. Lucía: _"Sí, ya sé que ayer dije que era la última wiki de la semana 😅 Una más."_
+  2. Lucía: _"Los techos los anoto yo."_ (W17 applied.) _"El runbook, vos."_
+- **W17** (Lucía) — a new last bullet in "Convenciones": `- **Memoria:** todo servicio lleva \`mem_limit\` en el \`compose.yaml\`: lo que usa en su pico, con margen. La suma de los techos tiene que entrar holgada en la memoria del server (prod-01: 8 GB).`
+- **W16** _"En el runbook: la tienda se arrastra, o un contenedor se reinició solo. ¿Qué anotamos?"_
+
+  | Option                                                                                      | Lucía's reply                                                   |
+  | ------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+  | Reiniciar el server: vacía la memoria                                                       | _"Y esconde el problema hasta la próxima."_                     |
+  | **Medir la memoria (`free -h`, `docker stats` más de una vez) y leer el log del kernel** ✅ | _"Eso. Docker se olvida; el kernel, no."_                       |
+  | Subirle la memoria al que se reinició                                                       | _"Si pierde memoria, solo tarda más en morir. Primero, medir."_ |
+
+  Wiki change: a new runbook row (at the table's end): `| La tienda se arrastra, o un contenedor se reinició solo | Medí: \`free -h\` y \`docker stats --no-stream\` dos veces, un rato entre una y otra: ¿alguien crece sin parar? Si algo murió, el log del kernel dice quién y por qué: \`sudo journalctl -k \| grep -i oom\` (\`Out of memory\`: el server entero; \`Memory cgroup out of memory\`: el techo del contenedor). Para contener: techo en caliente con \`docker update --memory … --memory-swap …\`, y después en el \`compose.yaml\`. |`
+
+- **Not changed:** "Lo que todavía no tenemos" keeps its bullets; Lucía: _"Y alertas de memoria: a la lista 😅"_
+- **Closing lines** (Lucía):
+  1. _"Hace diez días mirabas `docker ps` por primera vez. Hoy bajaste hasta el kernel para entender por qué se cayó un contenedor 🙌"_
+  2. _"Y prod-01 ya no depende de que nadie se desboque. Por hoy, listo: andá a descansar 😄"_
+- **Primer Día** (outside the story): _"Acto 9 completo · Sin techo"_, _"Lo que aprendiste"_, and the line _"Terminaste «Primer día en Lumen»."_ (moved here from Act 8's card). Buttons _"Repasar el Manual"_, _"Ir al Playground"_ and _"Volver al catálogo"_.
+
+**Unlocked concepts (Act 9):** `no-limit`, `kernel-log`, `global-oom`, `memory-over-time`, `live-limit`, `limits-for-all`, `node-memory`.
+**Estimated length** (novice): intro and messages 1 min; M9.1 about 4 (`ps`, `logs`, `inspect`, two questions); M9.2 about 6 (the `sudo` stumble, reading the block, `free -h`, two questions); M9.3 about 4 (two snapshots 30 s to a minute apart, Lucía's warning, the update, the burst); M9.4 about 5 (`stats`, the sizing question, `up -d` of about 12 s, `stats` again); challenge about 5 (pull, a 2 s build, deploy, 30 s between snapshots, the kernel log or `RestartCount`, two questions); Wiki close 2. **Total 25 to 27 minutes** (D187). Already applied: the challenge's wait is 30 s, like M9.3's. M9.2's question 2 is no longer a trim candidate (it now carries `free -h`, D180). Trims left if the playtest runs long: W16 is applied by Lucía; M9.1's question 1 becomes Lucía's statement (question 2 stays).
+
+### The Playground after Act 9
+
+A fourth milestone of D126 (D175, open question Q9-3). Same rules as the others: no missions, hints, reactions or guards; the Map fully revealed; every Manual entry; "Reiniciar el servidor" and "Salir del Playground".
+
+- **Initial state:** Act 9's canonical end, pinned at **Thursday 18 December, 16:30:00**, on both hosts. Nobody runs anything on its own; the store's traffic continues (and recos on `f2d7a60` stays at 44.8 MiB).
+- **Primer Día strip:** _"Playground: prod-01 y staging-01, como quedaron al final del Acto 9, con un techo en cada servicio. Probá lo que quieras: acá nada llega a los clientes. «Reiniciar el servidor» los deja como al final del Acto 9."_
+- **Ideas strip:** _"Ideas para probar: `docker update --memory 100m --memory-swap 100m lumen-api` y después `sudo journalctl -k | grep -i oom` · `docker update --memory 40m --memory-swap 40m lumen-recos` · `free -h` antes y después de un `docker compose down`"_.
+- **What the ideas do in the world:** `update` to 100 MiB on the API (about 120 to 125 MiB) kills it at once (the update-triggered block, invoker `runc`); the policy brings it back, capped, and it dies again during start-up as it passes 100 MiB (the natural block, invoker `node`): a loop with Act 3's backoff, and the store's API down until the user raises the limit or resets (the Playground has no complaints); the kernel log shows each `Memory cgroup out of memory` block. 40 MiB on recos (41.6 MiB at start) loops the same way. `down` stops every container (each Node service exits at once on SIGTERM, D185); the next `free -h` shows `used` down by about **0.6 GiB** (the containers add up to about 635 MiB) and the Map's gauge, at that `free`, loses its container segments.
+- **Reset confirmation:** _"¿Volver al estado del final del Acto 9? Se pierde lo que hiciste en el Playground."_
+
+#### Technical notes (Act 9)
+
+- **No limit is the default** and an unlimited container's `docker stats` LIMIT is the host's RAM (Docker docs, Resource constraints; block R's `7.765GiB`; research 9.1, 9.4, High).
+- **The global OOM killer** scores by resident memory plus swap entries plus page tables, adjusted by `oom_score_adj`; containers run at 0, dockerd at `-500` and containerd at `-999` from their systemd units (research 9.1, High). With every container at 0, the victim is the biggest process: recos's, honestly (D167).
+- **The invoker** (`<comm> invoked oom-killer`) is whoever allocated when reclaim failed, not the victim nor the culprit (research 9.1, High, from the source). `<comm>` is the **thread's** name, so a MySQL 8.0.27+ thread prints `connection` while its process row says `mysqld` (⚠️ C9-03). For a kill caused by lowering a limit, the writer of `memory.max` (`runc`, with the shim's `oom_score_adj`, about `-998`) is the invoker, with `GFP_KERNEL` (⚠️ C9-06).
+- **`free`** (procps-ng 4.0.4 on Ubuntu 24.04): `used` = total − available; `free` = `MemFree`; the three columns do not add up to total (D183; ⚠️ C9-01).
+- **Stopping recos:** Node as PID 1 has no default action for SIGTERM; without a handler, `docker stop` and every recreation would wait Docker's 10 s and end in SIGKILL (137). recos has had a SIGTERM handler since `a41c6d2` (D185; ⚠️ C9-17).
+- **Global vs cgroup OOM lines** (`CONSTRAINT_NONE`/`global_oom`/`Out of memory` vs `CONSTRAINT_MEMCG`/`oom_memcg=`/`Memory cgroup out of memory`): research 9.2, High for the format from the 6.8 source; ⚠️ the full real text on Ubuntu 24.04, C9-03 and C9-14.
+- **What Docker keeps:** `OOMKilled` is probably set on cgroup v2 for a global kill too (research 9.3, Medium); the act never depends on it, because the policy restart clears it (Act 3's captures act3-08 and reference 49) and the snapshot starts after that. The evidence is `RestartCount`, STATUS, the cut log and the kernel log.
+- **`docker update --memory` below usage** on cgroup v2: the write does not fail; the kernel reclaims, fails and OOM-kills inside the cgroup (research 9.5, Medium-High from the source; ⚠️ C9-06 for the CLI output, the timing and the swap rule on an unlimited container).
+- **Thrashing** before a global OOM on a host without swap (page cache reclaimed, file-backed pages re-read, everything slow): research 9.1, Medium-High; told and summarized in the simulator (latencies, timeouts), never simulated per page.
+- **Node's heap cap and `Buffer`s:** Node ≥ 20.3 sizes its heap from the cgroup limit (or host RAM) through libuv; `Buffer`/`ArrayBuffer` memory is outside the old-space limit; a pure heap leak would end in `FATAL ERROR: … JavaScript heap out of memory`, with no kernel OOM (research 9.6, High for the APIs, Medium for the measured sizes: ⚠️ C9-09, C9-12). The exit code of that abort when node is PID 1 is not settled (134 is the usual SIGABRT code, 139 or 132 are possible): the script never states it until C9-12 captures it. On a host like prod-01 with no container limit, V8's default heap cap is about 2 GB (about 4 GB on hosts with 16 GB or more).
+- **`journalctl`** opens a pager on a terminal; the simulator prints directly (simplification, said in `kernel-log`). Without privileges, a user outside `adm`/`systemd-journal` sees only their own messages, with systemd's notice on stderr (⚠️ C9-07). `sudo journalctl` without `-k` shows the whole journal; the simulator renders the kernel lines plus, at each OOM kill of a container, systemd's line for its scope (⚠️ C9-18); other units' messages are not simulated.
+- **`kern.log`** on 24.04 is written by rsyslog with an RFC 3339 prefix and no `[seconds]` stamp; `syslog:adm 640` (⚠️ C9-07).
+- **`State.FinishedAt`** survives the policy restart (only `OOMKilled`, `ExitCode` and `Error` are reset), so the ficha says when recos last died, not why (⚠️ C9-04).
+- **Simplifications:** recos's growth is linear (traffic is not); the page cache is a constant 1.1 GiB through the act; the kernel log keeps only the lines the act needs, with the call trace and the per-zone `Mem-Info` reduced to their header lines (said in `kernel-log`); no PSI (`/proc/pressure/memory`), no `memory.events`, no host `top`/`ps`; `docker events` stays "todavía no está disponible" (it would show the `oom` and `die` events; the Manual says so).
+
+#### Capture plan (Act 9)
+
+All on an Ubuntu 24.04 VM with 8 GB, no swap, docker-ce 29.10 (containerd store, cgroup v2, systemd driver), Compose 5.8 (D145's rule).
+
+| #     | What                                                                                                                                                                                                                                                                                                                       | Status                         |
+| ----- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
+| C9-01 | `free`, `free -h`, `free -m` idle and near the edge (procps-ng 4.0.4: `used` = total − available, D183)                                                                                                                                                                                                                    | ⚠️ Pending                     |
+| C9-02 | `docker stats --no-stream` with an unlimited container climbing; `--format "table {{.Name}}\t{{.MemUsage}}\t{{.MemPerc}}\t{{.CPUPerc}}"` headers                                                                                                                                                                           | ⚠️ Pending (format known)      |
+| C9-03 | A full global-OOM block in `journalctl -k` and `dmesg -T`: invoker a MySQL 8.0 thread (expected `connection`, the thread's comm, while `Tasks state` says `mysqld`), victim a container's `node`; `cpuset=`; the `Tasks state` header on 6.8                                                                               | ⚠️ Pending                     |
+| C9-04 | `docker inspect` of the victim right after the kill (if catchable) and after the policy restart: `OOMKilled`, `ExitCode`, `RestartCount`, `State.FinishedAt` (expected to survive the restart)                                                                                                                             | ⚠️ Pending                     |
+| C9-05 | `docker events --filter event=oom` (for the Manual only; not simulated)                                                                                                                                                                                                                                                    | ⚠️ Pending (optional)          |
+| C9-06 | `docker update --memory X --memory-swap X` below usage on a running unlimited Node container: CLI output, exit code, state, kernel block and its invoker (expected `runc`, `GFP_KERNEL`, `oom_score_adj` about `-998`, `cpuset=` runc's), `memory: usage` above the limit, `failcnt`; `-m` alone on an unlimited container | ⚠️ Pending                     |
+| C9-07 | `dmesg`, `journalctl -k` (and plain `journalctl`) and `cat`/`grep`/`tail` of `/var/log/kern.log` as `dev` outside `adm`: texts, stream and exit codes (proposed in section 12's act-wide reactions); `kern.log` present on 24.04 server, its `syslog:adm 640` mode and its RFC 3339 prefix                                 | ⚠️ Pending                     |
+| C9-08 | (dropped) `/proc/pressure/memory`: not simulated                                                                                                                                                                                                                                                                           | —                              |
+| C9-09 | `node:20-alpine` heap limit (`v8.getHeapStatistics().heap_size_limit`) with `-m 256m`, `-m 512m` and no limit on 8 GB                                                                                                                                                                                                      | ⚠️ Pending (also settles D174) |
+| C9-10 | `compose up -d` adding `mem_limit` to every service (db and redis included): lines, order, dependents, duration                                                                                                                                                                                                            | ⚠️ Pending                     |
+| C9-11 | Kernel lines of a container start on a user bridge (`br-…: port N(veth…) entered …`)                                                                                                                                                                                                                                       | ⚠️ Pending (optional)          |
+| C9-12 | A `Buffer` cache in Node 20 growing past 2 GB without a heap abort (`process.memoryUsage()`); and a pure heap leak in `node:20-alpine` as PID 1: the `FATAL ERROR` text and the container's exit code (134, 139 or 132?)                                                                                                   | ⚠️ Pending                     |
+| C9-13 | `journalctl -k` header, `--grep` case rule, `--no-pager`                                                                                                                                                                                                                                                                   | ⚠️ Pending                     |
+| C9-14 | A cgroup OOM block on 6.8 (`memory: usage … limit … failcnt`, `swap:` line, `Memory cgroup stats for`)                                                                                                                                                                                                                     | ⚠️ Pending                     |
+| C9-15 | `compose up -d` with an image that does not exist locally and is not on Docker Hub                                                                                                                                                                                                                                         | ⚠️ Pending                     |
+| C9-16 | A Node client's error while a target container is in a policy restart (`ENOTFOUND` vs `ECONNREFUSED`)                                                                                                                                                                                                                      | ⚠️ Pending                     |
+| C9-17 | `docker stop` and a Compose recreation of `node:20-alpine` with `CMD ["node", "server.js"]`, without and with a `process.on('SIGTERM', …)` handler: duration and exit code (expected 10 s and 137 without; under a second and 0 with)                                                                                      | ⚠️ Pending (D185)              |
+| C9-18 | `sudo journalctl` without `-k` around a container's OOM kill: systemd's scope line (expected `docker-<id>.scope: A process of this unit has been killed by the OOM killer.`), its unit prefix, and what else appears with `grep -i oom`                                                                                    | ⚠️ Pending                     |
+
+### Manual entries — Act 9
+
+#### `no-limit` — "Sin límite: el techo es todo el server" _(M9.1)_
+
+> Un contenedor sin `mem_limit` (en Compose) o sin `-m` (en `docker run`) no tiene techo propio: puede usar toda la memoria del servidor. Es lo que pasa por defecto.
+>
+> Se ve en la ficha: `docker inspect -f '{{.HostConfig.Memory}}' <contenedor>` devuelve `0`. Y en `docker stats`, su LIMIT es la memoria total del servidor (`7.765GiB` en prod-01): no es un límite, es todo lo que hay, **compartido** con todos los demás contenedores y con el sistema.
+>
+> **Lo que Docker olvida.** Cuando Docker vuelve a arrancar un contenedor por su política, limpia `OOMKilled` y el código de salida: hablan de la última vez que terminó, y para el contenedor que arrancó de nuevo, esa vez ya pasó. Lo que queda:
+>
+> - `RestartCount`: cuántas veces lo levantó Docker.
+> - STATUS y CREATED que no coinciden: `Up 27 minutes` en un contenedor creado hace horas.
+> - Sus logs, que se cortan sin ningún error y vuelven a arrancar.
+> - `State.FinishedAt`: **cuándo** terminó la última vez. Docker se olvida del porqué, no del cuándo.
+>
+> Si eso huele a memoria y el contenedor no tiene límite, el que se quedó sin memoria pudo haber sido **el server entero**. Para saberlo hay que mirar más abajo de Docker.
+
+#### `kernel-log` — "Abajo de Docker: el log del kernel" _(M9.2)_
+
+> Docker no mata procesos por memoria: lo hace el **kernel** de Linux, el mismo para todos los contenedores del servidor. Y el kernel anota lo que hace en su propio log.
+>
+> - `sudo dmesg -T`: los mensajes del kernel, con la fecha legible (`-T`).
+> - `sudo journalctl -k`: los mismos mensajes, guardados por systemd. Con `--since "1 hour ago"` acotás; con `-g oom`, filtrás.
+>
+> - `/var/log/kern.log`: los mismos mensajes, en un archivo (con `sudo`: es de root y del grupo `adm`).
+>
+> Son de root: sin `sudo`, Ubuntu no te deja leer `dmesg` (`Operation not permitted`) ni `kern.log` (`Permission denied`), y `journalctl` te muestra solo tus propios mensajes, con un aviso.
+>
+> Para encontrar un OOM: `sudo journalctl -k | grep -i oom`.
+>
+> **¿De qué contenedor es ese proceso?** Los procesos de los contenedores son procesos del servidor: en el log aparecen como `node`, `mysqld`, `nginx`… En prod-01 hay tres `node` (la API, el worker y recos). La pista está en `task_memcg=/system.slice/docker-<id>.scope`: ese `<id>` es el ID completo del contenedor. Comparalo con `docker ps --no-trunc` o con `docker inspect -f '{{.Id}}' lumen-recos`. (El PID no sirve: el proceso que murió ya no existe, y el de ahora es otro.) La hora también ayuda: el `State.FinishedAt` del contenedor coincide con la de la línea.
+>
+> **En este simulador:** `journalctl` imprime todo de una; en un servidor real abre un paginador (bajás con las flechas, salís con `q`). Y el kernel anota bastante más en cada OOM: la pila de llamadas, la memoria por zona y, cuando es contra un techo, unas 30 líneas de contadores debajo de `Memory cgroup stats for …`. Acá quedan solo los títulos de esas partes.
+
+#### `global-oom` — "Cuando se queda sin memoria el server" _(M9.2)_
+
+> Sin techos, la memoria del servidor es una sola bolsa para todos. Cuando uno crece sin parar:
+>
+> 1. **Primero, todo se pone lento.** Linux usa la memoria que sobra como caché del disco. Cuando falta, la va tirando, y la base, la API y hasta el `ssh` tienen que volver a leer del disco lo que antes tenían a mano. Sin swap, lo que los programas guardan en memoria no se puede mover a ningún lado: el servidor se arrastra.
+> 2. **Después, el kernel mata.** Cuando ya no puede liberar nada, el **OOM killer** elige un proceso y lo mata con SIGKILL (137). No sabe quién tiene la culpa: elige por puntaje, y el puntaje es, sobre todo, **cuánta memoria usa**. Muere el más grande.
+>
+> Esta vez el más grande era el culpable. No siempre es así: si la base hubiera usado más memoria que el que la perdía, moría la base, y parecía que la culpa era de ella.
+>
+> **Cómo se ve: `free -h`**, la memoria del servidor entero:
+>
+> ```
+>                total        used        free      shared  buff/cache   available
+> Mem:           7.8Gi       2.0Gi       4.8Gi        12Mi       1.1Gi       5.8Gi
+> Swap:             0B          0B          0B
+> ```
+>
+> - **available** es la que importa: lo libre más la caché que Linux puede soltar si alguien la necesita. **used** es el total menos eso (por eso `used`, `free` y `buff/cache` no suman el total).
+> - **buff/cache** es la caché del disco: lo primero que el kernel tira cuando falta memoria, y lo que hace que todo se arrastre cuando ya no queda.
+> - **free** suele ser chico en un servidor sano, y está bien: Linux usa la memoria que sobra como caché.
+> - **Swap 0B:** prod-01 no tiene swap. Cuando la memoria se acaba, se acaba.
+>
+> **Cómo se lee en el log:**
+>
+> - `connection invoked oom-killer`: quién **pidió** memoria justo cuando no quedaba. El nombre es el del **hilo**, no el del programa: `connection` es un hilo de `mysqld`, la base (en la tabla de procesos del mismo bloque, aparece como `mysqld`). Le tocó a ese como le podía tocar a cualquiera: no es el culpable ni la víctima.
+> - `oom-kill:constraint=CONSTRAINT_NONE,…,global_oom,…`: sin restricción, global: se quedó sin memoria el servidor entero.
+> - `Out of memory: Killed process 405642 (node) … anon-rss:6748160kB`: a quién mató, y cuánta memoria tenía (6.4 GB).
+>
+> |                     | Sin memoria el servidor         | Sin memoria el contenedor (su techo)          |
+> | ------------------- | ------------------------------- | --------------------------------------------- |
+> | La línea            | `Out of memory: Killed process` | `Memory cgroup out of memory: Killed process` |
+> | `constraint=`       | `CONSTRAINT_NONE`               | `CONSTRAINT_MEMCG`                            |
+> | Entre quiénes elige | Todos los procesos del servidor | Solo los de ese contenedor                    |
+>
+> Docker y containerd están protegidos (el kernel casi nunca los elige); los contenedores, no. Existe una perilla para proteger a uno (`--oom-score-adj`), pero solo le pasa el problema a otro. La protección de verdad es que cada uno tenga su techo.
+
+#### `memory-over-time` — "Una foto no alcanza: medir la memoria" _(M9.3)_
+
+> **Una foto engaña.** `docker stats --no-stream` dice cuánto usa cada contenedor **ahora** (y `free -h`, el servidor entero: ver «Cuando se queda sin memoria el server»). Para saber hacia dónde va, sacá dos fotos, separadas un rato:
+>
+> - Si **sube y se queda** en un valor, eso es lo que el servicio necesita. Si no entra en su techo, hay que darle más.
+> - Si **sube y no para**, aunque el trabajo sea el mismo, está **perdiendo memoria** (un _leak_). Darle más solo hace que tarde más en reventar.
+>
+> `docker stats` dice `MiB` y `GiB` (de a 1024); en la charla decimos «MB» y «GB», y para esto da igual.
+>
+> En producción, esto lo mira un monitoreo que guarda la historia y avisa. Lumen todavía no tiene 😅
+
+#### `live-limit` — "Un techo en caliente: `docker update --memory`" _(M9.3)_
+
+> `docker update` también cambia la memoria de un contenedor que está corriendo, sin recrearlo:
+>
+> ```
+> docker update --memory 512m --memory-swap 512m lumen-recos
+> ```
+>
+> El kernel lo aplica **en el momento**:
+>
+> - Si el contenedor ya usa **más** que el techo nuevo, el kernel intenta liberar, no puede, y lo mata ahí mismo: 137, OOM. Si tiene política de reinicio, Docker lo levanta ya con el techo puesto. A veces es lo que querés; sabelo antes de apretar Enter.
+> - `--memory-swap` igual a `--memory` quiere decir «sin swap». Pedí los dos juntos (como dice «`docker update`: cambiar la ficha sin recrear»).
+>
+> Es un **torniquete**: vive en ese contenedor. El próximo `docker compose up -d` que lo recree lo arma con lo que diga el `compose.yaml`, y si ahí no hay techo, chau techo. El techo de verdad va en el archivo.
+
+#### `limits-for-all` — "Un techo para cada servicio" _(M9.4)_
+
+> En el `compose.yaml`, cada servicio con su `mem_limit`:
+>
+> ```yaml
+> recos:
+>   image: lumen-recos:8a4c1f9
+>   mem_limit: 512m
+> ```
+>
+> (Compose también entiende `deploy.resources.limits.memory: 512M` y lo aplica igual, sin Swarm. En un mismo archivo, usá una sola forma.)
+>
+> **Cuánto.** Mirá cuánto usa cada uno en su pico (`docker stats`, varias veces, con tráfico) y dale margen. Después sumá: **la suma de los techos tiene que entrar en la memoria del servidor**, con lugar para el sistema y para la caché del disco. En prod-01: 3.1 GB de techos en 8 GB.
+>
+> **Para qué.** Con techo, cuando algo se desboca se queda sin memoria **él**, contra su techo: el kernel mata solo a ese (`Memory cgroup out of memory`), Docker lo levanta, y el resto ni se entera. Sin techo, se queda sin memoria el servidor, y el kernel mata al más grande, sea quien sea.
+>
+> **Lo que no hace:** no arregla una pérdida de memoria. La encierra: el que pierde se va a morir cada tanto contra su techo, hasta que alguien arregle el código.
+>
+> **Un techo muy bajo es otro problema:** el servicio muere en un loop, como el worker con sus facturas.
+>
+> **Bases de datos:** MySQL y Redis tienen su propia configuración de memoria (el _buffer pool_ de MySQL, el `maxmemory` de Redis). El techo del contenedor tiene que quedar por encima de lo que ellos mismos se permiten, o el kernel los va a matar en medio de su trabajo.
+>
+> Como cualquier cambio del archivo, se aplica **recreando** el contenedor (`docker compose up -d`): la base se reinicia unos segundos.
+
+#### `node-memory` — "Node: el heap tiene tope, los Buffers no" _(M9.4's closing, from Nico's line, D181)_
+
+> Node guarda los objetos de JavaScript en el **heap**, y el heap tiene un tope. Desde Node 20.3 lo calcula con la memoria que tiene a mano: si el contenedor tiene techo, una parte de ese techo; si no, una parte de la memoria del servidor (en uno como prod-01, unos 2 GB).
+>
+> - Si lo que crece son **objetos** (un `Map`, un array), el heap llega a su tope y Node se cae solo, con su propio mensaje: `FATAL ERROR: Reached heap limit Allocation failed - JavaScript heap out of memory`. Ahí no hubo OOM del kernel: no hay nada en su log.
+> - Si lo que crece son **Buffers** (bytes: archivos, respuestas, copias), viven **fuera** del heap: el tope de Node no los frena, y el proceso crece hasta el techo del contenedor… o hasta el del servidor. Fue lo de recos: una copia del catálogo, de 300 KB, en cada entrada de una caché que nunca borraba.
+>
+> **El falso arreglo:** subir el tope con `NODE_OPTIONS=--max-old-space-size=6144`. Si es una pérdida, solo tarda más en reventar, y cuando revienta se lleva el servidor.
+>
+> **El arreglo de verdad** es en el código, y lo hace quien conoce el servicio: una caché con tamaño máximo (que borre las más viejas), o en Redis con su propio límite; no guardar copias de más. Para encontrar qué retiene memoria se comparan _heap snapshots_ (`node --inspect` y las DevTools de Chrome), mejor en staging que en prod.
+>
+> Lo tuyo, operando el servidor: **contener** (techos), **medir** (¿crece sin parar?) y **juntar la evidencia** para quien lo arregla.
+
+#### Design decisions (iteration 10, Act 9)
+
+- **D166** _The memory act is Act 9, after Act 8_ (section 12), not an "Acto 3 bis". _Why:_ no act is renumbered and no snapshot of Acts 4–8 changes (their `docker stats`, `inspect` and `Up` values stay true); the culprit (recos) and its owner (Nico) already exist; `sudo` from Act 8 (D146) makes the kernel log reachable without inventing permissions; it is spaced recall of Act 3 from the other side; and it closes the chapter's "maintain" step. A bis between Acts 3 and 4 would need a leak in the API v1 (pinned at 118.4 MiB, its code frozen in Act 4's history), Nico introduced a day early, and either every later snapshot changed or an act that ends without limits.
+- **D167** _Culprit, leak and victim._ recos `8a4c1f9` (Nico's response to Act 8's slow calls) caches by the whole query string, never evicts, and stores a 296 KB catalog copy as `Buffer`s per entry; the v2.2 sends the cart, so keys never repeat: 22.4 MiB/min. The server-wide OOM kills recos itself, the biggest process. _Why:_ off-heap growth is the honest way for one Node process to fill 8 GB (research 9.6, option 1) without V8's abort; the victim follows the badness formula; a MySQL victim would need a multi-GB buffer pool that contradicts `lumen-db`'s 384.8 MiB since Act 3. The bystander lesson lives in the invoker line, a distractor, Lucía's reply and `global-oom` (the invoker prints as `connection`, D184).
+- **D168** _The act starts after the incident_ (global OOM 14:52:31, act at 15:20). _Why:_ a deterministic snapshot; Docker has already forgotten (`OOMKilled` cleared), which is the reason to go below Docker; the next server-wide OOM (~19:45) is a safety net, never a timer; what the user sees live are local OOMs, which is the contrast the act wants.
+- **D169** _The kernel log through `sudo`_ (`sudo journalctl -k`, `sudo dmesg -T`, `sudo grep … /var/log/kern.log`); the non-`sudo` forms give the real refusals and one Lucía line. No `adm` group. _Why:_ D146 already gave `sudo` "para mirar lo que es de root"; a new group would contradict Acts 1–8's permissions for no gain.
+- **D170** _Contain in two steps:_ a live `docker update --memory 512m --memory-swap 512m` (Lucía's number, which always bites because recos is above it: an emergent trap, explained to whoever avoids it; since D177 Lucía announces the kill and owns it), then a `mem_limit` for every service in the file, applied with a plain `up -d` that recreates the database (seconds without checkouts, Caro warned, golden rule 2). `mem_limit`, not `deploy.resources`, to keep the worker's style. _Why:_ research 9.5's order (tourniquet, then the file) and Act 3's "the file is the source of truth"; limits for all is the research's fix, and the recreation cost is real and worth saying.
+- **D171** _"Optimize" is the owner's fix, operated by the user:_ Nico explains the bug (heap vs `Buffer`s, since D181, in M9.4's closing) and pushes `f2d7a60`; the user builds, deploys and proves the plateau with two snapshots; Nico's question checks that the limit stays. _Why:_ research 9.6 says steps 3–4 are the owner's; the challenge recalls Acts 4 and 5 (build with the commit, deploy) and this act's measuring, unguided.
+- **D172** _The Map:_ a host memory gauge (Act 8's component) with per-container, system and cache segments; Act 3's bars and bursts; a one-time replay of 14:52 when the kill line is seen; local bursts that leave the gauge still; a "techos" line. No cards. (Amended by D176, the replay without captions, and D179, memory drawn from snapshots.) _Why:_ Uri's rule of 2026-12-10 (the Map shows what happens); the two bursts side by side are the act's idea.
+- **D173** _Wiki:_ W16 (the user's runbook row: measure, kernel log, contain) and W17 (Lucía's convention: `mem_limit` for every service, sum below the RAM). _Why:_ the same split as Act 8's close; Lucía jokes about Act 8's "última wiki de la semana".
+- **D174** _Act 3 honesty line:_ the worker's batch memory is the invoices' PDFs as `Buffer`s, outside V8's heap, so the cgroup limit (137, `OOMKilled` true) is what it hits, not Node's own heap abort (`JavaScript heap out of memory`; its exit code as PID 1 is not stated, ⚠️ C9-12). Added to Act 3's world details (⚠️ C9-09 settles the heap size at 256m). _Why:_ research 9.6 flagged that a pure heap leak at 256 MiB would abort first; Act 9's `node-memory` entry teaches the difference, so Act 3 must not contradict it.
+- **D175** _A fourth Playground milestone at Act 9's end_ (Thursday 16:30, both hosts), the button opening the furthest, as D126. _Why:_ Act 8's milestone is implemented and saved by users; adding one keeps it valid. Open question Q9-3.
+
+Review round (iteration 10, teaching review and technical verification):
+
+- **D176** _The 14:52 replay has no captions._ Trigger: the first `Out of memory: Killed process` line seen (case-sensitive, so the cgroup line does not fire it). Labels: a _"14:52"_ clock chip and _"OOM del server · SIGKILL"_ only; no _"el kernel eligió al más grande"_, no _"pidió memoria"_ chip on the database. The gauge, with recos's segment dwarfing a grey "everything else", shows the size without words. _Why:_ the captions answered M9.2's question 1 and pointed at the invoker; the replay now draws only what the line the user just read says.
+- **D177** _In M9.3 Lucía owns the kill before the user acts._ Her request says the update will kill recos at once and why she accepts it (a second without recommendations against tonight's OOM); the closing confirms it in the first person plural (_"como dijimos"_). The variant for a user who emptied recos first stays, and line 1 drops the warning when recos uses 512 MiB or less. The "No: usa unos <N> MB" distractor is computed from the user's last snapshot; the Trap's "about 700" becomes "about 800 to 1,100". _Why:_ a teaching trap must not be the user's own surprise outage in prod; the lesson (a limit applies at once) survives because the user watches the predicted consequence and can read it in the kernel log.
+- **D178** _M9.4's question is a sizing decision:_ _"¿Cuánto le damos a la base?"_ (`256m` dies, `1g` ✅, `6g` breaks the sum, "none"), gated on a `docker stats` read of `lumen-db` after the trigger, asked **before** Lucía writes the file. It replaces the old "what happens next time" question, which repeated M9.3's local OOM and contained a "slow with swap" reply that contradicted M9.2's lesson (prod-01 crawled with no swap). _Why:_ the user makes a real "size from use, keep the sum below the RAM" call, the second half of `limits-for-all`, and partly answers Q9-5.
+- **D179** _The Map draws memory from the user's measurements only._ Bars and gauge segments update on each `docker stats` or `free`, never live; a second snapshot of the same run leaves a ghost tick and a _"+22 MiB en 1 min"_ chip; recos turns red only after a second snapshot shows growth (≥ 5 MiB, ≥ 30 s apart); kills and recreations empty what they touch until the next measurement. Applies to the whole act and the Playground. _Why:_ a live-growing red bar answered M9.3 by itself; this makes "una foto engaña" visible.
+- **D180** _`free -h` is part of M9.2's path_ (question 2 gated on _memory seen_, its reply cites `Swap 0B` and `buff/cache`; the `free` block moves from `memory-over-time` to `global-oom`), and _matching `docker-<id>.scope` to a container leaves the path_ (the `kernel-log` entry and an optional reaction keep it; question 1's reply matches by time). _Why:_ thrashing needs something the user sees, and M9.2 stays at two concepts (kernel log; server-wide OOM with its slowness).
+- **D181** _The challenge recalls this act and introduces nothing:_ Lucía also asks _"confirmame que no se murió desde el deploy"_, gated on a kernel-log read or the new recos's `RestartCount` after it started, and question 1's options test it (a distractor names the last OOM's time, which is before the deploy). Nico's Buffers-vs-heap line moves to M9.4's closing, where `node-memory` unlocks. _Why:_ an unguided challenge should recall, not teach; reading the kernel log with a time in mind is the act's own skill.
+- **D182** _Guards and branches for the live limit:_ guard 4 also stops an `update --memory` below current usage on `lumen-api` or `lumen-web`; "too low" splits at recos's start size (~42 MiB: it cannot even start, the product pages fail) and 256 MiB; M9.3 has a branch for recos already capped by an early `update` (in M9.1 or M9.2, which no guard stops); _limits applied_ is checked live until M9.4 completes, with a "changed by hand" reaction, and not re-checked afterwards. _Why:_ every path the review found now has an honest answer, and the store is protected the same way the data is.
+- **D183** _`free` follows procps-ng 4.0.4:_ `used` = total − available (2.0Gi at 15:20, not 1.9), `free` = `MemFree`; the columns do not add up to total. The Map's "sistema" segment is the model's 650 MiB, not `used` minus the containers. _Why:_ technical verification; Ubuntu 24.04's `free` computes `used` this way.
+- **D184** _Kernel lines as the kernel prints them:_ the global block's invoker is `connection` (the MySQL thread's comm; the `Tasks state` row says `mysqld`, ⚠️ C9-03), with PIDs that follow each container's start (db and redis from Monday's recreation); two cgroup templates, the natural one (invoker `node`, `GFP_HIGHUSER_MOVABLE`, usage = limit) and the update-triggered one (invoker `runc`, `GFP_KERNEL`, `oom_score_adj` about `-998`, usage above the limit, runc's `cpuset=`), both with the `CPU:`/`Call Trace:`/`Tasks state` headers; `dmesg`'s seconds since boot are 2,700,151; `kern.log` uses an RFC 3339 prefix. The M9.2 distractor becomes "la base pidió memoria". _Why:_ technical verification; the trap still works because Lucía's reply and `global-oom` say whose thread `connection` is.
+- **D185** _recos stops on SIGTERM._ Its `server.js` has had `process.on('SIGTERM', () => process.exit(0))` since `a41c6d2` (Act 7), so `stop` and recreations take about a second and exit 0, which is what the simulator already does for recos (no `stop` behavior defined, so the 300 ms / exit 0 default). _Why:_ Node as PID 1 without a handler would wait Docker's 10 s and die with 137 on every recreation in Acts 7–9; adding the line to the clone's file makes the existing behavior honest without changing any output in Acts 7–8, while modeling 10 s and 137 would change their recreation timings. ⚠️ C9-17.
+- **D186** _Pinned end-of-act kernel log and the "techos" line:_ the global OOM at 14:52:31, one update-triggered cgroup OOM at 15:31:04 (`RestartCount` 2), no natural 512 MiB death (M9.4's recreation at ~15:42 comes before ~15:52), recos on `f2d7a60` from ~15:50. The Map's _"techos: 3.1 GB"_ sums the **file's** `mem_limit`s (3,200 MiB, `migrations` included), the number Lucía writes in the file's comment and in W17. _Why:_ a deterministic Playground snapshot, and one number for the same idea in the file, the chat and the Map.
+- **D187** _Length 25 to 27 minutes,_ with the challenge's wait cut to 30 s (like M9.3's). M9.2's question 2 is no longer a trim candidate (it carries `free`); the remaining trims are W16 applied by Lucía and M9.1's question 1 as a statement. Continuity fixes in the same round: the premise card mentions the morning's deploy; M9.2's guide text no longer names 14:52 before the user has seen it; M9.1's correct reply states the time instead of asking; Lucía's last line no longer wishes a weekend on a Thursday; the Assumes text names the clone and `git pull`; Act 8's close heading drops "(the chapter's last)".
+
+#### Pending for implementation (Act 9)
+
+- **P9-1 Map:** `MapFrame.gauge` holds one gauge; Act 9 needs the memory gauge and Act 8's disk meter on prod-01's frame (`gauges[]`, or the memory gauge alone in Act 9 if two do not fit). The replay is a new kind of Map event (dimmed, with a clock chip, replayable; neutral labels only, D176). Memory bars and gauge segments are fed by the user's `docker stats` and `free` outputs, not by the live model; ghost ticks, the change chip and the red rule per run (D179).
+- **P9-2 Simulator, host memory:** a per-host memory model (total, 650 MiB outside containers, page cache, per-container usage from the apps), `free`'s columns by procps-ng 4.0.4's rule (D183), the server-wide OOM (victim by RSS, kill, policy restart, kernel block) and the thrash effects (latency multiplier, checkout timeouts) from 5,900 MiB in recos. `State.FinishedAt` kept across a policy restart (only `OOMKilled`, `ExitCode`, `Error` reset).
+- **P9-3 Simulator, kernel log:** an append-only kernel message list per host (boot lines, OOM blocks: global and the two cgroup templates, D184; optional veth lines), rendered by `sudo dmesg [-T]` (seconds since boot from 17 November 08:50:00), `sudo journalctl -k` (`--since`, `--until`, `-g`, `-n`, `-b`, `--no-pager`), `sudo journalctl` without `-k` (the kernel lines plus systemd's scope line at each container OOM, ⚠️ C9-18), `sudo cat|grep|tail /var/log/kern.log` (RFC 3339 prefix); the non-root texts and exit codes of section 12's act-wide reaction. prod-01's boot time must agree with anything the simulator already derives from it. The invoker of the global OOM is a thread name (`connection`) with a thread id no row lists.
+- **P9-4 Simulator, `docker update --memory` below usage:** an immediate cgroup OOM (exit 137, the policy restart, the update-triggered block with `runc` as invoker); the unlimited-container swap rule from C9-06. Works on a `Restarting` container (the next attempt starts with the new limit).
+- **P9-5 Shell:** `free` (`-h`, `-m`, default kB); `docker ps --no-trunc`; `docker stats --no-stream --format` with `.Name`, `.MemUsage`, `.MemPerc`, `.CPUPerc` (and `table`); `docker logs -t`/`--timestamps`; `top`, `htop`, host `ps`, `vmstat`, `swapon`, `uptime`, `docker top`, `/proc/meminfo`, `/proc/pressure/memory`, `/sys/fs/cgroup/…`, `journalctl -u` with the honest "todavía no está disponible" message (never `command not found`); `sudo reboot|shutdown|poweroff` and `systemctl reboot` reach guard 7.
+- **P9-6 Apps:** recos `8a4c1f9` (start line, growth tied to the API v2.2's product-page calls with a cart) and `f2d7a60` (plateau 44.8 MiB); the API v2.2 sending `cart`; the API's `ERROR [Database] Query timeout after 10000ms` line; the clone's two new commits and their `server.js`.
+- **P9-7 Engine:** Act 9's guards (3's new `update` rule, 4 with recos and the below-usage `update` on api/web, 6 the evidence, 7 with reboot), "recos capped", "limits applied" (live until M9.4 completes), "recos fixed", "measured over time" (same run), "memory seen", "no death since the deploy", the replay trigger (case-sensitive line), M9.3's state-dependent branches (line 1 by recos's usage; already capped), computed option texts (M9.3's `<N>`, the challenge's `<hh:mm>`/`<start>`), a Manual entry available from a chat line (`node-memory`, M9.4's closing).
+- **P9-14 recos's SIGTERM handler (D185):** `src/chapters/docker/world/clone.ts`'s `RECOS_SERVER` (`a41c6d2`'s `server.js`, and so every later recos commit) gains `process.on('SIGTERM', () => process.exit(0));` with an in-world comment (_"// Docker manda SIGTERM al parar: salimos enseguida."_). The recos behavior keeps the default `stop` (300 ms, exit 0). No output in Acts 7–8 changes.
+- **P9-8 Build:** the first user build of recos (`/srv/build/lumen/recos`, its Dockerfile, the `WORKDIR` cache from Act 7) and its BuildKit output.
+- **P9-9 Act 8's card and close:** the "Terminaste «Primer día en Lumen»" line and the "Volver al catálogo" button move to Act 9's card; Act 8's card gets _"Seguir: Acto 9 — Sin techo"_ (done in section 11's text). Act 8's closing line 2 (_"Mañana, deploy de la v2.2…"_) stays: Act 9 happens after that deploy.
+- **P9-10 Act 8 alignment:** the full-disk checkouts log the same `ERROR [Database] Query timeout after 10000ms` line.
+- **P9-11 Playground after Act 9:** the fourth milestone (D175), if Uri agrees (Q9-3): snapshot, strip, ideas, reset.
+- **P9-12 Catalog and progress:** `src/chapters/catalog.ts` and saved progress learn a ninth act (append-only: no index moves); "jump to an act" gets Act 9 with its Assumes text.
+- **P9-13 Act 3 (D174):** the one-line honesty note is text only; no behavior changes.
+
+#### Open questions for Uri (Act 9)
+
+- **Q9-1** Placement and title: Act 9 "Sin techo", after Act 8, instead of a bis of Act 3 (D166)?
+- **Q9-2** The victim is recos itself (the biggest, per the kernel's rule), with the "it could have been the database" lesson told, not lived (D167). Or do you want a variant where MySQL dies, at the cost of a story in which Lucía gave MySQL a large buffer pool (and new memory numbers for `lumen-db` from Act 9 on)?
+- **Q9-3** Playground: a fourth milestone at Act 9's end (D175), or move the third one there?
+- **Q9-4** M9.4 recreates `lumen-db` in the afternoon (a few seconds without checkouts, Caro warned). Fine, or should Lucía leave the database's and Redis's limits "para la noche" (which means a named `up -d` and a file that differs from the containers until then)?
+- **Q9-5** What does "optimize" mean for this act? Today it is Nico's code fix, which the user builds, deploys and measures (D171), plus one sizing decision by the user (the database's limit, D178). Is that enough, or should the user size more of the limits themselves (for example, all of them from a `docker stats` read), at the cost of a longer M9.4?
