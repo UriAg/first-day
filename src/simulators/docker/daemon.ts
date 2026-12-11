@@ -20,6 +20,14 @@ import { nodeAt, type VirtualFS } from '../shell';
 import { containerView } from './container-fs';
 import { bindContext } from './context';
 import { hexId } from './format';
+import {
+  allocateStart,
+  attachContainer,
+  detachContainer,
+  scopeStarted,
+  scopeStopped,
+  type OomCause,
+} from './kernel';
 import { closeLog, openLog } from './logs';
 import { MYSQL_INITDB, mysqlEntrypoint, mysqlStoreKey } from './mysql';
 import type { Behaviors, Container, DockerWorld, Image, Network, SimEvent } from './types';
@@ -40,6 +48,13 @@ const HOLDS_NETWORK = new Set(['running', 'paused']);
 
 /** The restart manager's first wait and its cap (moby's restartmanager). */
 export const RESTART_FIRST_WAIT = 100;
+/**
+ * What runc takes to start a process again after the restart manager's wait, on a host with a
+ * kernel model (Act 9): C9-04 measured 0.3 to 0.5 s between `FinishedAt` and `StartedAt` after
+ * the first 100 ms wait; implementation data inside that range. Hosts without the model (Acts 1
+ * to 8) keep the start at the end of the wait.
+ */
+export const KERNEL_START_LATENCY = 241;
 export const RESTART_MAX_WAIT = 60_000;
 /** A run at least this long resets the wait to the first one. */
 export const RESTART_RESET_RUN = 10_000;
@@ -174,14 +189,17 @@ export function startContainer(
 
   const now = world.now;
   const network = container.config.networks[0]?.name ?? 'bridge';
+  // A host with a kernel model hands out its PIDs in order; otherwise a stable stand-in.
+  const allocated = world.kernel ? allocateStart(world.kernel, now) : undefined;
+  const base = allocated ? { ...world, kernel: allocated.kernel } : world;
   const cell = {
-    world: replace(world, id, (c) => {
+    world: replace(base, id, (c) => {
       const state = {
         ...c.state,
         status: 'running' as const,
         exitCode: 0,
         oomKilled: false,
-        pid: pidFor(id, now),
+        pid: allocated?.pid ?? pidFor(id, now),
         startedAt: now,
         restartCount: manual ? 0 : c.state.restartCount,
         ...(c.config.healthcheck ? { health: 'starting' as const, failingStreak: 0 } : {}),
@@ -202,6 +220,9 @@ export function startContainer(
   };
 
   const started = cell.world.containers.find((c) => c.id === id) as Container;
+  if (cell.world.kernel) {
+    cell.world = scopeStarted(attachContainer(cell.world, started, now), started, now);
+  }
   const behavior = started.behavior ? behaviors[started.behavior] : undefined;
   if (behavior?.datastore === 'mysql') runMysqlEntrypoint(cell, behaviors, started, now, host);
   if (behavior?.onStart) {
@@ -309,12 +330,23 @@ export function exitContainer(
   id: string,
   exitCode: number,
   oom = false,
+  cause?: OomCause,
 ): Applied {
   const container = world.containers.find((c) => c.id === id);
   if (!container || !HOLDS_NETWORK.has(container.state.status)) return { world, events: [] };
   const now = world.now;
   const events: SimEvent[] = [];
-  if (oom) events.push({ type: 'container.oom', id, name: container.name });
+  if (oom) {
+    events.push({
+      type: 'container.oom',
+      id,
+      name: container.name,
+      ...(world.kernel && cause ? { cause } : {}),
+    });
+  }
+  // The kernel takes its veth off the bridge; systemd ends its scope.
+  if (world.kernel)
+    world = scopeStopped(detachContainer(world, container, now), container, now, oom);
   const restarts = policyRestarts(container, exitCode);
   const wait = nextWait(container.state.restartDelay, now - container.state.startedAt);
   const next = replace(world, id, (c) => {
@@ -336,7 +368,8 @@ export function exitContainer(
           ...state,
           status: 'restarting' as const,
           restartCount: c.state.restartCount + 1,
-          restartAt: now + wait,
+          // On a host with a kernel model, runc's start comes on top of the wait (C9-04).
+          restartAt: now + wait + (world.kernel ? KERNEL_START_LATENCY : 0),
         },
       };
     }

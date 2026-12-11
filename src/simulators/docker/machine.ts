@@ -23,6 +23,7 @@ import { containerPrompt, containerShell, runInContainer } from './exec';
 import { dmesg, hostCurl, publishedRequest, type PublishedRequest } from './host';
 import { stepWait } from './compose-wait';
 import { dfCommand } from './df';
+import { hostTools, UNAVAILABLE, UNMODELED_PATHS, withKernLog, withoutKernLog } from './hosttools';
 import {
   containerOfPath,
   syncLogs,
@@ -193,27 +194,34 @@ export function run(
     sync(state);
     return df(args, stdin, state, context);
   };
+  const tools = hostTools(() => world, machine.behaviors, events);
   const host: ShellState = {
     ...machine.host,
     now: world.now,
-    fs: withDockerTree(machine.host.fs, world),
+    fs: withKernLog(withDockerTree(machine.host.fs, world), world, machine.host.host),
+    ...(world.kernel
+      ? { unmodeled: { paths: UNMODELED_PATHS, message: UNAVAILABLE('{path}') } }
+      : {}),
   };
   const result = execute(
     asking ? asking.line : line,
     host,
-    { curl, dmesg, df: dfSynced, git: gitCommand, ...externals, docker: dockerCommand },
+    { curl, dmesg, df: dfSynced, git: gitCommand, ...tools, ...externals, docker: dockerCommand },
     // Without a terminal (`ssh host cmd`) the commands learn it from `env.tty`: the shell's own
     // context keeps telling a pipe from the screen.
     asking ? { resume: { item: asking.item, answer: line } } : {},
   );
   sync(result.state);
-  const hostFs = withoutDockerTree(result.state.fs, world);
+  const hostFs = withoutKernLog(withoutDockerTree(result.state.fs, world), world);
   world = withHostFiles(world, hostFs);
   events.push(...measuredLogs(world, result.output ?? []));
   events.push(...diskWaitStarted(machine.world, world));
+  const after: ShellState = { ...result.state, fs: hostFs, now: world.now };
+  // The paths the simulator does not model are this line's: the shell's state does not keep them.
+  if (!machine.host.unmodeled) delete after.unmodeled;
   let next: Machine = {
     ...machine,
-    host: { ...result.state, fs: hostFs, now: world.now },
+    host: after,
     world,
   };
   delete next.pending;
@@ -500,4 +508,66 @@ function drainWait(machine: Machine): {
     current = polled.machine;
   }
   return { machine: current, output, exitCode: current.host.lastExit ?? 0, events };
+}
+
+/** What a Compose command would do to one service's container (see `composePlan`). */
+export interface ComposePlanStep {
+  project: string;
+  service: string;
+  /** The container's name after the command. */
+  name: string;
+  action: 'create' | 'recreate' | 'start' | 'restart' | 'remove';
+}
+
+const PROJECT_LABEL = 'com.docker.compose.project';
+const SERVICE_LABEL = 'com.docker.compose.service';
+
+/**
+ * What `line` would do to the Compose services' containers, without doing it: the line runs on a
+ * copy of the machine (`run` is pure) and the containers before and after are compared. A
+ * container kept as it was is not listed. For guards that must stop a command before it runs
+ * (Act 9's guard 8: a plan that recreates `db` or `redis`).
+ */
+export function composePlan(machine: Machine, line: string): ComposePlanStep[] {
+  const after = run(machine, line, {}, { tty: false }).machine.world;
+  const before = machine.world.containers.filter((c) => c.config.labels[PROJECT_LABEL]);
+  const steps: ComposePlanStep[] = [];
+  const key = (c: { config: { labels: Record<string, string> } }) =>
+    `${c.config.labels[PROJECT_LABEL] ?? ''}/${c.config.labels[SERVICE_LABEL] ?? ''}`;
+  const live = (status: string) => status === 'running' || status === 'restarting';
+  for (const c of after.containers) {
+    const project = c.config.labels[PROJECT_LABEL];
+    const service = c.config.labels[SERVICE_LABEL];
+    if (!project || !service) continue;
+    const same = before.find((b) => b.id === c.id);
+    const step = { project, service, name: c.name };
+    if (same) {
+      // A job that ends on its own while the command runs is not the command's doing.
+      if (!live(same.state.status) && live(c.state.status))
+        steps.push({ ...step, action: 'start' });
+      // A policy restart on the way (its RestartCount went up) is not the command's either.
+      else if (
+        live(same.state.status) &&
+        c.state.startedAt !== same.state.startedAt &&
+        c.state.restartCount <= same.state.restartCount
+      )
+        steps.push({ ...step, action: 'restart' });
+      continue;
+    }
+    const replaced = before.some(
+      (b) => key(b) === key(c) && !after.containers.some((a) => a.id === b.id),
+    );
+    steps.push({ ...step, action: replaced ? 'recreate' : 'create' });
+  }
+  for (const b of before) {
+    if (after.containers.some((a) => a.id === b.id)) continue;
+    if (after.containers.some((a) => key(a) === key(b))) continue;
+    steps.push({
+      project: b.config.labels[PROJECT_LABEL] ?? '',
+      service: b.config.labels[SERVICE_LABEL] ?? '',
+      name: b.name,
+      action: 'remove',
+    });
+  }
+  return steps;
 }

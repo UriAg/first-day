@@ -16,6 +16,7 @@ export {
   advance,
   advanceWorld,
   cancelQuestion,
+  composePlan,
   createMachine,
   hostRequest,
   interrupt,
@@ -26,9 +27,45 @@ export {
   run,
   type Machine,
   worldRequest,
+  type ComposePlanStep,
   type RunOptions,
   type RunResult,
 } from './machine';
+export {
+  containerMemory,
+  containersMemory,
+  globalOomThreshold,
+  hostMemory,
+  nextGlobalOom,
+  pressureOf,
+  split as splitHostMemory,
+  type HostMemory,
+} from './hostmem';
+export {
+  KERNEL_BUILD,
+  KERNEL_RELEASE,
+  ctimePrefix,
+  isKillLine,
+  journalPrefix,
+  kernelOnly,
+  newKernel,
+  pidAt,
+  renderMessage,
+  rfc3339Prefix,
+  seedKernel,
+  taskLine,
+  uptimePrefix,
+  type OomCause,
+  type TaskRow,
+} from './kernel';
+export {
+  KERN_LOG,
+  UNAVAILABLE,
+  kernLogNode,
+  parseJournalTime,
+  renderFree,
+  scaleSize,
+} from './hosttools';
 export { goMap } from './template';
 export { composeService, container, dockerArgs, image, type CommandEvent } from './predicates';
 export {

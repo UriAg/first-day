@@ -24,13 +24,22 @@ function planCovers(c: Container, t: number): boolean {
   return last !== undefined && t <= last.at;
 }
 
-/** Bytes the process uses now: its plan while it lasts, then the app's steady usage. */
-export function memoryNow(world: DockerWorld, behaviors: Behaviors, c: Container): number {
+/**
+ * Bytes the process uses now: its plan while it lasts, then the app's steady usage. `smooth`:
+ * without the app's jitter (`ResourceUsage.steady`), as the host's memory model counts it.
+ */
+export function memoryNow(
+  world: DockerWorld,
+  behaviors: Behaviors,
+  c: Container,
+  smooth = false,
+): number {
   const plan = c.process?.memory;
   if (plan && planCovers(c, world.now)) return memoryAt(plan, world.now);
   const behavior = c.behavior ? behaviors[c.behavior] : undefined;
   if (plan && !behavior?.usage) return memoryAt(plan, world.now);
-  return appUsage(world, behaviors, c).memory;
+  const usage = appUsage(world, behaviors, c);
+  return smooth ? (usage.steady ?? usage.memory) : usage.memory;
 }
 
 /**

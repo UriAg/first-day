@@ -9,10 +9,12 @@ import { simulatorMessage } from '../shell';
 import { flagValue, type CommandSpec } from './args';
 import { argsError, discoverContainer, parseOrFail } from './commands';
 import { exitContainer } from './daemon';
+import { containerMemory } from './hostmem';
+import { recordOom } from './kernel';
 import { memoryAt, memoryCeiling, memorySwapOf, parseRam } from './memory';
 import type { DockerCommand, Out } from './output';
 import { MIN_MEMORY, MIN_MEMORY_ERROR, parseRestart } from './run';
-import type { Container, DockerWorld, SimEvent } from './types';
+import type { Behaviors, Container, DockerWorld, SimEvent } from './types';
 import { findContainer } from './world';
 
 const UPDATE_SPEC = (path: string): CommandSpec => ({
@@ -119,7 +121,7 @@ export function updateCommand(path = 'docker update'): DockerCommand {
         );
         continue;
       }
-      const applied = apply(out.world, c.id, policy, memory, swap);
+      const applied = apply(out.world, _env.behaviors, c.id, policy, memory, swap);
       out.world = applied.world;
       out.events.push(...applied.events);
       out.out(`${ref}\n`);
@@ -134,6 +136,7 @@ export function updateCommand(path = 'docker update'): DockerCommand {
 
 function apply(
   world: DockerWorld,
+  behaviors: Behaviors,
   id: string,
   policy: Container['config']['restartPolicy'] | undefined,
   memory: number,
@@ -154,10 +157,22 @@ function apply(
       return { ...c, config };
     }),
   };
-  // A lower limit than what the process uses now: the kernel kills it (cgroup v2).
+  // A lower limit than what the process uses now: the kernel kills it (cgroup v2), at the
+  // write of `memory.max`. On a host with a kernel log, what it uses is everything it uses
+  // (its plan or its steady use), and the kill leaves its block in the log (D193).
   const c = next.containers.find((x) => x.id === id);
   const plan = c?.process?.memory;
-  if (c && plan && c.state.status === 'running') {
+  if (c && c.state.status === 'running' && next.kernel) {
+    const old = world.containers.find((x) => x.id === id) ?? c;
+    const using = containerMemory(next, behaviors, {
+      ...old,
+      config: { ...old.config, memoryLimit: 0 },
+    });
+    if (using >= memoryCeiling(next, c)) {
+      const logged = recordOom(next, behaviors, c, 'update', next.now);
+      return exitContainer(logged, id, 137, true, 'update');
+    }
+  } else if (c && plan && c.state.status === 'running') {
     if (memoryAt(plan, next.now) >= memoryCeiling(next, c)) {
       return exitContainer(next, id, 137, true);
     }

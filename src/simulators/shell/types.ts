@@ -118,6 +118,12 @@ export interface ShellState {
    * shell (the simulator's message).
    */
   sudoer?: boolean;
+  /**
+   * Paths a real server has that this shell does not model (`/proc/meminfo`, `/sys/fs/cgroup`):
+   * a command that names one (or something under it) answers `message` (`{path}`: the path it
+   * named), exit 1, instead of pretending the file is missing.
+   */
+  unmodeled?: { paths: string[]; message: string };
 }
 
 /** An output chunk, in the order it was produced. */

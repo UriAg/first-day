@@ -183,7 +183,7 @@ function seedLayers(world: DockerWorld): DockerWorld {
     const add = files[c.name];
     if (!add) return c;
     const now = world.now;
-    const layer = c.layer ?? { files: {}, deleted: [] };
+    const layer = c.layer ?? { files: {}, dirs: {}, removed: [] };
     return {
       ...c,
       layer: {
@@ -195,7 +195,7 @@ function seedLayers(world: DockerWorld): DockerWorld {
           ),
         },
       },
-    } as Container;
+    };
   });
   return { ...world, containers };
 }
@@ -355,7 +355,11 @@ registerStaging('act8', staging8Host);
  * and the notebook it is not in the sudoers file. The desktop builds the shells from files: it
  * sets `ShellState.sudoer` with this.
  */
-export const PROD_SUDOER: Record<string, boolean> = { act8: true, [`playground-act8`]: true };
+export const PROD_SUDOER: Record<string, boolean> = {
+  act8: true,
+  [`playground-act8`]: true,
+  act9: true,
+};
 export const prodSudoer = (actId: string): boolean | undefined => PROD_SUDOER[actId];
 
 // --- The Playground after Act 8 (section 11, "The Playground after Act 8"; D126) -----------------

@@ -5,6 +5,7 @@
 import { nodeAt, type VirtualFS } from '../shell';
 import { containerView } from './container-fs';
 import { appendLogs, httpRequest } from './exec';
+import { pressureOf } from './hostmem';
 import { mysqlClient, mysqlStoreKey, servesMysql } from './mysql';
 import { connectRedis } from './redis';
 import type { AppContext, Behaviors, Container, DockerWorld, LogLine, SimEvent } from './types';
@@ -128,6 +129,10 @@ export function bindContext(
         if (value !== undefined) memo[key] = value;
         return { ...p, memo };
       });
+    },
+    pressure(at) {
+      const world = at === undefined ? cell.world : { ...cell.world, now: at };
+      return pressureOf(world, behaviors);
     },
   };
   return { ctx, flush };

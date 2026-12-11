@@ -12,6 +12,8 @@ import { bindContext } from './context';
 import { exitContainer, scheduledRestart } from './daemon';
 import { freeBytes } from './disk';
 import { httpRequest } from './exec';
+import { globalOomInstant, nextGlobalOom } from './hostmem';
+import { globalVictim, recordOom } from './kernel';
 import { growLog } from './logs';
 import { nextOom } from './memory';
 import { diskWaitStarted, nextDiskRetry, retryDisk, serverOf } from './mysql';
@@ -52,6 +54,8 @@ function nextEvent(
     consider(steadyOom(world, behaviors, c, from));
     consider(nextProbe(c, from));
   }
+  // The whole server running out of memory (a host with a RAM model).
+  if (world.host?.ram) consider(nextGlobalOom(world, behaviors, from, next ?? to));
   // A MySQL server waiting for disk checks again every minute.
   for (const data of Object.values(world.mysql ?? {})) consider(nextDiskRetry(data, from));
   return next;
@@ -138,6 +142,16 @@ function happenAt(
       events.push({ type: 'mysql.disk-wait', container: server.name, state: 'resumed' });
     }
   }
+  if (current.host?.ram && nextGlobalOom(current, behaviors, time - 1, time) === time) {
+    // Reclaim failed: the global OOM killer kills the biggest process of the whole server.
+    const victim = globalVictim(current, behaviors);
+    if (victim) {
+      // The kernel stamps its lines at the instant reclaim failed, to the microsecond.
+      const us = Math.floor(globalOomInstant(current, behaviors, time) * 1000);
+      current = recordOom(current, behaviors, victim, 'server', time, us);
+      apply(exitContainer(current, victim.id, 137, true, 'server'));
+    }
+  }
   for (const c of world.containers) {
     const live = current.containers.find((x) => x.id === c.id);
     if (!live) continue;
@@ -153,7 +167,8 @@ function happenAt(
       steadyOom(current, behaviors, live, time - 1) === time
     ) {
       // SIGKILL from the kernel: 128 + 9.
-      apply(exitContainer(current, live.id, 137, true));
+      current = recordOom(current, behaviors, live, 'limit', time);
+      apply(exitContainer(current, live.id, 137, true, 'limit'));
       continue;
     }
     if (live.process?.exit?.at === time) {

@@ -544,6 +544,9 @@ http
 
 refresh();
 setInterval(refresh, EVERY);
+
+// Docker manda SIGTERM al parar: salimos enseguida.
+process.on('SIGTERM', () => process.exit(0));
 `;
 
 const RECOS_DOCKERFILE = `FROM node:20-alpine
@@ -642,11 +645,179 @@ export const appliesTo = (coupon: CategoryCoupon, product: { category: string })
   coupon.category === product.category;
 `;
 
+// script gap: section 12 says the v2.2's product page sends the visitor's cart to recos (for the
+// coupons by category); how the client builds the query is not given.
+const RECOS_CLIENT_V22 = RECOS_CLIENT.replace('// lumen-api 7b3e5a0', '// lumen-api 3d8f0a6')
+  .replace(
+    '  async for(product: number): Promise<number[]> {',
+    '  // Con el carrito del visitante: recos prefiere sus categorías (cupones por categoría).\n  async for(product: number, cart: number[] = []): Promise<number[]> {',
+  )
+  .replace(
+    '`${process.env.RECOS_URL}/recs?product=${product}`',
+    "`${process.env.RECOS_URL}/recs?product=${product}&cart=${cart.join(',')}`",
+  );
+
 export const V22_COMMIT: GitCommit = commit(
   V22_SHORT,
   RECOS_SHORT.rename,
   NICO,
   Date.UTC(2025, 11, 17, 9, 5, 51),
   'api: cupones por categoría (v2.2)',
-  { 'api/src/coupons/category.ts': { content: CATEGORY_COUPONS } },
+  {
+    'api/src/coupons/category.ts': { content: CATEGORY_COUPONS },
+    'api/src/recos/recos.client.ts': { content: RECOS_CLIENT_V22 },
+  },
 );
+
+// --- Act 9: recos's cache (Wednesday 17 and Thursday 18 December) ---------------------------------
+
+/** Nico's recos commits of Act 9 (section 12). */
+export const RECOS_CACHE_SHORT = {
+  cache: '8a4c1f9',
+  bounded: 'f2d7a60',
+} as const;
+
+// script gap: section 12 gives the parts of `8a4c1f9`'s server.js that change; the rest is
+// `a41c6d2`'s (the refresh, the SIGTERM handler) and `recommendations(product, cart)`'s body is
+// "the implementation picks the order": the cart's products first, then the formula's.
+const RECOS_SERVER_CACHE = `// recos: recomendaciones de productos (Nico).
+// Sin dependencias: el http y el fetch de Node.
+const http = require('node:http');
+
+const API_URL = process.env.API_URL || 'http://localhost:3000';
+const PORT = 4000;
+const EVERY = 5 * 60 * 1000;
+
+let catalog = [];
+
+// Caché de respuestas: algunas recomendaciones tardaban (lo vio Lucía con el debug).
+const cache = new Map();
+
+async function refresh() {
+  try {
+    const res = await fetch(\`\${API_URL}/products\`);
+    catalog = await res.json();
+    console.log(\`LOG [Recos] catalog refreshed: \${catalog.length} products\`);
+  } catch (err) {
+    console.warn(\`WARN [Recos] catalog refresh failed: \${err.cause?.message ?? err.message}\`);
+  }
+}
+
+// Cuatro productos por producto; si hay carrito, prefiere sus categorías.
+function recommendations(product, cart) {
+  const four = [1, 2, 3, 4].map((i) => 100 + ((product * 7 + i * 31) % 240));
+  const inCart = (id) => cart.some((c) => c % 12 === id % 12);
+  return [...four.filter(inCart), ...four.filter((id) => !inCart(id))];
+}
+
+http
+  .createServer((req, res) => {
+    const url = new URL(req.url, 'http://recos');
+    res.setHeader('Content-Type', 'application/json');
+    if (url.pathname === '/health') return res.end(JSON.stringify({ status: 'ok' }));
+    if (url.pathname === '/recs') {
+      const key = url.search; // ?product=…&cart=…
+      let entry = cache.get(key);
+      if (!entry) {
+        const product = Number(url.searchParams.get('product'));
+        const cart = (url.searchParams.get('cart') || '').split(',').filter(Boolean).map(Number);
+        entry = {
+          // el catálogo con el que se calculó, para saber si quedó viejo
+          catalog: Buffer.from(JSON.stringify(catalog)),
+          body: Buffer.from(
+            JSON.stringify({ product, recommendations: recommendations(product, cart) }),
+          ),
+        };
+        cache.set(key, entry);
+      }
+      return res.end(entry.body);
+    }
+    res.statusCode = 404;
+    res.end(JSON.stringify({ error: 'not found' }));
+  })
+  .listen(PORT, () => console.log('LOG [Recos] listening on 4000 (response cache on)'));
+
+refresh();
+setInterval(refresh, EVERY);
+
+// Docker manda SIGTERM al parar: salimos enseguida.
+process.on('SIGTERM', () => process.exit(0));
+`;
+
+// script gap: section 12 gives `f2d7a60`'s cache (`MAX`, `remember`) and says the handler stores
+// only the body and the refresh clears the cache; the start line is not given and stays
+// `8a4c1f9`'s.
+const RECOS_SERVER_BOUNDED = RECOS_SERVER_CACHE.replace(
+  `// Caché de respuestas: algunas recomendaciones tardaban (lo vio Lucía con el debug).
+const cache = new Map();
+`,
+  `// Caché de respuestas, acotada: guarda las 500 más recientes (un Map recuerda el orden).
+const MAX = 500;
+const cache = new Map();
+
+function remember(key, body) {
+  cache.delete(key);
+  cache.set(key, body);
+  if (cache.size > MAX) cache.delete(cache.keys().next().value);
+}
+`,
+)
+  .replace(
+    `    catalog = await res.json();
+`,
+    `    catalog = await res.json();
+    cache.clear();
+`,
+  )
+  .replace(
+    `      const key = url.search; // ?product=…&cart=…
+      let entry = cache.get(key);
+      if (!entry) {
+        const product = Number(url.searchParams.get('product'));
+        const cart = (url.searchParams.get('cart') || '').split(',').filter(Boolean).map(Number);
+        entry = {
+          // el catálogo con el que se calculó, para saber si quedó viejo
+          catalog: Buffer.from(JSON.stringify(catalog)),
+          body: Buffer.from(
+            JSON.stringify({ product, recommendations: recommendations(product, cart) }),
+          ),
+        };
+        cache.set(key, entry);
+      }
+      return res.end(entry.body);`,
+    `      const key = url.search; // ?product=…&cart=…
+      let body = cache.get(key);
+      if (!body) {
+        const product = Number(url.searchParams.get('product'));
+        const cart = (url.searchParams.get('cart') || '').split(',').filter(Boolean).map(Number);
+        body = Buffer.from(
+          JSON.stringify({ product, recommendations: recommendations(product, cart) }),
+        );
+      }
+      remember(key, body);
+      return res.end(body);`,
+  );
+
+/** `8a4c1f9` `recos: caché de respuestas` (Nico, Wed Dec 17 16:38:12 2025; section 12). */
+export const RECOS_CACHE_COMMIT: GitCommit = commit(
+  RECOS_CACHE_SHORT.cache,
+  V22_SHORT,
+  NICO,
+  Date.UTC(2025, 11, 17, 16, 38, 12),
+  'recos: caché de respuestas',
+  { 'recos/server.js': { content: RECOS_SERVER_CACHE } },
+);
+
+/** Nico's push in Act 9's challenge (`f2d7a60`): its author date is the push's moment minus 2 min. */
+export const boundedCacheCommit = (pushedAt: number): GitCommit =>
+  commit(
+    RECOS_CACHE_SHORT.bounded,
+    RECOS_CACHE_SHORT.cache,
+    NICO,
+    pushedAt - 120_000,
+    'recos: caché acotada (500 entradas) y sin copiar el catálogo',
+    { 'recos/server.js': { content: RECOS_SERVER_BOUNDED } },
+  );
+
+/** The two recos `server.js` of Act 9, for tests and the build. */
+export const RECOS_SERVERS = { cache: RECOS_SERVER_CACHE, bounded: RECOS_SERVER_BOUNDED };
