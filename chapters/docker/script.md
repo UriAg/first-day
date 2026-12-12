@@ -1133,8 +1133,8 @@ Act 1's conventions apply unless stated here: **where a command counts** (includ
 
 - **Chat:**
   1. _"Una más y terminamos. El proveedor de mail nos pidió rotar la contraseña: ya puse la nueva `SMTP_PASSWORD` en el `.env`."_
-  2. _"Aplicala vos, sin ayudita. Y como dice la wiki: antes de tocar, avisame qué vas a recrear."_
-- **Question** (Lucía) _"¿Qué se va a recrear?"_ — options offered at once (no gate: the user decides when they know enough). Wrong options get short replies that do not give the answer.
+  2. One message that is also the question (Uri's feedback, 2026-12-12: the task and the question repeated the same point): _"Aplicala vos, sin ayudita. Y como dice la wiki, antes de tocar: ¿qué se va a recrear?"_
+- **Question** (Lucía, chat line 2) — options offered at once (no gate: the user decides when they know enough). Wrong options get short replies that do not give the answer.
 
   | Option                                   | Lucía's reply                         |
   | ---------------------------------------- | ------------------------------------- |
@@ -1580,7 +1580,7 @@ Act 2's conventions apply unless stated here: where a command counts (aliases, I
 - **Chat:**
   1. _"Listo: le subí el límite a 512 MB en el `compose.yaml` (`mem_limit: 512m`). Aplicalo."_
   2. _"Ojo, que esto es un parche: el problema de fondo es cargar 5000 facturas en memoria de una. Le abro un ticket al equipo de la API. Pero hoy necesitamos que salgan los mails."_
-  3. _"Los mails esperan en una cola de Redis, `queue:emails`. Cuando el worker ande, tiene que empezar a mandarlos: avisame."_
+  3. One message that is also question 1 (Uri's feedback, 2026-12-12: the task and the question repeated the same point): _"Los mails esperan en una cola de Redis, `queue:emails`. Cuando el worker ande, tiene que empezar a mandarlos. ¿Están saliendo?"_
 - **Terminal outputs:**
   - `docker compose up -d worker` in the Terminal (TTY): Compose's live progress with two lines, `lumen-redis` (its dependency) `Running` and `lumen-worker` through `Recreate` → `Starting` → `✔ … Started`; the header reads `[+] up 1/2` while the worker is in progress and `[+] up 2/2` at the end (act3-20). Without a TTY, the plain lines ` Container lumen-redis Running`, ` Container lumen-worker Recreate`, `Recreated`, `Starting`, `Started` (act3-19, reference 48). A worker that was `Exited` needs no stop, so its `Recreate` is shorter; one still in its scheduled run is stopped first (SIGTERM, ~300 ms). After `rm -f`, `Creating` → `Created` → `Starting` → `Started` (reference act2-11's shape).
   - `docker compose up -d`: `lumen-redis`, `lumen-db`, `lumen-web` and `lumen-api` `Running`, `lumen-worker` recreated, `lumen-migrations` `Starting` → `Started`; `[+] up 6/6`.
@@ -1598,7 +1598,7 @@ Act 2's conventions apply unless stated here: where a command counts (aliases, I
     ```
 
     During the batch the worker's row reads about `98%` CPU and `402MiB / 512MiB   78.52%`. PIDS follow the captures' shape (act3-05: Node apps 7, redis 5, db 37) except `lumen-web`, whose nginx runs a master plus one worker per CPU: 3 on prod-01's 2 vCPUs (the capture machine had more CPUs and showed 7).
-- **Question 1** (Lucía) _"¿Están saliendo los mails?"_ — sent after line 3; options offered once the worker is applied **and**, after the recreation, either a `docker logs` of the new worker showed a `Sent … order confirmation emails` line, or an `llen queue:emails` printed a value lower than the queue had at the recreation (or 0).
+- **Question 1** (Lucía, chat line 3) — options offered once the worker is applied **and**, after the recreation, either a `docker logs` of the new worker showed a `Sent … order confirmation emails` line, or an `llen queue:emails` printed a value lower than the queue had at the recreation (or 0).
 - **Disabled text:** _"Vas a poder responder cuando hayas aplicado el cambio y visto que los mails salen."_
 
   | Option                                                | Lucía's reply                                                                                                                                        |
@@ -2863,9 +2863,9 @@ Act 4's conventions, guards 1 to 6 and act-wide reactions apply, with these chan
 
 - **Chat:**
   1. _"Nico ya subió el arreglo. Deployá la v2 vos, de punta a punta, sin ayudita 😉"_
-  2. _"Y antes de pasarme el tag, demostrame que esta no tiene ninguno de los dos problemas de hoy."_
+  2. One message that is also question 1 (Uri's feedback, 2026-12-12: the task and the question repeated the same point, as in Act 4's challenge): _"Antes de pasarme el tag, demostrame que esta no tiene ninguno de los dos problemas de hoy. Cuando esté, ¿qué tag pongo?"_
 - **Terminal outputs:** `git pull` → `api/Dockerfile | 4 ++--`, `1 file changed, 2 insertions(+), 2 deletions(-)` (same layout as Act 4's challenge); C's build (`transferring dockerfile: 420B`; `CACHED [build 2/6] WORKDIR /app`, `[build 3/6] COPY package.json package-lock.json ./`, `[build 4/6] RUN npm ci` about 18 s, the final stage's first three steps `CACHED`); `docker run --rm lumen-api:d2f6b18 ls -la /app` (no `.env`) and `… npm ls dbpool-lite` (`` `-- dbpool-lite@2.3.1 ``).
-- **Question 1** (Lucía) _"¿Qué tag pongo?"_ — gate: an image _built from `d2f6b18`_ exists (built after the trigger) **and**, after the trigger, the user _looked inside_ it (no `.env` listed) **and** saw its `dbpool-lite` version (`npm ls` or the module's `package.json`). Correct: `d2f6b18` (computed from `HEAD`). Disabled text: _"Primero, la prueba de que está limpia y trae la librería del lockfile."_ On a correct answer: _"Anotado. Dale."_ (world effect: `API_TAG=d2f6b18`). Conceptual hint: _"Los dos problemas de hoy: algo que no tenía que entrar, y una librería que no era la del lockfile. Mirá adentro de la imagen nueva."_
+- **Question 1** (Lucía, chat line 2) — gate: an image _built from `d2f6b18`_ exists (built after the trigger) **and**, after the trigger, the user _looked inside_ it (no `.env` listed) **and** saw its `dbpool-lite` version (`npm ls` or the module's `package.json`). Correct: `d2f6b18` (computed from `HEAD`). Disabled text: _"Primero, la prueba de que está limpia y trae la librería del lockfile."_ On a correct answer: _"Anotado. Dale."_ (world effect: `API_TAG=d2f6b18`). Conceptual hint: _"Los dos problemas de hoy: algo que no tenía que entrar, y una librería que no era la del lockfile. Mirá adentro de la imagen nueva."_
 
   | Option           | Lucía's reply when wrong                      |
   | ---------------- | --------------------------------------------- |
@@ -4021,7 +4021,7 @@ Act 6's conventions apply (two hosts, redirections, dumps, the act-wide reaction
 
 **Executable detail**
 
-- **Chat:** Lucía: _"Recos lo levantó Nico desde la carpeta del repo, no desde la nuestra. Y sin embargo está en nuestra red. Averiguá cómo."_
+- **Chat:** Lucía, one message that is also the question (Uri's feedback, 2026-12-12: the task and the question repeated the same point): _"Recos lo levantó Nico desde la carpeta del repo, no desde la nuestra. Y sin embargo está en nuestra red. ¿Por qué quedó ahí?"_
 - **Terminal outputs:**
   - `docker network ls` (C7-08 captured; IDs are world data):
 
@@ -4046,7 +4046,7 @@ Act 6's conventions apply (two hosts, redirections, dumps, the act-wide reaction
     (After M7.1: six running containers of project `lumen`, the stray included; `lumen-migrations` exited. ⚠️ Whether the status adds `exited(1)` for it, C7-04 was captured with every container running.)
 
   - `cat /srv/build/lumen/compose.yaml`: the root file above.
-- **Question** (Lucía) _"¿Por qué recos quedó en la red de prod?"_ — options offered once the user saw the stray's `working_dir` (or `config_files`) label, `docker compose ls` listing both files, or `docker compose ps` from `/srv/lumen` listing `lumen-recos-1` as a service of this project.
+- **Question** (Lucía, the chat line) — options offered once the user saw the stray's `working_dir` (or `config_files`) label, `docker compose ls` listing both files, or `docker compose ps` from `/srv/lumen` listing `lumen-recos-1` as a service of this project.
 - **Disabled text:** _"Vas a poder responder cuando sepas de qué proyecto y de qué carpeta es ese contenedor."_
 
   | Option                                                                        | Lucía's reply                                                                                                                                                                                                      |
@@ -5105,13 +5105,13 @@ Act 8's conventions apply (two hosts, redirections, `sudo` on prod-01, prompts, 
 
 - **Chat:**
   1. Lucía: _"El que mata procesos cuando falta memoria no es Docker: es el kernel. Y el kernel anota lo que hace en su propio log."_
-  2. Lucía: _"Buscá qué anotó cuando se cayó recos. Es de root: para eso tenés `sudo` desde el martes."_
+  2. Lucía, one message that is also question 1 (Uri's feedback, 2026-12-12: the task and the question repeated the same point): _"Es de root: para eso tenés `sudo` desde el martes. ¿Qué anotó cuando se cayó recos?"_
 - **Terminal outputs:**
   - `sudo journalctl -k …`: the kernel log in the journal's form (snapshot); with `--since`/`--until`, only those lines; `-g`/`--grep` filters like `grep -i` (journalctl's grep is case-insensitive when the pattern is all lowercase, and case-sensitive otherwise: `--grep OOM` gives `-- No entries --`, exit 0; captured, C9-13); no pager in the simulator (simplification: real `journalctl` opens `less` on a terminal; `--no-pager` accepted and changes nothing here). The real output starts with no "Logs begin" header on systemd 255, piped or not (captured, C9-13).
   - `sudo dmesg -T`: the same lines with dmesg's `[Thu Dec 18 14:52:31 2025] ` prefix; `sudo dmesg` with `[2700151.418233] `-style seconds since boot; `sudo … /var/log/kern.log` with the RFC 3339 prefix (snapshot).
   - `free -h` (and `-m`, kB): the snapshot's model at the current moment (procps-ng 4.0.4's columns, D183).
   - `docker ps --no-trunc`: full IDs and full COMMAND (new flag for the simulator).
-- **Question 1** (Lucía) _"¿Qué dice el kernel?"_ — options offered once the user's output showed the `Out of memory: Killed process` line.
+- **Question 1** (Lucía, chat line 2) — options offered once the user's output showed the `Out of memory: Killed process` line.
 
   | Option                                                                       | Lucía's reply                                                                                                                                                                                                                                                                                                                                                                                         |
   | ---------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

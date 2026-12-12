@@ -769,16 +769,18 @@ const m34: LumenMission = {
     lucia(
       'Ojo, que esto es un parche: el problema de fondo es cargar 5000 facturas en memoria de una. Le abro un ticket al equipo de la API. Pero hoy necesitamos que salgan los mails.',
     ),
-    lucia(
-      'Los mails esperan en una cola de Redis, `queue:emails`. Cuando el worker ande, tiene que empezar a mandarlos: avisame.',
-    ),
   ],
   goal: 'Lucía ya subió la memoria en el `compose.yaml`. Aplicalo al worker y fijate que los mails salgan.',
   complete: workerApplied,
   questions: [
     {
       id: 'm34-mails',
-      ask: [lucia('¿Están saliendo los mails?')],
+      // The task and the question are one message (Uri, 2026-12-12).
+      ask: [
+        lucia(
+          'Los mails esperan en una cola de Redis, `queue:emails`. Cuando el worker ande, tiene que empezar a mandarlos. ¿Están saliendo?',
+        ),
+      ],
       gate: (ctx) =>
         workerApplied(ctx) &&
         (sawEmailsSent(ctx, recreation(ctx)) || ctx.fired.includes(`M3.4:${QUEUE_DOWN}`)),

@@ -1016,16 +1016,17 @@ const m73: LumenMission = {
   id: M73,
   title: '¿Quién enchufó recos a prod?',
   type: 'answer',
-  trigger: [
-    lucia(
-      'Recos lo levantó Nico desde la carpeta del repo, no desde la nuestra. Y sin embargo está en nuestra red. Averiguá cómo.',
-    ),
-  ],
+  trigger: [],
   goal: 'Averiguá cómo terminó recos en la red de prod.',
   questions: [
     {
       id: 'm73-why',
-      ask: [lucia('¿Por qué recos quedó en la red de prod?')],
+      // The task and the question are one message (Uri, 2026-12-12).
+      ask: [
+        lucia(
+          'Recos lo levantó Nico desde la carpeta del repo, no desde la nuestra. Y sin embargo está en nuestra red. ¿Por qué quedó ahí?',
+        ),
+      ],
       gate: sawWhereFrom,
       disabledText:
         'Vas a poder responder cuando sepas de qué proyecto y de qué carpeta es ese contenedor.',

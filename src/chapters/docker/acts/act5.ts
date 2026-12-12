@@ -1038,17 +1038,17 @@ const challenge: LumenMission = {
   type: 'challenge',
   // Nico pushes `d2f6b18` at M5.3's end.
   effects: ['git.push-d2f6b18'],
-  trigger: [
-    lucia('Nico ya subió el arreglo. Deployá la v2 vos, de punta a punta, sin ayudita 😉'),
-    lucia(
-      'Y antes de pasarme el tag, demostrame que esta no tiene ninguno de los dos problemas de hoy.',
-    ),
-  ],
+  // The task's second half and the question are one message: Lucía's ask.
+  trigger: [lucia('Nico ya subió el arreglo. Deployá la v2 vos, de punta a punta, sin ayudita 😉')],
   goal: 'Deployá la v2 arreglada. Sin sorpresas.',
   questions: [
     {
       id: 'ch5-tag',
-      ask: [lucia('¿Qué tag pongo?')],
+      ask: [
+        lucia(
+          'Antes de pasarme el tag, demostrame que esta no tiene ninguno de los dos problemas de hoy. Cuando esté, ¿qué tag pongo?',
+        ),
+      ],
       gate: fixedV2Proven,
       disabledText: 'Primero, la prueba de que está limpia y trae la librería del lockfile.',
       options: [
