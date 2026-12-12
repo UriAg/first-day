@@ -931,16 +931,18 @@ const challenge: LumenMission = {
     lucia(
       'Una más y terminamos. El proveedor de mail nos pidió rotar la contraseña: ya puse la nueva `SMTP_PASSWORD` en el `.env`.',
     ),
-    lucia(
-      'Aplicala vos, sin ayudita. Y como dice la wiki: antes de tocar, avisame qué vas a recrear.',
-    ),
   ],
   goal: 'Aplicá la contraseña nueva del mail al servicio que la usa. Sin ayuda.',
   complete: workerRecreated,
   questions: [
     {
       id: 'ch-predict',
-      ask: [lucia('¿Qué se va a recrear?')],
+      // The task and the question are one message (Uri, 2026-12-12).
+      ask: [
+        lucia(
+          'Aplicala vos, sin ayudita. Y como dice la wiki, antes de tocar: ¿qué se va a recrear?',
+        ),
+      ],
       // Applied before warning: the prediction is lost (the Compose output showed it).
       skip: workerRecreated,
       options: predict,

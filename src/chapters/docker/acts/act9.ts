@@ -948,15 +948,17 @@ const m92: LumenMission = {
     lucia(
       'El que mata procesos cuando falta memoria no es Docker: es el kernel. Y el kernel anota lo que hace en su propio log.',
     ),
-    lucia(
-      'Buscá qué anotó cuando se cayó recos. Es de root: para eso tenés `sudo` desde el martes.',
-    ),
   ],
   goal: 'Buscá en el log del kernel qué pasó cuando se cayó recos.',
   questions: [
     {
       id: 'm92-kernel',
-      ask: [lucia('¿Qué dice el kernel?')],
+      // The task and the question are one message (Uri, 2026-12-12).
+      ask: [
+        lucia(
+          'Es de root: para eso tenés `sudo` desde el martes. ¿Qué anotó cuando se cayó recos?',
+        ),
+      ],
       gate: (ctx) => firstKillSeen(ctx) >= 0,
       // script gap: no disabled text is given; the interface's default shows.
       options: [
