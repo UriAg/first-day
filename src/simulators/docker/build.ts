@@ -205,7 +205,7 @@ function applyLayer(fs: ImageFs, layer: CachedLayer): void {
   const inside = paths.filter((p) => layer.dirs.some((d) => p.startsWith(`${d}/`)));
   const heavy = inside.length > 0 ? inside : paths;
   const extra = layer.size - layerSize(layer.files, layer.dirs);
-  for (const path of paths) delete fs.weight[path];
+  for (const path of paths) fs.weight[path] = 0;
   if (extra > 0) for (const path of heavy) fs.weight[path] = extra / heavy.length;
 }
 
