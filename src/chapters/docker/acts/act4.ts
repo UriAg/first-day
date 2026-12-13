@@ -527,7 +527,10 @@ const m41: LumenMission = {
   trigger: [
     lucia('¡Buen día! Hoy es día de deploy: sale la v2 de la API, con cupones de descuento 🎉'),
     lucia(
-      'La construís vos, acá en prod-01. El repo está clonado en `/srv/build/lumen`, y la API está en `api/`, con su Dockerfile.',
+      'La construís vos, acá en prod-01. El repo está clonado en `/srv/build/lumen`: es un monorepo, un solo repo con la API en `api/` y la web en `web/`, cada una con su Dockerfile.',
+    ),
+    lucia(
+      'Por eso las imágenes de las dos llevan commits del mismo repo. Pero cada una lleva el commit desde el que se construyó: hoy construimos solo la API, así que la web se queda con el suyo.',
     ),
     lucia(
       'Antes de construir, leé el Dockerfile: es la receta. Cada línea es un paso, y el build los hace en orden.',
@@ -538,7 +541,7 @@ const m41: LumenMission = {
     ),
   ],
   goal: 'Construí la imagen de la v2 de la API, con el commit como tag.',
-  // The `docker-build` entry is available from Lucía's line 3 (its link opens it).
+  // The `docker-build` entry is available from Lucía's Dockerfile line (its link opens it).
   manualOnOpen: ['docker-build'],
   questions: [
     {

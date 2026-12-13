@@ -2255,7 +2255,7 @@ Act 3's conventions apply unless stated here: where a command counts (aliases, I
 
 - **Chat:**
   1. _"¡Buen día! Hoy es día de deploy: sale la v2 de la API, con cupones de descuento 🎉"_
-  2. _"La construís vos, acá en prod-01. El repo está clonado en `/srv/build/lumen`, y la API está en `api/`, con su Dockerfile."_
+  2. _"La construís vos, acá en prod-01. El repo está clonado en `/srv/build/lumen`: es un monorepo, un solo repo con la API en `api/` y la web en `web/`, cada una con su Dockerfile."_ Then: _"Por eso las imágenes de las dos llevan commits del mismo repo. Pero cada una lleva el commit desde el que se construyó: hoy construimos solo la API, así que la web se queda con el suyo."_ (Uri's question, 2026-12-13: why do the API and the web share a commit, and why does the web keep another one?)
   3. _"Antes de construir, leé el Dockerfile: es la receta. Cada línea es un paso, y el build los hace en orden."_ (The Manual link _"Cómo leer un Dockerfile"_ opens the `docker-build` entry, available from this line on.)
   4. _"Por las dudas, traé lo último: `git pull` en el clon."_ (It prints `Already up to date.`: the clone was pulled at 08:52. Not required by the validation; it makes the challenge's pull recall.)
   5. _"El nombre de la imagen, como dice la wiki: `lumen-api:<commit>`. Avisame cuando la tengas."_
@@ -2573,6 +2573,8 @@ Full text as the Manual shows it (Spanish, the course's voice, outside the story
 > - **`latest`** no quiere decir «la última versión»: es el tag que Docker usa cuando no ponés ninguno (`-t lumen-api` es `-t lumen-api:latest`), y se mueve cada vez que alguien construye o descarga una imagen con ese tag. Hoy es la v1; después de un `docker build -t lumen-api .`, es lo que acabás de construir.
 >
 > Por eso `latest` sirve para volver atrás solo si nadie la pisó. Y en `docker ps`, `lumen-api:latest` no te dice qué versión es.
+>
+> **Un monorepo, un commit por imagen.** El repo de Lumen es un **monorepo**: un solo repositorio con la API (`api/`) y la web (`web/`), cada una con su Dockerfile, su imagen y su contenedor. Un commit es del repo entero, así que el tag de una imagen dice en qué estado estaba **todo** el repo cuando se construyó. Pero cada imagen se construye cuando su parte cambia: si sale una versión nueva de la API, se construye solo la API, con el commit de hoy, y la web sigue con el de su última build (`lumen-web:4f2a91c` al lado de `lumen-api:c5a09f3`). Que dos imágenes tengan el mismo commit quiere decir que se construyeron desde el mismo estado del repo, no que se despliegan juntas. El costo: si reconstruís la web sin que su código haya cambiado, la imagen nueva trae otro commit en el tag con el mismo front adentro. Por eso hay equipos que, en un monorepo, versionan cada parte por separado.
 >
 > Para mover un tag a mano: `docker tag lumen-api:4f2a91c lumen-api:latest` (crea o mueve la etiqueta `latest` a la imagen de `4f2a91c`). Nunca le pongas el tag de un commit a la build de otro: el nombre dejaría de decir la verdad.
 

@@ -157,6 +157,14 @@ describe('M4.1 — La v2, con nombre y apellido', () => {
     expect(git.said).toContain('El repo está clonado en prod-01, en `/srv/build/lumen`.');
   });
 
+  it('the opening says the repo is a monorepo, and why the web keeps its own commit', () => {
+    const said = reach4(M41).state.transcript.flatMap((e) =>
+      e.kind === 'message' ? [e.text] : [],
+    );
+    expect(said).toContainEqual(expect.stringMatching(/es un monorepo, un solo repo con la API/));
+    expect(said).toContainEqual(expect.stringMatching(/así que la web se queda con el suyo\.$/));
+  });
+
   it('guard 5: a commit tag on another commit image', () => {
     const play = playAll(inClone(), ['docker build -t lumen-api:b81e4d7 .']);
     const stopped = after(play, ['docker tag lumen-api:b81e4d7 lumen-api:4f2a91c']);
