@@ -1065,6 +1065,13 @@ export const act8: Act<DockerWorld, LumenEvent> = {
   title: 'Acto 8 — No space left on device',
   initialState: act8World,
   transition: [],
+  // What the catalog shows before jumping here (script, "Act previews").
+  preview: {
+    summary:
+      'Se llenó el disco de prod-01 y el build falla. Medís qué ocupa lugar, ponés rotación a los logs y limpiás sin borrar las imágenes que necesitás para volver atrás.',
+    topics: ['Qué ocupa el disco en Docker', 'Rotación de logs', 'Limpiar sin romper el rollback'],
+    commands: ['df -h', 'docker system df', 'docker image prune', 'docker builder prune'],
+  },
   intro: 'El miércoles',
   premise:
     'Miércoles. El build de la v2.2 falla: no queda disco en prod-01. Encontrá qué lo llenó y limpiá sin tirar lo que necesitás para volver atrás.',

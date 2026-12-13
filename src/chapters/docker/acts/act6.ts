@@ -1291,6 +1291,18 @@ export const act6: Act<DockerWorld, LumenEvent> = {
   title: 'Acto 6 — ¿Dónde están los pedidos?',
   initialState: act6World,
   transition: [],
+  // What the catalog shows before jumping here (script, "Act previews").
+  preview: {
+    summary:
+      'En staging desaparecieron los pedidos de prueba. Encontrás dónde viven los datos de un contenedor, qué comando se los llevó, y armás un backup que de verdad se pueda restaurar.',
+    topics: [
+      'Volúmenes: dónde viven los datos',
+      'Qué los borra y qué no',
+      'Backups con mysqldump',
+      'Probar que el backup vuelve',
+    ],
+    commands: ['docker volume ls', 'docker volume inspect', 'docker compose down', 'mysqldump'],
+  },
   intro: 'Al día siguiente',
   premise:
     'Viernes. En staging desaparecieron los pedidos de prueba de Soporte. Antes de culpar a nadie: ¿dónde viven los datos en Docker, qué los borra, y qué pasaría si le tocara a prod?',

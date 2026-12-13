@@ -1867,6 +1867,18 @@ export const act9: Act<DockerWorld, LumenEvent> = {
   title: 'Acto 9 — Sin techo',
   initialState: act9World,
   transition: [],
+  // What the catalog shows before jumping here (script, "Act previews").
+  preview: {
+    summary:
+      'Un contenedor sin límite de memoria se comió el servidor y el kernel mató a otro. Leés el log del kernel, medís la memoria en el tiempo y le ponés techo a cada servicio.',
+    topics: [
+      'Un contenedor sin límite',
+      'El log del kernel',
+      'Cuando se queda sin memoria el servidor',
+      'Techos en caliente y en el compose',
+    ],
+    commands: ['free -h', 'docker stats', 'journalctl -k', 'docker update --memory', 'mem_limit'],
+  },
   intro: 'El jueves',
   premise:
     'Jueves. A la mañana Nico deployó la v2.2, como habían quedado ayer. Después del almuerzo la tienda se arrastró media hora y volvió sola. Nadie tocó nada. Averiguá qué pasó antes de que se repita a la noche.',

@@ -28,7 +28,8 @@ test('the catalog shows Docker and its acts', async ({ page }) => {
   const docker = page.getByRole('article', { name: 'Docker' });
   await expect(docker.getByRole('button', { name: 'Empezar Docker' })).toBeVisible();
   await docker.getByText('Elegir acto').click();
-  await expect(docker.getByRole('button', { name: /Acto 3/ })).toBeVisible();
+  await docker.getByRole('button', { name: /^Acto 3/ }).click();
+  await expect(docker.getByRole('button', { name: 'Empezar en el Acto 3' })).toBeVisible();
 });
 
 test('a first day: log in, Lucía writes, the Terminal reaches prod-01', async ({ page }) => {
@@ -55,7 +56,8 @@ test('jumping to Act 3 opens its day with Caro writing', async ({ page }) => {
   await page.goto('/');
   const docker = page.getByRole('article', { name: 'Docker' });
   await docker.getByText('Elegir acto').click();
-  await docker.getByRole('button', { name: /Acto 3/ }).click();
+  await docker.getByRole('button', { name: /^Acto 3/ }).click();
+  await docker.getByRole('button', { name: 'Empezar en el Acto 3' }).click();
   await page.getByRole('button', { name: 'Iniciar sesión' }).click();
   const notifications = page.getByRole('list', { name: 'Notificaciones' });
   await expect(notifications).toContainText('Acto 3');

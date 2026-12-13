@@ -786,6 +786,18 @@ const challenge: LumenMission = {
 export const act1: Act<DockerWorld, LumenEvent> = {
   id: 'act1',
   title: 'Acto 1 — Reconocimiento',
+  // What the catalog shows before jumping here (script, "Act previews").
+  preview: {
+    summary:
+      'Tu primer día en Lumen. Entrás al servidor de producción y, sin tocar nada, armás el mapa de lo que corre: qué contenedores hay, de qué imagen sale cada uno y cómo se cuidan solos.',
+    topics: [
+      'Qué es un contenedor y cómo leer su estado',
+      'Imagen y contenedor: no son lo mismo',
+      'Healthchecks y políticas de reinicio',
+      'Compose: servicios y contenedores',
+    ],
+    commands: ['ssh', 'docker ps', 'docker logs', 'docker inspect', 'docker exec', 'docker images'],
+  },
   initialState: act1World,
   // None: Act 1 follows the Prologue on the same Monday morning.
   transition: [],

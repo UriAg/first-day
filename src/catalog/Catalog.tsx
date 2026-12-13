@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { coursesByTopic, type Course } from '../chapters/catalog';
 import { companies } from '../companies';
 import type { ActChoice } from '../desktop/jumpToAct';
@@ -148,7 +149,10 @@ function CourseCard({
   );
 }
 
-/** "Elegir acto": start at the beginning or jump to a later act, with what that act assumes. */
+/**
+ * "Elegir acto": one act at a time, with what it is about, the commands it uses and what it
+ * assumes; the numbers on top pick it.
+ */
 function ActPicker({
   course,
   acts,
@@ -160,6 +164,12 @@ function ActPicker({
   started: boolean;
   onJump: (course: Course, act: number) => void;
 }) {
+  const [shown, setShown] = useState(0);
+  const act = acts[shown] ?? acts[0];
+  if (!act) return null;
+  const first = shown === 0;
+  const short = (title: string) => title.split(' — ')[0] ?? title;
+  const number = (title: string, i: number) => /\d+/.exec(short(title))?.[0] ?? String(i + 1);
   return (
     <details className="catalog__acts">
       <summary>Elegir acto</summary>
@@ -167,20 +177,56 @@ function ActPicker({
         Cada acto empieza como si hubieras hecho los anteriores.
         {started && ' Si elegís uno, tu progreso actual en este curso se reinicia.'}
       </p>
-      <ol>
-        {acts.map((act, i) => (
-          <li key={act.index}>
-            <button
-              type="button"
-              className="catalog__secondary"
-              onClick={() => onJump(course, act.index)}
-            >
-              {i === 0 ? `Desde el principio: ${act.title}` : act.title}
-            </button>
-            {act.assumes && <p>{plain(act.assumes)}</p>}
-          </li>
-        ))}
-      </ol>
+      <nav className="catalog__act-nav" aria-label="Actos">
+        <ol>
+          {acts.map((a, i) => (
+            <li key={a.index}>
+              <button
+                type="button"
+                aria-label={a.title}
+                aria-current={i === shown}
+                onClick={() => setShown(i)}
+              >
+                {number(a.title, i)}
+              </button>
+            </li>
+          ))}
+        </ol>
+      </nav>
+      <section className="catalog__act" aria-live="polite" aria-label={act.title}>
+        <h4>
+          {act.title}
+          {first && <em>Desde el principio</em>}
+        </h4>
+        {act.preview && (
+          <>
+            <p className="catalog__act-summary">{act.preview.summary}</p>
+            <h5>De qué se trata</h5>
+            <ul className="catalog__act-topics">
+              {act.preview.topics.map((topic) => (
+                <li key={topic}>{topic}</li>
+              ))}
+            </ul>
+            <h5>Comandos que vas a usar</h5>
+            <ul className="catalog__act-commands">
+              {act.preview.commands.map((command) => (
+                <li key={command}>
+                  <code>{command}</code>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        {act.assumes && (
+          <details className="catalog__act-assumes">
+            <summary>Qué asume que ya sabés</summary>
+            <p>{plain(act.assumes)}</p>
+          </details>
+        )}
+        <button type="button" onClick={() => onJump(course, act.index)}>
+          {first ? 'Empezar desde el principio' : `Empezar en el ${short(act.title)}`}
+        </button>
+      </section>
     </details>
   );
 }

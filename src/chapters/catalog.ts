@@ -24,7 +24,8 @@ export const courses: Course[] = [
     topic: 'Contenedores y orquestación',
     company: 'lumen',
     role: 'Dev del equipo Plataforma',
-    premise: 'Tu primer día en Lumen, operando el servidor de producción.',
+    premise:
+      'Tu primera semana en Lumen, a cargo del servidor de producción: de mirar qué corre a deployar, cuidar los datos y apagar incendios.',
     status: 'available',
   },
   {

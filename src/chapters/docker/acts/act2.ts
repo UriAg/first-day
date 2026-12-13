@@ -990,6 +990,23 @@ export const act2: Act<DockerWorld, LumenEvent> = {
   initialState: act2World,
   // "Al día siguiente": no chat lines; Primer Día tells the jump (see `intro`).
   transition: [],
+  // What the catalog shows before jumping here (script, "Act previews").
+  preview: {
+    summary:
+      'Los clientes no pueden pagar. Reproducís el error, seguís la pista en los logs hasta la configuración, y aprendés por qué reiniciar un contenedor no alcanza para que tome un cambio.',
+    topics: [
+      'Buscar en los logs',
+      'De dónde saca un contenedor sus variables',
+      'Reiniciar no es recrear',
+      'Verificar de punta a punta',
+    ],
+    commands: [
+      'docker logs --since',
+      'docker exec … env',
+      'docker compose config',
+      'docker compose up -d',
+    ],
+  },
   intro: 'Al día siguiente',
   assumes:
     'Este acto asume que ya sabés usar `docker ps`, `logs`, `exec` e `inspect`, y que el proyecto de Lumen está en `/srv/lumen`.',
