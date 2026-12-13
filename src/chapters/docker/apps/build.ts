@@ -77,7 +77,10 @@ export const NPM_ENOSPC = [
 ];
 export const NPM_ENOSPC_EXIT = 228;
 
-/** `npm install` (resolves now) or `npm ci` (the lockfile, or fails without one). */
+/**
+ * `npm install` or `npm ci`. Both install what the lockfile says when it is there (the lockfile's
+ * versions satisfy the API's ranges); without it, `npm install` resolves now and `npm ci` fails.
+ */
 function install({ command, files, workdir, now, freeBytes }: RunStepContext): RunStepResult {
   const project = readJson(files[`${workdir}/package.json`]);
   if (!project) {
@@ -110,7 +113,7 @@ function install({ command, files, workdir, now, freeBytes }: RunStepContext): R
       duration: 6_600,
     };
   }
-  const locked = ci ? lockedVersions(lockText) : {};
+  const locked = lockText !== undefined ? lockedVersions(lockText) : {};
   const deps = { ...(project.dependencies ?? {}), ...(project.devDependencies ?? {}) };
   const installed: Record<string, string> = {};
   const dirs = [`${workdir}/node_modules`];

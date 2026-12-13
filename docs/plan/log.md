@@ -492,3 +492,8 @@ Uri asked Claude to finish the whole Docker chapter on its own.
 
 - **Done:** after the right answer to «¿Y por qué la v1 tiene la 2.3.1…?», Lucía separates the trigger (the multi-stage Dockerfile broke the cache) from the cause (installing without a lockfile). Question 2's Node-version distractor is now «Volver al Dockerfile de una sola etapa», answered with that idea. The Manual has a «Disparador y causa» paragraph.
 - **Why:** Uri, in a side question, understood it best told that way and wanted the mission to teach it so.
+
+## Polish — M5.3: teach the lockfile before asking for it (2026-12-13)
+
+- **Done:** after question 1, Nico explains what `package-lock.json` is, that `npm install` uses it when it finds it and resolves fresh when it does not, and what `npm ci` does. Question 2 and its disabled text point at the evidence: whether Nico's Dockerfile copies the lockfile before `npm install`. Simulator: `npm install` now installs the lockfile's versions when the lockfile is in the image, as npm does (it used to ignore it).
+- **Why:** Uri, in a side question: the right answer needed concepts the mission never introduced, and the gate's evidence did not lead to it.
