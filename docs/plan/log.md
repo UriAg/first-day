@@ -482,3 +482,8 @@ Uri asked Claude to finish the whole Docker chapter on its own.
   - **Act 5:** «Uh. Es la v2. Ya lo estamos resolviendo.», in «Tickets».
   - **Catalog:** one act at a time, with a preview, its topics and commands.
 - **Decisions (and why):** an `exec` is the natural way to look inside the image that is running, so it must count. A support channel is how real teams take incidents from non-technical people.
+
+## Polish — reading `docker history` in M5.3 (2026-12-13)
+
+- **Done:** a `COPY --from` of installed modules now weighs what the install did (the v2's `COPY /app/node_modules` was 205kB, the size of the stand-in files; now 41.2MB, as the v1's `npm install`). Files keep the bytes they stand for (`ImageFs.weight`). In M5.3, a minute after the versions with no `docker history` of the v1, Lucía explains how to read CREATED; the right answer and the Manual say it too (an older layer than the image came from the cache; in multi-stage, the clue is the `COPY` of `node_modules`).
+- **Why:** Uri, in a side question, could not see in `docker history` why the versions differ, and the sizes looked wrong.

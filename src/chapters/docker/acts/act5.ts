@@ -854,6 +854,21 @@ const whereToLook: LumenReaction = {
   ],
 };
 
+/**
+ * The versions seen and, a minute later, still no `docker history` of the v1: how to read it
+ * (CREATED per layer against the image's own date). Once.
+ */
+const howToReadHistory: LumenReaction = {
+  id: 'm53-read-history',
+  holds: (ctx) => fired(ctx, VERSIONS_STEP) && !ranHistory(ctx, isV1),
+  for: 60_000,
+  say: [
+    lucia(
+      'Para eso: `docker history lumen-api:4f2a91c`. Es una fila por capa, y CREATED dice cuándo se hizo cada una. La de arriba es de cuándo se armó la imagen: fijate si la del `npm install` es del mismo día.',
+    ),
+  ],
+};
+
 /** The clone's Dockerfile read in this mission, with a line of the build stage on screen. */
 const readBuildStage = (ctx: LumenCtx) =>
   readCloneFile(
@@ -897,7 +912,8 @@ const m53: LumenMission = {
       ],
       askWhen: (ctx) => fired(ctx, VERSIONS_STEP),
       gate: (ctx) => fired(ctx, VERSIONS_STEP) && ranHistory(ctx, isV1),
-      disabledText: 'Vas a poder responder cuando hayas mirado las capas de la v1.',
+      disabledText:
+        'Vas a poder responder cuando hayas mirado las capas de la v1 (`docker history`).',
       options: [
         {
           id: 'nico-notebook',
@@ -914,7 +930,7 @@ const m53: LumenMission = {
           correct: true,
           reply: [
             lucia(
-              'Eso: es de hace tres semanas. Docker reusa un paso mientras ese paso y **todo lo de arriba** sean iguales. En el Dockerfile de Nico, la etapa de build ya no tiene el `RUN apk add`: su `WORKDIR` quedó apoyado directo en la imagen base, una cadena que ninguna build anterior tenía. Desde ahí, nada salió de la caché: el `npm install` corrió de nuevo y trajo lo último. La caché no nos cuidaba: nos tapaba el problema.',
+              'Eso: la imagen es de hace cinco días, pero su capa del `npm install` es de hace tres semanas. Docker reusa un paso mientras ese paso y **todo lo de arriba** sean iguales. En el Dockerfile de Nico, la etapa de build ya no tiene el `RUN apk add`: su `WORKDIR` quedó apoyado directo en la imagen base, una cadena que ninguna build anterior tenía. Desde ahí, nada salió de la caché: el `npm install` corrió de nuevo y trajo lo último. La caché no nos cuidaba: nos tapaba el problema.',
             ),
           ],
         },
@@ -984,7 +1000,15 @@ const m53: LumenMission = {
     'Qué versión de cada librería quedó adentro: `docker run --rm lumen-api:c5a09f3 npm ls dbpool-lite` (y lo mismo con `4f2a91c`). Y `docker history` de las dos: en la v1, la fila del `npm install`; en la v2 no está (fue en la primera etapa): mirá cuándo se creó la del `COPY` de `node_modules`.',
     'La v2 tiene `dbpool-lite` 2.4.0 y la v1 la 2.3.1. El `package.json` pide `^2.3.0` (cualquier 2.x desde la 2.3.0) y el lockfile fija la 2.3.1, pero el Dockerfile no copia el lockfile antes del `npm install` (`cat Dockerfile`). En la v1, esa capa es de hace tres semanas (`docker history`): salía de la caché. En la etapa de build de Nico ya no está el `apk add`, así que nada de arriba coincidió con la caché y el install corrió de nuevo, con la 2.4.0 que salió ayer. Respuestas: «Porque su `npm install` salió de la caché» y «Copiar el lockfile e instalar con `npm ci`».',
   ],
-  reactions: [versionsStep, onlyV2Version, lookedAtRunning, envSame, v2InstalledToday, whereToLook],
+  reactions: [
+    versionsStep,
+    onlyV2Version,
+    lookedAtRunning,
+    envSame,
+    v2InstalledToday,
+    whereToLook,
+    howToReadHistory,
+  ],
   closing: (ctx) => [
     lucia(
       v2BuiltWithoutCache(ctx)

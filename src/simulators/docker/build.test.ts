@@ -212,6 +212,16 @@ describe('docker build: multi-stage (act4-17)', () => {
     expect(out).toContain('COPY /app/dist ./dist # buildkit');
     expect(out).not.toContain('npm install');
   });
+
+  it('a COPY --from of installed modules weighs what the install did, not its stand-in files', () => {
+    const m = built(['docker build -t demo-api:a .']);
+    const b = plain(withB(m), 'docker build -t demo-api:b .').machine;
+    const line = text(plain(b, 'docker history demo-api:b'))
+      .split('\n')
+      .find((l) => l.includes('COPY /app/node_modules'));
+    // The install step was 217kB (its stand-in files are a few kB).
+    expect(line).toMatch(/ 2[12]\dkB /);
+  });
 });
 
 describe('docker build: the TTY view (act4-09)', () => {
