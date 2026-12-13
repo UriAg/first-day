@@ -230,6 +230,16 @@ export interface Mission<W, E extends EngineEvent> {
   mapReveal?: string[];
 }
 
+/** An act's preview in the catalog, outside the story. */
+export interface ActPreview {
+  /** One or two sentences on what happens and what the user does. */
+  summary: string;
+  /** What it is about, shortest first. */
+  topics: string[];
+  /** The commands it uses most. */
+  commands: string[];
+}
+
 export interface Act<W, E extends EngineEvent> {
   id: string;
   title: string;
@@ -243,6 +253,8 @@ export interface Act<W, E extends EngineEvent> {
   premise?: string;
   /** What the act assumes the user knows, shown when they jump straight to it. */
   assumes?: string;
+  /** What the catalog shows to pick where to start: what it is about and what it touches. */
+  preview?: ActPreview;
   missions: Mission<W, E>[];
   /** Unguided challenge, last. */
   challenge?: Mission<W, E>;

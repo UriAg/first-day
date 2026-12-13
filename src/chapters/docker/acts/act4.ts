@@ -994,6 +994,18 @@ export const act4: Act<DockerWorld, LumenEvent> = {
   initialState: act4World,
   // "Al día siguiente": no chat lines; Primer Día tells the jump (see `intro`).
   transition: [],
+  // What the catalog shows before jumping here (script, "Act previews").
+  preview: {
+    summary:
+      'Sale la v2 de la API. Construís su imagen con el commit en el tag, la abrís capa por capa y encontrás algo que nunca tuvo que estar adentro.',
+    topics: [
+      'Construir una imagen',
+      'Tags con el commit, y por qué latest no es una versión',
+      'Capas',
+      'Secretos filtrados y .dockerignore',
+    ],
+    commands: ['git pull', 'docker build -t', 'docker history', 'docker run --rm'],
+  },
   intro: 'Al día siguiente',
   premise:
     'Jueves. Hoy sale la v2 de la API: cupones de descuento. A la mañana, la imagen: construirla con su nombre y apellido y revisar qué tiene adentro. El deploy es a la tarde.',

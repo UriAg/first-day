@@ -9,6 +9,7 @@ import {
   createEngine,
   saveProgress,
   startAct,
+  type ActPreview,
   type Chapter,
   type EngineEvent,
 } from '../engine';
@@ -22,6 +23,7 @@ export interface ActChoice {
   title: string;
   /** What it assumes the user already knows (none for the first act). */
   assumes?: string;
+  preview?: ActPreview;
 }
 
 /**
@@ -33,7 +35,16 @@ export function actChoices<W, E extends EngineEvent>(chapter: Chapter<W, E>): Ac
     if (index > 0 && chapter.acts[index - 1]?.flowsIntoNext) return [];
     const next = act.flowsIntoNext ? chapter.acts[index + 1] : undefined;
     const title = next ? next.title : act.title;
-    return [{ index, title, ...(act.assumes ? { assumes: act.assumes } : {}) }];
+    // The Prologue has none of its own: it shows the act it flows into.
+    const preview = (next ?? act).preview;
+    return [
+      {
+        index,
+        title,
+        ...(act.assumes ? { assumes: act.assumes } : {}),
+        ...(preview ? { preview } : {}),
+      },
+    ];
   });
 }
 

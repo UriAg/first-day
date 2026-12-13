@@ -1189,6 +1189,23 @@ export const act5: Act<DockerWorld, LumenEvent> = {
   title: 'Acto 5 — Deploy con red',
   initialState: act5World,
   transition: [],
+  // What the catalog shows before jumping here (script, "Act previews").
+  preview: {
+    summary:
+      'La v2 va a producción. Deployás esperando a que quede sana, volvés atrás cuando no, y rastreás por qué una build que andaba dejó de andar.',
+    topics: [
+      'Deploy que espera al healthcheck',
+      'Volver atrás por tag',
+      'Variables del .env en el compose',
+      'La caché de build y el lockfile',
+    ],
+    commands: [
+      'docker compose up -d --wait',
+      'API_TAG=… docker compose up',
+      'docker compose config --images',
+      'npm ls',
+    ],
+  },
   intro: 'Después del almuerzo',
   premise:
     'Después del almuerzo. La imagen de la v2 está lista y revisada: ahora va a producción. Deployar es fácil; lo que importa es saber si quedó sana y cómo volver atrás si no.',

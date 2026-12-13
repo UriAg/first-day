@@ -1302,6 +1302,22 @@ export const act7: Act<DockerWorld, LumenEvent> = {
   title: 'Acto 7 — El deploy que tiró prod',
   initialState: act7World,
   transition: [],
+  // What the catalog shows before jumping here (script, "Act previews").
+  preview: {
+    summary:
+      'La tienda está caída y Lucía no está. Primero la levantás; después descubrís cómo un proyecto ajeno terminó enchufado a la red de producción.',
+    topics: [
+      'down y up: qué baja y qué vuelve',
+      'Redes y nombres entre contenedores',
+      'El nombre de proyecto de Compose',
+    ],
+    commands: [
+      'docker compose ps',
+      'docker network inspect',
+      'docker compose ls',
+      'docker inspect',
+    ],
+  },
   intro: 'El lunes',
   premise:
     'Lunes. Un deploy dejó la tienda caída, y Lucía no está. Primero, que vuelva; después, entender cómo un proyecto ajeno terminó metido en el de prod.',

@@ -68,20 +68,39 @@ export function Chat({ me, conversations, onOpenLink, ...props }: ChatProps) {
 
   // Scrolls only the message list: scrollIntoView would also scroll the window and the desktop.
   const lastCount = active?.messages.length ?? 0;
-  // Reading at the bottom: the list stays pinned there when it changes size (the answers open
-  // below it and take room, the window is resized).
+  const lastOwn = active?.messages.at(-1)?.author === me;
+  // Reading at the bottom: the list follows what arrives and stays pinned there when it changes
+  // size (the answers open below it and take room, the window is resized). Reading further up,
+  // it keeps its place and a notice counts what arrived below, like a real chat.
   const atBottom = useRef(true);
-  useEffect(() => {
+  const [unseen, setUnseen] = useState(0);
+  const toBottom = (smooth = false) => {
     const list = listRef.current;
     if (!list) return;
     atBottom.current = true;
-    list.scrollTop = list.scrollHeight;
-  }, [lastCount, active?.typing, active?.id, active?.question?.open]);
+    setUnseen(0);
+    if (smooth && typeof list.scrollTo === 'function')
+      list.scrollTo({ top: list.scrollHeight, behavior: 'smooth' });
+    else list.scrollTop = list.scrollHeight;
+  };
+  // Another conversation opens at its latest message.
+  useEffect(() => {
+    toBottom();
+  }, [active?.id]);
+  const seenCount = useRef(lastCount);
+  useEffect(() => {
+    const arrived = lastCount - seenCount.current;
+    seenCount.current = lastCount;
+    // The user's own answer takes them to it; so does anything while they read at the bottom.
+    if (atBottom.current || (arrived > 0 && lastOwn)) toBottom();
+    else if (arrived > 0) setUnseen((n) => n + arrived);
+  }, [lastCount, lastOwn, active?.typing, active?.question?.open]);
   useEffect(() => {
     const list = listRef.current;
     if (!list || typeof ResizeObserver === 'undefined') return;
     const onScroll = () => {
       atBottom.current = list.scrollHeight - list.scrollTop - list.clientHeight < 8;
+      if (atBottom.current) setUnseen(0);
     };
     const resize = new ResizeObserver(() => {
       if (atBottom.current) list.scrollTop = list.scrollHeight;
@@ -155,34 +174,41 @@ export function Chat({ me, conversations, onOpenLink, ...props }: ChatProps) {
               <span>{active.subtitle}</span>
             </div>
           </header>
-          <ol ref={listRef} className="chat__messages" aria-live="polite">
-            {active.messages.map((m, i) => (
-              <Fragment key={i}>
-                {m.day && m.day !== active.messages[i - 1]?.day && (
-                  <li className="chat__day" role="separator" aria-label={m.day}>
-                    <span>{m.day}</span>
+          <div className="chat__thread">
+            <ol ref={listRef} className="chat__messages" aria-live="polite">
+              {active.messages.map((m, i) => (
+                <Fragment key={i}>
+                  {m.day && m.day !== active.messages[i - 1]?.day && (
+                    <li className="chat__day" role="separator" aria-label={m.day}>
+                      <span>{m.day}</span>
+                    </li>
+                  )}
+                  <li className={m.author === me ? 'own' : undefined}>
+                    <div className="chat__meta">
+                      <strong>{m.author}</strong>
+                      <time>{m.time}</time>
+                    </div>
+                    <MessageText text={m.text} onOpenLink={onOpenLink} />
                   </li>
-                )}
-                <li className={m.author === me ? 'own' : undefined}>
-                  <div className="chat__meta">
-                    <strong>{m.author}</strong>
-                    <time>{m.time}</time>
-                  </div>
-                  <MessageText text={m.text} onOpenLink={onOpenLink} />
+                </Fragment>
+              ))}
+              {active.typing && (
+                <li
+                  className="chat__typing"
+                  aria-label={`${active.typingName ?? active.name} está escribiendo`}
+                >
+                  <span />
+                  <span />
+                  <span />
                 </li>
-              </Fragment>
-            ))}
-            {active.typing && (
-              <li
-                className="chat__typing"
-                aria-label={`${active.typingName ?? active.name} está escribiendo`}
-              >
-                <span />
-                <span />
-                <span />
-              </li>
+              )}
+            </ol>
+            {unseen > 0 && (
+              <button type="button" className="chat__new" onClick={() => toBottom(true)}>
+                {unseen === 1 ? 'Mensaje nuevo' : `${unseen} mensajes nuevos`} ↓
+              </button>
             )}
-          </ol>
+          </div>
           {active.question && !active.typing ? (
             <div className="chat__answers" role="group" aria-label="Respuestas">
               {active.question.open ? (
