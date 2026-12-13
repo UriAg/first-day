@@ -497,3 +497,8 @@ Uri asked Claude to finish the whole Docker chapter on its own.
 
 - **Done:** after question 1, Nico explains what `package-lock.json` is, that `npm install` uses it when it finds it and resolves fresh when it does not, and what `npm ci` does. Question 2 and its disabled text point at the evidence: whether Nico's Dockerfile copies the lockfile before `npm install`. Simulator: `npm install` now installs the lockfile's versions when the lockfile is in the image, as npm does (it used to ignore it).
 - **Why:** Uri, in a side question: the right answer needed concepts the mission never introduced, and the gate's evidence did not lead to it.
+
+## Polish — the monorepo and its tags (2026-12-13)
+
+- **Done:** M4.1's opening says Lumen's repo is a monorepo (`api/` and `web/`), and that each image carries the commit it was built from, so the web keeps its own. The Manual entry «Tags: el commit y `latest`» gets a «Un monorepo, un commit por imagen» paragraph, with the cost (a rebuilt web gets a new commit with the same front) and per-part versioning as the alternative.
+- **Why:** Uri asked why the API and the web share a commit and why the web then has a different one; the script decided it (the monorepo) but the game never said it.
