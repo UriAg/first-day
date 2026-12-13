@@ -487,3 +487,8 @@ Uri asked Claude to finish the whole Docker chapter on its own.
 
 - **Done:** a `COPY --from` of installed modules now weighs what the install did (the v2's `COPY /app/node_modules` was 205kB, the size of the stand-in files; now 41.2MB, as the v1's `npm install`). Files keep the bytes they stand for (`ImageFs.weight`). In M5.3, a minute after the versions with no `docker history` of the v1, Lucía explains how to read CREATED; the right answer and the Manual say it too (an older layer than the image came from the cache; in multi-stage, the clue is the `COPY` of `node_modules`).
 - **Why:** Uri, in a side question, could not see in `docker history` why the versions differ, and the sizes looked wrong.
+
+## Polish — M5.3: the trigger and the cause (2026-12-13)
+
+- **Done:** after the right answer to «¿Y por qué la v1 tiene la 2.3.1…?», Lucía separates the trigger (the multi-stage Dockerfile broke the cache) from the cause (installing without a lockfile). Question 2's Node-version distractor is now «Volver al Dockerfile de una sola etapa», answered with that idea. The Manual has a «Disparador y causa» paragraph.
+- **Why:** Uri, in a side question, understood it best told that way and wanted the mission to teach it so.
