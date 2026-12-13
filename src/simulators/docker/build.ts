@@ -145,6 +145,12 @@ interface ImageFs {
   dirs: Set<string>;
   meta: Record<string, NodeMeta>;
   binaries: Set<string>;
+  /**
+   * Bytes a file stands for beyond its own content: a step that declares its real size (`npm
+   * install`'s 41.2MB) writes small stand-in files, and a `COPY --from` of them carries those
+   * bytes into its own layer.
+   */
+  weight: Record<string, number>;
 }
 
 const cloneFs = (fs: ImageFs): ImageFs => ({
@@ -152,6 +158,7 @@ const cloneFs = (fs: ImageFs): ImageFs => ({
   dirs: new Set(fs.dirs),
   meta: { ...fs.meta },
   binaries: new Set(fs.binaries),
+  weight: { ...fs.weight },
 });
 
 const fromRootFs = (rootfs: RootFs): ImageFs => ({
@@ -159,6 +166,7 @@ const fromRootFs = (rootfs: RootFs): ImageFs => ({
   dirs: new Set(rootfs.dirs ?? []),
   meta: { ...(rootfs.meta ?? {}) },
   binaries: new Set(rootfs.binaries),
+  weight: {},
 });
 
 function ancestors(path: string): string[] {
@@ -191,6 +199,14 @@ function applyLayer(fs: ImageFs, layer: CachedLayer): void {
   }
   Object.assign(fs.meta, layer.meta);
   for (const b of layer.binaries) fs.binaries.add(b);
+  // What the layer weighs beyond its files (see `ImageFs.weight`): shared among the files inside
+  // the directories it made (`node_modules`, not the lockfile beside it), or all of them.
+  const paths = Object.keys(layer.files);
+  const inside = paths.filter((p) => layer.dirs.some((d) => p.startsWith(`${d}/`)));
+  const heavy = inside.length > 0 ? inside : paths;
+  const extra = layer.size - layerSize(layer.files, layer.dirs);
+  for (const path of paths) delete fs.weight[path];
+  if (extra > 0) for (const path of heavy) fs.weight[path] = extra / heavy.length;
 }
 
 /**
@@ -657,7 +673,9 @@ export function buildImage(
           const bytesCopied = Object.values(copied.files).reduce((sum, c) => sum + c.length, 0);
           const duration = MS.copy + Math.floor(bytesCopied / 200);
           const dirs = [...copied.dirs, ...created];
-          return { layer: layerOf(stepKey, t, copied.files, dirs, meta, [], duration), logs: [] };
+          const layer = layerOf(stepKey, t, copied.files, dirs, meta, [], duration);
+          layer.size += Math.round(copied.weight);
+          return { layer, logs: [] };
         };
       } else {
         const command = ins.kind === 'RUN' ? ins.command : '';
@@ -928,6 +946,8 @@ interface Copied {
   dirs: string[];
   /** Directories the copy creates (the destination and its parents). */
   newDirs: string[];
+  /** Bytes the copied files stand for beyond their content (a `--from` of installed modules). */
+  weight: number;
 }
 
 /**
@@ -942,13 +962,15 @@ function copyFiles(
   stages: Map<string, { fs: ImageFs }>,
   context: string,
 ): Copied | string {
-  const out: Copied = { files: {}, meta: {}, dirs: [], newDirs: [] };
+  const out: Copied = { files: {}, meta: {}, dirs: [], newDirs: [], weight: 0 };
+  let weights: Record<string, number> = {};
   const destDir = ins.dest.endsWith('/') || ins.sources.length > 1 || ins.dest === '.';
   const dest = normalizePath(ins.dest, workdir);
   let source: { files: ContextFile[]; dirs: ContextFile[] };
   if (ins.from !== undefined) {
     const stage = stages.get(ins.from.toLowerCase());
     if (!stage) return `failed to resolve source: ${ins.from}: not found`;
+    weights = stage.fs.weight;
     source = {
       files: Object.entries(stage.fs.files).map(([p, content]) => ({
         path: p.slice(1),
@@ -984,6 +1006,7 @@ function copyFiles(
     };
     for (const f of matches) {
       const to = target(f);
+      out.weight += weights[`/${f.path}`] ?? 0;
       out.files[to] = f.content;
       out.meta[to] = { ...f.meta, owner: 'root', group: 'root' };
     }

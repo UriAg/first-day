@@ -246,6 +246,19 @@ describe('M5.3 — La build que andaba', () => {
     expect(pending(play)?.question.id).toBe('m53-why-v1');
   });
 
+  it('versions seen, no history of the v1 after a minute: how to read docker history', () => {
+    const { play, said } = after(reach5(M53), [
+      'docker run --rm lumen-api:c5a09f3 npm ls dbpool-lite',
+      'docker run --rm lumen-api:4f2a91c npm ls dbpool-lite',
+      { wait: 61_000 },
+    ]);
+    expect(said).toContainEqual(
+      expect.stringMatching(/^Para eso: `docker history lumen-api:4f2a91c`/),
+    );
+    const after2 = playAll(play, ['docker history lumen-api:4f2a91c']);
+    expect(pending(after2)?.open).toBe(true);
+  });
+
   it('the opening follows the variable to the library that uses it', () => {
     // In the team channel: Lucía asks Nico, and Nico answers her there.
     const all = linesSince(reach5(M53), 0);
