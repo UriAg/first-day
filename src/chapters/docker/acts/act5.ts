@@ -930,7 +930,10 @@ const m53: LumenMission = {
           correct: true,
           reply: [
             lucia(
-              'Eso: la imagen es de hace cinco días, pero su capa del `npm install` es de hace tres semanas. Docker reusa un paso mientras ese paso y **todo lo de arriba** sean iguales. En el Dockerfile de Nico, la etapa de build ya no tiene el `RUN apk add`: su `WORKDIR` quedó apoyado directo en la imagen base, una cadena que ninguna build anterior tenía. Desde ahí, nada salió de la caché: el `npm install` corrió de nuevo y trajo lo último. La caché no nos cuidaba: nos tapaba el problema.',
+              'Eso: la imagen es de hace cinco días, pero su capa del `npm install` es de hace tres semanas. Docker reusa un paso mientras ese paso y **todo lo de arriba** sean iguales. En el Dockerfile de Nico, la etapa de build ya no tiene el `RUN apk add`: su `WORKDIR` quedó apoyado directo en la imagen base, una cadena que ninguna build anterior tenía. Desde ahí, nada salió de la caché: el `npm install` corrió de nuevo y trajo lo último.',
+            ),
+            lucia(
+              'Pero ojo: el multi-stage fue el disparador, no el problema. Un `npm install` sin lockfile instala lo último que haya el día de la build. Cualquier cosa que rompa la caché (un cambio en el `package.json`, `--no-cache`, un server nuevo) habría traído la 2.4.0 igual, con una sola etapa. La caché no nos cuidaba: nos tapaba el problema.',
             ),
           ],
         },
@@ -988,9 +991,13 @@ const m53: LumenMission = {
           ],
         },
         {
-          id: 'pin-node',
-          text: 'Fijar la versión de Node en el `FROM` del Dockerfile',
-          reply: [lucia('Ayuda con la imagen base, pero esto vino de una librería de npm.')],
+          id: 'single-stage',
+          text: 'Volver al Dockerfile de una sola etapa, que salía de la caché',
+          reply: [
+            lucia(
+              'Volvería a andar, hasta que algo rompa la caché: un cambio en el `package.json`, un server nuevo. El multi-stage solo la rompió; lo que trae otra versión es instalar sin lockfile.',
+            ),
+          ],
         },
       ],
     },
