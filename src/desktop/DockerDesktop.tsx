@@ -118,7 +118,9 @@ const BROWSER_ID = 'navegador';
 const GUIDE_ID = 'primer-dia';
 const LUCIA = LUMEN.people.lucia;
 const PEOPLE = Object.values(LUMEN.people);
-const TEAM = LUMEN.channels.team;
+// The group conversations: «Tickets» (Support, everyone) and «Devs» (D195, D196).
+const CHANNELS = [LUMEN.channels.tickets, LUMEN.channels.team];
+const channelName = (id: string) => CHANNELS.find((c) => c.id === id)?.name ?? id;
 const personOf = (id: string) => PEOPLE.find((p) => p.id === id) ?? LUCIA;
 /**
  * The conversation a message belongs to: the channel it was said in, else its author's chat with
@@ -301,7 +303,16 @@ function TerminalApp({
     others,
     onWorkstation,
   });
-  const { prompt, run: runLine, busy, interrupt: stopStream, pollOutput, complete, eof } = session;
+  const {
+    prompt,
+    run: runLine,
+    busy,
+    interrupt: stopStream,
+    pollOutput,
+    complete,
+    eof,
+    historyScope,
+  } = session;
   // The first follow stream of the chapter gets a Primer Día strip over the window (script, M1.5).
   const [followNotice, setFollowNotice] = useState(false);
   const interrupt = useCallback(() => {
@@ -371,6 +382,7 @@ function TerminalApp({
         onInterrupt={interrupt}
         subscribe={subscribe}
         complete={complete}
+        historyScope={historyScope}
         onEof={onEof}
       />
     </div>
@@ -637,7 +649,7 @@ export function DockerDesktop({
           id: `msg-${message.seq}`,
           appId: CHAT_ID,
           title: message.to
-            ? `${personOf(message.from).name} · ${TEAM.name}`
+            ? `${personOf(message.from).name} · ${channelName(message.to)}`
             : personOf(message.from).name,
           body: message.text,
           onOpen: () => setActiveChat(conversation),
@@ -674,7 +686,14 @@ export function DockerDesktop({
     lastReadRef.current = lastRead;
   }, [chat.played, lastRead]);
 
-  const chatInFront = focusedApp === CHAT_ID;
+  // Charla on screen (in focus or beside the Terminal): what lands in the conversation it shows
+  // is read, as in a real chat app.
+  const [chatOnScreen, setChatOnScreen] = useState(false);
+  const onVisibleChange = useCallback(
+    (appIds: string[]) => setChatOnScreen(appIds.includes(CHAT_ID)),
+    [],
+  );
+  const chatInFront = focusedApp === CHAT_ID || chatOnScreen;
   // What lands in the conversation in front is read.
   const latestInFront = chatInFront ? latestSeqs(chat.played)[activeChat] : undefined;
   if (latestInFront !== undefined && (lastRead[activeChat] ?? -1) < latestInFront)
@@ -682,7 +701,7 @@ export function DockerDesktop({
   const unreadBy = useMemo(
     () =>
       Object.fromEntries(
-        [...PEOPLE.map((p) => p.id), TEAM.id].map((id) => [
+        [...PEOPLE.map((p) => p.id), ...CHANNELS.map((c) => c.id)].map((id) => [
           id,
           chatInFront && activeChat === id
             ? 0
@@ -1045,8 +1064,8 @@ export function DockerDesktop({
           };
         });
     const typingIn = chat.typing ? conversationOf(chat.typing) : undefined;
-    // One conversation per person who wrote to the user (Lucía from the start; Caro from Act 2),
-    // and the team's channel.
+    // One conversation per person who wrote to the user (Lucía from the start; Caro's are in
+    // «Tickets», so hers shows only in older saves), and the channels.
     const people = PEOPLE.filter(
       (p) =>
         p.id === LUCIA.id || chat.played.some((m) => m.from !== 'me' && conversationOf(m) === p.id),
@@ -1062,25 +1081,23 @@ export function DockerDesktop({
       presence: 'available',
       question: askedIn === person.id ? question : undefined,
     }));
-    const team: ChatConversation = {
-      id: TEAM.id,
-      name: TEAM.name,
-      subtitle: TEAM.subtitle,
-      initials: TEAM.initials,
-      color: TEAM.color,
+    const groups = CHANNELS.map((c): ChatConversation => ({
+      id: c.id,
+      name: c.name,
+      subtitle: c.subtitle,
+      initials: c.initials,
+      color: c.color,
       channel: true,
-      messages: messagesOf(TEAM.id),
-      typing: typingIn === TEAM.id,
-      ...(typingIn === TEAM.id && chat.typing
-        ? { typingName: personOf(chat.typing.from).name }
-        : {}),
-      unread: unreadBy[TEAM.id] ?? 0,
-      question: askedIn === TEAM.id ? question : undefined,
-    };
+      messages: messagesOf(c.id),
+      typing: typingIn === c.id,
+      ...(typingIn === c.id && chat.typing ? { typingName: personOf(chat.typing.from).name } : {}),
+      unread: unreadBy[c.id] ?? 0,
+      question: askedIn === c.id ? question : undefined,
+    }));
     // The one with the latest message first, as chat apps sort them (an empty one goes last).
     const last = (id: string) => chat.played.findLast((m) => conversationOf(m) === id)?.seq ?? -1;
-    // The channel appears with its first message, like a person's conversation (D195).
-    const channels = team.messages.length || team.typing || team.question ? [team] : [];
+    // A channel appears with its first message, like a person's conversation (D195).
+    const channels = groups.filter((c) => c.messages.length || c.typing || c.question);
     return [...people, ...channels].sort((a, b) => last(b.id) - last(a.id));
   }, [chat.played, chat.typing, state.transcript, state.act, unreadBy, pending, question, today]);
 
@@ -1370,6 +1387,7 @@ export function DockerDesktop({
       notifications={notifications}
       onDismissNotification={(id) => setNotifications((prev) => prev.filter((n) => n.id !== id))}
       onFocusChange={onFocusChange}
+      onVisibleChange={onVisibleChange}
       onLogout={onLogout}
     />
   );

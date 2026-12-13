@@ -83,7 +83,7 @@ describe('M5.1 — Deploy con red', () => {
     expect(said.some((t) => t.startsWith('Soy Caro, de Soporte. ¡La tienda no muestra'))).toBe(
       true,
     );
-    expect(said).toContain('Uh. Es la v2.');
+    expect(said).toContain('Uh. Es la v2. Ya lo estamos resolviendo.');
     expect(imageOf(play, 'lumen-migrations')).toBe('lumen-api:4f2a91c');
   });
 
@@ -212,14 +212,38 @@ describe('M5.3 — La build que andaba', () => {
     );
   });
 
-  it('only the v2 seen: Lucía asks for the v1; exec on the running one', () => {
+  it('only the v2 seen: Lucía asks for the v1', () => {
     const { said } = after(reach5(M53), [
-      'docker exec lumen-api npm ls dbpool-lite',
       'docker run --rm lumen-api:c5a09f3 cat node_modules/dbpool-lite/package.json',
       { wait: 61_000 },
     ]);
-    expect(said[0]).toMatch(/^Ese es el contenedor de la v1/);
     expect(said).toContain('¿Y la v1 qué tiene?');
+  });
+
+  it('exec on the running one first: Lucía says it is the v1, and it counts as the v1', () => {
+    const { play, said } = after(reach5(M53), [
+      'docker exec lumen-api npm ls dbpool-lite',
+      'docker run --rm lumen-api:c5a09f3 npm ls dbpool-lite',
+    ]);
+    expect(said[0]).toMatch(/^Ese es el contenedor de la v1/);
+    expect(said).toContain('Ahí está: la v2 trae `dbpool-lite` 2.4.0, y la v1, la 2.3.1.');
+    expect(pending(play)?.question.id).toBe('m53-why-v1');
+  });
+
+  it('interactive shells: the v2 from a run with its entrypoint, the v1 from an exec', () => {
+    const { play, said } = after(reach5(M53), [
+      'docker run --rm -it --entrypoint sh lumen-api:c5a09f3',
+      'cat package.json',
+      'npm ls',
+      'exit',
+      'docker exec -it lumen-api sh',
+      'npm ls',
+      'exit',
+    ]);
+    expect(said).not.toContain('¿Y la v1 qué tiene?');
+    expect(said).not.toContainEqual(expect.stringMatching(/^Ese es el contenedor de la v1/));
+    expect(said).toContain('Ahí está: la v2 trae `dbpool-lite` 2.4.0, y la v1, la 2.3.1.');
+    expect(pending(play)?.question.id).toBe('m53-why-v1');
   });
 
   it('the opening follows the variable to the library that uses it', () => {

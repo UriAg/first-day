@@ -175,6 +175,29 @@ export function windowsReducer(state: DesktopState, action: WindowAction): Deskt
 }
 
 /** Visible windows ordered back to front. */
+/**
+ * The apps the user can see: a window that is not minimized and not mostly covered (half or
+ * more of it) by the windows in front of it.
+ */
+export function onScreenApps(state: DesktopState): string[] {
+  const open = state.windows.filter((w) => !w.minimized);
+  const seen = open.filter((w) => {
+    const r = visibleRect(w, state.area);
+    const area = r.width * r.height;
+    if (area <= 0) return false;
+    const covered = open
+      .filter((o) => o.z > w.z)
+      .map((o) => visibleRect(o, state.area))
+      .reduce((max, o) => {
+        const x = Math.max(0, Math.min(r.x + r.width, o.x + o.width) - Math.max(r.x, o.x));
+        const y = Math.max(0, Math.min(r.y + r.height, o.y + o.height) - Math.max(r.y, o.y));
+        return Math.max(max, x * y);
+      }, 0);
+    return covered < area / 2;
+  });
+  return [...new Set(seen.map((w) => w.appId))].sort();
+}
+
 export function stacking(state: DesktopState): WindowState[] {
   return [...state.windows].sort((a, b) => a.z - b.z);
 }

@@ -10,7 +10,7 @@ import { answered, type Act, type Guard, type Mission, type Reaction } from '../
 import { normalizeProjectName, type Container, type DockerWorld } from '../../../simulators/docker';
 import { normalizePath, simulatorMessage, type VirtualFS } from '../../../simulators/shell';
 import { LUMEN } from '../../../companies/lumen';
-import { caro, inTeam, lucia, nico, teamMission, type LumenEvent } from '../events';
+import { caro, inTeam, inTickets, lucia, nico, teamMission, type LumenEvent } from '../events';
 import { MANUAL } from '../manual';
 import { nestLine } from '../apps/format';
 import { readFile } from '../world/effects';
@@ -786,8 +786,10 @@ const m71: LumenMission = {
           text: 'No: igual tenemos el backup del viernes',
           reply: [
             caro('¿Y los de ayer y el finde? 😟'),
-            lucia(
-              'El backup es del viernes: lo del finde no está ahí. Fijate si el volumen es el mismo.',
+            inTickets(
+              lucia(
+                'El backup es del viernes: lo del finde no está ahí. Fijate si el volumen es el mismo.',
+              ),
             ),
           ],
         },
@@ -796,8 +798,10 @@ const m71: LumenMission = {
           text: 'Sí: `down` baja todo, base incluida, como dice la regla 3',
           reply: [
             caro('😱'),
-            lucia(
-              'Tranqui: baja el contenedor de la base, no sus datos. Sin `-v`, `down` no toca volúmenes.',
+            inTickets(
+              lucia(
+                'Tranqui: baja el contenedor de la base, no sus datos. Sin `-v`, `down` no toca volúmenes.',
+              ),
             ),
           ],
         },

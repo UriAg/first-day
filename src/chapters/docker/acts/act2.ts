@@ -303,7 +303,7 @@ const m21: LumenMission = {
   title: 'Reproducilo',
   type: 'verify',
   trigger: [
-    lucia('¡Buen día! Te va a escribir Caro, de Soporte: tiene un ticket para vos.'),
+    lucia('¡Buen día! Caro, de Soporte, va a dejar un ticket en «Tickets»: es para vos.'),
     caro('¡Hola! Soy Caro, de Soporte 👋'),
     caro(
       'Ticket #1042: un cliente no puede pagar. Elige el producto, toca «Comprar» y le sale «No pudimos procesar tu pago». Ya van tres reclamos iguales desde anoche 😬',

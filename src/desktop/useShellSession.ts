@@ -5,6 +5,7 @@ import {
   complete as completeLine,
   createWorkstation,
   endOfInput,
+  historyScope as workstationHistoryScope,
   interrupt as interruptWorkstation,
   isStreaming,
   poll,
@@ -252,5 +253,8 @@ export function useShellSession({
   /** Ctrl+D on an empty line. */
   const eof = useCallback(() => toTerminal(endOfInput(current()), null), [current, toTerminal]);
 
-  return { prompt, run, busy, interrupt, pollOutput, complete, eof };
+  /** Whose history the arrow keys go through (the notebook, a server, a container's shell). */
+  const historyScope = useCallback(() => workstationHistoryScope(current()), [current]);
+
+  return { prompt, run, busy, interrupt, pollOutput, complete, eof, historyScope };
 }

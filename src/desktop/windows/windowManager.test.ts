@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   createDesktop,
+  onScreenApps,
   visibleRect,
   windowsReducer,
   type DesktopState,
@@ -26,6 +27,19 @@ const open = (id: string): WindowAction => ({
 });
 
 describe('window manager', () => {
+  it('an app is on screen unless minimized or mostly covered by a window in front', () => {
+    const side: WindowAction = {
+      type: 'open',
+      id: 'terminal',
+      rect: { x: 700, y: 100, width: 450, height: 400 },
+    };
+    // Beside each other: both seen, whichever has the focus.
+    expect(onScreenApps(apply(open('charla'), side))).toEqual(['charla', 'terminal']);
+    // The Terminal right on top of Charla: Charla is not seen.
+    expect(onScreenApps(apply(open('charla'), open('terminal')))).toEqual(['terminal']);
+    expect(onScreenApps(apply(open('charla'), { type: 'minimize', id: 'charla' }))).toEqual([]);
+  });
+
   it('opening focuses the new window and brings it to the front', () => {
     const s = apply(open('terminal'), open('charla'));
     expect(s.focusedId).toBe('charla');

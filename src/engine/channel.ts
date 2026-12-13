@@ -1,15 +1,17 @@
 /**
  * Routing a mission's chat to a channel: when characters talk with each other in front of the user
  * (a team's group conversation), every line of the mission is said there instead of in each
- * speaker's chat with the user. Questions asked there are answered there.
+ * speaker's chat with the user. Questions asked there are answered there. A line that already
+ * names its channel (another one) stays there.
  */
 import type { ChatMessage, EngineEvent, Mission, Option, Question, Reaction, Say } from './types';
 
+/** A line said in `to`, unless it already names where it is said. */
 const line =
   (to: string) =>
-  (m: ChatMessage): ChatMessage => ({ ...m, to });
+  (m: ChatMessage): ChatMessage => ({ to, ...m });
 
-/** The same lines, said in `to`. */
+/** The same lines, said in `to` (a line that names its own place keeps it). */
 export function sayIn<W, E extends EngineEvent>(to: string, what: Say<W, E>): Say<W, E> {
   return Array.isArray(what) ? what.map(line(to)) : (ctx, event) => what(ctx, event).map(line(to));
 }

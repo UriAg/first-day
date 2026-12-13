@@ -119,6 +119,18 @@ export const hostOf = (ws: Workstation): string | undefined =>
 const setActive = (ws: Workstation, machine: Machine): Workstation =>
   withMachine(ws, ws.at ?? ws.server.hostname, machine);
 
+/**
+ * Which shell's history the arrow keys go through: the notebook's, a server's login shell, or a
+ * shell open inside a container (each level its own, as in a real terminal: `sh` in a container
+ * does not know what was typed outside).
+ */
+export function historyScope(ws: Workstation): string {
+  const host = hostOf(ws);
+  if (host === undefined) return 'notebook';
+  const sessions = activeMachine(ws).sessions;
+  return [host, ...sessions.map((s) => s.session.containerId)].join('/');
+}
+
 export const placeOf = (ws: Workstation): Place =>
   !ws.connected ? 'notebook' : activeMachine(ws).sessions.length > 0 ? 'container' : 'server';
 

@@ -39,6 +39,11 @@ export interface TerminalProps {
   /** Tab completion for the line up to the cursor. */
   complete?: Completer;
   /**
+   * The shell taking the lines (its history is its own): a key per shell, `/` for one opened
+   * inside another (a container's), whose history starts empty and is gone when it ends.
+   */
+  historyScope?: () => string;
+  /**
    * Ctrl+D on an empty line: the shell gets end of input. Returns what to print and whether
    * the terminal closes (the login shell ended).
    */
@@ -57,16 +62,17 @@ export function Terminal({
   subscribe,
   complete,
   onEof,
+  historyScope,
 }: TerminalProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   // Read once when xterm is created; the subscription lives as long as the terminal.
   const subscribeRef = useRef(subscribe);
   const termRef = useRef<XTerm | null>(null);
   // The functions change between renders; xterm is created once and always reads the latest.
-  const handlers = useRef({ prompt, run, busy, onInterrupt, complete, onEof });
+  const handlers = useRef({ prompt, run, busy, onInterrupt, complete, onEof, historyScope });
   useEffect(() => {
-    handlers.current = { prompt, run, busy, onInterrupt, complete, onEof };
-  }, [prompt, run, busy, onInterrupt, complete, onEof]);
+    handlers.current = { prompt, run, busy, onInterrupt, complete, onEof, historyScope };
+  }, [prompt, run, busy, onInterrupt, complete, onEof, historyScope]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -115,6 +121,8 @@ export function Terminal({
         }
         return;
       }
+      const scope = handlers.current.historyScope?.();
+      if (scope !== undefined) editor.scope(scope, !scope.includes('/'));
       const current = view();
       for (const action of editor.handle(chunk, current)) {
         switch (action.type) {

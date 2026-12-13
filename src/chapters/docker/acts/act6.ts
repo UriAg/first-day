@@ -10,7 +10,7 @@ import { answered, type Act, type Guard, type Mission, type Reaction } from '../
 import { isAnonymous, type Container, type DockerWorld } from '../../../simulators/docker';
 import { normalizePath } from '../../../simulators/shell';
 import { LUMEN } from '../../../companies/lumen';
-import { caro, lucia, nico, teamMission, type LumenEvent } from '../events';
+import { caro, inTickets, lucia, nico, teamMission, type LumenEvent } from '../events';
 import { MANUAL } from '../manual';
 import { envVars } from '../world/base';
 import { readFile } from '../world/effects';
@@ -487,6 +487,10 @@ const m61: LumenMission = {
             ),
             lucia(
               'Staging es para eso, tranqui. Lo que me preocupa es otra cosa, ahora te cuento.',
+            ),
+            // Caro hears it in «Tickets», in her terms (D196).
+            inTickets(
+              nico('Caro, perdón: los pedidos de staging me los llevé yo, probando algo 🙈'),
             ),
             caro('Bueno, los cargamos de nuevo más tarde 😅'),
           ],
@@ -1184,7 +1188,7 @@ const challenge: LumenMission = {
     caroSays(ctx, '¡Ya cargamos 12 pedidos de nuevo! 🙌'),
     nicoSays(
       ctx,
-      'Y yo necesito probar las migraciones desde cero otra vez 😬 ¿Me avisan cuándo puedo?',
+      'Necesito probar las migraciones desde cero otra vez 😬 ¿Me avisan cuándo puedo?',
     ),
     lucia(
       'Te lo dejo a vos: que Nico pueda borrar staging y que los pedidos de Caro vuelvan después. Sin ayudita 😉',

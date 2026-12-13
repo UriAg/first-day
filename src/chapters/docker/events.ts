@@ -130,21 +130,32 @@ export const positional = (args: string[], withValue: string[] = []): string[] =
 /** A line from Lucía. */
 export const lucia = (text: string): ChatMessage => ({ from: LUMEN.people.lucia.id, text });
 
-/** A line from Caro, from Support (her own conversation in Charla). */
-export const caro = (text: string): ChatMessage => ({ from: LUMEN.people.caro.id, text });
+/** The support channel in Charla, with everyone: Caro reports there (D196). */
+export const TICKETS = LUMEN.channels.tickets.id;
+
+/** A line from Caro, from Support: always in «Tickets», where she reports (D196). */
+export const caro = (text: string): ChatMessage => ({
+  from: LUMEN.people.caro.id,
+  text,
+  to: TICKETS,
+});
+
+/** The same line, said in «Tickets» (an answer to Caro, in her own terms). */
+export const inTickets = (m: ChatMessage): ChatMessage => ({ ...m, to: TICKETS });
 
 /** A line from Nico, from the API team (his own conversation in Charla, from Act 4). */
 export const nico = (text: string): ChatMessage => ({ from: LUMEN.people.nico.id, text });
 
-/** The team's channel in Charla, where the characters talk with each other in front of the user. */
+/** «Devs», the developers' channel in Charla, where they talk a problem through with the user. */
 export const TEAM = LUMEN.channels.team.id;
 
 /** The same line, said in the team's channel. */
 export const inTeam = (m: ChatMessage): ChatMessage => ({ ...m, to: TEAM });
 
 /**
- * A mission whose conversation happens in the team's channel: characters answer each other, so
- * every line (and its questions) goes there (D195).
+ * A mission whose conversation happens in «Devs»: characters answer each other, so every line
+ * (and its questions) goes there (D195), except the ones already said elsewhere (Caro's, in
+ * «Tickets»).
  */
 export const teamMission = <W, E extends EngineEvent>(m: Mission<W, E>): Mission<W, E> =>
   inChannel(TEAM, m);
