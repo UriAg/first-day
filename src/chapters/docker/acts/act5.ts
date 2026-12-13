@@ -11,7 +11,7 @@ import { answered, type Act, type Guard, type Mission, type Reaction } from '../
 import type { DockerWorld } from '../../../simulators/docker';
 import { LUMEN } from '../../../companies/lumen';
 import { dbErrorLine, nestLine } from '../apps/lumen';
-import { caro, inTeam, lucia, nico, teamMission, type LumenEvent } from '../events';
+import { caro, inTickets, lucia, nico, teamMission, type LumenEvent } from '../events';
 import { MANUAL } from '../manual';
 import { act5World } from '../world/act4';
 import { fullSha } from '../world/clone';
@@ -188,15 +188,14 @@ const catalogFailing: LumenReaction = {
   once: 'mission',
   holds: (ctx) => brokenApi(ctx.world),
   for: 40_000,
-  // Caro asks the whole team, and Lucía answers there.
-  say: (ctx) =>
-    [
-      caroSays(
-        ctx,
-        '¡La tienda no muestra productos! 😱 Me están escribiendo clientes. ¿Están tocando algo?',
-      ),
-      ...(ctx.mission === M51 ? [lucia('Uh. Es la v2.')] : []),
-    ].map(inTeam),
+  // Caro asks in «Tickets», and Lucía answers her there, in her terms (D196).
+  say: (ctx) => [
+    caroSays(
+      ctx,
+      '¡La tienda no muestra productos! 😱 Me están escribiendo clientes. ¿Están tocando algo?',
+    ),
+    ...(ctx.mission === M51 ? [inTickets(lucia('Uh. Es la v2. Ya lo estamos resolviendo.'))] : []),
+  ],
 };
 
 /** The last `docker compose up` before `index`, and whether it waited. */
@@ -568,9 +567,9 @@ const afterRollback: LumenReaction = {
   holds: (ctx) => fired(ctx, ROLLED_BACK),
   say: (ctx) => [
     ...(fired(ctx, EARLY_ROLLBACK) ? [] : [lucia('Volvió 😮‍💨')]),
-    // Caro's thanks go where she asked: the team's channel.
+    // Caro's thanks, in «Tickets», where she asked.
     ...(ctx.fired.some((k) => k.endsWith(':catalog-failing'))
-      ? [inTeam(caro('¡Ya se ven los productos! Gracias 🙏'))]
+      ? [caro('¡Ya se ven los productos! Gracias 🙏')]
       : []),
   ],
 };
@@ -785,17 +784,24 @@ const onlyV2Version: LumenReaction = {
   say: [lucia('¿Y la v1 qué tiene?')],
 };
 
-/** `docker exec lumen-api npm …`: the running container is the v1. Once, before the state step. */
+/**
+ * `docker exec lumen-api npm …` before the v2 was seen: the running container is the v1 (which
+ * counts as the v1's look). Once, before the state step.
+ */
 const lookedAtRunning: LumenReaction = {
   id: 'looked-at-running',
   when: (e, ctx) => {
-    if (e.type !== 'command.executed' || fired(ctx, VERSIONS_STEP)) return false;
+    if (e.type !== 'command.executed' || fired(ctx, VERSIONS_STEP) || v2Version(ctx)) return false;
     const call = dockerCall(e.argv);
     if (call?.sub !== 'exec') return false;
     const args = call.args.filter((a) => !a.startsWith('-'));
     return args[0] === API && args[1] === 'npm';
   },
-  say: [lucia('Ese es el contenedor de la v1. La v2 ya no corre: mirala con `docker run --rm`.')],
+  say: [
+    lucia(
+      'Ese es el contenedor de la v1: esa ya la tenés. La v2 ya no corre, así que no hay dónde hacer `exec`: para mirarla, `docker run --rm` con su imagen.',
+    ),
+  ],
 };
 
 /** A look at the variables: `docker inspect`, or `env`/`printenv` in a container. */

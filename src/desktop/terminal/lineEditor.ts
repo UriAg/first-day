@@ -58,6 +58,10 @@ export class LineEditor {
   cursor = 0;
   private history: string[] = [];
   private historyIndex = 0;
+  /** The open shells, outermost first, each with its history (see {@link scope}). */
+  private scopes: { key: string; history: string[] }[] = [{ key: '', history: this.history }];
+  /** Histories of shells that keep one between sessions (a server's login shell). */
+  private kept = new Map<string, string[]>();
   private draft = '';
   /** Row (relative to the prompt start) where the cursor was left in the last render. */
   private renderedRow = 0;
@@ -67,6 +71,30 @@ export class LineEditor {
   private lastWasTab = false;
   /** Tab completion, provided by whoever knows the shell. Without one, Tab does nothing. */
   completer: Completer | null = null;
+
+  /**
+   * The shell that takes the lines now. A deeper one starts with its own history (a container's
+   * shell starts empty; a login shell gets back the one it had); leaving it brings back the
+   * history of the shell it was opened from.
+   */
+  scope(key: string, keepsHistory = false): void {
+    const current = this.scopes[this.scopes.length - 1];
+    if (!current || current.key === key) return;
+    const below = this.scopes.findIndex((s) => s.key === key);
+    if (below !== -1) this.scopes.length = below + 1;
+    else {
+      const history = keepsHistory ? (this.kept.get(key) ?? []) : [];
+      if (keepsHistory) this.kept.set(key, history);
+      // Opened from the first one (no key yet): it is that shell, not a new one.
+      if (current.key === '' && this.scopes.length === 1) {
+        this.scopes[0] = { key, history: current.history };
+        if (keepsHistory) this.kept.set(key, current.history);
+      } else this.scopes.push({ key, history });
+    }
+    this.history = this.scopes[this.scopes.length - 1]?.history ?? [];
+    this.historyIndex = this.history.length;
+    this.draft = '';
+  }
 
   /** Processes the data of a key press or a paste and returns the resulting actions. */
   handle(data: string, view: EditorView = DEFAULT_VIEW): EditorAction[] {

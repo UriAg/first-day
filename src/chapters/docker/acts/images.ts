@@ -265,6 +265,44 @@ export function runCall(argv: string[]): RunCall | null {
   return out.image ? out : null;
 }
 
+/** `docker exec` options that take a value. */
+const EXEC_VALUE_FLAGS = new Set(['-e', '--env', '--env-file', '-u', '--user', '-w', '--workdir']);
+
+/**
+ * A `docker exec` read as a look inside the container's image: the container runs from it, so
+ * its `/app` and its libraries are the image's. Undefined for a container that is not there.
+ */
+export function execCall(world: DockerWorld, argv: string[]): RunCall | null {
+  const call = dockerCall(argv);
+  if (!call || call.group !== '' || call.sub !== 'exec') return null;
+  const args = call.args;
+  let interactive = false;
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i] ?? '';
+    if (!a.startsWith('-')) {
+      const container = world.containers.find((c) => c.name === a || c.id.startsWith(a));
+      if (!container) return null;
+      return {
+        image: container.image,
+        command: args.slice(i + 1),
+        rm: false,
+        detach: false,
+        interactive,
+      };
+    }
+    const [name = '', inline] = a.split(/=(.*)/s);
+    if (name === '--interactive' || name === '--tty') interactive = true;
+    else if (EXEC_VALUE_FLAGS.has(name)) {
+      if (inline === undefined) i++;
+    } else if (/^-[a-zA-Z]+$/.test(a) && (a.includes('i') || a.includes('t'))) interactive = true;
+  }
+  return null;
+}
+
+/** A `docker run`, or a `docker exec` into a container (its image), read by meaning. */
+const lookCall = (world: DockerWorld, argv: string[]): RunCall | null =>
+  runCall(argv) ?? execCall(world, argv);
+
 export interface BuildCall {
   tags: string[];
   noCache: boolean;
@@ -358,15 +396,14 @@ function lsOfApp(words: string[], cwd: string): { listed: boolean; all: boolean 
   return { listed: paths.length === 0 ? cwd === '/app' : paths.some(isApp), all };
 }
 
-/** The interactive `docker run` whose shell a container line at `index` ran in. */
+/** The interactive `docker run` or `docker exec` whose shell a container line at `index` ran in. */
 function sessionRun(ctx: LumenCtx, index: number): RunCall | undefined {
   for (let i = index - 1; i >= 0; i--) {
     const e = ctx.events[i];
     if (e?.type !== 'command.executed') continue;
-    const call = dockerCall(e.argv);
-    if (call?.sub === 'exec') return undefined;
-    const run = runCall(e.argv);
+    const run = lookCall(ctx.world, e.argv);
     if (run?.interactive) return run;
+    if (dockerCall(e.argv)?.sub === 'exec') return undefined;
   }
   return undefined;
 }
@@ -382,10 +419,10 @@ export function insideAt(ctx: LumenCtx, index: number): Inside | null {
   let cwd = '/app';
   const command = events.find(
     (x): x is Extract<LumenEvent, { type: 'command.executed' }> =>
-      x.type === 'command.executed' && runCall(x.argv) !== null,
+      x.type === 'command.executed' && lookCall(ctx.world, x.argv) !== null,
   );
   if (command) {
-    run = runCall(command.argv) ?? undefined;
+    run = lookCall(ctx.world, command.argv) ?? undefined;
     words = innerWords([...(run?.entrypoint ? [run.entrypoint] : []), ...(run?.command ?? [])]);
   } else if (line?.type === 'shell.line' && line.place === 'container') {
     run = sessionRun(ctx, index);

@@ -5,6 +5,7 @@ export {
   complete,
   createWorkstation,
   endOfInput,
+  historyScope,
   hostOf,
   interrupt,
   isStreaming,

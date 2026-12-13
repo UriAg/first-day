@@ -53,6 +53,37 @@ describe('LineEditor', () => {
     expect(e.buffer).toBe('ls');
   });
 
+  it('a shell inside a container has its own history; leaving it brings back the outer one', () => {
+    const e = new LineEditor();
+    e.scope('notebook', true);
+    typed(e, 'ssh prod-01\r');
+    e.scope('prod-01', true);
+    typed(e, 'docker exec -it lumen-api sh\r');
+    e.scope('prod-01/abc123');
+    e.handle(UP);
+    expect(e.buffer).toBe('');
+    typed(e, 'npm ls\r');
+    typed(e, 'exit\r');
+    e.scope('prod-01', true);
+    e.handle(UP);
+    expect(e.buffer).toBe('docker exec -it lumen-api sh');
+    e.handle(UP);
+    expect(e.buffer).toBe('docker exec -it lumen-api sh');
+    typed(e, '\x03');
+    // Another shell in a container starts empty again.
+    e.scope('prod-01/abc123');
+    e.handle(UP);
+    expect(e.buffer).toBe('');
+    // Back on the notebook: its own history; the server's login shell keeps its own.
+    e.scope('notebook', true);
+    e.handle(UP);
+    expect(e.buffer).toBe('ssh prod-01');
+    typed(e, '\x03');
+    e.scope('prod-01', true);
+    e.handle(UP);
+    expect(e.buffer).toBe('docker exec -it lumen-api sh');
+  });
+
   it('Ctrl+C interrupts and discards the line', () => {
     const e = new LineEditor();
     typed(e, 'docker logs');

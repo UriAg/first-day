@@ -81,7 +81,7 @@ describe('Act 2 snapshot (World details for Act 2)', () => {
     expect(new Date(play.ws.remote.world.now).toISOString()).toMatch(/T09:20:00/);
     // After the Prologue's opening (the engine starts every chapter there).
     expect(saidSince(play, 0).slice(-4)).toEqual([
-      '¡Buen día! Te va a escribir Caro, de Soporte: tiene un ticket para vos.',
+      '¡Buen día! Caro, de Soporte, va a dejar un ticket en «Tickets»: es para vos.',
       '¡Hola! Soy Caro, de Soporte 👋',
       'Ticket #1042: un cliente no puede pagar. Elige el producto, toca «Comprar» y le sale «No pudimos procesar tu pago». Ya van tres reclamos iguales desde anoche 😬',
       'Antes que nada, reproducilo vos en la tienda. Después fijate en los logs de la API qué pasa cuando alguien compra.',

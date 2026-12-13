@@ -472,3 +472,13 @@ Uri asked Claude to finish the whole Docker chapter on its own.
   - The content's `// script gap:` notes in `acts/act9.ts`: the challenge's per-question hints have no place in the engine, the challenge's "grows" option has only a wrong reply, and the last login times are assumed.
   - The full-text Compose progress view of the pull failure in a terminal (`TODO(reference)`).
   - Sub-millisecond digits of the 14:52 stamps.
+
+## Polish — Uri's feedback on Act 5 and Charla (2026-12-13)
+
+- **Done:**
+  - **Charla:** two channels (D196). «Tickets», with everyone, where Caro reports, asks and is answered in plain words. «Devs», D195's channel renamed (same id, so saves keep their lines). A conversation on screen counts as read: Charla focused, or beside the Terminal and not mostly covered (`onScreenApps`). Reading further up keeps the place, with a «mensajes nuevos» notice.
+  - **Terminal:** each shell has its own arrow-key history. A shell inside a container starts empty and its lines are gone when it ends. The notebook and a server's login shell keep theirs (`historyScope`, `LineEditor.scope`).
+  - **M5.3:** a `docker exec` into a container counts as a look inside its image, as a single command or an interactive shell. Lucía's line no longer reads as a correction.
+  - **Act 5:** «Uh. Es la v2. Ya lo estamos resolviendo.», in «Tickets».
+  - **Catalog:** one act at a time, with a preview, its topics and commands.
+- **Decisions (and why):** an `exec` is the natural way to look inside the image that is running, so it must count. A support channel is how real teams take incidents from non-technical people.

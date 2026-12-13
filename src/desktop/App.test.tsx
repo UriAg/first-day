@@ -191,7 +191,7 @@ describe('Charla with two people (Act 2)', () => {
     wait(500);
   }
 
-  it('Caro writing while Lucía’s chat is in front still notifies; the notification opens her chat', () => {
+  it('Caro writing in «Tickets» while Lucía’s chat is in front notifies; the notification opens Tickets', () => {
     startAct2();
     fireEvent.doubleClick(desktopIcon('Charla'));
     const charla = screen.getByRole('dialog', { name: 'Charla' });
@@ -200,14 +200,17 @@ describe('Charla with two people (Act 2)', () => {
     ).toBeInTheDocument();
     // Notifications leave after a while: look as each message arrives.
     const fromCaro = () =>
-      within(screen.getByRole('list', { name: 'Notificaciones' })).queryAllByText('Caro', {
-        selector: 'strong',
-      });
+      within(screen.getByRole('list', { name: 'Notificaciones' })).queryAllByText(
+        'Caro · Tickets',
+        {
+          selector: 'strong',
+        },
+      );
     for (let i = 0; i < 60 && fromCaro().length === 0; i++) wait(500);
     expect(fromCaro().length).toBeGreaterThan(0);
     fireEvent.click(fromCaro()[0] as HTMLElement);
     expect(
-      within(charla).getByRole('region', { name: 'Conversación con Caro' }),
+      within(charla).getByRole('region', { name: 'Conversación con Tickets' }),
     ).toBeInTheDocument();
   });
 

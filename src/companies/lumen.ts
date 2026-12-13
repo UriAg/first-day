@@ -33,13 +33,22 @@ export const LUMEN = {
     },
   },
   channels: {
-    // The team's channel: where Lucía and Nico talk with each other in front of the user.
+    // The developers' channel: where Lucía, Nico and the user talk through a problem. Its id is
+    // the one saved progress already uses.
     team: {
       id: 'plataforma',
-      name: 'Equipo Plataforma',
-      subtitle: 'Canal del equipo',
-      initials: 'EP',
+      name: 'Devs',
+      subtitle: 'Lucía, Nico y vos',
+      initials: 'DV',
       color: '#2f7d6d',
+    },
+    // Support's channel, with everyone: Caro reports there and gets quick, plain answers.
+    tickets: {
+      id: 'tickets',
+      name: 'Tickets',
+      subtitle: 'Soporte y el equipo',
+      initials: 'TK',
+      color: '#c0703a',
     },
   },
   sites: {

@@ -9,6 +9,7 @@ import {
 import {
   cascadeRect,
   createDesktop,
+  onScreenApps,
   stacking,
   visibleRect,
   windowsReducer,
@@ -39,6 +40,8 @@ interface DesktopProps {
   onDismissNotification?: (id: string) => void;
   /** Reports which app is in front (or null if none is visible). */
   onFocusChange?: (appId: string | null) => void;
+  /** Reports the apps the user can see (not minimized, not mostly covered), in focus or not. */
+  onVisibleChange?: (appIds: string[]) => void;
   /** The menu's "Cerrar sesión": goes back to the course catalog. */
   onLogout?: () => void;
 }
@@ -79,6 +82,7 @@ export function Desktop({
   notifications = [],
   onDismissNotification,
   onFocusChange,
+  onVisibleChange,
   onLogout,
 }: DesktopProps) {
   const [state, dispatch] = useReducer(windowsReducer, undefined, () =>
@@ -105,6 +109,10 @@ export function Desktop({
   useEffect(() => {
     onFocusChange?.(visibleFocus);
   }, [visibleFocus, onFocusChange]);
+  const onScreenKey = onScreenApps(state).join(' ');
+  useEffect(() => {
+    onVisibleChange?.(onScreenKey === '' ? [] : onScreenKey.split(' '));
+  }, [onScreenKey, onVisibleChange]);
 
   /** Brings the app's window to the front (its most recent one), or opens the first. */
   const open = useCallback(
