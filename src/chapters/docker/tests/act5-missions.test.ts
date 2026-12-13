@@ -286,6 +286,12 @@ describe('M5.3 — La build que andaba', () => {
     const play = playAll(reach5(M53), (EXPECTED5[M53] ?? []).slice(0, 5));
     expect(pending(play)?.question.id).toBe('m53-lockfile');
     expect(pending(play)?.open).toBe(false);
+    // Before the question, Nico has said what a lockfile and `npm ci` are.
+    expect(
+      play.state.transcript.some(
+        (e) => e.kind === 'message' && e.text.startsWith('Eso es lo del `package-lock.json`'),
+      ),
+    ).toBe(true);
     const stopped = after(play, ['cd /srv/lumen', 'API_TAG=c5a09f3 docker compose up -d api']);
     expect(stopped.said).toEqual(['Todavía no: primero entendamos qué pasó.']);
   });

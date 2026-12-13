@@ -935,6 +935,9 @@ const m53: LumenMission = {
             lucia(
               'Pero ojo: el multi-stage fue el disparador, no el problema. Un `npm install` sin lockfile instala lo último que haya el día de la build. Cualquier cosa que rompa la caché (un cambio en el `package.json`, `--no-cache`, un server nuevo) habría traído la 2.4.0 igual, con una sola etapa. La caché no nos cuidaba: nos tapaba el problema.',
             ),
+            nico(
+              'Eso es lo del `package-lock.json`: anota la versión exacta de cada librería, y por eso en mi notebook tengo la 2.3.1. `npm install` lo usa si lo encuentra; si no, resuelve de nuevo y trae lo último. `npm ci` instala exactamente lo que dice, y si no está, falla en vez de improvisar.',
+            ),
           ],
         },
         {
@@ -957,10 +960,14 @@ const m53: LumenMission = {
     },
     {
       id: 'm53-lockfile',
-      ask: [lucia('¿Cómo hacemos para que la build no dependa de la caché?')],
+      ask: [
+        lucia(
+          '¿Cómo hacemos para que la build no dependa de la caché? Fijate en el Dockerfile de Nico qué se copia antes del `npm install`.',
+        ),
+      ],
       gate: readBuildStage,
       disabledText:
-        'Vas a poder responder cuando hayas mirado qué copia el Dockerfile antes del `npm install`.',
+        'Vas a poder responder cuando hayas leído el Dockerfile de Nico (`cat Dockerfile` en el clon): ¿copia el `package-lock.json` antes del `npm install`?',
       options: [
         {
           id: 'always-cache',
