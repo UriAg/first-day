@@ -103,6 +103,13 @@ export interface ShellState {
    * the `sh` of a container says `sh`.
    */
   name?: string;
+  /**
+   * The line of the script a non-interactive bash is running (a container's `sh -c` when its
+   * `/bin/sh` is bash 5.1, as in `mysql:8.0`): bash names it in its own errors
+   * (`sh: line 1: /x/y: No such file or directory`). Missing: no line in the errors (an
+   * interactive shell, or a shell whose wording the simulator keeps without it).
+   */
+  lineNumber?: number;
   /** Paths mounted read-only (a container's `:ro` binds): writing under them fails. */
   readOnly?: string[];
   /**

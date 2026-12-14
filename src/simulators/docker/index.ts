@@ -110,7 +110,7 @@ export {
   usersOf,
   volumeSize,
 } from './volumes';
-export { containerView, readInContainer } from './container-fs';
+export { containerView, readInContainer, volumeFiles, volumeFilesOf } from './container-fs';
 export { STDIN_NOT_A_TERMINAL } from './exec';
 export { containerStats, type StatsRow } from './stats';
 export { publishedRequest, type Origin, type PublishedRequest } from './host';

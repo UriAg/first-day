@@ -8,20 +8,24 @@
  * - The storage shelf: volume cylinders (named, or "anónimo · a3f9") and bind folders, joined to
  *   the boxes that mount them by dashed edges labelled with the path inside, once a `.Mounts` read
  *   showed them. A `docker volume inspect` adds the volume's age.
- * - The ghost volume (staging-01, after M6.1's first question): yesterday's `lumen_dbdata`.
+ * - A fresh start: the chip "arrancó de cero" on staging's `lumen-db` after M6.1's question 1.
+ * - The ghost volume (staging-01, after M6.1's question 2 and Nico's line): yesterday's
+ *   `lumen_dbdata`.
  * - Files on the server: `/srv/backups` and each dump written on the host, with its size and an
  *   arrow "mysqldump" from the database's box; empty or tainted dumps greyed with what is wrong.
- *   A dump inside a container is a red chip on that box.
+ *   A dump inside a container is a red chip on that box; one in a volume, on its cylinder.
  * - The restore test: an arrow "restaurado" from the dump to the box it was restored into, and the
  *   orders count the Terminal showed inside a box.
  */
-import { humanDuration, type DockerWorld } from '../../simulators/docker';
+import { humanDuration, volumeFiles, type DockerWorld } from '../../simulators/docker';
 import { nodeAt, type VirtualFS } from '../../simulators/shell';
 import type { MapBadge, MapEdge, MapNode } from '../../engine';
+import { M61_REPORT, M61_VOLUME } from './acts/act6';
 import {
   countShown,
   dumpsOn,
   execTarget,
+  isDumpText,
   layerDumps,
   lineHost,
   writtenPaths,
@@ -95,8 +99,12 @@ export function act6Pieces(
   const boxes = new Set(nodes.filter((n) => n.kind === 'container').map((n) => n.id));
 
   // --- The shelf: volume labels, ages, and the mounts a `.Mounts` read showed ---
+  // A `.Mounts` read, or (staging's `lumen-db` only) the `volumes:` lines of its `compose.yaml`.
   const mountsRead = (name: string) =>
-    seen.some((o) => o.text.includes('"Destination"') && o.line.includes(name));
+    seen.some((o) => o.text.includes('"Destination"') && o.line.includes(name)) ||
+    (host === 'staging' &&
+      name === 'lumen-db' &&
+      seen.some((o) => o.text.includes('./seed:/docker-entrypoint-initdb.d:ro')));
   for (const node of nodes) {
     if (node.kind !== 'volume') continue;
     const volume = world.volumes.find((v) => `volume:${v.name}` === node.id);
@@ -107,6 +115,11 @@ export function act6Pieces(
     const inspected = seen.some(
       (o) => o.text.includes(`"Name": "${volume.name}"`) && o.text.includes('"CreatedAt"'),
     );
+    // A dump written under `/var/lib/mysql` goes with the volume (D206).
+    if (volumeFiles(world, volume.name).some(({ file }) => isDumpText(file.content))) {
+      const chip = 'backup · se va con el volumen';
+      node.badges = [...(node.badges ?? []), { icon: chip, label: chip, tone: 'error' }];
+    }
     if (inspected) {
       node.badges = [
         ...(node.badges ?? []),
@@ -173,8 +186,15 @@ export function act6Pieces(
     }
   }
 
-  // --- The ghost volume: yesterday's database on staging, gone with `down -v` ---
-  if (host === 'staging' && progress?.answers['m61-what'] !== undefined) {
+  // --- A fresh start: what the user reported from the logs (M6.1's question 1, D198) ---
+  const db = nodes.find((n) => n.id === 'lumen-db');
+  if (host === 'staging' && db && progress?.answers[M61_REPORT] !== undefined) {
+    const chip = 'arrancó de cero · hoy temprano';
+    db.badges = [...(db.badges ?? []), { icon: chip, label: chip, tone: 'muted' }];
+  }
+
+  // --- The ghost volume: yesterday's database on staging, gone with `down -v` (Nico's line) ---
+  if (host === 'staging' && progress?.answers[M61_VOLUME] !== undefined) {
     // Right of everything on the shelf (the bind folders included), so nothing overlaps it.
     const shelf = nodes.filter((n) => n.y === ROW.volumes).map((n) => n.x);
     const current = nodes.find((n) => n.id === 'volume:lumen_dbdata');

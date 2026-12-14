@@ -237,6 +237,39 @@ export function captureWrites(
   return hostFs ? { world: current, host: hostFs } : { world: current };
 }
 
+/**
+ * The files processes wrote into volume `name` (`sh -c '… > /var/lib/mysql/backup.sql'`), by path
+ * relative to the volume's root, sorted. Not MySQL's own data files: the simulator models those by
+ * meaning (`world.mysql`). Empty when the volume does not exist (removed with `down -v` or
+ * `volume rm`: its files went with it).
+ */
+export function volumeFiles(world: DockerWorld, name: string): { path: string; file: LayerFile }[] {
+  const volume = world.volumes.find((v) => v.name === name);
+  return Object.entries(volume?.files ?? {})
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([path, file]) => ({ path, file }));
+}
+
+/**
+ * The files in the volumes `container` mounts, by the absolute path a process in it sees
+ * (`/var/lib/mysql/backup.sql`) and the volume that holds them. A volume mounted under another
+ * mount's path is listed under its own mount.
+ */
+export function volumeFilesOf(
+  world: DockerWorld,
+  container: Container,
+): { path: string; volume: string; file: LayerFile }[] {
+  return container.config.mounts.flatMap((m) =>
+    m.type === 'volume'
+      ? volumeFiles(world, m.name).map(({ path, file }) => ({
+          path: `${m.destination === '/' ? '' : m.destination}/${path}`,
+          volume: m.name,
+          file,
+        }))
+      : [],
+  );
+}
+
 /** Reads a file inside the container (through its layer and mounts). */
 export function readInContainer(
   world: DockerWorld,

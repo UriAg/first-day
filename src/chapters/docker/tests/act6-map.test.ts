@@ -43,13 +43,19 @@ describe('Act 6 on the Map', () => {
     expect(map(play, 'staging').nodes.some((n) => n.label.includes('prod-01'))).toBe(false);
   });
 
-  it("M6.1: the volume's age, the mount's path, and the ghost after the first answer", () => {
-    const play = playAll(reach6('M6.1'), (EXPECTED6['M6.1'] ?? []).slice(0, 4));
+  it("M6.1: the fresh start, the volume's age, the mount's path, and the ghost after Nico", () => {
+    const reportedPlay = playAll(reach6('M6.1'), (EXPECTED6['M6.1'] ?? []).slice(0, 3));
+    expect(
+      node(reportedPlay, 'staging', 'lumen-db')?.badges?.some(
+        (b) => b.icon === 'arrancó de cero · hoy temprano',
+      ),
+    ).toBe(true);
+    const play = playAll(reportedPlay, (EXPECTED6['M6.1'] ?? []).slice(3, 5));
     const volume = node(play, 'staging', 'volume:lumen_dbdata');
     expect(volume?.badges?.some((b) => b.icon.startsWith('creado hace '))).toBe(true);
     expect(node(play, 'staging', 'ghost:lumen_dbdata')).toBeUndefined();
 
-    const answered = playAll(play, (EXPECTED6['M6.1'] ?? []).slice(4));
+    const answered = playAll(play, (EXPECTED6['M6.1'] ?? []).slice(5));
     expect(node(answered, 'staging', 'ghost:lumen_dbdata')).toMatchObject({ struck: true });
     const mount = map(answered, 'staging').edges.find(
       (e) => e.from === 'lumen-db' && e.label === '/var/lib/mysql',
@@ -66,6 +72,31 @@ describe('Act 6 on the Map', () => {
     expect(arrow).toMatchObject({ from: 'lumen-db', label: 'mysqldump' });
     // prod-01's dump is not on staging-01's Map.
     expect(node(play, 'staging', 'dump:/srv/backups/lumen-2025-12-12.sql')).toBeUndefined();
+  });
+
+  it("staging's compose.yaml reveals lumen-db's mounts too (the seed folder, read-only)", () => {
+    const play = playAll(reach6('M6.1'), [
+      'ssh staging-01',
+      'docker ps',
+      'cat /srv/lumen/compose.yaml',
+    ]);
+    const bind = map(play, 'staging').edges.find(
+      (e) => e.from === 'lumen-db' && e.label === '/docker-entrypoint-initdb.d · solo lectura',
+    );
+    expect(bind?.dashed).toBe(true);
+  });
+
+  it('a dump written into the volume: a red chip on its cylinder', () => {
+    const play = playAll(reach6('M6.2'), [
+      'exit',
+      'ssh prod-01',
+      'docker volume ls',
+      `docker exec lumen-db sh -c 'mysqldump -uroot -p"$MYSQL_ROOT_PASSWORD" --databases lumen > /var/lib/mysql/b.sql'`,
+    ]);
+    const chip = node(play, 'prod', 'volume:lumen_dbdata')?.badges?.find(
+      (b) => b.icon === 'backup · se va con el volumen',
+    );
+    expect(chip?.tone).toBe('error');
   });
 
   it('an empty dump is grey and says so', () => {

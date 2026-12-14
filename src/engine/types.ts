@@ -200,8 +200,8 @@ export interface Mission<W, E extends EngineEvent> {
   type: MissionType;
   /** Messages that raise the need (they may depend on what the user already did). */
   trigger: Say<W, E>;
-  /** What the user must achieve, as shown in the guide. */
-  goal: string;
+  /** What the user must achieve, as shown in the guide (it may change with the mission's stage). */
+  goal: string | ((ctx: Ctx<W, E>) => string);
   /** Questions, in order. Each must get its correct option. */
   questions?: Question<W, E>[];
   /** State condition. The mission closes when it holds and every question is answered. */

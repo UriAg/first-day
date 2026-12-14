@@ -677,3 +677,44 @@ D166–D187 in the script (section 12, at the end of Act 9). The main ones:
   - Content: the company declares its channels. `teamMission` and `inTeam` are in `events.ts`.
   - Desktop: Charla lists the channel with authors, typing, unread counts and notifications (`Nombre · Equipo Plataforma`).
   - Tests check the channel for M4.2's `.env` exchange and M5.3's opening.
+
+## Iteration 11 — v0.11 → v0.12 (2026-12-14)
+
+### Inputs
+
+- Uri's playtest of Act 6 (2026-12-14): one thing at a time (the three storage places explained up front "no suma, pierde"); a realistic flow (the tech lead answers the reporter, then asks the dev explicitly why the orders were deleted, gives at most a lead, and waits); the dev reads MySQL's logs, reports that it started from zero, and that is the cue for volumes; Nico does not introduce himself again; the products are explained (the seed's bind mount), not guessed; M6.2 teaches `sh`, `-c` and `>` by the situation they are for, with the dump as the worked example; M6.3's four steps stay; Caro, from Support, knows only what staging is.
+
+### Decisions
+
+D197–D207 in the script (section 9, end of Act 6). The main ones:
+
+- **D197/D198** M6.1 in «Devs»: Lucía answers Caro in «Tickets», asks the user why the orders were deleted with a lead to the database's logs, and waits. The user reports what the logs show (question 1, gated on an init line seen); only then is the volume explained, and its `CreatedAt` reported (question 2).
+- **D199/D205** The products: Lucía says why they came back (a seed file mounted with a bind mount), asks the user to look at the mount, and explains it on what they see. No guessing question; the mission validates the mount seen.
+- **D200** The writable layer is first named in M6.2, where a `>` inside the quotes would put the dump there.
+- **D201/D206** M6.2: `sh -c '…'` and `>` taught by their situations with the dump as the example. Line 3 depends on the state (empty, failed dump, a valid dump already made, the staging folder). One reaction per quoting mistake (double quotes, single quotes without `sh -c`, no `sh -c`, `>` inside the quotes to a folder the container lacks, a dump into the volume).
+- **D202** Caro's replies in her own terms; corrections go to Lucía in «Devs».
+- **D203** Nico does not introduce himself in Act 6.
+- **D204** M6.3's four steps: playtest with someone new to the act.
+- **D207** Hints use Lucía's form (no `exec` before `mysqldump`); the Manual and Wiki keep it.
+
+### Rubric (only ⚠️ and ❌)
+
+| Criterion       | Status | Detail                                                                                                                                      |
+| --------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| E1/B2 Dead ends | ✅     | Was ❌: in M6.2, a dump made before listing `/srv/backups` got a false «Vacía» or never got the question. Line 3 by state (D206).           |
+| E2 Feedback     | ✅     | Was ❌: `sh -c` with double quotes had no reaction, and the host-expansion line said «sin `sh -c`». One reaction per quoting cause.         |
+| A3 Order        | ✅     | Was ❌: the `volumes-and-data` entry used the writable layer before M6.2. Fixed.                                                            |
+| C1 Realism      | ✅     | Was ❌: «`>` guarda todo lo que imprime» (only stdout) and the `--single-transaction` rationale (it avoids locking, `--opt` already locks). |
+| A2 ≤2 concepts  | ⚠️     | M6.2 lines 4–9 are six messages before the user acts; the Docker load is two ideas (`sh -c`, `>`).                                          |
+| E4 Length       | ⚠️     | 24–27 min, still over the cap; M6.1 gained reading time. Needs the playtest.                                                                |
+
+### Review
+
+- **Teaching reviewer:** 3 ❌ and 8 ⚠️. The ❌ and the cheap ⚠️ (mount seen before it is explained, hints without `exec`, `>` inside the quotes, leftover copy) applied in round 2.
+- **Technical verifier:** 2 ❌ (realism) and gaps in supported actions (a redirection inside `sh -c` to a missing folder, a dump into the volume, two quoting forms). All applied; the missing-folder `sh` error is ⚠️ not captured (C6-18).
+
+### Pending
+
+- C6-18: capture the `sh: line 1: … No such file or directory` wording on bash 5.1.
+- The Caro and Nico intro prefixes of Acts 5–9 fire on every run (Charla starts empty): to decide.
+- E4: Act 6's length, after the playtest.
