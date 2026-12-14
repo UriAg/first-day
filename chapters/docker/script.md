@@ -3536,7 +3536,7 @@ Act 5's conventions apply unless stated here (where a command counts, gated ques
 - **Chat:**
   1. Lucía: _"Lo de staging se arregla cargando de nuevo. Pero pensá si le pasaba a prod: no sé si tenemos un backup de la base."_
   2. Lucía: _"Creo que había una carpeta para eso: `/srv/backups`. Fijate qué hay."_
-  3. (When the user listed `/srv/backups` on prod-01, or after 90 s) Lucía: _"Vacía 😬 Nunca hicimos uno. Hagamos el primero ya."_
+  3. (When the user listed `/srv/backups` on prod-01) Lucía: _"Vacía 😬 Nunca hicimos uno. Hagamos el primero ya."_ Without a look, after 90 s, a reminder that says nothing of what is there: _"¿Pudiste mirar la carpeta? `ls -la /srv/backups`, en prod-01."_; and after three minutes she looks herself, instead of line 3: _"Me fijé yo: `/srv/backups` está vacía 😬 Nunca hicimos uno. Hagamos el primero ya."_ (Uri's playtest, 2026-12-14: the 90 s line read as if he had looked.) Lines 4 and 5 follow either.
   4. Lucía: _"MySQL trae `mysqldump`, que escribe toda la base como un archivo de SQL: lo que hace falta para crearla de nuevo. Lo corrés adentro del contenedor con `docker exec`, y lo que imprime lo guardás en un archivo del server con `>`."_
   5. Lucía: _"Dos cosas. La contraseña de root ya está adentro del contenedor, en `MYSQL_ROOT_PASSWORD`: no la escribas en la terminal. Y el backup tiene que quedar **afuera** de lo que protege."_
 - **Terminal outputs (prod-01):**

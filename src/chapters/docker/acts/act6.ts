@@ -581,8 +581,7 @@ function listsBackups(ctx: LumenCtx, index: number): boolean {
   });
 }
 
-const EMPTY_LINES = [
-  lucia('Vacía 😬 Nunca hicimos uno. Hagamos el primero ya.'),
+const HOW_TO_DUMP = [
   lucia(
     'MySQL trae `mysqldump`, que escribe toda la base como un archivo de SQL: lo que hace falta para crearla de nuevo. Lo corrés adentro del contenedor con `docker exec`, y lo que imprime lo guardás en un archivo del server con `>`.',
   ),
@@ -590,6 +589,10 @@ const EMPTY_LINES = [
     'Dos cosas. La contraseña de root ya está adentro del contenedor, en `MYSQL_ROOT_PASSWORD`: no la escribas en la terminal. Y el backup tiene que quedar **afuera** de lo que protege.',
   ),
 ];
+
+const EMPTY_LINES = [lucia('Vacía 😬 Nunca hicimos uno. Hagamos el primero ya.'), ...HOW_TO_DUMP];
+
+const BACKUPS_NUDGE = 'backups-nudge';
 
 /** Chat line 3 when the user listed `/srv/backups` on prod-01… */
 const backupsEmpty: LumenReaction = {
@@ -601,12 +604,26 @@ const backupsEmpty: LumenReaction = {
   say: EMPTY_LINES,
 };
 
-/** …or after 90 s. */
+/** After 90 s without a look, a reminder of the command (it does not say what is there)… */
+const backupsNudge: LumenReaction = {
+  id: BACKUPS_NUDGE,
+  holds: (ctx) => !fired(ctx, BACKUPS_EMPTY),
+  for: 90_000,
+  say: [lucia('¿Pudiste mirar la carpeta? `ls -la /srv/backups`, en prod-01.')],
+};
+
+/**
+ * …and after three minutes, Lucía looks herself and says so: the user never saw the folder, so
+ * nobody talks as if they had (Uri's playtest, 2026-12-14).
+ */
 const backupsEmptyLate: LumenReaction = {
   id: BACKUPS_EMPTY_LATE,
   holds: (ctx) => !fired(ctx, BACKUPS_EMPTY),
-  for: 90_000,
-  say: EMPTY_LINES,
+  for: 180_000,
+  say: [
+    lucia('Me fijé yo: `/srv/backups` está vacía 😬 Nunca hicimos uno. Hagamos el primero ya.'),
+    ...HOW_TO_DUMP,
+  ],
 };
 
 const LOOK_COMMANDS = ['head', 'tail', 'wc', 'du', 'cat'];
@@ -790,6 +807,7 @@ const m62: LumenMission = {
   ],
   reactions: [
     backupsEmpty,
+    backupsNudge,
     backupsEmptyLate,
     dumpInside,
     insideLeftOver,
