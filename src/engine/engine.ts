@@ -59,6 +59,8 @@ export interface EngineState<W, E extends EngineEvent> {
   holding?: Record<string, number>;
   /** `askWhenOpen` questions already asked in the act. */
   asked: string[];
+  /** Questions asked whose gate was closed afterwards (missing in old saves). See `reaskOpened`. */
+  gated?: string[];
   /** Hint level shown per mission (0 = none). */
   hints: Record<string, number>;
   /** Missions closed, in every act. */
@@ -306,6 +308,39 @@ function askOpened<W, E extends EngineEvent>(
   return say({ ...state, asked: [...asked, question.id] }, question.ask);
 }
 
+/** The conversation a line belongs to: its channel, or the speaker's chat with the user. */
+const conversationOf = (m: { from: string; to?: string }) => m.to ?? m.from;
+
+/**
+ * A question asked while its gate was closed is asked again when the gate opens, if other lines
+ * came after it in its conversation: the options appear under it, not under the last reaction
+ * (Uri's playtest, 2026-12-14). Only its last line, the question itself, is repeated.
+ */
+function reaskOpened<W, E extends EngineEvent>(
+  chapter: Chapter<W, E>,
+  state: EngineState<W, E>,
+  world: W,
+): EngineState<W, E> {
+  const question = currentMission(chapter, state)?.questions?.[state.question];
+  if (!question?.gate) return state;
+  const waits = waitsToAsk(question);
+  if (waits && !(state.asked ?? []).includes(question.id)) return state;
+  const gated = state.gated ?? [];
+  const open = question.gate(context(state, world));
+  if (!open)
+    return gated.includes(question.id) ? state : { ...state, gated: [...gated, question.id] };
+  if (!gated.includes(question.id)) return state;
+  const next = { ...state, gated: gated.filter((id) => id !== question.id) };
+  const last = lines(question.ask, next, world).at(-1);
+  if (!last) return next;
+  const where = conversationOf(last);
+  const latest = next.transcript.findLast(
+    (e): e is Extract<Entry, { kind: 'message' }> =>
+      e.kind === 'message' && conversationOf(e) === where,
+  );
+  return latest?.text === last.text ? next : say(next, [last]);
+}
+
 /** Opens the current mission: sends the trigger and the first question. */
 function openMission<W, E extends EngineEvent>(
   chapter: Chapter<W, E>,
@@ -405,7 +440,7 @@ function settle<W, E extends EngineEvent>(
 ): EngineState<W, E> {
   let next = state;
   for (;;) {
-    next = askOpened(chapter, skipMoot(chapter, next, world), world);
+    next = reaskOpened(chapter, askOpened(chapter, skipMoot(chapter, next, world), world), world);
     const mission = currentMission(chapter, next);
     if (!mission || !isComplete(mission, next, world)) return next;
     next = unlock(say(next, lines(mission.closing, next, world)), mission.manual);
