@@ -67,8 +67,6 @@ export const CHALLENGE7 = 'M7.challenge';
 /** Act 7's close: the Wiki's rule 3 (W12). */
 export const WIKI7 = 'M7.wiki';
 
-const CARO = LUMEN.people.caro.id;
-const NICO = LUMEN.people.nico.id;
 const LUCIA = LUMEN.people.lucia.id;
 
 const HOME = '/home/dev';
@@ -80,11 +78,9 @@ const V2 = 'd2f6b18';
 const fired = (ctx: LumenCtx, key: string) => ctx.fired.includes(key);
 const current = (ctx: LumenCtx) => ctx.events.length - 1;
 
-/** Jump variants (D151): a first line that introduces its author in an empty conversation. */
-const caroSays = (ctx: LumenCtx, text: string) =>
-  caro(wrote(ctx, CARO) ? text : `¡Hola! Soy Caro, de Soporte. ${text}`);
-const nicoSays = (ctx: LumenCtx, text: string) =>
-  nico(wrote(ctx, NICO) ? text : `¡Hola! Soy Nico, del equipo de la API 👋 ${text}`);
+/** Their lines: no introduction after a jump (Uri, 2026-12-14; they introduced themselves in Acts 2 and 4). */
+const caroSays = (_ctx: LumenCtx, text: string) => caro(text);
+const nicoSays = (_ctx: LumenCtx, text: string) => nico(text);
 
 // --- Containers and projects (section 10, "Project of a container") --------------------------------
 

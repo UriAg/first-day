@@ -159,10 +159,10 @@ describe('M9.1 — Se arregló sola', () => {
     expect(missionId(play)).toBe(M92);
   });
 
-  it('jump variants: Caro and Lucía introduce themselves in an empty Charla', () => {
+  it('jump variants: Lucía greets in an empty Charla; Caro does not introduce herself again', () => {
     const said = saidSince(startAct9(), 0);
     expect(said[0]).toBe(
-      '¡Hola! Soy Caro, de Soporte. Hoy después del almuerzo la tienda anduvo lentísima, como media hora. Hubo compras que fallaron 😬',
+      '¡Hola! 👋 Hoy después del almuerzo la tienda anduvo lentísima, como media hora. Hubo compras que fallaron 😬',
     );
     expect(said).toContain(
       '¡Buenas! Te cuento: estuve toda la tarde en una reunión con Ventas y no vi nada 😅 Nadie tocó prod: el deploy de Nico fue a la mañana y anduvo bien.',

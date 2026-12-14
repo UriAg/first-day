@@ -62,8 +62,6 @@ export const CHALLENGE8 = 'M8.challenge';
 /** Act 8's close: the Wiki update (W13–W15), the chapter's last. */
 export const WIKI8 = 'M8.wiki';
 
-const NICO = LUMEN.people.nico.id;
-const CARO = LUMEN.people.caro.id;
 const LUCIA = LUMEN.people.lucia.id;
 
 const HOME = '/home/dev';
@@ -78,11 +76,9 @@ export const LOW_DISK = 104_857_600;
 /** Caro's line once checkouts hang: the API's query timeout (section 11, chapter data). */
 const CHECKOUT_TIMEOUT = 10_000;
 
-/** Jump variants (D151): a first line that introduces its author in an empty conversation. */
-const nicoSays = (ctx: LumenCtx, text: string) =>
-  nico(wrote(ctx, NICO) ? text : `¡Hola! Soy Nico, del equipo de la API 👋 ${text}`);
-const caroSays = (ctx: LumenCtx, text: string) =>
-  caro(wrote(ctx, CARO) ? text : `¡Hola! Soy Caro, de Soporte. ${text}`);
+/** Their lines: no introduction after a jump (Uri, 2026-12-14; they introduced themselves in Acts 2 and 4). */
+const nicoSays = (_ctx: LumenCtx, text: string) => nico(text);
+const caroSays = (_ctx: LumenCtx, text: string) => caro(text);
 
 // --- The disk, read from prod-01's world ----------------------------------------------------------
 

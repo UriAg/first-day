@@ -82,8 +82,6 @@ export const CHALLENGE9 = 'M9.challenge';
 /** Act 9's close: the Wiki update (W16–W17), the chapter's last. */
 export const WIKI9 = 'M9.wiki';
 
-const NICO = LUMEN.people.nico.id;
-const CARO = LUMEN.people.caro.id;
 const LUCIA = LUMEN.people.lucia.id;
 
 export const RECOS = 'lumen-recos';
@@ -113,11 +111,9 @@ export const LIMIT_BYTES: Record<string, number> = Object.fromEntries(
   Object.entries(MEM_LIMITS).map(([service, value]) => [service, parseRam(value) ?? 0]),
 );
 
-/** Jump variants (D151): a first line that introduces its author in an empty conversation. */
-const nicoSays = (ctx: LumenCtx, text: string) =>
-  nico(wrote(ctx, NICO) ? text : `¡Hola! Soy Nico, del equipo de la API 👋 ${text}`);
-const caroSays = (ctx: LumenCtx, text: string) =>
-  caro(wrote(ctx, CARO) ? text : `¡Hola! Soy Caro, de Soporte. ${text}`);
+/** Their lines: no introduction after a jump (Uri, 2026-12-14; they introduced themselves in Acts 2 and 4). */
+const nicoSays = (_ctx: LumenCtx, text: string) => nico(text);
+const caroSays = (_ctx: LumenCtx, text: string) => caro(text);
 
 const inMission = (ctx: LumenCtx, ...ids: string[]) =>
   ctx.mission !== undefined && ids.includes(ctx.mission);
@@ -786,14 +782,9 @@ const m91: LumenMission = {
   title: 'Se arregló sola',
   type: 'answer',
   trigger: (ctx) => [
-    // script gap: the jump prefix (D151) goes before Caro's own "¡Hola! 👋": one greeting.
-    wrote(ctx, CARO)
-      ? caro(
-          '¡Hola! 👋 Hoy después del almuerzo la tienda anduvo lentísima, como media hora. Hubo compras que fallaron 😬',
-        )
-      : caro(
-          '¡Hola! Soy Caro, de Soporte. Hoy después del almuerzo la tienda anduvo lentísima, como media hora. Hubo compras que fallaron 😬',
-        ),
+    caro(
+      '¡Hola! 👋 Hoy después del almuerzo la tienda anduvo lentísima, como media hora. Hubo compras que fallaron 😬',
+    ),
     caro('Ahora anda bien, y nadie sabe por qué. ¿Lo pueden mirar?'),
     // The jump variant (section 12, "The Act 9 snapshot") only changes how the line opens.
     lucia(

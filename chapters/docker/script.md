@@ -2640,7 +2640,7 @@ Everything in "World details for Act 4" (section 5) holds, with these difference
 - **Build cache.** The v1 layers (18 November) and B's (10:04: its build stage with the fresh `npm install`).
 - **Containers** (Docker's wording at 14:00): `lumen-api` `Up 2 days (healthy)` (Tuesday 09:31), `lumen-worker` `Up 29 hours`, `lumen-web` `Up 5 days`, `lumen-redis` and `lumen-db` `Up 3 weeks`, `lumen-migrations` `Exited (0) 2 days ago`, on `lumen-api:4f2a91c`.
 - **`.env`.** Still `API_TAG=4f2a91c`: Lucía writes the new tag at M5.1's start.
-- **Charla.** Empty, as when jumping into any act. **Jump variants**, applied when a conversation is empty at its first message: Nico's first message opens with _"¡Hola! Soy Nico, del equipo de la API 👋"_; Caro's first message gets _"¡Hola! Soy Caro, de Soporte."_ prepended **in the same bubble**, followed by one space, before its first word (in Act 5 that is the catalog reaction, _"¡Hola! Soy Caro, de Soporte. ¡La tienda no muestra productos! 😱 …"_, or, if that reaction never fired, the challenge's question 2, _"¡Hola! Soy Caro, de Soporte. Me dijo Lucía que salió la v2 🎉 …"_; the prefix is part of the question bubble, above its options) (D151); Lucía's M5.1 line 1 becomes _"¡Buenas! Antes de deployar, te cuento lo que preparé ayer."_ The same rule (a prefix in the first bubble of an empty conversation) applies to every later act's jump variants.
+- **Charla.** Empty, as when jumping into any act. **Jump variants:** Caro and Nico do not introduce themselves again (they did in Acts 2 and 4; Uri, 2026-12-14, amends D151); Lucía's M5.1 line 1 becomes _"¡Buenas! Antes de deployar, te cuento lo que preparé ayer."_ The same rule (a prefix in the first bubble of an empty conversation) applies to every later act's jump variants.
 - **Map.** Act 4's pieces revealed for what exists: the bench (with `.dockerignore`), B's stack, the tag chips. A's node and the staging ghost are gone.
 - **Manual.** Every entry up to Act 4.
 - **Wiki.** W1–W4 applied (D127); the `latest` convention still says what Act 4 found (W5 fixes it at this act's close).
@@ -3870,7 +3870,7 @@ Act 6's canonical end (section 9) holds on both hosts, with these events (D138, 
 - **Volumes:** `lumen_dbdata` (March, intact: 18342 orders on Friday, more since); redis's new anonymous volume (Monday 09:36:08); redis's **old** anonymous volume (17 November, no container: orphaned, 2.1 MB).
 - **Network `lumen_default`** (created 4 March with the project): attached `lumen-recos-1`, `lumen-db`, `lumen-redis`, `lumen-api`, `lumen-worker`, with Compose's aliases (service name and container name).
 - **The clone** at `7b3e5a0`; images: Act 6's plus `lumen-api:7b3e5a0`, `lumen-recos:7b3e5a0`, `lumen-recos:dev`, and **two untagged `lumen-api` images**: on Friday Nico tried the API's Dockerfile twice with `docker build -f api/Dockerfile .`, **without `-t`** (each build is an image with no name), before the real build with `-t lumen-api:7b3e5a0` (D165). `docker images -a` and `docker images --filter dangling=true` list them as `<untagged>`; Act 8 cleans them.
-- **Charla.** Empty, as when jumping into any act (D151's rule for the jump prefixes: Caro's, Nico's; Lucía's first line becomes _"¡Buenas! Estoy afuera un rato, con el celu nomás 😩"_).
+- **Charla.** Empty, as when jumping into any act (Caro and Nico do not introduce themselves again, Uri 2026-12-14; Lucía's first line becomes _"¡Buenas! Estoy afuera un rato, con el celu nomás 😩"_).
 - **Manual.** Every entry up to Act 6. **Wiki** (D127): W1–W11, _"Última edición: hace 3 días"_.
 
 #### The Map in Act 7
@@ -4335,7 +4335,7 @@ Act 7's canonical end (section 10) holds, with these events (D144):
 - **Build cache:** about 2.1 GB (every build since November: the v1 layers, A, B, C, recos, the 7b3e5a0 rebuilds, and the failed v2.2's partial steps).
 - **Volumes:** `lumen_dbdata`, redis's current anonymous volume (Monday 09:36) and **the orphan** (redis's old one, 17 November, no container: Monday's 4 emails in its `dump.rdb`).
 - **`/etc/docker/daemon.json`:** does not exist (Docker's defaults: `json-file`, no rotation).
-- **Charla.** Empty (jump prefixes per D151's rule; Lucía's first line becomes _"¡Buenas! Llegaste justo: no queda disco en prod."_).
+- **Charla.** Empty (Caro and Nico do not introduce themselves again, Uri 2026-12-14; Lucía's first line becomes _"¡Buenas! Llegaste justo: no queda disco en prod."_).
 - **Manual.** Every entry up to Act 7. **Wiki** (D127): W1–W12, _"Última edición: hace 2 días"_.
 
 **Running out** (D159, D160). The free space falls by 107,000 B/s while the API's log grows unrotated. At **100 MiB free** (104,857,600 bytes; `df -h` shows `100M`; about 35 minutes into the act), Lucía: _"Nos quedan 100 MB 😬 Lo que crece es lo que hay que frenar."_ (once). At **0** before the log is stopped (M8.2's recreation, a truncate, or a stopped API):
@@ -5004,7 +5004,7 @@ Act 8's canonical end (section 11, "End-of-act state") holds on both hosts, with
   In the natural block, `swap: … limit` follows the container's `MemorySwap`: `524288kB` after Compose's `mem_limit` alone (`MemorySwap` is twice the limit, so as much swap again; captured, C9-14), `0kB` after `--memory-swap` equal to `--memory`; prod-01 has no swap either way. In the update-triggered block it is `9007199254740988kB` ("no limit yet"), as captured. Both blocks are followed, at the policy restart, by recos's veth lines (as in the global block).
 
 - **Canonical kernel log at the act's end** (the Playground's, D186): the boot lines; the global OOM at **14:52:31**; **one** update-triggered cgroup OOM of recos at **15:31:04** (M9.3, `RestartCount` 2 on that container); **no** natural death against 512 MiB (recos restarted at 15:31:04 would reach 512 MiB at about 15:52, and M9.4's recreation at about 15:42 comes first); recos on `f2d7a60` from about 15:50. The canonical times are the Playground's; a live run appends at the times the user's actions happen.
-- **staging-01** as Act 8 left it. **Charla:** empty (D151's jump prefixes: Caro's _"¡Hola! Soy Caro, de Soporte."_, Nico's _"¡Hola! Soy Nico, del equipo de la API 👋"_; Lucía's first line opens with _"¡Buenas! Te cuento: estuve toda la tarde en una reunión con Ventas…"_ and keeps the rest: _"¡Buenas! Te cuento: estuve toda la tarde en una reunión con Ventas y no vi nada 😅 Nadie tocó prod: el deploy de Nico fue a la mañana y anduvo bien."_). **Manual:** every entry up to Act 8. **Wiki** (D127): W1–W15, _"Última edición: hace 1 día"_.
+- **staging-01** as Act 8 left it. **Charla:** empty (Caro and Nico do not introduce themselves again, Uri 2026-12-14: Caro's first line is her own _"¡Hola! 👋 …"_; Lucía's first line opens with _"¡Buenas! Te cuento: estuve toda la tarde en una reunión con Ventas…"_ and keeps the rest: _"¡Buenas! Te cuento: estuve toda la tarde en una reunión con Ventas y no vi nada 😅 Nadie tocó prod: el deploy de Nico fue a la mañana y anduvo bien."_). **Manual:** every entry up to Act 8. **Wiki** (D127): W1–W15, _"Última edición: hace 1 día"_.
 
 #### The Map in Act 9
 

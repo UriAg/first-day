@@ -75,8 +75,6 @@ export const CHALLENGE5 = 'M5.challenge';
 /** Act 5's close: the Wiki update. */
 export const WIKI5 = 'M5.wiki';
 
-const CARO = LUMEN.people.caro.id;
-const NICO = LUMEN.people.nico.id;
 const LUCIA = LUMEN.people.lucia.id;
 
 const fired = (ctx: LumenCtx, key: string) => ctx.fired.includes(key);
@@ -87,9 +85,8 @@ const inMission = (ctx: LumenCtx, ...ids: string[]) =>
 export const envTag = (ctx: LumenCtx): string =>
   answered('ch5-tag')(ctx) ? C_SHA : answered('m52-fix')(ctx) ? V1 : B_SHA;
 
-/** Caro's first line gets her introduction in front when her conversation is empty (a jump). */
-const caroSays = (ctx: LumenCtx, text: string) =>
-  caro(wrote(ctx, CARO) ? text : `Soy Caro, de Soporte. ${text}`);
+/** Caro's lines, without an introduction after a jump (Uri, 2026-12-14: no jump introductions; Caro and Nico introduced themselves in Acts 2 and 4). */
+const caroSays = (_ctx: LumenCtx, text: string) => caro(text);
 
 /** The API's container runs the broken v2 (the app of an image with `dbpool-lite` 2.4.0). */
 const brokenApi = (world: DockerWorld) =>
@@ -886,11 +883,9 @@ const m53: LumenMission = {
   id: M53,
   title: 'La build que andaba',
   type: 'answer',
-  trigger: (ctx) => [
+  trigger: () => [
     nico(
-      wrote(ctx, NICO)
-        ? 'Vi lo de la v2 😬 Pero no entiendo: en mi notebook anda perfecto, y el código es el de la v1 más los cupones.'
-        : '¡Hola! Soy Nico, del equipo de la API 👋 Vi lo de la v2 😬 Pero no entiendo: en mi notebook anda perfecto, y el código es el de la v1 más los cupones.',
+      'Vi lo de la v2 😬 Pero no entiendo: en mi notebook anda perfecto, y el código es el de la v1 más los cupones.',
     ),
     lucia('El código lo probó Nico. Lo que no probó nadie es esta imagen.'),
     lucia(
@@ -1054,15 +1049,6 @@ const v2Live = (ctx: LumenCtx) => deployedWith(ctx.world, C_SHA) && apiHealthy(c
 const boughtAfterDeploy = (ctx: LumenCtx) =>
   ctx.events.slice(lastApiCreation(ctx)).some((e) => isStorePurchase(e, 201));
 
-/** Caro's question comes in her conversation: with her introduction first after a jump. */
-const caroIntro: LumenReaction = {
-  id: 'caro-intro',
-  holds: (ctx) => v2Live(ctx) && !wrote(ctx, CARO),
-  // script gap: the jump variant puts "Soy Caro, de Soporte." in front of her first line; a
-  // question's line is fixed, so it goes as its own line just before.
-  say: [caro('Soy Caro, de Soporte.')],
-};
-
 const unhealthyAgain: LumenReaction = {
   id: 'unhealthy-again',
   holds: (ctx) => apiTagOf(ctx.world, API) === B_SHA,
@@ -1153,7 +1139,6 @@ const challenge: LumenMission = {
     builtWithoutPulling('built-without-pulling-5', B_SHA, '¿Trajiste el arreglo de Nico?'),
     unhealthyAgain,
     workerElsewhereShort,
-    caroIntro,
   ],
   closing: [lucia('Ahora sí 👌 La v2 en producción, con nombre y apellido: `d2f6b18`.')],
 };

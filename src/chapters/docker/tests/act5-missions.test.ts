@@ -80,9 +80,8 @@ describe('M5.1 — Deploy con red', () => {
     const { play, said } = after(reach5(M51), EXPECTED5[M51] ?? []);
     expect(completed(play, M51)).toBe(true);
     expect(said).toContain('Va a tardar un poco: el primer chequeo de salud es a los 30 segundos.');
-    expect(said.some((t) => t.startsWith('Soy Caro, de Soporte. ¡La tienda no muestra'))).toBe(
-      true,
-    );
+    expect(said.some((t) => t.startsWith('¡La tienda no muestra'))).toBe(true);
+    expect(said.some((t) => t.includes('Soy Caro'))).toBe(false);
     expect(said).toContain('Uh. Es la v2. Ya lo estamos resolviendo.');
     expect(imageOf(play, 'lumen-migrations')).toBe('lumen-api:4f2a91c');
   });
