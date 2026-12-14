@@ -1291,7 +1291,10 @@ const restoredStaging: LumenReaction = {
 function restoredOnStaging(ctx: LumenCtx): boolean {
   if (!fired(ctx, RESTORED_STAGING)) return false;
   const world = serverView(ctx, 'staging')?.world;
-  return world !== undefined && ordersOf(world, containerOn(ctx, 'staging', DB)) === CARO_ORDERS;
+  // At least hers: a purchase in staging's store after the restore adds one (Uri's playtest).
+  return (
+    world !== undefined && (ordersOf(world, containerOn(ctx, 'staging', DB)) ?? 0) >= CARO_ORDERS
+  );
 }
 
 const COUNT_STAGING = 'counted-staging';
@@ -1302,7 +1305,7 @@ const countedStaging: LumenReaction = {
   when: (_e, ctx) => {
     if (!restoredOnStaging(ctx)) return false;
     const count = ordersCountAt(ctx, ctx.events.length - 1);
-    return count?.host === 'staging' && count.container === DB && count.value === CARO_ORDERS;
+    return count?.host === 'staging' && count.container === DB && count.value >= CARO_ORDERS;
   },
   say: [],
 };
@@ -1388,6 +1391,8 @@ const challenge: LumenMission = {
       ask: [caro('¿Ya están mis pedidos?')],
       askWhen: restoredOnStaging,
       gate: (ctx) => fired(ctx, COUNT_STAGING),
+      disabledText:
+        'Vas a poder responder cuando hayas contado los pedidos en la base de staging, después del restore.',
       options: [
         {
           id: 'restored',

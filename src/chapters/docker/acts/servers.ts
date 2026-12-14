@@ -310,7 +310,11 @@ export function ordersCountAt(
   if (value === undefined || host === undefined) return undefined;
   const world = serverView(ctx, host)?.world;
   if (!world) return undefined;
-  const target = execTarget(e.line, world);
+  // A one-shot `docker exec`, or a line typed inside an `exec -it` session (Uri's playtest).
+  const inside = lineOf(ctx, index)?.container;
+  const target =
+    execTarget(e.line, world) ??
+    (inside !== undefined ? world.containers.find((c) => c.name === inside) : undefined);
   if (!target || ordersOf(world, target) !== value) return undefined;
   return { host, container: target.name, value };
 }
