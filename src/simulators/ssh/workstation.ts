@@ -85,6 +85,8 @@ export type WorkstationEvent =
       cwd: string;
       exitCode: number;
       host?: string;
+      /** Inside an `exec -it` session: that container's name. */
+      container?: string;
       /** The line was the answer to a command's `[y/N]` question: that command's argv. */
       answering?: string[];
     }
@@ -133,6 +135,14 @@ export function historyScope(ws: Workstation): string {
 
 export const placeOf = (ws: Workstation): Place =>
   !ws.connected ? 'notebook' : activeMachine(ws).sessions.length > 0 ? 'container' : 'server';
+
+/** The container an `exec -it` session the user is in runs in, by name. */
+const insideOf = (ws: Workstation): string | undefined => {
+  if (!ws.connected) return undefined;
+  const machine = activeMachine(ws);
+  const id = machine.sessions.at(-1)?.session.containerId;
+  return id === undefined ? undefined : machine.world.containers.find((c) => c.id === id)?.name;
+};
 
 const cwdOf = (ws: Workstation): string => {
   if (!ws.connected) return ws.local.cwd;
@@ -377,6 +387,7 @@ export function run(ws: Workstation, line: string): WorkstationResult {
   const host = hostOf(ws);
   const withHost = host !== undefined ? { ...result, host } : result;
   if (line.trim() === '') return withHost;
+  const inside = insideOf(ws);
   const events: WorkstationEvent[] = [
     {
       type: 'shell.line',
@@ -385,6 +396,7 @@ export function run(ws: Workstation, line: string): WorkstationResult {
       cwd: cwdOf(ws),
       exitCode: result.exitCode,
       ...(host !== undefined ? { host } : {}),
+      ...(inside !== undefined ? { container: inside } : {}),
       ...(asking ? { answering: asking.argv } : {}),
     },
     ...result.events,

@@ -529,3 +529,8 @@ Uri asked Claude to finish the whole Docker chapter on its own.
 
 - **Done:** every log reader (`docker logs`, `-f`, `docker run` attached, `docker compose logs` and `up`) shows a container's lines only up to now: MySQL's init, laid out ahead with each line's time, appears as its time comes. The file is read in order, so a start's lines a few ms ahead stay visible once a request logged now follows them. The Act 6 challenge's «MySQL todavía está arrancando» line now points at `docker logs` and the last `ready for connections`. An act-wide Act 6 line for root's password with the user `lumen`.
 - **Why:** Uri's playtest (found in a peer session): on staging after Nico's wipe, `docker logs lumen-db` printed the final «ready for connections» while the restore still got `ERROR 2002`.
+
+## Polish — Act 6 challenge: Caro's question opens on any honest count (2026-12-14)
+
+- **Done:** Caro's question is asked and opens with at least her 12 orders on staging (a purchase in staging's store after the restore makes 13), and a count typed inside an `exec -it` session counts (the `shell.line` event now names the container of the session). It gets a disabled text that says what is expected.
+- **Why:** Uri's playtest (found in a peer session): his count gave 13 and the question stayed locked with no word. Not done: `SELECT *` (the simulator answers only counts and `SHOW`, D137), and the store has no orders page to look at.

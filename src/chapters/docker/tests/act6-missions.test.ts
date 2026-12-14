@@ -5,7 +5,9 @@
  * and each mission's "Executable detail".
  */
 import { describe, expect, it } from 'vitest';
+import { worldRequest } from '../../../simulators/docker';
 import { nodeAt } from '../../../simulators/shell';
+import { lumenBehaviors } from '../apps/lumen';
 import { sizeOf } from '../../../simulators/shell/fs';
 import { machineOf } from '../../../simulators/ssh';
 import { CHALLENGE6, M61, M62, M63, WIKI6 } from '../acts/act6';
@@ -592,6 +594,47 @@ describe('Act 6 challenge — Los pedidos de Caro', () => {
         s.startsWith('MySQL todavía está arrancando de cero. Mirá `docker logs lumen-db`'),
       ),
     ).toBe(true);
+  });
+
+  const restoredStaging = () =>
+    playAll(reach6(CHALLENGE6), [
+      'exit',
+      'ssh staging-01',
+      STAGING_DUMP6,
+      { wait: 25_000 },
+      { wait: 20_000 },
+      STAGING_RESTORE6,
+      { wait: 5_000 },
+    ]);
+
+  it("Caro's question opens with a count typed inside an exec -it session", () => {
+    const play = restoredStaging();
+    expect(pending(play)?.open).toBe(false);
+    expect(pending(play)?.disabledText).toBe(
+      'Vas a poder responder cuando hayas contado los pedidos en la base de staging, después del restore.',
+    );
+    const inside = playAll(play, [
+      'docker exec -it lumen-db sh',
+      `mysql ${ROOT} -e "SELECT COUNT(*) FROM lumen.orders"`,
+    ]);
+    expect(pending(inside)?.open).toBe(true);
+  });
+
+  it("an order placed on staging after the restore: 13, and Caro's question still opens", () => {
+    const play = restoredStaging();
+    const staging = play.ws.others?.find((o) => o.server.hostname === STAGING);
+    if (!staging) throw new Error('no staging-01');
+    const bought = worldRequest(staging.machine.world, lumenBehaviors, 80, {
+      method: 'POST',
+      path: '/api/checkout',
+      client: { address: '192.0.2.50', agent: 'Mozilla/5.0' },
+    });
+    const others = (play.ws.others ?? []).map((o) =>
+      o === staging ? { ...o, machine: { ...o.machine, world: bought.world } } : o,
+    );
+    const counted = playAll({ ...play, ws: { ...play.ws, others } }, [COUNT6('lumen-db')]);
+    expect(counted.output).toContain('13');
+    expect(pending(counted)?.open).toBe(true);
   });
 
   it('the logs show only what MySQL already wrote: no final ready while the client gets 2002', () => {
