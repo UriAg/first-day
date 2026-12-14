@@ -513,3 +513,9 @@ Uri asked Claude to finish the whole Docker chapter on its own.
 - **Done:** Lucía's «Vacía 😬» comes only when the user listed `/srv/backups` on prod-01. Without a look, at 90 s she reminds the command without saying what is there, and at three minutes she looks herself («Me fijé yo: `/srv/backups` está vacía 😬…»), followed by the same `mysqldump` lines.
 - **Why:** Uri's playtest: the 90 s fallback said «Vacía» as if he had looked.
 - **Then (same day):** Uri preferred that Lucía never look for the user: she stays quiet until the folder is listed, with no timed line. Her trigger line now says the folder is on prod-01, not staging, and how to get there.
+
+## Polish — M6.2: teaching the dump, and a question asked again (2026-12-14)
+
+- **Done:** M6.2's question opens as soon as it is asked: it is about why, and what the user saw answers it; the mission still waits for the backup. Lucía explains the dump in three lines: MySQL's part comes ready, and the Docker part (`exec`, `>`, `sh -c` with single quotes) is explained piece by piece. Each failed dump gets its own cause: a typed password (right or wrong; Lucía had warned), `sh -c` without quotes, `-p` with a space, the variable without `sh -c`. The generic «Pesa 0 bytes» line is only for the rest.
+- **Engine:** a gated question asked again when its gate opens, if other lines came after it in its conversation (every chapter).
+- **Why:** Uri's playtest: the question was blocked though it was theory; a wrong typed password got no word and the empty-file line blamed the missing `sh -c`; the explanation needed a web search; the options ended up far from their question.

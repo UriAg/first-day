@@ -138,3 +138,70 @@ describe('engine: a disabled text that depends on the moment', () => {
     expect(pendingQuestion(gated, s, { n: 2 })?.open).toBe(true);
   });
 });
+
+describe('engine: a gated question is asked again when its gate opens', () => {
+  const reasked: Chapter<Toy, ToyEvent> = {
+    slug: 'reasked',
+    title: 'Reasked',
+    acts: [
+      {
+        id: 'r',
+        title: 'R',
+        initialState: () => ({ n: 0 }),
+        transition: [],
+        missions: [
+          {
+            id: 'R.1',
+            title: 'r',
+            type: 'answer',
+            trigger: [],
+            goal: 'g',
+            questions: [
+              {
+                id: 'q',
+                ask: [lu('Mirá esto.'), lu('¿Por qué?')],
+                gate: (ctx) => ctx.world.n >= 2,
+                options: [{ id: 'a', text: 'a', correct: true, reply: [] }],
+              },
+            ],
+            reactions: [
+              {
+                id: 'oops',
+                when: (e) => e.type === 'typed' && e.line === 'oops',
+                say: [lu('Uy, así no.')],
+              },
+            ],
+            hints: [],
+            closing: [],
+          },
+        ],
+        closing: [],
+        estimatedMinutes: 1,
+      },
+    ],
+  };
+  const texts = (s: ReturnType<typeof createEngine<Toy, ToyEvent>>) =>
+    s.transcript.flatMap((e) => (e.kind === 'message' ? [e.text] : []));
+
+  it('lines came after it: its last line again, once', () => {
+    let s = createEngine(reasked);
+    s = observe(reasked, s, { n: 0 }, [{ type: 'typed', line: 'oops' }]);
+    s = observe(reasked, s, { n: 2 }, [{ type: 'typed', line: 'ok' }]);
+    s = observe(reasked, s, { n: 2 }, [{ type: 'typed', line: 'ok' }]);
+    expect(texts(s)).toEqual(['Mirá esto.', '¿Por qué?', 'Uy, así no.', '¿Por qué?']);
+  });
+
+  it('nothing came after it: not repeated', () => {
+    let s = createEngine(reasked);
+    s = observe(reasked, s, { n: 0 }, [{ type: 'typed', line: 'x' }]);
+    s = observe(reasked, s, { n: 2 }, [{ type: 'typed', line: 'ok' }]);
+    expect(texts(s)).toEqual(['Mirá esto.', '¿Por qué?']);
+  });
+
+  it('a gate open from the start: never repeated', () => {
+    let s = createEngine(reasked);
+    s = observe(reasked, s, { n: 2 }, [{ type: 'typed', line: 'oops' }]);
+    s = observe(reasked, s, { n: 2 }, [{ type: 'typed', line: 'ok' }]);
+    expect(texts(s)).toEqual(['Mirá esto.', '¿Por qué?', 'Uy, así no.']);
+  });
+});

@@ -332,6 +332,14 @@ export const literalPassword: LumenReaction = {
   ],
 };
 
+/** Act 6's form: a `mysql`/`mysqldump` line with a password gets M6.2's own line instead. */
+const literalPasswordElsewhere: LumenReaction = {
+  ...literalPassword,
+  when: (e, ctx) =>
+    !(e.type === 'shell.line' && typedPassword(e.line) !== undefined) &&
+    (literalPassword.when?.(e, ctx) ?? false),
+};
+
 /** `docker volume rm` of the database's volume (or redis's) failed: it is in use. Once per act. */
 export const volumeInUse: LumenReaction = {
   id: 'volume-in-use',
@@ -580,12 +588,20 @@ function listsBackups(ctx: LumenCtx, index: number): boolean {
   });
 }
 
+/**
+ * The dump in pieces (Uri's playtest, 2026-12-14: the old two lines needed a web search). The
+ * MySQL part comes ready, since this is a Docker course; the Docker part (`exec`, `sh -c`, `>`)
+ * is the user's, each piece with what it does.
+ */
 const HOW_TO_DUMP = [
   lucia(
-    'MySQL trae `mysqldump`, que escribe toda la base como un archivo de SQL: lo que hace falta para crearla de nuevo. Lo corrés adentro del contenedor con `docker exec`, y lo que imprime lo guardás en un archivo del server con `>`.',
+    'El backup lo hace `mysqldump`, un programa que viene con MySQL: imprime la base entera como SQL, todo lo que hace falta para crearla de nuevo. Esa parte te la paso armada, porque es de MySQL y no de Docker: `mysqldump --single-transaction -uroot -p"$MYSQL_ROOT_PASSWORD" --databases lumen`',
   ),
   lucia(
-    'Dos cosas. La contraseña de root ya está adentro del contenedor, en `MYSQL_ROOT_PASSWORD`: no la escribas en la terminal. Y el backup tiene que quedar **afuera** de lo que protege.',
+    'Lo tuyo es la parte de Docker: correrlo **adentro** de `lumen-db` con `docker exec lumen-db …`, y guardar lo que imprime en un archivo **de prod-01** con `> /srv/backups/<nombre>.sql` al final. Ese `>` lo hace tu shell, en el server: así el backup queda afuera de lo que protege.',
+  ),
+  lucia(
+    "Y la contraseña no la escribas: está en `$MYSQL_ROOT_PASSWORD`, una variable que existe adentro del contenedor, no en prod-01. Si la dejás suelta, tu shell la reemplaza antes de mandar el comando, y la reemplaza por nada. Por eso el `mysqldump` va envuelto en `sh -c '…'`, con comillas simples: tu shell no toca lo de adentro, y la variable la lee el shell del contenedor.",
   ),
 ];
 
@@ -594,6 +610,46 @@ const HOW_TO_DUMP = [
  * (Uri's playtest, 2026-12-14). The trigger's line says where to look.
  */
 const EMPTY_LINES = [lucia('Vacía 😬 Nunca hicimos uno. Hagamos el primero ya.'), ...HOW_TO_DUMP];
+
+/** The value a `mysql`/`mysqldump` line passes with `-p<value>` or `--password=<value>`. */
+export function typedPassword(line: string): string | undefined {
+  if (!/\bmysql(dump|admin)?\b/.test(line)) return undefined;
+  for (const m of line.matchAll(/(?:^|[\s'"])(?:-p|--password=)(["']?)([^\s"']+)/g)) {
+    const value = m[2] ?? '';
+    if (!value.startsWith('$')) return value;
+  }
+  return undefined;
+}
+
+const TYPED_PASSWORD = 'typed-password';
+
+/**
+ * A password written in a `mysql`/`mysqldump` line on prod-01, right or wrong (Uri's playtest,
+ * 2026-12-14: a wrong one got no word, and the empty-dump line blamed the missing `sh -c`). Lucía
+ * had said not to; if it was refused, she says why the file is there anyway.
+ */
+const typedPasswordLine: LumenReaction = {
+  id: TYPED_PASSWORD,
+  when: (e, ctx) => {
+    if (e.type !== 'terminal.output') return false;
+    const s = screen(ctx, ctx.events.length - 1);
+    return s?.host === 'prod' && s.line !== null && typedPassword(s.line) !== undefined;
+  },
+  say: (ctx) => {
+    const e = ctx.events[ctx.events.length - 1];
+    const warned = fired(ctx, BACKUPS_EMPTY)
+      ? 'Te había dicho que la contraseña no se escribe 😅'
+      : 'Ojo: la contraseña no se escribe 😅';
+    const denied = e?.type === 'terminal.output' && printed(e).includes('Access denied');
+    return [
+      lucia(
+        denied
+          ? `${warned} Además esa no es la de root: por eso el \`Access denied\`. Y fijate que el archivo se creó igual, vacío: el \`>\` lo crea antes de que corra nada. Con \`$MYSQL_ROOT_PASSWORD\` adentro del \`sh -c '…'\` no tenés que saberla: el contenedor ya la tiene.`
+          : `${warned} Anduvo, pero ahora quedó en el historial de tu shell. Con \`$MYSQL_ROOT_PASSWORD\` adentro del \`sh -c '…'\`, tu shell nunca la ve: la completa el contenedor.`,
+      ),
+    ];
+  },
+};
 
 /** Chat line 3 when the user listed `/srv/backups` on prod-01… */
 const backupsEmpty: LumenReaction = {
@@ -659,8 +715,54 @@ const insideLeftOver: LumenReaction = {
 };
 
 const EMPTY_LINE = lucia(
-  "Pesa 0 bytes: el archivo lo creó tu shell, pero el dump falló. Fijate el error: `$MYSQL_ROOT_PASSWORD` sin `sh -c '…'` la busca en **tu** shell, donde no existe. Con comillas simples adentro de `sh -c`, se lee adentro del contenedor. Y sin `-t`, así el aviso no entra al archivo.",
+  'Pesa 0 bytes: el `>` creó el archivo, pero el dump falló. Fijate el error que quedó en la terminal.',
 );
+
+/** How a `mysqldump` line went wrong, when it shows (a typed password has its own line). */
+type DumpMistake = 'sh-c-split' | 'p-space' | 'host-var';
+
+export function dumpMistake(line: string, cwd: string): DumpMistake | undefined {
+  if (!line.includes('mysqldump') || typedPassword(line) !== undefined) return undefined;
+  for (const c of simpleCommands(line, cwd)) {
+    if (c.words[0] !== 'docker' || c.words[1] !== 'exec') continue;
+    const at = c.words.findIndex(
+      (w, i) => w === '-c' && ['sh', 'bash'].includes(c.words[i - 1] ?? ''),
+    );
+    const inner = at >= 0 ? c.words[at + 1] : undefined;
+    // `sh -c mysqldump -u root …`: sh runs the first word alone; the rest are its parameters.
+    if (inner !== undefined && !/\s/.test(inner) && c.words.length > at + 2) return 'sh-c-split';
+    const args = inner !== undefined ? inner.split(/\s+/) : c.words;
+    const p = args.indexOf('-p');
+    if (p >= 0 && p < args.length - 1) return 'p-space';
+    if (at < 0 && line.includes('$MYSQL_ROOT_PASSWORD')) return 'host-var';
+  }
+  return undefined;
+}
+
+const MISTAKE_LINES: Record<DumpMistake, string> = {
+  'sh-c-split':
+    "Mirá qué quedó en el archivo: la ayuda de `mysqldump`, no la base. `sh -c` toma como comando **solo** lo que le sigue, y sin comillas eso es `mysqldump` sola, sin opciones: el resto (`-u`, `root`…) lo ignora. Todo el `mysqldump` va **entre comillas simples** después de `sh -c`: `sh -c 'mysqldump …'`.",
+  'p-space':
+    '`-p` va pegado a la contraseña, sin espacio: `-p"$MYSQL_ROOT_PASSWORD"`. Con un espacio, `mysqldump` te la pide (`Enter password:`), nadie la escribe y falla. El archivo quedó vacío: el `>` lo crea antes de que corra nada.',
+  'host-var':
+    "El archivo quedó vacío: el dump falló. `$MYSQL_ROOT_PASSWORD` sin `sh -c '…'` la reemplaza **tu** shell, en prod-01, donde no existe: le llega vacía. Adentro de `sh -c` con comillas simples, la lee el shell del contenedor, que sí la tiene.",
+};
+
+/**
+ * Each mistake of a dump line on prod-01, explained by its cause, once (Uri's playtest,
+ * 2026-12-14: one line blamed the missing `sh -c` for every failed dump).
+ */
+const dumpMistakes: LumenReaction[] = (Object.keys(MISTAKE_LINES) as DumpMistake[]).map((kind) => ({
+  id: `dump-mistake-${kind}`,
+  // On the line, not its output: a dump that printed nothing on screen has none.
+  when: (e) =>
+    e.type === 'shell.line' && lineHost(e) === 'prod' && dumpMistake(e.line, HOME) === kind,
+  say: [lucia(MISTAKE_LINES[kind])],
+}));
+
+const explained = (ctx: LumenCtx) =>
+  fired(ctx, TYPED_PASSWORD) ||
+  (Object.keys(MISTAKE_LINES) as DumpMistake[]).some((k) => fired(ctx, `dump-mistake-${k}`));
 
 const EMPTY = 'empty-dump';
 const EMPTY_LISTED = 'empty-dump-listed';
@@ -668,7 +770,8 @@ const EMPTY_LISTED = 'empty-dump-listed';
 /** An empty dump on prod-01, 10 s after the command… */
 const emptyDump: LumenReaction = {
   id: EMPTY,
-  holds: (ctx) => !fired(ctx, EMPTY_LISTED) && emptyDumps(ctx, 'prod').length > 0,
+  holds: (ctx) =>
+    !fired(ctx, EMPTY_LISTED) && !explained(ctx) && emptyDumps(ctx, 'prod').length > 0,
   for: 10_000,
   say: [EMPTY_LINE],
 };
@@ -677,7 +780,7 @@ const emptyDump: LumenReaction = {
 const emptyDumpListed: LumenReaction = {
   id: EMPTY_LISTED,
   when: (e, ctx) => {
-    if (fired(ctx, EMPTY) || e.type !== 'terminal.output') return false;
+    if (fired(ctx, EMPTY) || explained(ctx) || e.type !== 'terminal.output') return false;
     const index = ctx.events.length - 1;
     return emptyDumps(ctx, 'prod').some((p) => looksAt(ctx, index, 'prod', p));
   },
@@ -735,11 +838,9 @@ const m62: LumenMission = {
           '¿Por qué el backup va en `/srv/backups` y no adentro del contenedor, al lado de los datos?',
         ),
       ],
-      // Asked after Lucía's lines about the empty folder (the question follows them).
+      // Asked after Lucía's lines about the empty folder. It is about why, not about the dump:
+      // what the user saw so far answers it (Uri's playtest, 2026-12-14).
       askWhen: (ctx) => fired(ctx, BACKUPS_EMPTY),
-      gate: backedUp,
-      disabledText:
-        'Vas a poder responder cuando haya un backup de prod en el server y lo hayas mirado.',
       options: [
         {
           id: 'faster',
@@ -785,6 +886,8 @@ const m62: LumenMission = {
   ],
   reactions: [
     backupsEmpty,
+    typedPasswordLine,
+    ...dumpMistakes,
     dumpInside,
     insideLeftOver,
     emptyDump,
@@ -1310,7 +1413,14 @@ export const act6: Act<DockerWorld, LumenEvent> = {
   manual: MANUAL.filter((e) => e.act <= 5).map((e) => e.id),
   mapStart: ['all', 'env-file', 'resources', 'images', 'act5', 'deploy', 'storage'],
   mapReveal: ['act6'],
-  reactions: [dockerOnNotebook, sshFromProd, literalPassword, volumeInUse, editsFiles, storeDown],
+  reactions: [
+    dockerOnNotebook,
+    sshFromProd,
+    literalPasswordElsewhere,
+    volumeInUse,
+    editsFiles,
+    storeDown,
+  ],
   // First match answers: each host's form before the general one.
   guards: [
     composeDownStaging,

@@ -255,10 +255,14 @@ describe('M6.2 — ¿Y si le pasaba a prod?', () => {
     expect(seen.said[0]).toBe('Vacía 😬 Nunca hicimos uno. Hagamos el primero ya.');
   });
 
-  it('the question waits for the dump to be looked at', () => {
-    const play = playAll(atBackups(), [DUMP6]);
-    expect(options(play)).toEqual([]);
-    expect(options(playAll(play, ['ls -lh /srv/backups']))).toContain('outside');
+  it('the question is open as soon as it is asked (it is about why); the mission waits for the dump', () => {
+    const play = atBackups();
+    expect(options(play)).toContain('outside');
+    const answered = playAll(play, [{ answer: ['m62-where', 'outside'] }]);
+    expect(pending(answered)).toBeUndefined();
+    expect(missionId(answered)).toBe(M62);
+    const done = playAll(answered, [DUMP6, 'ls -lh /srv/backups']);
+    expect(done.state.completed).toContain(M62);
   });
 
   it('alternatives: another path with --all-databases, and compose exec -T, are valid', () => {
@@ -284,7 +288,7 @@ describe('M6.2 — ¿Y si le pasaba a prod?', () => {
     expect(said).toContain(
       'Ese archivo quedó adentro del contenedor, en su capa de escritura. El `up -d` de anoche lo hubiera borrado al recrear la base. Sacalo al server.',
     );
-    expect(options(play)).toEqual([]);
+    expect(play.state.completed).not.toContain(M62);
     const out = after(play, [
       'docker cp lumen-db:/tmp/backup.sql /srv/backups/',
       'ls -lh /srv/backups',
@@ -308,15 +312,44 @@ describe('M6.2 — ¿Y si le pasaba a prod?', () => {
       "Enter password: mysqldump: Got error: 1045: Access denied for user 'root'@'localhost' (using password: NO) when trying to connect\n",
     );
     expect(play.exitCode).toBe(2);
-    expect(said).toEqual([]);
+    expect(
+      said[0]?.startsWith(
+        'El archivo quedó vacío: el dump falló. `$MYSQL_ROOT_PASSWORD` sin `sh -c',
+      ),
+    ).toBe(true);
     const listed = after(play, ['ls -l /srv/backups']);
-    expect(listed.said[0]?.startsWith('Pesa 0 bytes: el archivo lo creó tu shell')).toBe(true);
-    expect(options(listed.play)).toEqual([]);
+    expect(listed.said.some((s) => s.startsWith('Pesa 0 bytes'))).toBe(false);
   });
 
-  it('the empty file also gets its line 10 s later', () => {
+  it('sh -c without quotes: only `mysqldump` runs, and the file gets its usage', () => {
     const { said } = after(atBackups(), [
-      `docker exec lumen-db mysqldump ${ROOT} --databases lumen > /srv/backups/x.sql`,
+      "docker exec lumen-db sh -c mysqldump -u root -p '$MYSQL_ROOT_PASSWORD' --all-databases > /srv/backups/a.sql",
+    ]);
+    expect(said[0]?.startsWith('Mirá qué quedó en el archivo: la ayuda de `mysqldump`')).toBe(true);
+  });
+
+  it('-p with a space: mysqldump asks for it, and Lucía says it goes together', () => {
+    const { said } = after(atBackups(), [
+      `docker exec lumen-db sh -c 'mysqldump -uroot -p "$MYSQL_ROOT_PASSWORD" --databases lumen' > /srv/backups/p.sql`,
+    ]);
+    expect(said[0]?.startsWith('`-p` va pegado a la contraseña')).toBe(true);
+  });
+
+  it('a wrong password typed: Access denied, and Lucía had warned', () => {
+    const { said } = after(atBackups(), [
+      "docker exec lumen-db sh -c 'mysqldump -u root -pdemo-db-lumen-7c1f --databases lumen' > /srv/backups/w.sql",
+    ]);
+    expect(said).toHaveLength(1);
+    expect(
+      said[0]?.startsWith(
+        'Te había dicho que la contraseña no se escribe 😅 Además esa no es la de root',
+      ),
+    ).toBe(true);
+  });
+
+  it('an empty file with no known mistake gets its line 10 s later', () => {
+    const { said } = after(atBackups(), [
+      "docker exec lumen-db sh -c 'mysqldump -uroot --databases lumen' > /srv/backups/x.sql",
       { wait: 11_000 },
     ]);
     expect(said.some((t) => t.startsWith('Pesa 0 bytes'))).toBe(true);
@@ -331,7 +364,7 @@ describe('M6.2 — ¿Y si le pasaba a prod?', () => {
       'mysqldump: [Warning] Using a password on the command line interface can be insecure.',
     );
     expect(said[0]?.startsWith('Mirá la primera línea 😬 Con `-t`')).toBe(true);
-    expect(options(play)).toEqual([]);
+    expect(play.state.completed).not.toContain(M62);
   });
 
   it('a literal password runs, and Lucía says it stays in the history', () => {
@@ -339,7 +372,10 @@ describe('M6.2 — ¿Y si le pasaba a prod?', () => {
       "docker exec lumen-db sh -c 'exec mysqldump -uroot -pdemo-root-lumen-2024 --databases lumen' > /srv/backups/l.sql",
     ]);
     expect(play.exitCode).toBe(0);
-    expect(said[0]?.startsWith('Anda, pero esa contraseña ahora quedó en el historial')).toBe(true);
+    expect(said).toHaveLength(1);
+    expect(said[0]?.startsWith('Te había dicho que la contraseña no se escribe 😅 Anduvo')).toBe(
+      true,
+    );
   });
 
   it('guard 6: a redirection to .env does not run', () => {

@@ -174,6 +174,8 @@ interface Mission {
 }
 ```
 
+A question with a `gate` shows its options only while the gate holds. If it was asked while the gate was closed and other lines came after it in its conversation, the engine repeats its last line (the question itself) when the gate opens, so the options appear under it (Uri's playtest, 2026-12-14). It applies to every chapter; nothing to declare.
+
 ### 3.2 Conditions
 
 Conditions are **typed TypeScript functions**, not a JSON DSL. A DSL would mean reinventing a language; functions are checked by the compiler and testable. So they read like the script, they are written with helpers:
