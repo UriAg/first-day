@@ -519,3 +519,8 @@ Uri asked Claude to finish the whole Docker chapter on its own.
 - **Done:** M6.2's question opens as soon as it is asked: it is about why, and what the user saw answers it; the mission still waits for the backup. Lucía explains the dump in three lines: MySQL's part comes ready, and the Docker part (`exec`, `>`, `sh -c` with single quotes) is explained piece by piece. Each failed dump gets its own cause: a typed password (right or wrong; Lucía had warned), `sh -c` without quotes, `-p` with a space, the variable without `sh -c`. The generic «Pesa 0 bytes» line is only for the rest.
 - **Engine:** a gated question asked again when its gate opens, if other lines came after it in its conversation (every chapter).
 - **Why:** Uri's playtest: the question was blocked though it was theory; a wrong typed password got no word and the empty-file line blamed the missing `sh -c`; the explanation needed a web search; the options ended up far from their question.
+
+## Polish — M6.3: the restore test in four steps (2026-12-14)
+
+- **Done:** Lucía's trigger lays out four numbered steps (start it, wait for it, load the backup, count), with the MySQL parts given and the Docker parts explained, as in M6.2. The guide text says what the cleanup removes. Two new reactions: a query on the test MySQL before loading the backup («Todavía está vacía…»), and a `-e` query without quotes.
+- **Why:** Uri's playtest: he queried the test MySQL before loading it and got `Unknown database 'lumen'`, fumbled the quotes of `-e`, and «limpiá» did not say what to remove. The interactive `mysql>` client stays out (D137); Uri suggested a MySQL course someday for that.

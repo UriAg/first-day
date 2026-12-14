@@ -409,6 +409,29 @@ describe('M6.3 — Probá que vuelve', () => {
     expect(completed(playAll(play, ['docker volume rm restore_test']), M63)).toBe(true);
   });
 
+  it('a query before loading the backup: Lucía says it is empty, and points to step 3', () => {
+    const { play, said } = after(testReady(), [
+      `docker exec restore-test sh -c 'mysql ${ROOT} -D lumen -e "SHOW TABLES;"'`,
+    ]);
+    expect(play.output).toContain("Unknown database 'lumen'");
+    expect(said).toEqual([
+      'Todavía está vacía: es un MySQL nuevo, sin la base `lumen`. Primero cargale el backup (el paso 3), y después contás.',
+    ]);
+  });
+
+  it('a query without quotes after -e: Lucía says it goes in double quotes', () => {
+    const { said } = after(testReady(), [
+      `docker exec restore-test sh -c 'mysql ${ROOT} -e SHOW TABLES;'`,
+    ]);
+    expect(said[0]?.startsWith('La consulta va entera entre comillas dobles después de `-e`')).toBe(
+      true,
+    );
+    const quoted = after(testReady(), [
+      `docker exec restore-test sh -c 'mysql ${ROOT} -e "SHOW DATABASES"'`,
+    ]);
+    expect(quoted.said.some((s) => s.startsWith('La consulta va'))).toBe(false);
+  });
+
   it('volume rm before removing the container: in use', () => {
     const play = playAll(testReady(), ['docker volume rm restore_test']);
     expect(play.output).toMatch(
