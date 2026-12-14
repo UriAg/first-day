@@ -112,6 +112,16 @@ export function context<W, E extends EngineEvent>(state: EngineState<W, E>, worl
 const waitsToAsk = <W, E extends EngineEvent>(q: Question<W, E>): Condition<W, E> | undefined =>
   q.askWhen ?? (q.askWhenOpen ? (q.gate ?? (() => true)) : undefined);
 
+/** The current mission's goal text, now (a goal may change with the mission's stage). */
+export function goalOf<W, E extends EngineEvent>(
+  chapter: Chapter<W, E>,
+  state: EngineState<W, E>,
+  world: W,
+): string | undefined {
+  const goal = currentMission(chapter, state)?.goal;
+  return typeof goal === 'function' ? goal(context(state, world)) : goal;
+}
+
 /** The options of a question at this moment. */
 export const optionsOf = <W, E extends EngineEvent>(
   question: Question<W, E>,

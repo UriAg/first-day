@@ -18,6 +18,7 @@ import {
   type Machine,
 } from './machine';
 import { dumpInfo } from './mysql';
+import { volumeFiles, volumeFilesOf } from './container-fs';
 import { ANONYMOUS_LABEL } from './volumes';
 
 type Result = ReturnType<typeof run>;
@@ -570,5 +571,106 @@ describe("docker exec's stdin and TTY", () => {
     const r = sh(m, `docker exec -t lumen-db ${MYSQL} < /srv/backups/good.sql`);
     expect(text(r)).not.toContain('cannot attach stdin');
     expect(r.events.some((e) => e.type === 'mysql.restored')).toBe(false);
+  });
+});
+
+describe("a redirection inside sh -c runs in the container's shell (C6-18, D206)", () => {
+  const INSIDE = `mysqldump --single-transaction -uroot -p"$MYSQL_ROOT_PASSWORD" --databases lumen`;
+
+  it("to a folder the container lacks, mysql:8.0's sh (bash 5.1) names line 1, exits 1 and runs nothing", () => {
+    const m = stagingMachine();
+    const r = sh(m, `docker exec lumen-db sh -c '${INSIDE} > /srv/backups/x.sql'`);
+    expect(r.output).toEqual([
+      { stream: 'stderr', text: 'sh: line 1: /srv/backups/x.sql: No such file or directory\n' },
+    ]);
+    expect(r.exitCode).toBe(1);
+    expect(file(r.machine, '/srv/backups/x.sql')).toBeUndefined();
+    expect(container(r.machine, 'lumen-db')?.layer?.files ?? {}).toEqual(
+      container(m, 'lumen-db')?.layer?.files ?? {},
+    );
+    expect(r.machine.world.now).toBe(m.world.now);
+  });
+
+  it('the same with exec and through compose exec -T', () => {
+    const m = stagingMachine();
+    const want = 'sh: line 1: /srv/backups/x.sql: No such file or directory\n';
+    const viaExec = sh(m, `docker exec lumen-db sh -c 'exec ${INSIDE} > /srv/backups/x.sql'`);
+    expect(text(viaExec)).toBe(want);
+    expect(viaExec.exitCode).toBe(1);
+    const viaCompose = sh(m, `docker compose exec -T db sh -c '${INSIDE} > /srv/backups/x.sql'`);
+    expect(text(viaCompose)).toBe(want);
+    expect(viaCompose.exitCode).toBe(1);
+  });
+
+  it("an interactive sh-5.1 prompt names no line; a dash image's sh keeps its current wording", () => {
+    const open = sh(stagingMachine(), 'docker exec -it lumen-db sh').machine;
+    const r = sh(open, `${INSIDE} > /srv/backups/x.sql`);
+    expect(text(r)).toBe('sh: /srv/backups/x.sql: No such file or directory\n');
+    // TODO(reference): dash's own form is probably `sh: 1: cannot create …: Directory nonexistent`.
+    const dash = sh(stagingMachine(), `docker exec lumen-redis sh -c 'echo hi > /nope/x'`);
+    expect(text(dash)).toBe('sh: /nope/x: No such file or directory\n');
+    expect(dash.exitCode).toBe(1);
+  });
+
+  it('bash -c names line 1 in its own errors (bash 5.1+), on the host too', () => {
+    const r = sh(stagingMachine(), `bash -c 'echo hi > /nope/x'`);
+    expect(text(r)).toBe('bash: line 1: /nope/x: No such file or directory\n');
+    expect(r.exitCode).toBe(1);
+  });
+
+  it('into /var/lib/mysql the dump lands in the lumen_dbdata volume, not in the writable layer', () => {
+    const m = stagingMachine();
+    const r = sh(m, `docker exec lumen-db sh -c '${INSIDE} > /var/lib/mysql/backup.sql'`);
+    expect(text(r, 'stderr')).toBe(WARNING('mysqldump'));
+    expect(text(r, 'stdout')).toBe('');
+    expect(r.exitCode).toBe(0);
+    const files = volumeFiles(r.machine.world, 'lumen_dbdata');
+    expect(files.map((f) => f.path)).toEqual(['backup.sql']);
+    expect(files[0]?.file).toMatchObject({ owner: 'root', group: 'root', mode: '644' });
+    expect(dumpInfo(files[0]?.file.content ?? '').validity).toBe('valid');
+    expect(
+      container(r.machine, 'lumen-db')?.layer?.files['/var/lib/mysql/backup.sql'],
+    ).toBeUndefined();
+    const db = container(r.machine, 'lumen-db');
+    if (!db) throw new Error('no lumen-db');
+    expect(volumeFilesOf(r.machine.world, db).map((f) => [f.path, f.volume])).toEqual([
+      ['/var/lib/mysql/backup.sql', 'lumen_dbdata'],
+    ]);
+  });
+
+  it('ls, cat and rm inside see the file in the volume; rm removes it from the volume', () => {
+    const m = sh(
+      stagingMachine(),
+      `docker exec lumen-db sh -c '${INSIDE} > /var/lib/mysql/backup.sql'`,
+    ).machine;
+    expect(text(sh(m, 'docker exec lumen-db ls -lh /var/lib/mysql/backup.sql'))).toMatch(
+      /^-rw-r--r-- 1 root root \S+ Dec 12 09:00 \/var\/lib\/mysql\/backup\.sql\n$/,
+    );
+    expect(text(sh(m, 'docker exec lumen-db ls /var/lib/mysql'))).toContain('\nbackup.sql\n');
+    expect(text(sh(m, 'docker exec lumen-db head -1 /var/lib/mysql/backup.sql'))).toMatch(
+      /^-- MySQL dump 10\.13 /,
+    );
+    const gone = sh(m, 'docker exec lumen-db rm /var/lib/mysql/backup.sql');
+    expect(gone.exitCode).toBe(0);
+    expect(volumeFiles(gone.machine.world, 'lumen_dbdata')).toEqual([]);
+  });
+
+  it('a file in the volume survives a recreation and goes with down -v', () => {
+    const m = sh(
+      stagingMachine(),
+      `docker exec lumen-db sh -c '${INSIDE} > /var/lib/mysql/backup.sql'`,
+    ).machine;
+    const recreated = sh(m, 'docker compose up -d --force-recreate db', false).machine;
+    expect(text(sh(recreated, 'docker exec lumen-db ls /var/lib/mysql/backup.sql'))).toBe(
+      '/var/lib/mysql/backup.sql\n',
+    );
+    const wiped = sh(recreated, 'docker compose down -v', false).machine;
+    expect(volumeFiles(wiped.world, 'lumen_dbdata')).toEqual([]);
+    const again = later(sh(wiped, 'docker compose up -d', false).machine, 20_000);
+    const r = sh(again, 'docker exec lumen-db ls /var/lib/mysql/backup.sql');
+    expect(text(r, 'stderr')).toBe(
+      "ls: cannot access '/var/lib/mysql/backup.sql': No such file or directory\n",
+    );
+    expect(r.exitCode).toBe(2);
   });
 });

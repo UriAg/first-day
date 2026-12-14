@@ -346,6 +346,15 @@ export function isManaged(state: ShellState, path: string): boolean {
 export const MANAGED_MESSAGE =
   'los archivos de datos de MySQL los maneja el servidor: el simulador no deja escribirlos ni borrarlos a mano';
 
+/**
+ * How the shell starts its own errors: its name, and the script's line for a non-interactive bash
+ * (`sh: line 1`, see `ShellState.lineNumber`).
+ */
+function shellPrefix(state: ShellState): string {
+  const name = state.name ?? 'bash';
+  return state.lineNumber === undefined ? name : `${name}: line ${state.lineNumber}`;
+}
+
 /** Mode of a file a redirection creates: 666 without the umask's bits. */
 function newFileMode(state: ShellState): string {
   const mask = Number.parseInt(state.umask ?? '022', 8);
@@ -361,7 +370,7 @@ function openForWrite(
   name: string,
   truncate: boolean,
 ): { ok: true; path: string; state: ShellState } | { ok: false; error: string } {
-  const shell = state.name ?? 'bash';
+  const shell = shellPrefix(state);
   const fail = (text: string) => ({ ok: false as const, error: `${shell}: ${name}: ${text}\n` });
   const found = lookup(state.fs, state.cwd, name, state.user);
   const path = normalizePath(name, state.cwd);
@@ -473,7 +482,7 @@ function runSimple(
     const target = expandWords([r.target], state, substitute);
     if (!target.ok) return failed(target.error.message + '\n', target.error.exitCode);
     const [name = '', ...extra] = target.fields;
-    const shell = state.name ?? 'bash';
+    const shell = shellPrefix(state);
     if (extra.length || name === '') {
       return failed(`${shell}: ${name || '""'}: ambiguous redirect\n`, 1);
     }
@@ -724,7 +733,12 @@ function runShellC(name: string, args: string[], ctx: CommandContext, io: Io): P
     io.err(`${name}: -c: option requires an argument\n`);
     return { state, exitCode: 2, clear: false };
   }
-  const result = execute(line, { ...state, name, history: [] }, ctx.externals, {
+  // bash 5.1+ (Ubuntu 24.04's 5.2, the images' bash) names the line in a `-c` string's errors.
+  // A nested `sh` may be dash or BusyBox ash, whose wording the simulator does not model: no line.
+  const inner: ShellState = { ...state, name, history: [] };
+  delete inner.lineNumber;
+  if (name === 'bash' && !line.includes('\n')) inner.lineNumber = 1;
+  const result = execute(line, inner, ctx.externals, {
     stdin: ctx.stdin,
     tty: ctx.noTerminal !== true,
   });

@@ -493,7 +493,7 @@ export const exec: DockerCommand = (args, env, out) => {
   if (SHELLS.has(program)) {
     const cIndex = argv.indexOf('-c');
     if (cIndex !== -1) {
-      return runLine(argv[cIndex + 1] ?? '');
+      return runLine(argv[cIndex + 1] ?? '', true);
     }
     if (interactive && tty) {
       // A real shell would run with its output going to the pipe: not simulated.
@@ -525,8 +525,19 @@ export const exec: DockerCommand = (args, env, out) => {
   }
   return runLine(quoteArgv(argv));
 
-  function runLine(line: string): number {
-    const result = runInContainer(out.world, env.behaviors, session, state as ShellState, line, {
+  /**
+   * `script`: the line is a `sh -c` string. When the image's `/bin/sh` is bash 5.1 (`mysql:8.0`,
+   * Oracle Linux 9) its own errors then name the line: `sh: line 1: /srv/backups/x.sql: No such
+   * file or directory`, and a redirection that fails stops the command before it runs.
+   * ⚠️ Not captured (C6-18). BusyBox ash and dash keep the simulator's current wording (their own
+   * forms are not captured either). Multi-line strings are not numbered (TODO(reference)).
+   */
+  function runLine(line: string, script = false): number {
+    const numbered = script && session.shell === 'bash' && !line.includes('\n');
+    const shellState = numbered
+      ? { ...(state as ShellState), lineNumber: 1 }
+      : (state as ShellState);
+    const result = runInContainer(out.world, env.behaviors, session, shellState, line, {
       stdin: SHELLS.has(program) && argv.indexOf('-c') === -1 ? '' : stdin,
       tty,
       host: out.fs ?? env.shell.fs,

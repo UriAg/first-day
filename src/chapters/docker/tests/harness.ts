@@ -767,12 +767,12 @@ export const STAGING_RESTORE6 =
 export const EXPECTED6: Record<string, Action[]> = {
   'M6.1': [
     'ssh staging-01',
-    'docker ps',
+    'docker logs lumen-db',
+    { answer: ['m61-report', 'fresh-start'] },
     'docker volume ls',
     'docker volume inspect lumen_dbdata',
-    { answer: ['m61-what', 'volume'] },
+    { answer: ['m61-volume', 'new'] },
     "docker inspect -f '{{json .Mounts}}' lumen-db",
-    { answer: ['m61-seed', 'seed'] },
   ],
   'M6.2': [
     'exit',

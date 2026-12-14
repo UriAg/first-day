@@ -13,6 +13,7 @@ import {
   dumpInfo,
   mysqlStoreKey,
   pendingQuestion as machineQuestion,
+  volumeFilesOf,
   type Container,
   type DockerWorld,
   type DumpInfo,
@@ -241,6 +242,23 @@ export function layerDumps(container: Container | undefined): { path: string; in
     DUMP_START.test(f.content) ? [{ path, info: dumpInfo(f.content) }] : [],
   );
 }
+
+/**
+ * Dumps written into a volume a container mounts (`sh -c 'mysqldump … > /var/lib/mysql/x.sql'`),
+ * by the path the container sees: they go with the volume, not with the container.
+ */
+export function volumeDumps(
+  world: DockerWorld | undefined,
+  container: Container | undefined,
+): { path: string; volume: string; info: DumpInfo }[] {
+  if (!world || !container) return [];
+  return volumeFilesOf(world, container).flatMap(({ path, volume, file }) =>
+    DUMP_START.test(file.content) ? [{ path, volume, info: dumpInfo(file.content) }] : [],
+  );
+}
+
+/** A dump among a volume's files (the Map's chip on its cylinder). */
+export const isDumpText = (content: string): boolean => DUMP_START.test(content);
 
 export const containerOn = (ctx: LumenCtx, key: HostKey, name: string): Container | undefined =>
   serverView(ctx, key)?.world.containers.find((c) => c.name === name);

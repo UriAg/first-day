@@ -20,6 +20,7 @@ export {
   optionsOf,
   nextAct,
   observe,
+  goalOf,
   pendingQuestion,
   requestHint,
   restartAct,

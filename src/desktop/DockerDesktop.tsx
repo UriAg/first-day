@@ -56,6 +56,7 @@ import {
   context,
   currentAct,
   currentMission,
+  goalOf,
   missionsOf,
   pendingQuestion,
   revealed,
@@ -1267,7 +1268,7 @@ export function DockerDesktop({
               mission && {
                 id: mission.id,
                 title: mission.title,
-                goal: mission.goal,
+                goal: goalOf(dockerChapter, state, world) ?? '',
                 ...(steps ? { steps } : {}),
               }
             }
