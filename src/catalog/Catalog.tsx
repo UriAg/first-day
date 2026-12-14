@@ -23,9 +23,8 @@ interface CatalogProps {
   onJump?: (course: Course, act: number) => void;
 }
 
-/** Cards move to their new place (FLIP), each a little after the one before. */
+/** Cards move to their new place (FLIP), all together: no stagger (Uri's review, 2026-12-14). */
 const MOVE_MS = 420;
-const STAGGER_MS = 40;
 const EASE = 'cubic-bezier(.2,.8,.2,1)';
 
 const reducedMotion = () =>
@@ -64,7 +63,6 @@ export function Catalog({
     const prev = before.current;
     before.current = null;
     if (!prev || reducedMotion()) return;
-    let i = 0;
     for (const [key, el] of cards.current) {
       const from = prev.get(key);
       if (!from || typeof el.animate !== 'function') continue;
@@ -76,9 +74,8 @@ export function Catalog({
           { transform: `translate(${from.left - to.left}px, ${from.top - to.top}px)` },
           { transform: 'none' },
         ],
-        { duration: MOVE_MS, easing: EASE, delay: i * STAGGER_MS, fill: 'backwards' },
+        { duration: MOVE_MS, easing: EASE },
       );
-      i++;
     }
   }, [selected]);
 
@@ -210,7 +207,9 @@ function CourseCard({
     .join(' ');
   const body = (
     <>
-      <span className="catalog__card-topic">{course.topic}</span>
+      <span className="catalog__card-topic" aria-hidden={compact || undefined}>
+        {course.topic}
+      </span>
       <span className="catalog__card-title">
         {course.title}
         {!available && <em>Próximamente</em>}
@@ -218,7 +217,11 @@ function CourseCard({
       <span className="catalog__card-company" id={`${course.slug}-company`}>
         {company ? `${company.name} · ${company.business}` : 'Empresa a definir'}
       </span>
-      <span className="catalog__card-premise" id={`${course.slug}-premise`}>
+      <span
+        className="catalog__card-premise"
+        id={`${course.slug}-premise`}
+        aria-hidden={compact || undefined}
+      >
         {course.premise}
       </span>
       {available && w.started && w.total > 0 && (
