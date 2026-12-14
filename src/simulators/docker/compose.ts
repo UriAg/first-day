@@ -4,6 +4,7 @@
  * `config` reads the project's compose file with the small YAML reader below: compose files use
  * block maps, block lists, flow lists and quoted strings, and nothing else is needed here.
  */
+import { writtenBy } from './logs';
 import { lookup, simulatorMessage } from '../shell';
 import { flagBool, flagValue, flagValues, parseFlags, type CommandSpec } from './args';
 import {
@@ -89,7 +90,7 @@ export function composeLogs(options: ComposeOptions): DockerCommand {
       flagBool(flags, 'no-log-prefix') ? '' : `${c.name.padEnd(width + 1)} | `;
     const timestamps = flagBool(flags, 'timestamps');
     const lines = containers.flatMap((c) => {
-      let own = c.logs.filter((l) => l.time >= since && l.time <= until);
+      let own = c.logs.filter((l) => l.time >= since && l.time <= Math.min(until, world.now));
       if (tail !== Infinity) own = tail <= 0 ? [] : own.slice(-tail);
       return own.map((line) => ({ line, prefix: prefixOf(c) }));
     });
@@ -110,7 +111,7 @@ export function composeLogs(options: ComposeOptions): DockerCommand {
       out.stream = {
         sources: running.map((c) => ({
           containerId: c.id,
-          printed: c.logs.length,
+          printed: writtenBy(c, world.now).length,
           prefix: prefixOf(c),
         })),
         timestamps,

@@ -9,6 +9,7 @@
  * is created from the current configuration (new ID, fresh logs). No container: it is created.
  * Then every target that is not running is started, dependencies first.
  */
+import { writtenBy } from './logs';
 import { simulatorMessage } from '../shell';
 import { help } from './help';
 import { flagBool, flagValue, parseFlags, type CommandSpec, type ParsedFlags } from './args';
@@ -644,13 +645,17 @@ function attach(
   const width = Math.max(...members.map((c) => c.name.length));
   const prefix = (c: Container) => `${c.name.padEnd(width + 1)} | `;
   for (const c of members) {
-    for (const line of c.logs.slice(printedBefore.get(c.id) ?? 0)) {
+    for (const line of writtenBy(c, tl.now).slice(printedBefore.get(c.id) ?? 0)) {
       out.write(line.stream, `${prefix(c)}${line.text}\n`, tl.now);
     }
   }
   const mode = options.progress ?? 'auto';
   out.stream = {
-    sources: members.map((c) => ({ containerId: c.id, printed: c.logs.length, prefix: prefix(c) })),
+    sources: members.map((c) => ({
+      containerId: c.id,
+      printed: writtenBy(c, tl.now).length,
+      prefix: prefix(c),
+    })),
     timestamps: false,
     compose: {
       project: project.name,

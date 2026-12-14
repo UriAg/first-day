@@ -31,7 +31,7 @@ import {
   withHostFiles,
   withoutDockerTree,
 } from './disk';
-import { logDiskBytes } from './logs';
+import { logDiskBytes, writtenBy } from './logs';
 import { diskWaitStarted } from './mysql';
 import { Out, type ExecSession, type LogStream } from './output';
 import type { Behaviors, DockerWorld, HttpResponse, LogLine, SimEvent } from './types';
@@ -404,11 +404,11 @@ export function poll(machine: Machine): { machine: Machine; output: OutputChunk[
   for (const source of stream.sources) {
     const container = machine.world.containers.find((c) => c.id === source.containerId);
     if (!container) continue;
-    for (const line of container.logs.slice(source.printed))
-      fresh.push({ line, prefix: source.prefix });
+    const written = writtenBy(container, machine.world.now);
+    for (const line of written.slice(source.printed)) fresh.push({ line, prefix: source.prefix });
     const status = container.state.status;
     if (status === 'running' || (stream.compose && status === 'restarting'))
-      sources.push({ ...source, printed: container.logs.length });
+      sources.push({ ...source, printed: written.length });
     else if (stream.compose) {
       // TODO(reference): Compose's line when an attached container exits.
       exited.push(`${container.name} exited with code ${container.state.exitCode}\n`);

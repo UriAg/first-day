@@ -587,7 +587,39 @@ describe('Act 6 challenge — Los pedidos de Caro', () => {
       STAGING_RESTORE6,
     ]);
     expect(play.output).toContain('ERROR 2002 (HY000)');
-    expect(said).toContain('MySQL todavía está arrancando de cero.');
+    expect(
+      said.some((s) =>
+        s.startsWith('MySQL todavía está arrancando de cero. Mirá `docker logs lumen-db`'),
+      ),
+    ).toBe(true);
+  });
+
+  it('the logs show only what MySQL already wrote: no final ready while the client gets 2002', () => {
+    const early = playAll(reach6(CHALLENGE6), [
+      'exit',
+      'ssh staging-01',
+      STAGING_DUMP6,
+      { wait: 21_000 },
+    ]);
+    const ready = (p: Play) => (p.output.match(/ready for connections/g) ?? []).length;
+    const logs = playAll(early, ['docker logs lumen-db']);
+    expect(logs.output).not.toContain('port: 3306');
+    expect(playAll(logs, [STAGING_RESTORE6]).output).toContain('ERROR 2002 (HY000)');
+    const later = playAll(early, [{ wait: 20_000 }, 'docker logs lumen-db']);
+    expect(later.output).toContain('port: 3306');
+    expect(ready(later)).toBeGreaterThan(ready(logs));
+    expect(playAll(later, [STAGING_RESTORE6]).output).not.toContain('ERROR 2002');
+  });
+
+  it('root password with the user lumen: Access denied, and Lucía says which user', () => {
+    const { said } = after(reach6(CHALLENGE6), [
+      'exit',
+      'ssh staging-01',
+      `docker exec lumen-db sh -c 'exec mysql -ulumen -p"$MYSQL_ROOT_PASSWORD" -e "SHOW DATABASES"'`,
+    ]);
+    expect(said).toContain(
+      'Esa es la contraseña de root, pero el usuario es `lumen`: no van juntos. Con `$MYSQL_ROOT_PASSWORD`, el usuario es `-uroot`.',
+    );
   });
 
   it('guard 6 on staging: a dump into seed/ gets its own line', () => {

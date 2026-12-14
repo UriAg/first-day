@@ -2,7 +2,7 @@
  * Read-only docker commands: `ps`, `images`, `inspect`, `logs` and `compose ps`.
  * Output copies the Docker CLI (Engine 27, Compose v2). See technical design §2.3.
  */
-import { openLog, readableLogs } from './logs';
+import { openLog, readableLogs, writtenBy } from './logs';
 import { lookup, normalizePath, simulatorMessage } from '../shell';
 import {
   flagBool,
@@ -650,7 +650,7 @@ export const logs: DockerCommand = (args, env, out) => {
     return 1;
   }
 
-  const readable = readableLogs(container, tailArg !== 'all');
+  const readable = readableLogs(container, tailArg !== 'all', world.now);
   if (!readable.ok) {
     out.err(readable.error);
     return 1;
@@ -681,7 +681,9 @@ export const logs: DockerCommand = (args, env, out) => {
       return 1;
     }
     out.stream = {
-      sources: [{ containerId: container.id, printed: container.logs.length, prefix: '' }],
+      sources: [
+        { containerId: container.id, printed: writtenBy(container, world.now).length, prefix: '' },
+      ],
       timestamps,
     };
   }

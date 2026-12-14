@@ -1340,7 +1340,29 @@ const tooEarly: LumenReaction = {
     e.type === 'terminal.output' &&
     hostAt(ctx, ctx.events.length - 1) === 'staging' &&
     printed(e).includes('ERROR 2002'),
-  say: [lucia('MySQL todavía está arrancando de cero.')],
+  say: [
+    lucia(
+      'MySQL todavía está arrancando de cero. Mirá `docker logs lumen-db`: está listo cuando aparece el último `ready for connections`, el del puerto 3306.',
+    ),
+  ],
+};
+
+/**
+ * Root's password with the user `lumen` (Uri's playtest, 2026-12-14): Access denied. Only `-uroot`
+ * is named: on prod, `lumen`'s `$MYSQL_PASSWORD` in the container is not its password any more.
+ */
+export const rootPasswordOtherUser: LumenReaction = {
+  id: 'root-password-other-user',
+  when: (e) =>
+    e.type === 'terminal.output' &&
+    e.line !== null &&
+    e.line.includes('MYSQL_ROOT_PASSWORD') &&
+    printed(e).includes("Access denied for user 'lumen'"),
+  say: [
+    lucia(
+      'Esa es la contraseña de root, pero el usuario es `lumen`: no van juntos. Con `$MYSQL_ROOT_PASSWORD`, el usuario es `-uroot`.',
+    ),
+  ],
 };
 
 const challenge: LumenMission = {
@@ -1485,6 +1507,7 @@ export const act6: Act<DockerWorld, LumenEvent> = {
     dockerOnNotebook,
     sshFromProd,
     literalPasswordElsewhere,
+    rootPasswordOtherUser,
     volumeInUse,
     editsFiles,
     storeDown,

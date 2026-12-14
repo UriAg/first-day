@@ -5,6 +5,7 @@
  * port is taken), the container stays `Created` and the error goes to stderr with exit 125.
  * Without `-d` the terminal stays attached to the container's output until Ctrl+C.
  */
+import { writtenBy } from './logs';
 import { commandHelp } from './help';
 import { simulatorMessage } from '../shell';
 import { flagBool, flagValue, flagValues, parseFlags, type CommandSpec } from './args';
@@ -440,10 +441,11 @@ export const run: DockerCommand = (args, env: CommandEnv, out) => {
 
   // Attached: what the container printed so far, then the rest as it comes.
   const started = out.world.containers.find((c) => c.id === container.id);
-  for (const line of started?.logs ?? []) out.write(line.stream, `${line.text}\n`, tl.now);
+  const written = started ? writtenBy(started, tl.now) : [];
+  for (const line of written) out.write(line.stream, `${line.text}\n`, tl.now);
   if (started && (started.state.status === 'running' || started.state.status === 'restarting')) {
     out.stream = {
-      sources: [{ containerId: container.id, printed: started.logs.length, prefix: '' }],
+      sources: [{ containerId: container.id, printed: written.length, prefix: '' }],
       timestamps: false,
       attached: container.id,
     };
