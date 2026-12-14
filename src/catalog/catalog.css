@@ -118,7 +118,8 @@
   gap: 8px;
   transition:
     border-color 200ms,
-    background 200ms;
+    background 200ms,
+    min-height 420ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 button.catalog__card:hover {
   border-color: rgba(127, 216, 191, 0.6);
@@ -174,9 +175,41 @@ button.catalog__card:hover {
 .catalog__card--soon .catalog__card-premise {
   color: #8fa3a9;
 }
+/* The texts a compact card leaves out fold away with the move, not at once (Uri's review). */
+.catalog__card-topic,
+.catalog__card-premise {
+  max-height: 160px;
+  overflow: hidden;
+  transition:
+    max-height 420ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 280ms ease,
+    margin 420ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    visibility 0s;
+}
 .catalog__card--compact .catalog__card-topic,
 .catalog__card--compact .catalog__card-premise {
-  display: none;
+  max-height: 0;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    max-height 420ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 200ms ease,
+    margin 420ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    visibility 0s 420ms;
+}
+/* Folded away, they give back the gap they took. */
+.catalog__card--compact .catalog__card-topic {
+  margin-bottom: -8px;
+}
+.catalog__card--compact .catalog__card-premise {
+  margin-top: -8px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .catalog__card,
+  .catalog__card-topic,
+  .catalog__card-premise {
+    transition: none;
+  }
 }
 .catalog__card-progress {
   margin-top: auto;
@@ -213,7 +246,7 @@ button.catalog__card:hover {
   display: flex;
   flex-direction: column;
   gap: 24px;
-  animation: catalog-panel-in 360ms cubic-bezier(0.2, 0.8, 0.2, 1) 160ms backwards;
+  animation: catalog-panel-in 420ms cubic-bezier(0.2, 0.8, 0.2, 1) 60ms backwards;
 }
 @keyframes catalog-panel-in {
   from {

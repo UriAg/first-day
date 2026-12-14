@@ -539,3 +539,8 @@ Uri asked Claude to finish the whole Docker chapter on its own.
 
 - **Done:** the cards' FLIP moves only their place: each takes its column's width at once, so none spills over the panel while it moves, and they pass over the panel as it comes in. An act's details grow and shrink when opened and closed (Web Animations; at once with reduced motion). Every «curso/cursos» the user sees is now «simulación/simulaciones», as on the phone screen.
 - **Why:** Uri's review: for half a second after the cards lined up, their width jumped and they crossed into the panel; the act accordion opened with no transition.
+
+## Polish — home: everything moves together (2026-12-14)
+
+- **Done:** the texts a compact card leaves out (topic and premise) fold away with the move (height, opacity, the gap they took) instead of vanishing, and the card's height follows. The cards move together, with no stagger, and the panel comes in with them. Reduced motion: no transitions.
+- **Why:** Uri's review: the texts disappeared at once and the cards moved one after another, so it felt stepped.
