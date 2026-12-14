@@ -248,9 +248,25 @@ describe('M6.2 — ¿Y si le pasaba a prod?', () => {
     );
   });
 
-  it('Lucía lines about the empty folder come after 90 s if nobody lists it', () => {
-    const { said } = after(reach6(M62), [{ wait: 91_000 }]);
-    expect(said[0]).toBe('Vacía 😬 Nunca hicimos uno. Hagamos el primero ya.');
+  it('nobody lists the folder: a reminder at 90 s, and at three minutes Lucía looks herself', () => {
+    const nudge = after(reach6(M62), [{ wait: 91_000 }]);
+    expect(nudge.said).toEqual(['¿Pudiste mirar la carpeta? `ls -la /srv/backups`, en prod-01.']);
+    const late = after(nudge.play, [{ wait: 90_000 }]);
+    expect(late.said[0]).toBe(
+      'Me fijé yo: `/srv/backups` está vacía 😬 Nunca hicimos uno. Hagamos el primero ya.',
+    );
+  });
+
+  it('listing it after the reminder: «Vacía», as seen, and no late line', () => {
+    const nudge = after(reach6(M62), [{ wait: 91_000 }]);
+    const seen = after(nudge.play, [
+      'exit',
+      'ssh prod-01',
+      'ls -la /srv/backups',
+      { wait: 120_000 },
+    ]);
+    expect(seen.said[0]).toBe('Vacía 😬 Nunca hicimos uno. Hagamos el primero ya.');
+    expect(seen.said.some((s) => s.startsWith('Me fijé yo'))).toBe(false);
   });
 
   it('the question waits for the dump to be looked at', () => {

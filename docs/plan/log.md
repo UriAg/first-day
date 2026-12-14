@@ -507,3 +507,8 @@ Uri asked Claude to finish the whole Docker chapter on its own.
 
 - **Done:** the catalog follows Uri's design canvas. Courses are cards in a grid; picking one moves them to a column (FLIP, staggered; a fade only with reduced motion) and slides in its panel: the company and role, where the user is («Estás en Acto N», a bar, «Seguir en el Acto N» or «Empezar»), the Playground only when it is open, and the syllabus with one act open at a time (summary, topics, commands, what it assumes). Another act than the current one asks before restarting the progress. ✕ or Escape closes it. Phones get a full-screen «Tu primer día arranca en una computadora» with the link to copy; a computer window under 1024 px, «Agrandá la ventana» (`ScreenGate`, the app behind stays mounted and inert).
 - **Decisions (and why):** the act data comes from the script's previews, not the canvas's placeholder acts. Progress says «Acto N de 9», not «N completados»: a jump does not mean the acts before were played. A narrow computer window gets its own message, since the phone's («abrilo desde tu compu») would not make sense there.
+
+## Polish — M6.2: nobody talks as if you had looked (2026-12-14)
+
+- **Done:** Lucía's «Vacía 😬» comes only when the user listed `/srv/backups` on prod-01. Without a look, at 90 s she reminds the command without saying what is there, and at three minutes she looks herself («Me fijé yo: `/srv/backups` está vacía 😬…»), followed by the same `mysqldump` lines.
+- **Why:** Uri's playtest: the 90 s fallback said «Vacía» as if he had looked.
