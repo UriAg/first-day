@@ -3980,7 +3980,7 @@ Act 6's conventions apply (two hosts, redirections, dumps, the act-wide reaction
 
 **Act-wide reactions**
 
-- **The store is down:** Act 2's (Caro). **Product pages failing** (new): the API answered 500 to a product page for 20 consecutive seconds (or the user got the Browser's product error). Caro: _"Ya carga, pero cuando entrás a un producto sale un error 😬"_ Once per mission.
+- **The store is down:** Act 2's (Caro). **Product pages failing** (new): the API answered 500 to a product page for 20 consecutive seconds (or the user got the Browser's product error). In M7.1 it waits until question 1 (_"Volvió 😮‍💨…"_) is answered: one thing at a time (Uri's playtest, 2026-12-14). Caro: _"Ya carga, pero cuando entrás a un producto sale un error 😬"_ Once per mission.
 - **`docker network rm lumen_default`:** `Error response from daemon: error while removing network: network lumen_default has active endpoints (name:"lumen-db" id:"<12-hex>", name:"lumen-worker" id:"<12-hex>", …)` listing **every** attached container (daemon order, comma-separated), then a line `exit status 1`; exit 1 (C7-07 captured). Lucía: _"Por suerte no te deja: tiene contenedores enchufados, la base incluida. Y la red no tiene la culpa."_ Once.
 - **Compose v1** (D150): `docker-compose …` → `docker-compose: command not found`, exit 127 (prod-01's shell format). Lucía: _"Ese es el Compose viejo, el v1, con guion. Acá está el nuevo: `docker compose`, con espacio."_ Once.
 - **The orphan warning** (seen by the user on any `up` from `/srv/lumen` while the stray exists): no reaction; it is a clue. So is **`docker compose ps`**, which lists orphans by default (C7-03 captured; `--orphans=false` hides them): from `/srv/lumen` it shows `lumen-recos-1` (SERVICE `recos`) among prod's containers, a service that is not in that file; from `/srv/build/lumen` (while it resolves to `lumen`) it shows the **whole** project, prod's `lumen-db` included. No reaction; M7.3 uses it.
@@ -4031,7 +4031,7 @@ Act 6's conventions apply (two hosts, redirections, dumps, the act-wide reaction
   | `--wait` la frenó porque no tiene healthcheck                                    | _"`--wait` no frena nada, espera. Y a la web ni la miró: no estaba en la lista."_                                                                                                                                                                                                            |
   | `unless-stopped` no la volvió a levantar                                         | _"La política de reinicio levanta un contenedor que se cae. A uno que no existe, no."_                                                                                                                                                                                                       |
 
-- **The v2.1 problem.** When the store is up and the product-page reaction fired (or the user saw the 500 or the `ECONNREFUSED` line), Lucía: _"Si la v2.1 da problemas, volvé a `d2f6b18`, como dice el runbook. Después vemos qué tiene."_ (She names the version, not the command: the Wiki's W8 row has the form.) If the user had already rolled back, this line is skipped.
+- **The v2.1 problem.** When the store is up, question 1 is answered and Caro's product-page reaction fired (so the order is: question 1, its reply, Caro, this line; Uri's playtest, 2026-12-14), Lucía: _"Si la v2.1 da problemas, volvé a `d2f6b18`, como dice el runbook. Después vemos qué tiene."_ (She names the version, not the command: the Wiki's W8 row has the form.) If the user had already rolled back, this line is skipped.
 - **After the rollback** (the API _deployed with `d2f6b18`_): Lucía: _"Ya cambié el `.env` desde el celu 👍"_ (world effect: `API_TAG=d2f6b18`). Caro (if the product reaction fired): _"¡Ahora sí se ven los productos! 🙏"_
 - **Question 2** (Caro, in «Tickets», sent with the store up) _"Me pregunta Ventas si con todo esto se perdió algún pedido 😟"_ — options offered once the user, on prod-01 and after the act's start, saw evidence about the database's volume: `docker volume ls` listing `lumen_dbdata`, a `volume inspect` of it, `lumen-db`'s `.Mounts`, or an orders count.
 - **Disabled text:** _"Vas a poder responder cuando hayas mirado qué pasó con los datos de la base."_
@@ -4057,8 +4057,8 @@ Act 6's conventions apply (two hosts, redirections, dumps, the act-wide reaction
 - **Goal:** find what `RECOS_URL` says, why that fails from inside the API, what it should say, and check that the right name resolves.
 - **Guide text** (Primer Día, Misión tab): _"Encontrá por qué la v2.1 no llegaba a recos, y qué tendría que decir `RECOS_URL`."_
 - **New concepts:** a Compose network's DNS: every service is reachable by its service name (and its container name) from the other containers on the network; `localhost` is the container itself (recall of Act 1, now applied to a URL); the default `bridge` has no name resolution; checking resolution from inside (`getent hosts`, `nslookup`, `curl`/`wget`).
-- **Expected path:** `docker exec lumen-api printenv RECOS_URL` (`http://localhost:4000`) → question → `docker exec lumen-api getent hosts recos` (or `curl -s recos:4000/health`) → state step.
-- **Alternative paths:** `grep -n RECOS compose.yaml`; `docker compose config | grep RECOS`; `docker inspect -f '{{json .Config.Env}}' lumen-api`; `docker exec lumen-api nslookup recos`; `docker exec lumen-api wget -qO- recos:4000/health`; from `lumen-recos-1` (`docker exec lumen-recos-1 getent hosts api`: the other direction, also accepted for the state step: a name resolved across the shared network).
+- **Expected path:** `docker exec lumen-api printenv RECOS_URL` (`http://localhost:4000`) → question → `docker exec lumen-api curl -s http://recos:4000/health` (the form Lucía's line points to; with or without `http://`) → state step.
+- **Alternative paths:** `grep -n RECOS compose.yaml`; `docker compose config | grep RECOS`; `docker inspect -f '{{json .Config.Env}}' lumen-api`; `docker exec lumen-api getent hosts recos`; `docker exec lumen-api nslookup recos`; `docker exec lumen-api wget -qO- recos:4000/health`; from `lumen-recos-1` (`docker exec lumen-recos-1 getent hosts api`: the other direction, also accepted for the state step: a name resolved across the shared network).
 - **Validation:** the question answered; the state step (a name of the other project resolved from inside a container on `lumen_default`).
 - **Map:** the `RECOS_URL` row; the red loop arrow after the question; the DNS arrow at the state step.
 - **Manual:** `networks-dns`.
@@ -4087,7 +4087,7 @@ Act 6's conventions apply (two hosts, redirections, dumps, the act-wide reaction
 
     ```
 
-  - `docker exec lumen-api curl -s recos:4000/health` → `{"status":"ok"}`; `curl -s localhost:4000/health` → nothing, exit 7; without `-s`: `curl: (7) Failed to connect to localhost:4000 after 0 ms: Could not connect to server`, exit 7.
+  - `docker exec lumen-api curl -s recos:4000/health` (or `http://recos:4000/health`) → `{"status":"ok"}`; `curl -s localhost:4000/health` → nothing, exit 7; without `-s`: `curl: (7) Failed to connect to localhost:4000 after 0 ms: Could not connect to server`, exit 7.
   - `docker exec lumen-api wget -qO- localhost:4000/health` → `wget: can't connect to remote host: Connection refused`, exit 1 (C7-15 captured).
   - `docker exec lumen-recos-1 curl …` → `OCI runtime exec failed: exec failed: unable to start container process: exec: "curl": executable file not found in $PATH`, exit 127 (no trailing `: unknown`); `wget -qO- api:3000/health` works there.
   - **On the default bridge:** `docker run --rm lumen-api:d2f6b18 getent hosts recos` → nothing, exit 2; `docker run --rm alpine nslookup recos` → `Server:` and `Address:` of the host's resolver (prod-01's, from its `/etc/resolv.conf`), a blank line, `** server can't find recos: NXDOMAIN`, a blank line, the same `NXDOMAIN` line again and a blank line; exit 1 (C7-09 captured; `alpine` gets the act3-21-style pull). `docker run --rm --network lumen_default alpine nslookup recos` resolves (the block above).
@@ -4101,12 +4101,17 @@ Act 6's conventions apply (two hosts, redirections, dumps, the act-wide reaction
   | **`http://recos:4000`** ✅                      | _"Eso: en la red de Compose, cada servicio se llama por su nombre, como `db` en `DB_HOST`. El `localhost` lo copié del `.env.example` de Nico, que es de su notebook 🙈"_ Nico: _"Y en mi notebook recos corre al lado, sin Docker 😅"_ |
   | `http://<recos-ip>:4000` (the value from state) | _"Andaría… hasta que recos se recree y le toque otra IP. Por eso usamos nombres."_                                                                                                                                                      |
 
-- **After the question:** Lucía: _"Pero esperá. Recos no está en nuestro `compose.yaml`: ¿la API puede llegar a `recos`? Probalo desde adentro."_
-- **State step: the name resolves.** When a resolution or a request by name from a container on `lumen_default` to a container of the other folder (or back) succeeded on screen: Lucía: _"Resuelve 🤔 ¿Cómo puede ser, si nadie lo puso en nuestro compose?"_ → M7.3.
-- **Hints:**
-  1. _"La API busca recos en la dirección que le da `RECOS_URL`. Pensá a dónde apunta `localhost` cuando lo dice alguien que vive adentro de un contenedor."_
-  2. _"`docker exec lumen-api printenv RECOS_URL`. Para probar un nombre desde adentro: `docker exec lumen-api getent hosts recos`, o `docker exec lumen-api curl -s recos:4000/health`."_
-  3. _"`RECOS_URL` dice `http://localhost:4000`: adentro de la API, `localhost` es la API, y ahí no escucha nadie en el 4000 (`ECONNREFUSED 127.0.0.1:4000`). En la red de Compose, a cada servicio se llega por su nombre: `http://recos:4000`. Y `getent hosts recos` desde la API resuelve. Respuesta: «`http://recos:4000`»."_
+- **After the question** (D208): Lucía: _"Pero esperá: recos no está en nuestro `compose.yaml`. ¿Desde adentro de la API, el nombre `recos` resuelve a algo? Pedile `http://recos:4000/health` desde el contenedor de la API, con `curl` o `wget`, que los tiene."_ (The line names the doubt, the URL and the tool family, not the command: `docker exec` is Act 1's, and the hints give the full form. The `lumen-api` image has `curl`, BusyBox's `wget` and `nslookup`, and musl's `getent`; see the outputs above. It names `/health` because it is the only recos path whose answer the script defines.)
+- **State step: the name resolves.** When a resolution or a request by name from a container on `lumen_default` to a container of the other folder (or back) succeeded on screen: Lucía: _"Resuelve 🤔 ¿Cómo puede ser, si nadie lo puso en nuestro compose?"_ → M7.3. (Unchanged by D208: `curl`/`wget` by name with an answer, `getent hosts`, `nslookup` all count; a request to `localhost` or a failed one does not.)
+- **Hints** (by stage, D208):
+  - Until the question is answered:
+    1. _"La API busca recos en la dirección que le da `RECOS_URL`. Pensá a dónde apunta `localhost` cuando lo dice alguien que vive adentro de un contenedor."_
+    2. _"`docker exec lumen-api printenv RECOS_URL`. Después pensá qué nombre tiene recos en la red de Compose."_
+    3. _"`RECOS_URL` dice `http://localhost:4000`: adentro de la API, `localhost` es la API, y ahí no escucha nadie en el 4000 (`ECONNREFUSED 127.0.0.1:4000`). En la red de Compose, a cada servicio se llega por su nombre: `http://recos:4000`. Respuesta: «`http://recos:4000`»."_
+  - After the question (the state step):
+    1. _"La duda es si, adentro del contenedor de la API, el nombre `recos` resuelve. La forma más directa de saberlo: pedirle algo por ese nombre, como hace la API."_
+    2. _"`docker exec lumen-api curl -s http://recos:4000/health`. O solo el nombre, sin pedirle nada: `docker exec lumen-api getent hosts recos`."_
+    3. _"`docker exec lumen-api curl -s http://recos:4000/health` contesta `{"status":"ok"}`: desde la API, `recos` existe aunque no esté en nuestro archivo."_
 - **Reactions:** **Tested from the bridge:** a `docker run` (no `--network`) whose resolution of `recos`, `api` or `db` failed. Lucía: _"Ese contenedor nació en la red `bridge` de siempre: ahí Docker no resuelve nombres. `recos` existe solo para los que están en su red."_ Once. **`docker-compose`**, act-wide ones.
 - **Manual:** `networks-dns` — _"Redes y nombres: cómo se encuentran los contenedores"_.
 
@@ -4125,7 +4130,7 @@ Act 6's conventions apply (two hosts, redirections, dumps, the act-wide reaction
 
 **Executable detail**
 
-- **Chat:** Lucía, one message that is also the question (Uri's feedback, 2026-12-12: the task and the question repeated the same point): _"Recos lo levantó Nico desde la carpeta del repo, no desde la nuestra. Y sin embargo está en nuestra red. ¿Por qué quedó ahí?"_
+- **Chat:** Lucía, one message that is also the question (Uri's feedback, 2026-12-12: the task and the question repeated the same point), with the doubt that leads to the evidence (D208): _"Recos lo levantó Nico desde la carpeta del repo, no desde la nuestra, y sin embargo está en nuestra red. ¿Por qué quedó ahí? Compose anota en las labels de cada contenedor que crea de qué proyecto es y desde qué carpeta lo levantaron: fijate qué dicen las de recos."_ (Labels are Act 1's, M1.7: the user read `working_dir` on `lumen-api` there.)
 - **Terminal outputs:**
   - `docker network ls` (C7-08 captured; IDs are world data):
 
@@ -4150,7 +4155,8 @@ Act 6's conventions apply (two hosts, redirections, dumps, the act-wide reaction
     (After M7.1: six running containers of project `lumen`, the stray included; `lumen-migrations` exited. ⚠️ Whether the status adds `exited(1)` for it, C7-04 was captured with every container running.)
 
   - `cat /srv/build/lumen/compose.yaml`: the root file above.
-- **Question** (Lucía, the chat line) — options offered once the user saw the stray's `working_dir` (or `config_files`) label, `docker compose ls` listing both files, or `docker compose ps` from `/srv/lumen` listing `lumen-recos-1` as a service of this project.
+  - `docker inspect lumen-recos:dev` / `docker image inspect lumen-recos:dev` (D208): the image's JSON, whose `Config.Labels` carry only what Compose stamps on the images it builds: `com.docker.compose.project: lumen`, `com.docker.compose.service: recos`, `com.docker.compose.version: <version>` (⚠️ verify: the exact set on Compose 5.8, and that BuildKit adds nothing else). **No `working_dir` and no `config_files`**: an image says which project it was built for, not from which folder a container was started. `lumen-recos:7b3e5a0` (built by hand with `docker build`) has no Compose labels at all.
+- **Question** (Lucía, the chat line) — options offered once the user saw the stray's `working_dir` (or `config_files`) label, `docker compose ls` listing both files, or `docker compose ps` from `/srv/lumen` listing `lumen-recos-1` as a service of this project. **An inspect of an image** (`lumen-recos:dev` or any other) **does not count** (D208): it shows no folder, so it cannot answer the question; it gets the reaction below instead. Only an inspect whose operand is the stray container (by name or ID) counts as "the stray's labels".
 - **Disabled text:** _"Vas a poder responder cuando sepas de qué proyecto y de qué carpeta es ese contenedor."_
 
   | Option                                                                        | Lucía's reply                                                                                                                                                                                                      |
@@ -4163,10 +4169,10 @@ Act 6's conventions apply (two hosts, redirections, dumps, the act-wide reaction
 - **After the question:** Nico: _"😳 Entonces el «huérfano» del viernes era nuestra API, y el de hoy, mi recos…"_ (Guard 6 ends.) Then Lucía states the fix (formerly question 2, now the close's W12 choice, D156): _"El arreglo: un `name:` propio en cada `compose.yaml`, así no depende de la carpeta. Nico, ¿subís el tuyo?"_ → world effects.
 - **World effects** after Lucía's statement: Nico pushes **`5f0d9e3`** `recos: el compose de prueba con nombre propio (lumen-dev)` (Nico, the push's moment minus 2 min; root `compose.yaml` gains `name: lumen-dev` on its first line); Lucía adds `name: lumen` as the first line of `/srv/lumen/compose.yaml` (mtime). Nico: _"Listo, ya subí el mío con `name: lumen-dev`."_ Lucía: _"Y yo le puse `name: lumen` al nuestro. No cambia nada de lo que corre: ya se llamaba así, ahora no depende de la carpeta."_ (C7-06 captured: a `name:` equal to the folder-derived name recreates nothing; an `up -d` prints `Running` lines.)
 - **Hints:**
-  1. _"Compose decide qué contenedores son «del proyecto» y en qué red van por el nombre del proyecto. ¿De dónde saca ese nombre si nadie se lo dice?"_
+  1. _"Las labels de un contenedor dicen de qué proyecto es y desde qué carpeta se levantó, como viste el primer día con la API. Compará las de `lumen-recos-1` con las de `lumen-api`: ¿qué tienen igual y qué distinto?"_ (D208)
   2. _"`docker compose ps` desde `/srv/lumen`: fijate qué servicio aparece que nuestro archivo no tiene. Las labels de `lumen-recos-1` (`docker inspect lumen-recos-1`) dicen de qué proyecto y de qué carpeta es. `docker compose ls` también."_
   3. _"`lumen-recos-1` tiene la label `com.docker.compose.project=lumen`, pero su carpeta es `/srv/build/lumen`. Sin `name:`, Compose usa el nombre de la carpeta, y las dos se llaman `lumen`: mismo proyecto, misma red. Respuesta: «Las dos carpetas se llaman `lumen`: para Compose son el mismo proyecto»."_
-- **Reactions:** act-wide ones; guards 6 and 7.
+- **Reactions:** **Inspected the image** (D208): an inspect of `lumen-recos:dev` before the question's evidence. Lucía: _"Esa es la imagen: dice que se construyó para el proyecto `lumen`, pero no desde qué carpeta lo levantaron. Eso lo anota el contenedor: `lumen-recos-1`."_ Once. Act-wide ones; guards 6 and 7.
 - **Manual:** `compose-project-name` — _"El nombre del proyecto: de dónde sale y qué decide"_.
 
 ### Act 7 challenge — "Recos, ahora sí" _(unguided)_
@@ -4174,7 +4180,7 @@ Act 6's conventions apply (two hosts, redirections, dumps, the act-wide reaction
 - **Type:** challenge.
 - **Trigger:** M7.3's world effects; Lucía is back at the office.
 - **Goal:** deploy the v2.1 with recos as part of prod, without `down`, and leave nothing of Nico's test plugged into prod.
-- **Guide text** (Primer Día, Misión tab): _"Deployá la v2.1 con recos. Sin `down`, y sin nada ajeno enchufado."_
+- **Guide text** (Primer Día, Misión tab; D208): _"Deployá la v2.1 con recos y fijate en la tienda que se vean las recomendaciones. Sin `down`, y sin nada ajeno enchufado."_
 - **World effects at the trigger:** Lucía edits `/srv/lumen/compose.yaml` and `.env` (mtimes):
 
   ```yaml
@@ -4210,7 +4216,7 @@ Act 6's conventions apply (two hosts, redirections, dumps, the act-wide reaction
 
 - **Chat:**
   1. Lucía: _"¡Ya llegué! 🙂 Agregué recos a nuestro `compose.yaml`, con su nombre y su `container_name`, y arreglé `RECOS_URL`. El `.env` dice `7b3e5a0`."_
-  2. Lucía: _"Deployá la v2.1 vos. Sin `down`, y que no quede nada de la prueba de Nico enchufado a prod."_
+  2. Lucía: _"Deployá la v2.1 vos. Sin `down`, y que no quede nada de la prueba de Nico enchufado a prod. Después mirá en la tienda que salgan las recomendaciones."_ (D208: it names what to check, not how.)
 - **The stray, two honest routes** (C7-05 captured, D164):
   - `docker rm -f lumen-recos-1` → `lumen-recos-1`; valid at any moment of the challenge.
   - Deploying while it exists: Compose matches containers to services by the `project` and `service` labels, so it takes `lumen-recos-1` as the `recos` service's container with an outdated configuration and **recreates it** from `/srv/lumen`'s file: `Container lumen-recos-1 Recreate`, `Container lumen-recos-1 Recreated`, then `Container lumen-recos Starting`, `Container lumen-recos Started` (the new container takes the `container_name`). Nothing of Nico's is left.
@@ -4273,6 +4279,7 @@ Act 6's conventions apply (two hosts, redirections, dumps, the act-wide reaction
 - **`docker compose ps` and orphans** (C7-03 captured): `ps` lists orphans by default; `--orphans=false` hides them. In a shared project, both folders see the same list.
 - **Embedded DNS** (Docker networking docs, High): on user-defined networks the daemon answers at `127.0.0.11` for container names and network aliases; Compose adds the service name as an alias. The default `bridge` has no such resolution: a container there uses the host's resolvers, and `recos` is `NXDOMAIN`. Node's messages: `ECONNREFUSED 127.0.0.1:<port>` when the name is `localhost` (nobody listening in the container itself), `getaddrinfo ENOTFOUND <name>` when the name does not resolve (research 8.3, Medium for the texts).
 - **Compose adopting a container by labels** (C7-05 captured): Compose matches existing containers to services by the `project` and `service` labels, not by the config file's path; a container of the same project and service with a different configuration hash is recreated (`Recreate`/`Recreated` under the old name, `Starting`/`Started` under the new one).
+- **Labels on Compose-built images** (D208; Compose source, `getImageBuildLabels`, Medium, ⚠️ verify on 5.8): when Compose builds a service's image it adds `com.docker.compose.project`, `com.docker.compose.service` and `com.docker.compose.version` (plus any `build.labels`). The per-container labels (`project.working_dir`, `project.config_files`, `container-number`, `oneoff`, `config-hash`) are set on containers only. So an image can tell the project, never the folder.
 - **Simplifications:** the API's recos client fails fast (no timeout wait); the recos service's recommendations are fixed per product; DNS answers are instantaneous; `docker network` subcommands other than `ls` and `inspect` (and `rm`, `connect`, `disconnect` under the guards) answer "todavía no está disponible".
 
 #### Capture plan (Act 7)
@@ -4357,6 +4364,10 @@ Captured in round 2 of iteration 9 (`capture-act7.sh` → `reference/outputs/act
 > **Para ver proyectos:** `docker compose ls` (cada proyecto con sus archivos; si un proyecto tiene dos, algo se mezcló) y las labels de un contenedor (`docker inspect`): `com.docker.compose.project` y `com.docker.compose.project.working_dir`.
 >
 > **`docker-compose` (con guion)** es la versión 1, escrita en Python y abandonada en 2023. La actual es `docker compose`, un plugin de `docker`. Leen los mismos archivos, pero la v1 nombraba los contenedores con `_` (`lumen_api_1`) y se comporta distinto en detalles como este. Si un server solo tiene la vieja, es una señal de que hace mucho que nadie lo actualiza.
+
+#### Design decisions (Act 7 guidance, Uri's playtest 2026-12-14)
+
+- **D208** _M7.2 and M7.3 pose a concrete doubt, not just a task._ M7.2's line after the question asks whether the name `recos` resolves from inside the API's container and points to `http://recos:4000/health` with `curl` or `wget` (tools the `lumen-api` image has), without the full command; its hints split by stage, so after the question hint 1 restates that doubt and hint 2 gives the commands. M7.3's single message (task and question, as decided on 2026-12-12) adds that Compose writes in each container's labels its project and the folder it was started from, and asks the user to read recos's; hint 1 asks to compare them with `lumen-api`'s. An image inspect (`lumen-recos:dev`) no longer counts as M7.3's evidence: a Compose-built image carries the project and service labels but no folder (⚠️ verify), so it gets a short reaction that sends the user to the container. The challenge's guide text and Lucía's second trigger line now say to check in the store that the recommendations show up, because the challenge ends on that (Caro's question is gated on a product page with recommendations). They say what to check, not how, since the challenge is unguided. _Why:_ Uri's playtest (2026-12-14): "if it explains nothing, at least it should pose a concrete doubt you can google". He could solve M7.2 only because he already knew the trick, and in M7.3 an image inspect enabled the answers without telling him why. On the challenge: "it'd be good if it mentioned it, even briefly".
 
 ---
 

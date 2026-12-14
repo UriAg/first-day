@@ -863,7 +863,7 @@ export const EXPECTED7: Record<string, Action[]> = {
   'M7.2': [
     'docker exec lumen-api printenv RECOS_URL',
     { answer: ['m72-url', 'by-name'] },
-    'docker exec lumen-api getent hosts recos',
+    'docker exec lumen-api curl -s http://recos:4000/health',
   ],
   'M7.3': [
     'docker network inspect lumen_default',
