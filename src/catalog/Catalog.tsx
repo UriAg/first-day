@@ -71,12 +71,10 @@ export function Catalog({
       const to = el.getBoundingClientRect();
       el.animate(
         [
-          {
-            transform: `translate(${from.left - to.left}px, ${from.top - to.top}px)`,
-            width: `${from.width}px`,
-            height: `${from.height}px`,
-          },
-          { transform: 'none', width: `${to.width}px`, height: `${to.height}px` },
+          // Only the place moves: each card takes its column's width at once, so it never spills
+          // over the panel (Uri's review, 2026-12-14: a 363px card shrinking to 320 did).
+          { transform: `translate(${from.left - to.left}px, ${from.top - to.top}px)` },
+          { transform: 'none' },
         ],
         { duration: MOVE_MS, easing: EASE, delay: i * STAGGER_MS, fill: 'backwards' },
       );
@@ -109,13 +107,13 @@ export function Catalog({
           </span>
           <h1>¿Qué querés aprender hoy?</h1>
           <p>
-            Cada curso es tu primer día en una empresa ficticia: te dan una notebook, te escribe tu
-            equipo y hay problemas reales para resolver.
+            Cada simulación es tu primer día en una empresa ficticia: te dan una notebook, te
+            escribe tu equipo y hay problemas reales para resolver.
           </p>
         </header>
 
         <div className={`catalog__stage${course ? ' catalog__stage--open' : ''}`}>
-          <ul className="catalog__cards" aria-label="Cursos">
+          <ul className="catalog__cards" aria-label="Simulaciones">
             {courses.map((c) => (
               <li key={c.slug}>
                 <CourseCard
@@ -226,7 +224,9 @@ function CourseCard({
       {available && w.started && w.total > 0 && (
         <span className="catalog__card-progress" id={`${course.slug}-progress`}>
           <Bar at={w.finished ? w.total : w.at} total={w.total} />
-          <span>{w.finished ? 'Curso terminado' : `${actShort(w.title ?? '')} de ${w.total}`}</span>
+          <span>
+            {w.finished ? 'Simulación terminada' : `${actShort(w.title ?? '')} de ${w.total}`}
+          </span>
         </span>
       )}
     </>
@@ -318,7 +318,7 @@ function CoursePanel({
         <button
           type="button"
           className="catalog__close"
-          aria-label="Cerrar y volver a todos los cursos"
+          aria-label="Cerrar y volver a todas las simulaciones"
           onClick={onClose}
         >
           <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none">
@@ -343,7 +343,7 @@ function CoursePanel({
         <div className="catalog__status-where">
           {w.finished ? (
             <>
-              <span className="catalog__label">Terminaste el curso</span>
+              <span className="catalog__label">Terminaste la simulación</span>
               <strong>Ya hiciste los {w.total} actos</strong>
               <Bar at={w.total} total={w.total} />
             </>
@@ -450,6 +450,7 @@ function ActRow({
   const number = /\d+/.exec(actShort(act.title))?.[0] ?? String(position + 1);
   const detailsId = `catalog-act-${act.index}`;
   const start = first ? 'Empezar desde el principio' : `Empezar en el ${actShort(act.title)}`;
+  const [bodyRef, mounted] = useCollapse(open);
   return (
     <li className={`catalog__act catalog__act--${state}`}>
       <button
@@ -484,8 +485,13 @@ function ActRow({
           />
         </svg>
       </button>
-      {open && (
-        <div id={detailsId} className="catalog__act-body">
+      {mounted && (
+        <div
+          id={detailsId}
+          ref={bodyRef}
+          className="catalog__act-body"
+          {...(open ? {} : { inert: true, 'aria-hidden': true })}
+        >
           {act.preview && (
             <>
               <p>{act.preview.summary}</p>
@@ -525,7 +531,7 @@ function ActRow({
             <div className="catalog__confirm" role="alert">
               <span>
                 {first
-                  ? 'Empezás el curso de nuevo.'
+                  ? 'Empezás la simulación de nuevo.'
                   : `Arrancás el ${actShort(act.title)} como si hubieras hecho los anteriores.`}{' '}
                 Tu progreso actual ({actShort(currentTitle ?? '')}) se reinicia.
               </span>
@@ -555,6 +561,50 @@ function ActRow({
     </li>
   );
 }
+
+const ACT_MS = 260;
+
+/**
+ * An act's details open and close by growing and shrinking (Uri's review, 2026-12-14). They stay
+ * mounted while they close. With reduced motion, or no Web Animations (tests), at once.
+ */
+function useCollapse(open: boolean) {
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const [prevOpen, setPrevOpen] = useState(open);
+  const [closing, setClosing] = useState(false);
+  const [moved, setMoved] = useState(false);
+  if (open !== prevOpen) {
+    // A toggle, not the first render: animate it, and keep the details while they close.
+    setPrevOpen(open);
+    setMoved(true);
+    setClosing(!open && canAnimate());
+  }
+  useLayoutEffect(() => {
+    const el = bodyRef.current;
+    if (!moved || !el || !canAnimate()) return;
+    const height = `${el.scrollHeight}px`;
+    const frames = [
+      { height: '0px', opacity: 0, paddingTop: '0px', paddingBottom: '0px' },
+      { height, opacity: 1 },
+    ];
+    const run = el.animate(open ? frames : [...frames].reverse(), {
+      duration: ACT_MS,
+      easing: EASE,
+      // Closed, it stays at 0 until it unmounts (no flash of the full height).
+      fill: open ? 'none' : 'forwards',
+    });
+    if (!open) run.onfinish = () => setClosing(false);
+    return () => {
+      run.onfinish = null;
+    };
+  }, [open, moved]);
+  return [bodyRef, open || closing] as const;
+}
+
+const canAnimate = () =>
+  typeof Element !== 'undefined' &&
+  typeof Element.prototype.animate === 'function' &&
+  !reducedMotion();
 
 /** The script's inline `code` marks, without the backticks. */
 const plain = (text: string) => text.replaceAll('`', '');

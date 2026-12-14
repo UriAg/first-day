@@ -51,7 +51,7 @@ function initial<W, E extends EngineEvent>(
   }
   const notice =
     loaded.status === 'reset' || loaded.status === 'ok'
-      ? 'Tu progreso guardado era de una versión anterior del curso y se reinició.'
+      ? 'Tu progreso guardado era de una versión anterior de la simulación y se reinició.'
       : undefined;
   return { state: createEngine(chapter), ...(notice ? { notice } : {}) };
 }

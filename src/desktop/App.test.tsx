@@ -66,7 +66,7 @@ const desktopIcon = (name: string) =>
 describe('Primer Día catalog', () => {
   it('shows every course as a card with its topic and company; Docker available, the rest coming soon', () => {
     render(<App desktops={DESKTOPS} />);
-    const cards = screen.getByRole('list', { name: 'Cursos' });
+    const cards = screen.getByRole('list', { name: 'Simulaciones' });
     const docker = within(cards).getByRole('button', { name: 'Docker' });
     expect(docker).toHaveTextContent('Contenedores y orquestación');
     expect(docker).toHaveTextContent('Lumen · tienda online');
@@ -96,7 +96,7 @@ describe('Primer Día catalog', () => {
     expect(syllabus).toHaveTextContent('Empieza como si hubieras hecho los anteriores.');
     expect(within(syllabus).getByRole('button', { name: 'Empezar en el Acto 3' })).toBeEnabled();
     fireEvent.click(
-      within(panel).getByRole('button', { name: 'Cerrar y volver a todos los cursos' }),
+      within(panel).getByRole('button', { name: 'Cerrar y volver a todas las simulaciones' }),
     );
     expect(screen.queryByRole('region', { name: 'Docker' })).not.toBeInTheDocument();
   });

@@ -86,9 +86,9 @@ function PhoneNotice() {
         </svg>
         <h1 id="screen-gate-title">Tu primer día arranca en una computadora</h1>
         <p>
-          Cada curso te pone frente a una terminal y un editor, con tu equipo escribiéndote al lado.
-          En una pantalla de celular eso no se puede practicar bien, así que por ahora Primer Día
-          funciona solo en compu.
+          Cada simulación te pone frente a una terminal y un editor, con tu equipo escribiéndote al
+          lado. En una pantalla de celular eso no se puede practicar bien, así que por ahora Primer
+          Día funciona solo en compu.
         </p>
         <div className="screen-gate__link">
           <span>Abrilo desde tu compu en</span>
