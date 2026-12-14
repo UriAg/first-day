@@ -160,7 +160,9 @@ export function Guide({
           Pedir ayuda
         </button>
       </header>
-      <p className="guide__notice">Fuera de la historia: esta guía es del curso, no de Lumen.</p>
+      <p className="guide__notice">
+        Fuera de la historia: esta guía es de la simulación, no de Lumen.
+      </p>
       <div className="guide__tabs" role="tablist" aria-label="Guía">
         {TABS.map((t) => (
           <button
@@ -363,7 +365,7 @@ export function Guide({
           </section>
         )}
         {tab === 'map' &&
-          (map ? <div className="guide__map">{map}</div> : <p>Este curso no tiene mapa.</p>)}
+          (map ? <div className="guide__map">{map}</div> : <p>Esta simulación no tiene mapa.</p>)}
         {tab === 'manual' &&
           (entry ? (
             <article className="guide__entry" aria-label={entry.title}>

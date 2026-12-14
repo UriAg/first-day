@@ -84,6 +84,9 @@
   grid-template-columns: 320px minmax(0, 1fr);
 }
 .catalog__cards {
+  /* Moving cards pass over the panel as it comes in, not under it. */
+  position: relative;
+  z-index: 1;
   list-style: none;
   margin: 0;
   padding: 0;
@@ -462,6 +465,7 @@ button.catalog__card:hover {
   color: #8fa3a9;
 }
 .catalog__act-body {
+  overflow: hidden;
   padding: 4px 20px 22px 62px;
   background: rgba(92, 198, 168, 0.04);
   display: flex;

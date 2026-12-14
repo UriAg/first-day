@@ -534,3 +534,8 @@ Uri asked Claude to finish the whole Docker chapter on its own.
 
 - **Done:** Caro's question is asked and opens with at least her 12 orders on staging (a purchase in staging's store after the restore makes 13), and a count typed inside an `exec -it` session counts (the `shell.line` event now names the container of the session). It gets a disabled text that says what is expected.
 - **Why:** Uri's playtest (found in a peer session): his count gave 13 and the question stayed locked with no word. Not done: `SELECT *` (the simulator answers only counts and `SHOW`, D137), and the store has no orders page to look at.
+
+## Polish — home: cards keep their width, acts slide, «simulación» (2026-12-14)
+
+- **Done:** the cards' FLIP moves only their place: each takes its column's width at once, so none spills over the panel while it moves, and they pass over the panel as it comes in. An act's details grow and shrink when opened and closed (Web Animations; at once with reduced motion). Every «curso/cursos» the user sees is now «simulación/simulaciones», as on the phone screen.
+- **Why:** Uri's review: for half a second after the cards lined up, their width jumped and they crossed into the panel; the act accordion opened with no transition.
