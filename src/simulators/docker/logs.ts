@@ -206,13 +206,27 @@ export function openLog(c: Container, now: number): Container {
   return { ...c, logFile: { ...rest, current: { size: 0, since: now } } };
 }
 
+/**
+ * The lines a container has written by `now`. A process's start can lay out its log ahead (MySQL's
+ * init, with each line's time); every reader shows only what is already written, as in Docker
+ * (Uri's playtest, 2026-12-14: the logs said «ready» while the client still got ERROR 2002).
+ */
+export function writtenBy(c: Container, now: number): LogLine[] {
+  // The file is written in order: everything up to the last line whose time has come. (A start's
+  // lines a few ms ahead, followed by a request served now, are all written.)
+  let end = c.logs.length;
+  while (end > 0 && (c.logs[end - 1]?.time ?? 0) > now) end--;
+  return end === c.logs.length ? c.logs : c.logs.slice(0, end);
+}
+
 /** Lines `docker logs` can read now, or the daemon's error. */
 export function readableLogs(
   c: Container,
   tail: boolean,
+  now: number,
 ): { ok: true; lines: LogLine[] } | { ok: false; error: string } {
   const files = c.logFile;
-  if (!files) return { ok: true, lines: c.logs };
+  if (!files) return { ok: true, lines: writtenBy(c, now) };
   if (files.removed === 'open') {
     return {
       ok: false,
@@ -222,5 +236,5 @@ export function readableLogs(
   // The daemon reads the current file up to its own count: past a truncation, `--tail` starts
   // beyond the end and finds nothing (act8-08); a full read finds the lines written since.
   if (files.daemonSize !== undefined && tail) return { ok: true, lines: [] };
-  return { ok: true, lines: c.logs };
+  return { ok: true, lines: writtenBy(c, now) };
 }

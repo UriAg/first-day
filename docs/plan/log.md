@@ -524,3 +524,8 @@ Uri asked Claude to finish the whole Docker chapter on its own.
 
 - **Done:** Lucía's trigger lays out four numbered steps (start it, wait for it, load the backup, count), with the MySQL parts given and the Docker parts explained, as in M6.2. The guide text says what the cleanup removes. Two new reactions: a query on the test MySQL before loading the backup («Todavía está vacía…»), and a `-e` query without quotes.
 - **Why:** Uri's playtest: he queried the test MySQL before loading it and got `Unknown database 'lumen'`, fumbled the quotes of `-e`, and «limpiá» did not say what to remove. The interactive `mysql>` client stays out (D137); Uri suggested a MySQL course someday for that.
+
+## Polish — the logs show only what is already written (2026-12-14)
+
+- **Done:** every log reader (`docker logs`, `-f`, `docker run` attached, `docker compose logs` and `up`) shows a container's lines only up to now: MySQL's init, laid out ahead with each line's time, appears as its time comes. The file is read in order, so a start's lines a few ms ahead stay visible once a request logged now follows them. The Act 6 challenge's «MySQL todavía está arrancando» line now points at `docker logs` and the last `ready for connections`. An act-wide Act 6 line for root's password with the user `lumen`.
+- **Why:** Uri's playtest (found in a peer session): on staging after Nico's wipe, `docker logs lumen-db` printed the final «ready for connections» while the restore still got `ERROR 2002`.
