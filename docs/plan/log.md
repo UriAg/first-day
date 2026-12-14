@@ -544,3 +544,8 @@ Uri asked Claude to finish the whole Docker chapter on its own.
 
 - **Done:** the texts a compact card leaves out (topic and premise) fold away with the move (height, opacity, the gap they took) instead of vanishing, and the card's height follows. The cards move together, with no stagger, and the panel comes in with them. Reduced motion: no transitions.
 - **Why:** Uri's review: the texts disappeared at once and the cards moved one after another, so it felt stepped.
+
+## Polish — no jump introductions (2026-12-14)
+
+- **Done:** Caro and Nico no longer introduce themselves («¡Hola! Soy Caro, de Soporte.», «¡Hola! Soy Nico, del equipo de la API 👋») when the user jumps into Acts 5, 7, 8 or 9: they did in Acts 2 and 4. Act 5's separate `caro-intro` line is gone. Lucía's jump openings («¡Buenas!…») stay. Act 6 goes with its iteration-11 branch. Script updated (amends D151).
+- **Why:** Uri's decision: Charla starts empty after a jump, so they introduced themselves on every run of those acts.

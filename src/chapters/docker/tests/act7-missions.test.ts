@@ -144,13 +144,11 @@ describe('Act 7 snapshot', () => {
     expect(playAll(play, ['ssh staging-01']).exitCode).toBe(0);
   });
 
-  it('the jump: Caro and Nico introduce themselves, Lucía opens with «¡Buenas!»', () => {
+  it('the jump: Caro and Nico do not introduce themselves again, Lucía opens with «¡Buenas!»', () => {
     const said = saidSince(startAct7(), 0);
-    expect(said[0]).toBe(
-      '¡Hola! Soy Caro, de Soporte. ¡La tienda no carga! 😱 Me escriben clientes desde hace un rato.',
-    );
+    expect(said[0]).toBe('¡La tienda no carga! 😱 Me escriben clientes desde hace un rato.');
     expect(said[1]?.startsWith('¡Buenas! Estoy afuera un rato, con el celu nomás 😩')).toBe(true);
-    expect(said[2]?.startsWith('¡Hola! Soy Nico, del equipo de la API 👋 Fui yo 🙈')).toBe(true);
+    expect(said[2]?.startsWith('Fui yo 🙈')).toBe(true);
     expect(said[3]).toContain('> WARN[0000] Found orphan containers (lumen-recos-1)');
   });
 
