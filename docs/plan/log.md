@@ -568,3 +568,15 @@ Uri asked Claude to finish the whole Docker chapter on its own.
   - The Map's «capa de escritura» slab the script shows from M6.2's line 8 does not exist in the map code; it needs new map UI.
   - The M6.1 hint level is per mission, so hints taken in one stage carry over into the next.
   - C6-18: capture the bash wording.
+
+## Polish — Act 7 from Uri's playtest (2026-12-14)
+
+- **Done:**
+  - **M7.1, one thing at a time:** Caro's product-page line and Lucía's «volvé a `d2f6b18`» wait until the «Volvió» question is answered. Before, they came in while it was open and hid its options.
+  - **A gate that closed again:** a past orders count was compared with the base as it is now. The store keeps taking orders, so Caro's question closed and was asked again. A past output now counts when its query is about the orders table; only the latest output is checked against the base (`ordersCountAt`, also used by Act 6).
+  - **D208, concrete doubts:**
+    - M7.2: Lucía asks whether `recos` resolves from inside the API, naming `curl`/`wget`. Hints by stage.
+    - M7.3: Lucía's message points at the stray's Compose labels. An image inspect no longer opens the question (the gate's fallback is gone), and gets its own line.
+    - Challenge: the guide text and Lucía name checking the recommendations in the store.
+  - `lumen-recos:dev` carries the labels Compose stamps on the images it builds (project, service, version).
+- **Pending:** ⚠️ verify the exact image labels of Compose 5.8. `docker build --label` in the simulator would let the world build that image instead of labelling it by hand.

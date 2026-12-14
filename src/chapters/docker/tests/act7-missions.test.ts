@@ -5,9 +5,10 @@
  * and each mission's "Executable detail".
  */
 import { describe, expect, it } from 'vitest';
+import { goalOf, requestHint, shownHints } from '../../../engine';
 import { machineOf } from '../../../simulators/ssh';
 import { CHALLENGE7, M71, M72, M73, WIKI7 } from '../acts/act7';
-import { STAGING } from '../acts/servers';
+import { STAGING, lumenView } from '../acts/servers';
 import { dockerChapter } from '../index';
 import { readFile } from '../world/effects';
 import { serverFiles } from '../world/files';
@@ -33,6 +34,13 @@ function after(play: Play, actions: Action[]): { play: Play; said: string[] } {
   const next = playAll(play, actions);
   return { play: next, said: saidSince(next, since) };
 }
+
+/** The three hints, all requested now. */
+const hintsNow = (play: Play): string[] => {
+  let p = play;
+  for (let i = 0; i < 3; i++) p = { ...p, state: requestHint(dockerChapter, p.state) };
+  return shownHints(dockerChapter, p.state, lumenView(p.ws));
+};
 
 const completed = (play: Play, id: string) => play.state.completed.includes(id);
 const effects = (play: Play) =>
@@ -206,8 +214,37 @@ describe('M7.1 — La tienda no carga', () => {
   });
 
   it('the product reaction also fires after 20 s of failing pages, without the Browser', () => {
-    const { said } = after(storeRestored(), [{ wait: 21_000 }]);
+    const { said } = after(storeRestored(), [
+      { answer: ['m71-web', 'down-removed'] },
+      { wait: 21_000 },
+    ]);
     expect(said).toContain('Ya carga, pero cuando entrás a un producto sale un error 😬');
+  });
+
+  it('one thing at a time: Caro and the rollback line wait for the «Volvió» answer', () => {
+    const before = after(storeRestored(), [{ product: 1042 }, { wait: 30_000 }]);
+    expect(before.said).not.toContain(
+      'Ya carga, pero cuando entrás a un producto sale un error 😬',
+    );
+    expect(before.said.some((l) => l.startsWith('Si la v2.1 da problemas'))).toBe(false);
+    const { said } = after(before.play, [
+      { answer: ['m71-web', 'down-removed'] },
+      { wait: 21_000 },
+    ]);
+    const caro = said.indexOf('Ya carga, pero cuando entrás a un producto sale un error 😬');
+    const rollback = said.findIndex((l) => l.startsWith('Si la v2.1 da problemas'));
+    expect(caro).toBeGreaterThanOrEqual(0);
+    expect(rollback).toBeGreaterThan(caro);
+  });
+
+  it('a past orders count keeps question 2 open while the store takes new orders', () => {
+    let play = playAll(storeRestored(), [
+      { answer: ['m71-web', 'down-removed'] },
+      'docker exec lumen-db sh -c \'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" lumen -e "SELECT COUNT(*) FROM orders"\'',
+    ]);
+    expect(pending(play)?.open).toBe(true);
+    play = playAll(play, [{ wait: 120_000 }, 'docker ps']);
+    expect(pending(play)?.open).toBe(true);
   });
 
   it('alternative: API_TAG=d2f6b18 docker compose up -d restores and rolls back in one go', () => {
@@ -323,7 +360,7 @@ describe('M7.1 — La tienda no carga', () => {
 });
 
 describe('M7.2 — ¿Dónde está recos?', () => {
-  it('expected path: RECOS_URL, the question, the name resolves from the API', () => {
+  it('expected path: RECOS_URL, the question, recos answers by name from the API', () => {
     const start = reach7(M72);
     const opening = saidSince(start, 0);
     expect(opening).toContain('Ahora sí: ¿por qué la v2.1 rompía los productos?');
@@ -331,13 +368,65 @@ describe('M7.2 — ¿Dónde está recos?', () => {
       true,
     );
     const { play, said } = after(start, EXPECTED7[M72] ?? []);
-    expect(play.output).toMatch(/^172\.18\.0\.\d+ {8}recos {2}recos\n$/);
+    expect(play.output).toBe('{"status":"ok"}');
     expect(said).toContain(
-      'Pero esperá. Recos no está en nuestro `compose.yaml`: ¿la API puede llegar a `recos`? Probalo desde adentro.',
+      'Pero esperá: recos no está en nuestro `compose.yaml`. ¿Desde adentro de la API, el nombre `recos` resuelve a algo? Pedile `http://recos:4000/health` desde el contenedor de la API, con `curl` o `wget`, que los tiene.',
     );
     expect(said).toContain('Resuelve 🤔 ¿Cómo puede ser, si nadie lo puso en nuestro compose?');
     expect(completed(play, M72)).toBe(true);
     expect(play.state.manual).toContain('networks-dns');
+  });
+
+  it('curl by name, with or without http://, answers from recos and is the state step', () => {
+    for (const url of ['http://recos:4000/health', 'recos:4000/health']) {
+      const play = playAll(reach7(M72), [
+        'docker exec lumen-api printenv RECOS_URL',
+        { answer: ['m72-url', 'by-name'] },
+        `docker exec lumen-api curl -s ${url}`,
+      ]);
+      expect(play.output, url).toBe('{"status":"ok"}');
+      expect(play.exitCode, url).toBe(0);
+      expect(completed(play, M72), url).toBe(true);
+    }
+  });
+
+  it('alternative: getent hosts from the API resolves recos', () => {
+    const play = playAll(reach7(M72), [
+      'docker exec lumen-api printenv RECOS_URL',
+      { answer: ['m72-url', 'by-name'] },
+      'docker exec lumen-api getent hosts recos',
+    ]);
+    expect(play.output).toMatch(/^172\.18\.0\.\d+ {8}recos {2}recos\n$/);
+    expect(completed(play, M72)).toBe(true);
+  });
+
+  it('a failed request to localhost is not the state step', () => {
+    const play = playAll(reach7(M72), [
+      'docker exec lumen-api printenv RECOS_URL',
+      { answer: ['m72-url', 'by-name'] },
+      'docker exec lumen-api curl -s localhost:4000/health',
+    ]);
+    expect(completed(play, M72)).toBe(false);
+  });
+
+  it('hints by stage (D208): the URL until the question, then the state step', () => {
+    const before = hintsNow(reach7(M72));
+    expect(before).toEqual([
+      'La API busca recos en la dirección que le da `RECOS_URL`. Pensá a dónde apunta `localhost` cuando lo dice alguien que vive adentro de un contenedor.',
+      '`docker exec lumen-api printenv RECOS_URL`. Después pensá qué nombre tiene recos en la red de Compose.',
+      '`RECOS_URL` dice `http://localhost:4000`: adentro de la API, `localhost` es la API, y ahí no escucha nadie en el 4000 (`ECONNREFUSED 127.0.0.1:4000`). En la red de Compose, a cada servicio se llega por su nombre: `http://recos:4000`. Respuesta: «`http://recos:4000`».',
+    ]);
+    const after = hintsNow(
+      playAll(reach7(M72), [
+        'docker exec lumen-api printenv RECOS_URL',
+        { answer: ['m72-url', 'by-name'] },
+      ]),
+    );
+    expect(after).toEqual([
+      'La duda es si, adentro del contenedor de la API, el nombre `recos` resuelve. La forma más directa de saberlo: pedirle algo por ese nombre, como hace la API.',
+      '`docker exec lumen-api curl -s http://recos:4000/health`. O solo el nombre, sin pedirle nada: `docker exec lumen-api getent hosts recos`.',
+      '`docker exec lumen-api curl -s http://recos:4000/health` contesta `{"status":"ok"}`: desde la API, `recos` existe aunque no esté en nuestro archivo.',
+    ]);
   });
 
   it('the IP option is recos’s current address, from state', () => {
@@ -430,6 +519,60 @@ describe('M7.3 — ¿Quién enchufó recos a prod?', () => {
     expect(play.state.manual).toContain('compose-project-name');
   });
 
+  it('the chat message asks to read recos’s labels; hint 1 compares them with the API’s', () => {
+    const start = reach7(M73);
+    expect(saidSince(start, 0)).toContain(
+      'Recos lo levantó Nico desde la carpeta del repo, no desde la nuestra, y sin embargo está en nuestra red. ¿Por qué quedó ahí? Compose anota en las labels de cada contenedor que crea de qué proyecto es y desde qué carpeta lo levantaron: fijate qué dicen las de recos.',
+    );
+    expect(hintsNow(start)[0]).toBe(
+      'Las labels de un contenedor dicen de qué proyecto es y desde qué carpeta se levantó, como viste el primer día con la API. Compará las de `lumen-recos-1` con las de `lumen-api`: ¿qué tienen igual y qué distinto?',
+    );
+  });
+
+  it('lumen-recos:dev carries Compose’s build labels, without a folder; 7b3e5a0 has none', () => {
+    const images = world(startAct7()).images;
+    const dev = images.find((i) => i.tags.includes('lumen-recos:dev'));
+    expect(dev?.config.labels).toEqual({
+      'com.docker.compose.project': 'lumen',
+      'com.docker.compose.service': 'recos',
+      'com.docker.compose.version': '5.8.1',
+    });
+    const v21 = images.find((i) => i.tags.includes('lumen-recos:7b3e5a0'));
+    expect(v21?.config.labels).toEqual({});
+  });
+
+  it('an image inspect does not open the question: Lucía points to the container (once)', () => {
+    const IMAGE_LINE =
+      'Esa es la imagen: dice que se construyó para el proyecto `lumen`, pero no desde qué carpeta lo levantaron. Eso lo anota el contenedor: `lumen-recos-1`.';
+    const first = after(reach7(M73), ['docker inspect lumen-recos:dev']);
+    expect(first.play.output).toContain('"com.docker.compose.project": "lumen"');
+    expect(first.play.output).not.toContain('working_dir');
+    expect(options(first.play)).toEqual([]);
+    expect(first.said).toEqual([IMAGE_LINE]);
+    const again = after(first.play, ['docker image inspect lumen-recos:dev']);
+    expect(options(again.play)).toEqual([]);
+    expect(again.said).toEqual([]);
+    const container = after(again.play, ['docker inspect lumen-recos-1']);
+    expect(options(container.play)).toContain('same-project');
+  });
+
+  it('docker image inspect also gets the reaction; the stray by ID opens the question', () => {
+    const image = after(reach7(M73), ['docker image inspect lumen-recos:dev']);
+    expect(image.said).toHaveLength(1);
+    expect(options(image.play)).toEqual([]);
+    const id = container(image.play, 'lumen-recos-1')?.id.slice(0, 12) ?? '';
+    const byId = playAll(image.play, [`docker inspect ${id}`]);
+    expect(options(byId)).toContain('same-project');
+  });
+
+  it('after the evidence, an image inspect says nothing', () => {
+    const { said } = after(reach7(M73), [
+      'docker inspect lumen-recos-1',
+      'docker inspect lumen-recos:dev',
+    ]);
+    expect(said).toEqual([]);
+  });
+
   it('the network inspect alone does not open the question; compose ls does', () => {
     let play = playAll(reach7(M73), ['docker network inspect lumen_default']);
     expect(play.output).toContain('"Name": "lumen-recos-1"');
@@ -503,6 +646,16 @@ describe('Act 7 challenge — Recos, ahora sí', () => {
     expect(file(play, '/srv/lumen/.env')).toMatch(/^API_TAG=7b3e5a0$/m);
     const config = playAll(play, ['docker compose config --services']).output;
     expect(config).toContain('recos');
+  });
+
+  it('the trigger and the guide text say to check the recommendations in the store', () => {
+    const start = reach7(CHALLENGE7);
+    expect(saidSince(start, 0)).toContain(
+      'Deployá la v2.1 vos. Sin `down`, y que no quede nada de la prueba de Nico enchufado a prod. Después mirá en la tienda que salgan las recomendaciones.',
+    );
+    expect(goalOf(dockerChapter, start.state, lumenView(start.ws))).toBe(
+      'Deployá la v2.1 con recos y fijate en la tienda que se vean las recomendaciones. Sin `down`, y sin nada ajeno enchufado.',
+    );
   });
 
   it('expected path, without hints: rm the stray, deploy, a product page, both answers', () => {

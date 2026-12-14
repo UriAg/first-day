@@ -12,6 +12,7 @@
  * staging-01 is Act 6's challenge end: Caro's 12 orders backed up, Nico's wipe, the restore.
  */
 import {
+  COMPOSE_VERSION,
   advance,
   hexId,
   run,
@@ -92,6 +93,31 @@ function editFile(m: Machine, path: string, edit: (c: string) => string, mtime: 
   const fs = putNode(m.host.fs, path, { kind: 'file', content: edit(content), mtime });
   // putNode keeps the node's owner and mode when it exists.
   return { ...m, host: { ...m.host, fs } };
+}
+
+/**
+ * The labels Compose stamps on an image it builds for a service (D208; Compose's
+ * `getImageBuildLabels`): project, service and version. Nothing about the folder: those labels
+ * are the container's. The simulator's `docker build` takes no `--label`, so the world sets them.
+ */
+function withComposeBuildLabels(
+  m: Machine,
+  ref: string,
+  project: string,
+  service: string,
+): Machine {
+  const labels = {
+    'com.docker.compose.project': project,
+    'com.docker.compose.service': service,
+    'com.docker.compose.version': COMPOSE_VERSION,
+  };
+  const images = m.world.images.map((i) =>
+    i.tags.includes(ref)
+      ? { ...i, config: { ...i.config, labels: { ...i.config.labels, ...labels } } }
+      : i,
+  );
+  if (!images.some((i) => i.tags.includes(ref))) throw new Error(`no ${ref} to label`);
+  return { ...m, world: { ...m.world, images } };
 }
 
 const setVar = (content: string, key: string, value: string) =>
@@ -224,8 +250,9 @@ function prodMachine(): Machine {
   m = sh(to(m, FRIDAY.buildRecos), `cd ${CLONE}/recos`);
   m = sh(m, 'docker build -t lumen-recos:7b3e5a0 .');
   // `docker compose up -d --build recos` from the root (the simulator builds the image first,
-  // then the same `up`).
+  // with the labels Compose gives it, then the same `up`).
   m = sh(to(m, FRIDAY.recosUp), 'docker build -t lumen-recos:dev .');
+  m = withComposeBuildLabels(m, 'lumen-recos:dev', 'lumen', 'recos');
   m = sh(m, `cd ${CLONE}`);
   m = sh(m, 'docker compose up -d recos');
 

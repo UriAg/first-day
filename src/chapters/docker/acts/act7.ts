@@ -481,6 +481,12 @@ const PRODUCTS_FAILING = 'products-failing';
 const PRODUCTS_SEEN = 'products-failing-seen';
 const PRODUCT_LINE = 'Ya carga, pero cuando entrás a un producto sale un error 😬';
 
+/**
+ * In M7.1, Caro's product line waits for Lucía's «Volvió» question to be answered: one thing at a
+ * time (Uri's playtest, 2026-12-14). Later missions do not ask it.
+ */
+const webQuestionDone = (ctx: LumenCtx) => ctx.mission !== M71 || answered('m71-web')(ctx);
+
 /** The API answered 500 to product pages for 20 s in a row (customers browse them). */
 const productsFailingFor: LumenReaction = {
   id: PRODUCTS_FAILING,
@@ -488,7 +494,8 @@ const productsFailingFor: LumenReaction = {
   holds: (ctx) =>
     !fired(ctx, `${ctx.mission}:${PRODUCTS_SEEN}`) &&
     storeUp(ctx.world) &&
-    productsFailing(ctx.world),
+    productsFailing(ctx.world) &&
+    webQuestionDone(ctx),
   for: 20_000,
   say: (ctx) => [caroSays(ctx, PRODUCT_LINE)],
 };
@@ -500,6 +507,7 @@ const productsFailingSeen: LumenReaction = {
   when: (e, ctx) =>
     e.type === 'store.product' &&
     e.status !== 200 &&
+    webQuestionDone(ctx) &&
     !fired(ctx, `${ctx.mission}:${PRODUCTS_FAILING}`),
   say: (ctx) => [caroSays(ctx, PRODUCT_LINE)],
 };
@@ -642,16 +650,6 @@ const sawDbVolume = (ctx: LumenCtx): boolean =>
 
 const RECOS_REFUSED = 'connect ECONNREFUSED 127.0.0.1:4000';
 
-/** The user saw a product page fail: the Browser's error, or the API's 500 or its recos error. */
-const sawProductError = (ctx: LumenCtx): boolean =>
-  ctx.events.some((e, i) => {
-    if (e.type === 'store.product') return e.status !== 200;
-    const s = prodScreen(ctx, i);
-    return (
-      s !== undefined && (s.text.includes(RECOS_REFUSED) || /GET \/products\/\d+ 500/.test(s.text))
-    );
-  });
-
 const ROLLED_BACK = 'rolled-back-7';
 
 /** After the rollback (the API deployed with `d2f6b18`): Lucía's `.env`, and Caro if she wrote. */
@@ -667,15 +665,17 @@ const rolledBack: LumenReaction = {
   ],
 };
 
-/** When the store is up and v2.1's problem showed: back to `d2f6b18`, as the runbook says. */
+/**
+ * When the store is up and v2.1's problem showed: back to `d2f6b18`, as the runbook says. Only
+ * after the «Volvió» question is answered and Caro reported the product pages (Uri's playtest).
+ */
 const v21Problem: LumenReaction = {
   id: 'v21-problem',
   holds: (ctx) =>
     !fired(ctx, ROLLED_BACK) &&
     storeUp(ctx.world) &&
-    (fired(ctx, `${M71}:${PRODUCTS_FAILING}`) ||
-      fired(ctx, `${M71}:${PRODUCTS_SEEN}`) ||
-      sawProductError(ctx)),
+    answered('m71-web')(ctx) &&
+    (fired(ctx, `${M71}:${PRODUCTS_FAILING}`) || fired(ctx, `${M71}:${PRODUCTS_SEEN}`)),
   say: [
     lucia(
       'Si la v2.1 da problemas, volvé a `d2f6b18`, como dice el runbook. Después vemos qué tiene.',
@@ -890,6 +890,24 @@ const fromBridge: LumenReaction = {
   ],
 };
 
+/** Hints by stage (D208): until the question is answered, then the state step. */
+const M72_HINTS: readonly (readonly [string, string, string])[] = [
+  [
+    'La API busca recos en la dirección que le da `RECOS_URL`. Pensá a dónde apunta `localhost` cuando lo dice alguien que vive adentro de un contenedor.',
+    '`docker exec lumen-api printenv RECOS_URL`. Después pensá qué nombre tiene recos en la red de Compose.',
+    '`RECOS_URL` dice `http://localhost:4000`: adentro de la API, `localhost` es la API, y ahí no escucha nadie en el 4000 (`ECONNREFUSED 127.0.0.1:4000`). En la red de Compose, a cada servicio se llega por su nombre: `http://recos:4000`. Respuesta: «`http://recos:4000`».',
+  ],
+  [
+    'La duda es si, adentro del contenedor de la API, el nombre `recos` resuelve. La forma más directa de saberlo: pedirle algo por ese nombre, como hace la API.',
+    '`docker exec lumen-api curl -s http://recos:4000/health`. O solo el nombre, sin pedirle nada: `docker exec lumen-api getent hosts recos`.',
+    '`docker exec lumen-api curl -s http://recos:4000/health` contesta `{"status":"ok"}`: desde la API, `recos` existe aunque no esté en nuestro archivo.',
+  ],
+];
+const m72Hint =
+  (level: 0 | 1 | 2) =>
+  (ctx: LumenCtx): string =>
+    M72_HINTS[answered('m72-url')(ctx) ? 1 : 0]?.[level] ?? '';
+
 const m72: LumenMission = {
   id: M72,
   title: '¿Dónde está recos?',
@@ -940,7 +958,7 @@ const m72: LumenMission = {
               ? []
               : [
                   lucia(
-                    'Pero esperá. Recos no está en nuestro `compose.yaml`: ¿la API puede llegar a `recos`? Probalo desde adentro.',
+                    'Pero esperá: recos no está en nuestro `compose.yaml`. ¿Desde adentro de la API, el nombre `recos` resuelve a algo? Pedile `http://recos:4000/health` desde el contenedor de la API, con `curl` o `wget`, que los tiene.',
                   ),
                 ]),
           ],
@@ -956,11 +974,7 @@ const m72: LumenMission = {
     },
   ],
   complete: resolvedAcross,
-  hints: [
-    'La API busca recos en la dirección que le da `RECOS_URL`. Pensá a dónde apunta `localhost` cuando lo dice alguien que vive adentro de un contenedor.',
-    '`docker exec lumen-api printenv RECOS_URL`. Para probar un nombre desde adentro: `docker exec lumen-api getent hosts recos`, o `docker exec lumen-api curl -s recos:4000/health`.',
-    '`RECOS_URL` dice `http://localhost:4000`: adentro de la API, `localhost` es la API, y ahí no escucha nadie en el 4000 (`ECONNREFUSED 127.0.0.1:4000`). En la red de Compose, a cada servicio se llega por su nombre: `http://recos:4000`. Y `getent hosts recos` desde la API resuelve. Respuesta: «`http://recos:4000`».',
-  ],
+  hints: [m72Hint(0), m72Hint(1), m72Hint(2)],
   reactions: [fromBridge],
   closing: [lucia('Resuelve 🤔 ¿Cómo puede ser, si nadie lo puso en nuestro compose?')],
   manual: ['networks-dns'],
@@ -969,7 +983,11 @@ const m72: LumenMission = {
 
 // --- M7.3 -----------------------------------------------------------------------------------------
 
-/** The output at `index` showed a stray's origin label (an inspect of it). */
+/**
+ * The output at `index` showed a stray's origin label: an inspect whose operand is the stray
+ * container, by name or ID. An image's inspect does not count (D208): it shows no folder. The
+ * stray may be gone since (removed in the challenge): then it is resolved in the act's snapshot.
+ */
 function sawStrayLabels(ctx: LumenCtx, index: number): boolean {
   const s = prodScreen(ctx, index);
   if (!s || !s.text.includes(CLONE)) return false;
@@ -977,11 +995,10 @@ function sawStrayLabels(ctx: LumenCtx, index: number): boolean {
     const call = dockerCall(words);
     return (
       call?.sub === 'inspect' &&
+      call.group === '' &&
       call.operands.some((ref) => {
-        const c = resolveContainer(ctx.world, ref);
-        return c === undefined
-          ? s.text.includes(`"com.docker.compose.project.working_dir"`)
-          : isStray(c);
+        const c = resolveContainer(ctx.world, ref) ?? resolveContainer(ctx.initial, ref);
+        return c !== undefined && isStray(c);
       })
     );
   });
@@ -1012,6 +1029,36 @@ const sawWhereFrom = (ctx: LumenCtx): boolean =>
         })),
   );
 
+/** The image Nico's Compose built for recos (D208: project and service labels, no folder). */
+const RECOS_DEV = 'lumen-recos:dev';
+
+/** An inspect of `lumen-recos:dev` (not of a container) before M7.3's evidence. */
+const inspectedImage: LumenReaction = {
+  id: 'inspected-image',
+  when: (e, ctx) => {
+    if (e.type !== 'terminal.output' || sawWhereFrom(ctx)) return false;
+    const s = prodScreen(ctx, current(ctx));
+    if (!s) return false;
+    return dockerCalls(s.line).some((words) => {
+      const call = dockerCall(words);
+      return (
+        call?.sub === 'inspect' &&
+        (call.group === '' || call.group === 'image') &&
+        call.operands.some(
+          (ref) =>
+            (call.group === 'image' || resolveContainer(ctx.world, ref) === undefined) &&
+            (resolveImage(ctx.world, ref)?.tags.includes(RECOS_DEV) ?? false),
+        )
+      );
+    });
+  },
+  say: [
+    lucia(
+      'Esa es la imagen: dice que se construyó para el proyecto `lumen`, pero no desde qué carpeta lo levantaron. Eso lo anota el contenedor: `lumen-recos-1`.',
+    ),
+  ],
+};
+
 const m73: LumenMission = {
   id: M73,
   title: '¿Quién enchufó recos a prod?',
@@ -1024,7 +1071,7 @@ const m73: LumenMission = {
       // The task and the question are one message (Uri, 2026-12-12).
       ask: [
         lucia(
-          'Recos lo levantó Nico desde la carpeta del repo, no desde la nuestra. Y sin embargo está en nuestra red. ¿Por qué quedó ahí?',
+          'Recos lo levantó Nico desde la carpeta del repo, no desde la nuestra, y sin embargo está en nuestra red. ¿Por qué quedó ahí? Compose anota en las labels de cada contenedor que crea de qué proyecto es y desde qué carpeta lo levantaron: fijate qué dicen las de recos.',
         ),
       ],
       gate: sawWhereFrom,
@@ -1069,7 +1116,7 @@ const m73: LumenMission = {
     },
   ],
   hints: [
-    'Compose decide qué contenedores son «del proyecto» y en qué red van por el nombre del proyecto. ¿De dónde saca ese nombre si nadie se lo dice?',
+    'Las labels de un contenedor dicen de qué proyecto es y desde qué carpeta se levantó, como viste el primer día con la API. Compará las de `lumen-recos-1` con las de `lumen-api`: ¿qué tienen igual y qué distinto?',
     '`docker compose ps` desde `/srv/lumen`: fijate qué servicio aparece que nuestro archivo no tiene. Las labels de `lumen-recos-1` (`docker inspect lumen-recos-1`) dicen de qué proyecto y de qué carpeta es. `docker compose ls` también.',
     '`lumen-recos-1` tiene la label `com.docker.compose.project=lumen`, pero su carpeta es `/srv/build/lumen`. Sin `name:`, Compose usa el nombre de la carpeta, y las dos se llaman `lumen`: mismo proyecto, misma red. Respuesta: «Las dos carpetas se llaman `lumen`: para Compose son el mismo proyecto».',
   ],
@@ -1079,6 +1126,7 @@ const m73: LumenMission = {
       'Y yo le puse `name: lumen` al nuestro. No cambia nada de lo que corre: ya se llamaba así, ahora no depende de la carpeta.',
     ),
   ],
+  reactions: [inspectedImage],
   manual: ['compose-project-name'],
   mapReveal: ['act7-project'],
 };
@@ -1151,10 +1199,10 @@ const challenge: LumenMission = {
       '¡Ya llegué! 🙂 Agregué recos a nuestro `compose.yaml`, con su nombre y su `container_name`, y arreglé `RECOS_URL`. El `.env` dice `7b3e5a0`.',
     ),
     lucia(
-      'Deployá la v2.1 vos. Sin `down`, y que no quede nada de la prueba de Nico enchufado a prod.',
+      'Deployá la v2.1 vos. Sin `down`, y que no quede nada de la prueba de Nico enchufado a prod. Después mirá en la tienda que salgan las recomendaciones.',
     ),
   ],
-  goal: 'Deployá la v2.1 con recos. Sin `down`, y sin nada ajeno enchufado.',
+  goal: 'Deployá la v2.1 con recos y fijate en la tienda que se vean las recomendaciones. Sin `down`, y sin nada ajeno enchufado.',
   questions: [
     {
       id: 'ch7-caro',

@@ -333,7 +333,12 @@ export function ordersCountAt(
   const target =
     execTarget(e.line, world) ??
     (inside !== undefined ? world.containers.find((c) => c.name === inside) : undefined);
-  if (!target || ordersOf(world, target) !== value) return undefined;
+  if (!target) return undefined;
+  // The count is checked against the base as it is now only for the latest output: the store
+  // keeps taking orders, so a past count stops matching (Uri's playtest: a gate that closed again).
+  // A past output counts when its query is about the orders table.
+  const latest = index === ctx.events.length - 1;
+  if (latest ? ordersOf(world, target) !== value : !/\borders\b/i.test(e.line)) return undefined;
   return { host, container: target.name, value };
 }
 
