@@ -566,7 +566,6 @@ const m61: LumenMission = {
 // --- M6.2 -----------------------------------------------------------------------------------------
 
 const BACKUPS_EMPTY = 'backups-empty';
-const BACKUPS_EMPTY_LATE = 'backups-empty-late';
 
 /** The output at `index` is an `ls` of `/srv/backups` on prod-01. */
 function listsBackups(ctx: LumenCtx, index: number): boolean {
@@ -590,40 +589,17 @@ const HOW_TO_DUMP = [
   ),
 ];
 
+/**
+ * Only once the user listed the folder: Lucía never looks for them, and stays quiet until then
+ * (Uri's playtest, 2026-12-14). The trigger's line says where to look.
+ */
 const EMPTY_LINES = [lucia('Vacía 😬 Nunca hicimos uno. Hagamos el primero ya.'), ...HOW_TO_DUMP];
-
-const BACKUPS_NUDGE = 'backups-nudge';
 
 /** Chat line 3 when the user listed `/srv/backups` on prod-01… */
 const backupsEmpty: LumenReaction = {
   id: BACKUPS_EMPTY,
-  when: (e, ctx) =>
-    !fired(ctx, BACKUPS_EMPTY_LATE) &&
-    e.type === 'terminal.output' &&
-    listsBackups(ctx, ctx.events.length - 1),
+  when: (e, ctx) => e.type === 'terminal.output' && listsBackups(ctx, ctx.events.length - 1),
   say: EMPTY_LINES,
-};
-
-/** After 90 s without a look, a reminder of the command (it does not say what is there)… */
-const backupsNudge: LumenReaction = {
-  id: BACKUPS_NUDGE,
-  holds: (ctx) => !fired(ctx, BACKUPS_EMPTY),
-  for: 90_000,
-  say: [lucia('¿Pudiste mirar la carpeta? `ls -la /srv/backups`, en prod-01.')],
-};
-
-/**
- * …and after three minutes, Lucía looks herself and says so: the user never saw the folder, so
- * nobody talks as if they had (Uri's playtest, 2026-12-14).
- */
-const backupsEmptyLate: LumenReaction = {
-  id: BACKUPS_EMPTY_LATE,
-  holds: (ctx) => !fired(ctx, BACKUPS_EMPTY),
-  for: 180_000,
-  say: [
-    lucia('Me fijé yo: `/srv/backups` está vacía 😬 Nunca hicimos uno. Hagamos el primero ya.'),
-    ...HOW_TO_DUMP,
-  ],
 };
 
 const LOOK_COMMANDS = ['head', 'tail', 'wc', 'du', 'cat'];
@@ -746,7 +722,9 @@ const m62: LumenMission = {
     lucia(
       'Lo de staging se arregla cargando de nuevo. Pero pensá si le pasaba a prod: no sé si tenemos un backup de la base.',
     ),
-    lucia('Creo que había una carpeta para eso: `/srv/backups`. Fijate qué hay.'),
+    lucia(
+      'Creo que en prod-01 había una carpeta para eso: `/srv/backups`. Ojo, que es en producción, no en staging: salí de staging-01 (`exit`), entrá a prod-01 y fijate qué hay.',
+    ),
   ],
   goal: 'Hacé un backup de la base de prod en `/srv/backups`, y fijate que no esté vacío.',
   questions: [
@@ -758,7 +736,7 @@ const m62: LumenMission = {
         ),
       ],
       // Asked after Lucía's lines about the empty folder (the question follows them).
-      askWhen: (ctx) => fired(ctx, BACKUPS_EMPTY) || fired(ctx, BACKUPS_EMPTY_LATE),
+      askWhen: (ctx) => fired(ctx, BACKUPS_EMPTY),
       gate: backedUp,
       disabledText:
         'Vas a poder responder cuando haya un backup de prod en el server y lo hayas mirado.',
@@ -807,8 +785,6 @@ const m62: LumenMission = {
   ],
   reactions: [
     backupsEmpty,
-    backupsNudge,
-    backupsEmptyLate,
     dumpInside,
     insideLeftOver,
     emptyDump,
