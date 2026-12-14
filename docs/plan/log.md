@@ -549,3 +549,22 @@ Uri asked Claude to finish the whole Docker chapter on its own.
 
 - **Done:** Caro and Nico no longer introduce themselves («¡Hola! Soy Caro, de Soporte.», «¡Hola! Soy Nico, del equipo de la API 👋») when the user jumps into Acts 5, 7, 8 or 9: they did in Acts 2 and 4. Act 5's separate `caro-intro` line is gone. Lucía's jump openings («¡Buenas!…») stay. Act 6 goes with its iteration-11 branch. Script updated (amends D151).
 - **Why:** Uri's decision: Charla starts empty after a jump, so they introduced themselves on every run of those acts.
+
+## Iteration 11 implemented — Act 6 one thing at a time (2026-12-14)
+
+- **Done:** script v0.12 in code.
+  - **M6.1:** Lucía answers Caro in «Tickets» and asks in «Devs» why the orders were deleted. The user reports what MySQL's logs show (question 1, gated on an init line). Then volumes and `CreatedAt` (question 2), then `down -v` and Nico, with no introduction. Then the seed's bind mount, explained on the `.Mounts` the user looks at. The guide text and hints go by stage.
+  - **M6.2:** line 3 depends on the state (empty, failed dump, a valid dump already, the staging folder). There is a reaction per quoting mistake: double quotes, single quotes without `sh -c`, no `sh -c`, a `>` inside the quotes to a missing folder, a dump into the volume.
+  - **Hints:** without `exec` (D207).
+  - **Challenge:** Caro replies in her own terms; Lucía corrects in «Devs».
+  - **Engine:** `Mission.goal` can be a function of the context (`goalOf`).
+  - **Simulator:**
+    - `sh -c '<one line>'` on a bash `/bin/sh` (and host `bash -c`) prefixes the shell's redirection errors with `line 1:` (⚠️ C6-18).
+    - `volumeFiles` / `volumeFilesOf` list what processes wrote into a volume.
+  - **Map:** the «arrancó de cero» chip, the compose-revealed mount, the «se va con el volumen» chip for a dump in the volume.
+  - Caro no longer introduces herself after a jump into Act 6.
+- **Checked:** 1528 tests and 3 e2e green. M6.1 walked end to end in the browser from an Act 6 save, through the start of M6.2.
+- **Pending:**
+  - The Map's «capa de escritura» slab the script shows from M6.2's line 8 does not exist in the map code; it needs new map UI.
+  - The M6.1 hint level is per mission, so hints taken in one stage carry over into the next.
+  - C6-18: capture the bash wording.
