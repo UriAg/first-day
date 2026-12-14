@@ -38,10 +38,19 @@ function wait(ms: number) {
     });
   }
 }
+/** In the catalog, opens Docker's panel and presses its main button ("Empezar", "Seguir…"). */
+function goOnDocker(action: RegExp = /^(Empezar|Seguir)/) {
+  fireEvent.click(screen.getByRole('button', { name: 'Docker' }));
+  const [button] = within(screen.getByRole('region', { name: 'Docker' })).getAllByRole('button', {
+    name: action,
+  });
+  if (!button) throw new Error(`no button ${String(action)}`);
+  fireEvent.click(button);
+}
 /** Picks Docker in the catalog and turns on the Lumen notebook, without logging in. */
 function openDocker() {
   render(<App desktops={DESKTOPS} />);
-  fireEvent.click(screen.getByRole('button', { name: 'Empezar Docker' }));
+  goOnDocker(/^Empezar$/);
 }
 /** Picks Docker and logs in, as the user does on arrival. */
 function start() {
@@ -55,20 +64,62 @@ const desktopIcon = (name: string) =>
   within(screen.getByRole('list', { name: 'Escritorio' })).getByRole('button', { name });
 
 describe('Primer Día catalog', () => {
-  it('shows courses by topic with their company; Docker available and the rest coming soon', () => {
+  it('shows every course as a card with its topic and company; Docker available, the rest coming soon', () => {
     render(<App desktops={DESKTOPS} />);
-    const containersTopic = screen.getByRole('region', { name: 'Contenedores y orquestación' });
-    const docker = within(containersTopic).getByRole('article', { name: 'Docker' });
-    expect(docker).toHaveTextContent('Lumen');
-    expect(docker).toHaveTextContent('tienda online');
-    expect(within(docker).getByRole('button', { name: 'Empezar Docker' })).toBeEnabled();
-    const kubernetes = within(containersTopic).getByRole('article', { name: /Kubernetes/ });
+    const cards = screen.getByRole('list', { name: 'Cursos' });
+    const docker = within(cards).getByRole('button', { name: 'Docker' });
+    expect(docker).toHaveTextContent('Contenedores y orquestación');
+    expect(docker).toHaveTextContent('Lumen · tienda online');
+    expect(docker).toHaveAttribute('aria-expanded', 'false');
+    const kubernetes = within(cards).getByRole('article', { name: 'Kubernetes, próximamente' });
     expect(kubernetes).toHaveTextContent('Próximamente');
     expect(within(kubernetes).queryByRole('button')).not.toBeInTheDocument();
-    const designTopic = screen.getByRole('region', { name: 'Diseño de software' });
     expect(
-      within(designTopic).getByRole('article', { name: /Arquitectura hexagonal/ }),
+      within(cards).getByRole('article', { name: /Arquitectura hexagonal/ }),
     ).toHaveTextContent('Empresa a definir');
+  });
+
+  it('picking a course opens its panel: not started yet, its acts one at a time; ✕ closes it', () => {
+    render(<App desktops={DESKTOPS} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Docker' }));
+    const panel = screen.getByRole('region', { name: 'Docker' });
+    expect(panel).toHaveTextContent('Todavía no empezaste');
+    expect(
+      within(panel).queryByRole('button', { name: 'Abrir playground' }),
+    ).not.toBeInTheDocument();
+    const syllabus = within(panel).getByRole('region', { name: /Temario · 9 actos/ });
+    expect(
+      within(syllabus).getByRole('button', { name: /Acto 1.*Reconocimiento/ }),
+    ).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(within(syllabus).getByRole('button', { name: /Acto 3/ }));
+    expect(within(syllabus).getAllByRole('button', { expanded: true })).toHaveLength(1);
+    expect(syllabus).toHaveTextContent('Empieza como si hubieras hecho los anteriores.');
+    expect(within(syllabus).getByRole('button', { name: 'Empezar en el Acto 3' })).toBeEnabled();
+    fireEvent.click(
+      within(panel).getByRole('button', { name: 'Cerrar y volver a todos los cursos' }),
+    );
+    expect(screen.queryByRole('region', { name: 'Docker' })).not.toBeInTheDocument();
+  });
+
+  it('a started course says where the user is; another act asks before restarting', () => {
+    jumpToAct(dockerChapter, 2);
+    render(<App desktops={DESKTOPS} />);
+    expect(screen.getByRole('button', { name: 'Docker' })).toHaveAccessibleDescription(
+      /Acto 2 de 9/,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Docker' }));
+    const panel = screen.getByRole('region', { name: 'Docker' });
+    expect(panel).toHaveTextContent('Estás enActo 2 — Error en el checkout');
+    expect(within(panel).getByRole('button', { name: 'Seguir en el Acto 2' })).toBeEnabled();
+    const syllabus = within(panel).getByRole('region', { name: /Temario/ });
+    expect(syllabus).toHaveTextContent('Estás acá');
+    fireEvent.click(within(syllabus).getByRole('button', { name: /Acto 4/ }));
+    fireEvent.click(within(syllabus).getByRole('button', { name: 'Empezar en el Acto 4' }));
+    expect(within(syllabus).getByRole('alert')).toHaveTextContent(
+      'Arrancás el Acto 4 como si hubieras hecho los anteriores. Tu progreso actual (Acto 2) se reinicia.',
+    );
+    fireEvent.click(within(syllabus).getByRole('button', { name: 'Cancelar' }));
+    expect(within(syllabus).queryByRole('alert')).not.toBeInTheDocument();
   });
 
   it('picking a course turns on its company notebook, with nothing else to choose', () => {
@@ -81,7 +132,7 @@ describe('Primer Día catalog', () => {
   it('the login screen can go back to the catalog', () => {
     openDocker();
     fireEvent.click(screen.getByRole('button', { name: /Volver al catálogo/ }));
-    expect(screen.getByRole('button', { name: 'Empezar Docker' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Docker' })).toBeInTheDocument();
   });
 
   it('logging out goes back to the catalog', () => {
@@ -89,7 +140,8 @@ describe('Primer Día catalog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Menú de aplicaciones' }));
     fireEvent.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
     // The Prologue already started: the catalog offers to go on with it.
-    expect(screen.getByRole('button', { name: 'Seguir Docker' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Docker' }));
+    expect(screen.getByRole('button', { name: 'Seguir en el Acto 1' })).toBeInTheDocument();
     expect(screen.queryByRole('list', { name: 'Escritorio' })).not.toBeInTheDocument();
   });
   it('coming back to a started course, the clock goes on from where it was left', () => {
@@ -104,7 +156,7 @@ describe('Primer Día catalog', () => {
     if (!docker) throw new Error('no saved progress');
     docker.now += 3 * 60 * 60 * 1000;
     localStorage.setItem(PROGRESS_KEY, JSON.stringify(file));
-    fireEvent.click(screen.getByRole('button', { name: 'Seguir Docker' }));
+    goOnDocker(/^Seguir en el Acto/);
     fireEvent.click(screen.getByRole('button', { name: 'Iniciar sesión' }));
     expect(screen.getByRole('button', { name: /^Calendario: .* 12:4\d$/ })).toBeInTheDocument();
   });
@@ -186,7 +238,7 @@ describe('Charla with two people (Act 2)', () => {
   function startAct2() {
     jumpToAct(dockerChapter, 2);
     render(<App desktops={DESKTOPS} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Seguir Docker' }));
+    goOnDocker(/^Seguir en el Acto/);
     fireEvent.click(screen.getByRole('button', { name: 'Iniciar sesión' }));
     wait(500);
   }

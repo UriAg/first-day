@@ -1,14 +1,20 @@
-import { useState } from 'react';
-import { coursesByTopic, type Course } from '../chapters/catalog';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import type { Course } from '../chapters/catalog';
 import { companies } from '../companies';
 import type { ActChoice } from '../desktop/jumpToAct';
 import './catalog.css';
 
+/** Where a started course was left: its act (index in the chapter's acts) and whether it ended. */
+export interface CourseProgress {
+  act: number;
+  finished: boolean;
+}
+
 interface CatalogProps {
   courses: Course[];
-  /** Courses with saved progress: their button says "Seguir". */
-  started?: ReadonlySet<string>;
-  /** Courses whose acts are done: they also offer their Playground. */
+  /** Saved progress by course slug: its panel says "Seguir" and where. */
+  progress?: Readonly<Record<string, CourseProgress>>;
+  /** Courses whose Playground is open. */
   playgrounds?: ReadonlySet<string>;
   onStart: (course: Course) => void;
   onPlayground?: (course: Course) => void;
@@ -17,226 +23,538 @@ interface CatalogProps {
   onJump?: (course: Course, act: number) => void;
 }
 
+/** Cards move to their new place (FLIP), each a little after the one before. */
+const MOVE_MS = 420;
+const STAGGER_MS = 40;
+const EASE = 'cubic-bezier(.2,.8,.2,1)';
+
+const reducedMotion = () =>
+  typeof window !== 'undefined' &&
+  typeof window.matchMedia === 'function' &&
+  window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
 /**
  * The Primer Día catalog. It is outside the story, but it looks like the lock screen and the
- * desktop that come next: it shows what can be learned, which company each course happens in
- * and with which role. Picking one turns on that company's notebook.
+ * desktop that come next. First every course as a card; picking one moves the cards to a column
+ * and opens its panel: where the user is, how to go on and its acts, one open at a time.
  */
 export function Catalog({
   courses,
-  started,
+  progress,
   playgrounds,
   onStart,
   onPlayground,
   acts,
   onJump,
 }: CatalogProps) {
-  return (
-    <main className="catalog">
-      <header className="catalog__header">
-        <span className="catalog__brand">
-          <span className="catalog__logo" aria-hidden="true">
-            P
-          </span>
-          Primer Día
-        </span>
-        <h1>¿Qué querés aprender hoy?</h1>
-        <p>
-          Cada curso es tu primer día en una empresa ficticia: te dan una notebook, te escribe tu
-          equipo y hay problemas reales para resolver.
-        </p>
-        <p className="catalog__small-screen" role="note">
-          Primer Día está pensado para una computadora, con teclado y una pantalla de al menos 1024
-          px de ancho. Acá vas a poder mirar, pero escribir en la Terminal va a ser incómodo.
-        </p>
-      </header>
+  const [selected, setSelected] = useState<string | null>(null);
+  const cards = useRef(new Map<string, HTMLElement>());
+  const before = useRef<Map<string, DOMRect> | null>(null);
+  const course = courses.find((c) => c.slug === selected);
 
-      {coursesByTopic(courses).map(({ topic, courses: items }) => (
-        <section key={topic} className="catalog__topic" aria-labelledby={`topic-${slug(topic)}`}>
-          <h2 id={`topic-${slug(topic)}`}>{topic}</h2>
-          <ul className="catalog__courses">
-            {items.map((course) => (
-              <li key={course.slug}>
+  const select = (slug: string | null) => {
+    before.current = new Map(
+      [...cards.current].map(([key, el]) => [key, el.getBoundingClientRect()] as const),
+    );
+    setSelected(slug);
+  };
+
+  // FLIP: each card starts where it was and moves to where the new layout puts it.
+  useLayoutEffect(() => {
+    const prev = before.current;
+    before.current = null;
+    if (!prev || reducedMotion()) return;
+    let i = 0;
+    for (const [key, el] of cards.current) {
+      const from = prev.get(key);
+      if (!from || typeof el.animate !== 'function') continue;
+      const to = el.getBoundingClientRect();
+      el.animate(
+        [
+          {
+            transform: `translate(${from.left - to.left}px, ${from.top - to.top}px)`,
+            width: `${from.width}px`,
+            height: `${from.height}px`,
+          },
+          { transform: 'none', width: `${to.width}px`, height: `${to.height}px` },
+        ],
+        { duration: MOVE_MS, easing: EASE, delay: i * STAGGER_MS, fill: 'backwards' },
+      );
+      i++;
+    }
+  }, [selected]);
+
+  // Closing gives the focus back to the course's card.
+  const lastSelected = useRef<string | null>(null);
+  useEffect(() => {
+    if (selected === null && lastSelected.current) {
+      cards.current.get(lastSelected.current)?.focus();
+    }
+    lastSelected.current = selected;
+  }, [selected]);
+
+  const onKeyDown = (e: KeyboardEvent) => {
+    if (e.key === 'Escape' && selected) select(null);
+  };
+
+  return (
+    <main className="catalog" onKeyDown={onKeyDown}>
+      <div className="catalog__inner">
+        <header className="catalog__header">
+          <span className="catalog__brand">
+            <span className="catalog__logo" aria-hidden="true">
+              P
+            </span>
+            Primer Día
+          </span>
+          <h1>¿Qué querés aprender hoy?</h1>
+          <p>
+            Cada curso es tu primer día en una empresa ficticia: te dan una notebook, te escribe tu
+            equipo y hay problemas reales para resolver.
+          </p>
+        </header>
+
+        <div className={`catalog__stage${course ? ' catalog__stage--open' : ''}`}>
+          <ul className="catalog__cards" aria-label="Cursos">
+            {courses.map((c) => (
+              <li key={c.slug}>
                 <CourseCard
-                  course={course}
-                  started={started?.has(course.slug) ?? false}
-                  onStart={onStart}
-                  {...(onPlayground && playgrounds?.has(course.slug) ? { onPlayground } : {})}
-                  {...(onJump && (acts?.[course.slug]?.length ?? 0) > 1
-                    ? { acts: acts?.[course.slug] ?? [], onJump }
-                    : {})}
+                  course={c}
+                  compact={course !== undefined}
+                  selected={c.slug === selected}
+                  where={where(c, progress, acts)}
+                  onPick={() => select(c.slug === selected ? null : c.slug)}
+                  cardRef={(el) => {
+                    if (el) cards.current.set(c.slug, el);
+                    else cards.current.delete(c.slug);
+                  }}
                 />
               </li>
             ))}
           </ul>
-        </section>
-      ))}
+          {course && (
+            <CoursePanel
+              key={course.slug}
+              course={course}
+              where={where(course, progress, acts)}
+              acts={acts?.[course.slug] ?? []}
+              onStart={onStart}
+              onClose={() => select(null)}
+              {...(onPlayground && playgrounds?.has(course.slug) ? { onPlayground } : {})}
+              {...(onJump ? { onJump } : {})}
+            />
+          )}
+        </div>
 
-      <p className="catalog__footer">Todo es simulado: nada de lo que rompas es de verdad.</p>
+        <p className="catalog__footer">Todo es simulado: nada de lo que rompas es de verdad.</p>
+      </div>
     </main>
   );
 }
 
+/** Where the user is in a course: the position of its act among the acts to pick, of how many. */
+interface Where {
+  started: boolean;
+  finished: boolean;
+  /** Position in the course's acts (0-based); the act that holds the saved one. */
+  at: number;
+  total: number;
+  title?: string;
+}
+
+function where(
+  course: Course,
+  progress: CatalogProps['progress'],
+  acts: CatalogProps['acts'],
+): Where {
+  const saved = progress?.[course.slug];
+  const list = acts?.[course.slug] ?? [];
+  let at = 0;
+  if (saved) list.forEach((a, i) => (a.index <= saved.act ? (at = i) : undefined));
+  const title = list[at]?.title;
+  return {
+    started: saved !== undefined,
+    finished: saved?.finished ?? false,
+    at,
+    total: list.length,
+    ...(title !== undefined ? { title } : {}),
+  };
+}
+
+/** "Acto 3 — Una noche movida" → "Acto 3"; its title alone, "Una noche movida". */
+const actShort = (title: string) => title.split(' — ')[0] ?? title;
+const actName = (title: string) => title.split(' — ')[1] ?? title;
+
 function CourseCard({
   course,
-  started,
-  onStart,
-  onPlayground,
-  acts,
-  onJump,
+  compact,
+  selected,
+  where: w,
+  onPick,
+  cardRef,
 }: {
   course: Course;
-  started: boolean;
-  onStart: (course: Course) => void;
-  onPlayground?: (course: Course) => void;
-  acts?: ActChoice[];
-  onJump?: (course: Course, act: number) => void;
+  compact: boolean;
+  selected: boolean;
+  where: Where;
+  onPick: () => void;
+  cardRef: (el: HTMLElement | null) => void;
 }) {
-  const action = started ? 'Seguir' : 'Empezar';
-  const available = course.status === 'available';
   const company = course.company ? companies[course.company] : undefined;
-  const titleId = `course-${course.slug}`;
-
-  return (
-    <article
-      className={`catalog__course${available ? '' : ' catalog__course--soon'}`}
-      aria-labelledby={titleId}
-    >
-      <h3 id={titleId}>
+  const available = course.status === 'available';
+  const className = [
+    'catalog__card',
+    compact ? 'catalog__card--compact' : '',
+    selected ? 'catalog__card--selected' : '',
+    available ? '' : 'catalog__card--soon',
+  ]
+    .filter(Boolean)
+    .join(' ');
+  const body = (
+    <>
+      <span className="catalog__card-topic">{course.topic}</span>
+      <span className="catalog__card-title">
         {course.title}
         {!available && <em>Próximamente</em>}
-      </h3>
-      <p className="catalog__premise">{course.premise}</p>
-      <div className="catalog__company">
-        <span
-          className="catalog__company-logo"
-          style={company ? { background: company.color } : undefined}
-          aria-hidden="true"
-        >
-          {company ? company.name.charAt(0) : '?'}
+      </span>
+      <span className="catalog__card-company" id={`${course.slug}-company`}>
+        {company ? `${company.name} · ${company.business}` : 'Empresa a definir'}
+      </span>
+      <span className="catalog__card-premise" id={`${course.slug}-premise`}>
+        {course.premise}
+      </span>
+      {available && w.started && w.total > 0 && (
+        <span className="catalog__card-progress" id={`${course.slug}-progress`}>
+          <Bar at={w.finished ? w.total : w.at} total={w.total} />
+          <span>{w.finished ? 'Curso terminado' : `${actShort(w.title ?? '')} de ${w.total}`}</span>
         </span>
-        <div>
-          <strong>{company ? company.name : 'Empresa a definir'}</strong>
-          <span>
-            {company ? company.business : 'Se decide al diseñar el curso'}
-            {course.role && ` · ${course.role}`}
-          </span>
-        </div>
-      </div>
-      {available && (
-        <button
-          type="button"
-          onClick={() => onStart(course)}
-          aria-label={`${action} ${course.title}`}
-        >
-          {action}
-        </button>
       )}
-      {available && onPlayground && (
-        <button
-          type="button"
-          className="catalog__secondary"
-          onClick={() => onPlayground(course)}
-          aria-label={`Playground de ${course.title}`}
-        >
-          Playground
-        </button>
-      )}
-      {available && acts && onJump && (
-        <ActPicker course={course} acts={acts} started={started} onJump={onJump} />
-      )}
-    </article>
+    </>
+  );
+  if (!available) {
+    return (
+      <article ref={cardRef} className={className} aria-label={`${course.title}, próximamente`}>
+        {body}
+      </article>
+    );
+  }
+  return (
+    <button
+      ref={cardRef}
+      type="button"
+      className={className}
+      aria-label={course.title}
+      aria-describedby={[
+        `${course.slug}-company`,
+        compact ? '' : `${course.slug}-premise`,
+        w.started && w.total > 0 ? `${course.slug}-progress` : '',
+      ]
+        .filter(Boolean)
+        .join(' ')}
+      aria-expanded={selected}
+      aria-controls={selected ? 'catalog-panel' : undefined}
+      onClick={onPick}
+    >
+      {body}
+    </button>
   );
 }
 
-/**
- * "Elegir acto": one act at a time, with what it is about, the commands it uses and what it
- * assumes; the numbers on top pick it.
- */
-function ActPicker({
+/** How far along: acts before the current one, out of all. */
+function Bar({ at, total }: { at: number; total: number }) {
+  return (
+    <span className="catalog__bar" aria-hidden="true">
+      <span style={{ width: `${Math.round((at / Math.max(1, total)) * 100)}%` }} />
+    </span>
+  );
+}
+
+function CoursePanel({
   course,
+  where: w,
   acts,
-  started,
+  onStart,
+  onClose,
+  onPlayground,
   onJump,
 }: {
   course: Course;
+  where: Where;
   acts: ActChoice[];
-  started: boolean;
-  onJump: (course: Course, act: number) => void;
+  onStart: (course: Course) => void;
+  onClose: () => void;
+  onPlayground?: (course: Course) => void;
+  onJump?: (course: Course, act: number) => void;
 }) {
-  const [shown, setShown] = useState(0);
-  const act = acts[shown] ?? acts[0];
-  if (!act) return null;
-  const first = shown === 0;
-  const short = (title: string) => title.split(' — ')[0] ?? title;
-  const number = (title: string, i: number) => /\d+/.exec(short(title))?.[0] ?? String(i + 1);
+  const company = course.company ? companies[course.company] : undefined;
+  const heading = useRef<HTMLHeadingElement>(null);
+  useEffect(() => heading.current?.focus(), []);
+  const current = w.started && !w.finished ? w.at : -1;
+  const [open, setOpen] = useState<number | null>(Math.max(0, current));
+  const [confirming, setConfirming] = useState<number | null>(null);
+  const goOn = w.started
+    ? w.finished
+      ? 'Seguir'
+      : `Seguir en el ${actShort(w.title ?? '')}`
+    : 'Empezar';
+
   return (
-    <details className="catalog__acts">
-      <summary>Elegir acto</summary>
-      <p className="catalog__notice">
-        Cada acto empieza como si hubieras hecho los anteriores.
-        {started && ' Si elegís uno, tu progreso actual en este curso se reinicia.'}
-      </p>
-      <nav className="catalog__act-nav" aria-label="Actos">
-        <ol>
-          {acts.map((a, i) => (
-            <li key={a.index}>
-              <button
-                type="button"
-                aria-label={a.title}
-                aria-current={i === shown}
-                onClick={() => setShown(i)}
-              >
-                {number(a.title, i)}
-              </button>
-            </li>
-          ))}
-        </ol>
-      </nav>
-      <section className="catalog__act" aria-live="polite" aria-label={act.title}>
-        <h4>
-          {act.title}
-          {first && <em>Desde el principio</em>}
-        </h4>
-        {act.preview && (
-          <>
-            <p className="catalog__act-summary">{act.preview.summary}</p>
-            <h5>De qué se trata</h5>
-            <ul className="catalog__act-topics">
-              {act.preview.topics.map((topic) => (
-                <li key={topic}>{topic}</li>
-              ))}
-            </ul>
-            <h5>Comandos que vas a usar</h5>
-            <ul className="catalog__act-commands">
-              {act.preview.commands.map((command) => (
-                <li key={command}>
-                  <code>{command}</code>
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
-        {act.assumes && (
-          <details className="catalog__act-assumes">
-            <summary>Qué asume que ya sabés</summary>
-            <p>{plain(act.assumes)}</p>
-          </details>
-        )}
-        <button type="button" onClick={() => onJump(course, act.index)}>
-          {first ? 'Empezar desde el principio' : `Empezar en el ${short(act.title)}`}
+    <section id="catalog-panel" className="catalog__panel" aria-labelledby="catalog-panel-title">
+      <div className="catalog__panel-top">
+        <span className="catalog__company">
+          <span
+            className="catalog__company-logo"
+            style={company ? { background: company.color } : undefined}
+            aria-hidden="true"
+          >
+            {company ? company.name.charAt(0) : '?'}
+          </span>
+          <span>
+            <strong>{company ? company.name : 'Empresa a definir'}</strong>
+            {company && ` · ${company.business}`}
+            {course.role && ` · ${course.role}`}
+          </span>
+        </span>
+        <button
+          type="button"
+          className="catalog__close"
+          aria-label="Cerrar y volver a todos los cursos"
+          onClick={onClose}
+        >
+          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none">
+            <path
+              d="M6 6l12 12M18 6L6 18"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+            />
+          </svg>
         </button>
-      </section>
-    </details>
+      </div>
+
+      <div className="catalog__panel-intro">
+        <h2 id="catalog-panel-title" ref={heading} tabIndex={-1}>
+          {course.title}
+        </h2>
+        <p>{course.premise}</p>
+      </div>
+
+      <div className="catalog__status">
+        <div className="catalog__status-where">
+          {w.finished ? (
+            <>
+              <span className="catalog__label">Terminaste el curso</span>
+              <strong>Ya hiciste los {w.total} actos</strong>
+              <Bar at={w.total} total={w.total} />
+            </>
+          ) : w.started ? (
+            <>
+              <span className="catalog__label">Estás en</span>
+              <strong>{w.title}</strong>
+              <Bar at={w.at} total={w.total} />
+            </>
+          ) : (
+            <>
+              <span className="catalog__label">Todavía no empezaste</span>
+              <strong>Arrancás por tu primer día en {company?.name ?? 'la empresa'}</strong>
+            </>
+          )}
+        </div>
+        <div className="catalog__status-actions">
+          <button type="button" className="catalog__primary" onClick={() => onStart(course)}>
+            {goOn}
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none">
+              <path
+                d="M5 12h14M13 6l6 6-6 6"
+                stroke="currentColor"
+                strokeWidth="2.2"
+                strokeLinecap="round"
+              />
+            </svg>
+          </button>
+          {onPlayground && (
+            <button
+              type="button"
+              className="catalog__ghost"
+              title="Práctica libre, sin historia ni objetivos"
+              onClick={() => onPlayground(course)}
+            >
+              Abrir playground
+            </button>
+          )}
+        </div>
+      </div>
+
+      {acts.length > 1 && (
+        <section className="catalog__syllabus" aria-labelledby="catalog-syllabus-title">
+          <div className="catalog__syllabus-head">
+            <h3 id="catalog-syllabus-title">Temario · {acts.length} actos</h3>
+            <span>Tocá un acto para ver de qué se trata</span>
+          </div>
+          <ol>
+            {acts.map((act, i) => (
+              <ActRow
+                key={act.index}
+                act={act}
+                position={i}
+                state={i === current ? 'current' : i < current || w.finished ? 'before' : 'after'}
+                open={open === i}
+                confirming={confirming === i}
+                started={w.started}
+                {...(w.title !== undefined ? { currentTitle: w.title } : {})}
+                onToggle={() => {
+                  setOpen(open === i ? null : i);
+                  setConfirming(null);
+                }}
+                onGoOn={() => onStart(course)}
+                onAsk={() => setConfirming(i)}
+                onCancel={() => setConfirming(null)}
+                {...(onJump ? { onJump: () => onJump(course, act.index) } : {})}
+              />
+            ))}
+          </ol>
+        </section>
+      )}
+    </section>
+  );
+}
+
+function ActRow({
+  act,
+  position,
+  state,
+  open,
+  confirming,
+  started,
+  currentTitle,
+  onToggle,
+  onGoOn,
+  onAsk,
+  onCancel,
+  onJump,
+}: {
+  act: ActChoice;
+  position: number;
+  state: 'before' | 'current' | 'after';
+  open: boolean;
+  confirming: boolean;
+  started: boolean;
+  currentTitle?: string;
+  onToggle: () => void;
+  onGoOn: () => void;
+  onAsk: () => void;
+  onCancel: () => void;
+  onJump?: () => void;
+}) {
+  const first = position === 0;
+  const number = /\d+/.exec(actShort(act.title))?.[0] ?? String(position + 1);
+  const detailsId = `catalog-act-${act.index}`;
+  const start = first ? 'Empezar desde el principio' : `Empezar en el ${actShort(act.title)}`;
+  return (
+    <li className={`catalog__act catalog__act--${state}`}>
+      <button
+        type="button"
+        className="catalog__act-head"
+        aria-expanded={open}
+        aria-controls={detailsId}
+        onClick={onToggle}
+      >
+        <span className="catalog__act-number" aria-hidden="true">
+          {number}
+        </span>
+        <span className="catalog__act-title">
+          <span className="catalog__act-kicker">{actShort(act.title)}</span>
+          {actName(act.title)}
+        </span>
+        {state === 'current' && <span className="catalog__here">Estás acá</span>}
+        <svg
+          className="catalog__chevron"
+          aria-hidden="true"
+          width="18"
+          height="18"
+          viewBox="0 0 24 24"
+          fill="none"
+        >
+          <path
+            d={open ? 'M6 15l6-6 6 6' : 'M6 9l6 6 6-6'}
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      </button>
+      {open && (
+        <div id={detailsId} className="catalog__act-body">
+          {act.preview && (
+            <>
+              <p>{act.preview.summary}</p>
+              <div className="catalog__act-columns">
+                <div>
+                  <h4>De qué se trata</h4>
+                  <ul className="catalog__act-topics">
+                    {act.preview.topics.map((topic) => (
+                      <li key={topic}>{topic}</li>
+                    ))}
+                  </ul>
+                </div>
+                <div>
+                  <h4>Comandos que vas a usar</h4>
+                  <ul className="catalog__act-commands">
+                    {act.preview.commands.map((command) => (
+                      <li key={command}>
+                        <code>{command}</code>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            </>
+          )}
+          {act.assumes && (
+            <details className="catalog__act-assumes">
+              <summary>Qué asume que ya sabés</summary>
+              <p>{plain(act.assumes)}</p>
+            </details>
+          )}
+          {state === 'current' ? (
+            <button type="button" className="catalog__primary" onClick={onGoOn}>
+              Seguir en este acto
+            </button>
+          ) : confirming ? (
+            <div className="catalog__confirm" role="alert">
+              <span>
+                {first
+                  ? 'Empezás el curso de nuevo.'
+                  : `Arrancás el ${actShort(act.title)} como si hubieras hecho los anteriores.`}{' '}
+                Tu progreso actual ({actShort(currentTitle ?? '')}) se reinicia.
+              </span>
+              <div>
+                <button type="button" className="catalog__warn" onClick={onJump}>
+                  Sí, empezar acá
+                </button>
+                <button type="button" className="catalog__ghost" onClick={onCancel}>
+                  Cancelar
+                </button>
+              </div>
+            </div>
+          ) : (
+            onJump && (
+              <>
+                {!first && !started && (
+                  <p className="catalog__notice">Empieza como si hubieras hecho los anteriores.</p>
+                )}
+                <button type="button" className="catalog__ghost" onClick={started ? onAsk : onJump}>
+                  {start}
+                </button>
+              </>
+            )
+          )}
+        </div>
+      )}
+    </li>
   );
 }
 
 /** The script's inline `code` marks, without the backticks. */
 const plain = (text: string) => text.replaceAll('`', '');
-
-const slug = (text: string) =>
-  text
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-');

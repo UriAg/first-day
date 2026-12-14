@@ -25,16 +25,17 @@ test.afterEach(({ page }) => {
 test('the catalog shows Docker and its acts', async ({ page }) => {
   await page.goto('/');
   await expect(page.getByRole('heading', { name: '¿Qué querés aprender hoy?' })).toBeVisible();
-  const docker = page.getByRole('article', { name: 'Docker' });
-  await expect(docker.getByRole('button', { name: 'Empezar Docker' })).toBeVisible();
-  await docker.getByText('Elegir acto').click();
-  await docker.getByRole('button', { name: /^Acto 3/ }).click();
+  await page.getByRole('button', { name: 'Docker' }).click();
+  const docker = page.getByRole('region', { name: 'Docker' });
+  await expect(docker.getByRole('button', { name: 'Empezar', exact: true })).toBeVisible();
+  await docker.getByRole('button', { name: /Acto 3/ }).click();
   await expect(docker.getByRole('button', { name: 'Empezar en el Acto 3' })).toBeVisible();
 });
 
 test('a first day: log in, Lucía writes, the Terminal reaches prod-01', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Empezar Docker' }).click();
+  await page.getByRole('button', { name: 'Docker' }).click();
+  await page.getByRole('button', { name: 'Empezar', exact: true }).click();
   await page.getByRole('button', { name: 'Iniciar sesión' }).click();
 
   // Lucía's first message arrives as a notification.
@@ -54,9 +55,9 @@ test('a first day: log in, Lucía writes, the Terminal reaches prod-01', async (
 
 test('jumping to Act 3 opens its day with Caro writing', async ({ page }) => {
   await page.goto('/');
-  const docker = page.getByRole('article', { name: 'Docker' });
-  await docker.getByText('Elegir acto').click();
-  await docker.getByRole('button', { name: /^Acto 3/ }).click();
+  await page.getByRole('button', { name: 'Docker' }).click();
+  const docker = page.getByRole('region', { name: 'Docker' });
+  await docker.getByRole('button', { name: /Acto 3/ }).click();
   await docker.getByRole('button', { name: 'Empezar en el Acto 3' }).click();
   await page.getByRole('button', { name: 'Iniciar sesión' }).click();
   const notifications = page.getByRole('list', { name: 'Notificaciones' });
