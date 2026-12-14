@@ -1029,6 +1029,63 @@ const misspelledImage: LumenReaction = {
   ],
 };
 
+/** The `mysql` words a `docker exec` line runs: inside `sh -c '…'`, or right after the container. */
+export function mysqlWords(words: string[]): string[] | undefined {
+  const call = dockerCall(words);
+  if (call?.sub !== 'exec') return undefined;
+  const at = words.findIndex((w, i) => w === '-c' && ['sh', 'bash'].includes(words[i - 1] ?? ''));
+  const run =
+    at >= 0
+      ? (simpleCommands(words[at + 1] ?? '', '/')[0]?.words ?? [])
+      : words.slice(words.indexOf(call.operands[0] ?? '') + 1);
+  const inner = run[0] === 'exec' ? run.slice(1) : run;
+  return inner[0] === 'mysql' ? inner : undefined;
+}
+
+/** A `-e` query without quotes: its first word alone is the query, the next is taken as a base. */
+export function unquotedQuery(words: string[]): boolean {
+  const mysql = mysqlWords(words);
+  if (!mysql) return false;
+  const at = mysql.findIndex((w) => w === '-e' || w === '--execute');
+  if (at < 0) return false;
+  const query = mysql[at + 1] ?? '';
+  return !/\s/.test(query) && mysql.slice(at + 2).some((w) => !w.startsWith('-'));
+}
+
+const unquoted: LumenReaction = {
+  id: 'query-unquoted',
+  when: (e) =>
+    e.type === 'shell.line' &&
+    lineHost(e) === 'prod' &&
+    simpleCommands(e.line, HOME).some((c) => unquotedQuery(c.words)),
+  say: [
+    lucia(
+      'La consulta va entera entre comillas dobles después de `-e`: `-e "SHOW TABLES"`. Sin comillas, `mysql` se queda con la primera palabra como consulta, y la que sigue la toma como el nombre de una base.',
+    ),
+  ],
+};
+
+/** A query on the test MySQL before the backup was loaded into it: `lumen` does not exist yet. */
+const notLoadedYet: LumenReaction = {
+  id: 'restore-not-loaded',
+  when: (e, ctx) => {
+    if (e.type !== 'terminal.output' || fired(ctx, NO_I_RAN) || restoredOnProd(ctx)) return false;
+    if (!printed(e).includes("Unknown database 'lumen'")) return false;
+    const s = screen(ctx, ctx.events.length - 1);
+    if (s?.host !== 'prod' || s.line === null) return false;
+    return simpleCommands(s.line, s.cwd).some((c) => {
+      const call = dockerCall(c.words);
+      const target = call?.sub === 'exec' ? call.operands[0] : undefined;
+      return target !== undefined && target !== DB && mysqlWords(c.words) !== undefined;
+    });
+  },
+  say: [
+    lucia(
+      'Todavía está vacía: es un MySQL nuevo, sin la base `lumen`. Primero cargale el backup (el paso 3), y después contás.',
+    ),
+  ],
+};
+
 const testCleaned = (ctx: LumenCtx) =>
   restoreContainers(ctx).length === 0 && testVolumesLeft(ctx).length === 0;
 
@@ -1081,18 +1138,27 @@ const m63: LumenMission = {
   id: M63,
   title: 'Probá que vuelve',
   type: 'intervene',
+  // In four numbered steps, with the MySQL parts given and the Docker parts explained (Uri's
+  // playtest, 2026-12-14: he created the test MySQL and queried it before loading the backup, and
+  // «limpiá» did not say what to remove).
   trigger: [
     lucia(
-      'Levantá un MySQL aparte con `docker run`, acá en prod-01: mismo `mysql:8.0`, con otro nombre. Un MySQL nuevo necesita una contraseña de root para arrancar (`-e MYSQL_ROOT_PASSWORD=…`, una de prueba), y dale su propio volumen con nombre (`-v <nombre>:/var/lib/mysql`), así después sabés qué borrar. Le cargás el backup y contás los pedidos.',
+      'Ahora probemos que el backup vuelve: lo cargamos en un MySQL de prueba, acá en prod-01, y contamos los pedidos. Son cuatro pasos.',
     ),
     lucia(
-      'Para cargarlo, el archivo tiene que llegarle al `mysql` de adentro por la entrada estándar. `docker exec` no se la pasa salvo que se lo pidas con `-i`.',
+      '**1. Levantalo** con `docker run -d`: mismo `mysql:8.0`, con otro nombre. Un MySQL nuevo necesita una contraseña de root para arrancar (`-e MYSQL_ROOT_PASSWORD=…`, una de prueba), y dale su propio volumen con nombre (`-v <volumen>:/var/lib/mysql`), así después sabés qué borrar.',
     ),
     lucia(
-      'Ojo: MySQL tarda unos segundos en arrancar de cero. Sus logs te dicen cuándo está listo.',
+      '**2. Esperá** a que esté listo: MySQL tarda unos segundos en arrancar de cero. Está listo cuando en sus logs aparece el último `ready for connections`.',
+    ),
+    lucia(
+      '**3. Cargale el backup.** Arranca vacío: no tiene la base `lumen` hasta que se la cargues. `mysql -uroot -p"$MYSQL_ROOT_PASSWORD"`, sin nada más, lee SQL de su entrada y lo ejecuta. El archivo se la da tu shell con `< /srv/backups/<archivo>` al final, y `docker exec` solo le pasa tu entrada al contenedor con `-i`. Como en el backup, el `mysql` va adentro de `sh -c \'…\'`.',
+    ),
+    lucia(
+      '**4. Contá los pedidos**, en la de prueba y en `lumen-db`. Con `-e`, `mysql` corre una consulta y te muestra el resultado: `mysql -uroot -p"$MYSQL_ROOT_PASSWORD" -e "SELECT COUNT(*) FROM lumen.orders"`. La consulta va entre comillas dobles, porque adentro de `sh -c \'…\'` no pueden ser simples.',
     ),
   ],
-  goal: 'Restaurá el backup en un MySQL aparte, contá los pedidos y después limpiá.',
+  goal: 'Restaurá el backup en un MySQL de prueba, contá los pedidos ahí y en prod, y después borrá el contenedor y el volumen de la prueba.',
   questions: [
     {
       id: 'm63-snapshot',
@@ -1161,6 +1227,8 @@ const m63: LumenMission = {
     howManyProd,
     noIRan,
     noI,
+    notLoadedYet,
+    unquoted,
     uninitialized,
     misspelledImage,
     volumeLeft,
