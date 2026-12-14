@@ -512,3 +512,4 @@ Uri asked Claude to finish the whole Docker chapter on its own.
 
 - **Done:** Lucía's «Vacía 😬» comes only when the user listed `/srv/backups` on prod-01. Without a look, at 90 s she reminds the command without saying what is there, and at three minutes she looks herself («Me fijé yo: `/srv/backups` está vacía 😬…»), followed by the same `mysqldump` lines.
 - **Why:** Uri's playtest: the 90 s fallback said «Vacía» as if he had looked.
+- **Then (same day):** Uri preferred that Lucía never look for the user: she stays quiet until the folder is listed, with no timed line. Her trigger line now says the folder is on prod-01, not staging, and how to get there.
