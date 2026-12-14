@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { courses, type Course } from '../chapters/catalog';
-import { Catalog } from '../catalog/Catalog';
+import { Catalog, type CourseProgress } from '../catalog/Catalog';
 import { companies } from '../companies';
 import { loadProgress } from '../engine';
 import type { CourseDesktop, CourseDesktops } from './courseDesktops';
@@ -15,6 +15,16 @@ function savedNow(slug: string): number | undefined {
   if (!store) return undefined;
   const loaded = loadProgress(store, slug);
   return loaded.status === 'ok' ? loaded.progress.now : undefined;
+}
+
+/** Where a course was left: its act and whether every act closed. */
+function savedProgress(slug: string): CourseProgress | undefined {
+  const store = storage();
+  if (!store) return undefined;
+  const loaded = loadProgress(store, slug);
+  if (loaded.status !== 'ok') return undefined;
+  const engine = loaded.progress.engine;
+  return { act: engine.act, finished: engine.finished };
 }
 
 /** The course's saved progress opens its Playground (by default, once every act is done). */
@@ -79,8 +89,11 @@ export function App({ desktops: given }: { desktops?: CourseDesktops } = {}) {
   }
 
   if (!course || !company || !desktop || !clock) {
-    const started = new Set(
-      courses.filter((c) => savedNow(c.slug) !== undefined).map((c) => c.slug),
+    const progress = Object.fromEntries(
+      courses.flatMap((c) => {
+        const saved = savedProgress(c.slug);
+        return saved ? [[c.slug, saved] as const] : [];
+      }),
     );
     const playgrounds = new Set(
       courses
@@ -99,7 +112,7 @@ export function App({ desktops: given }: { desktops?: CourseDesktops } = {}) {
     return (
       <Catalog
         courses={courses}
-        started={started}
+        progress={progress}
         playgrounds={playgrounds}
         onStart={(c) => {
           setPlayground(false);

@@ -502,3 +502,8 @@ Uri asked Claude to finish the whole Docker chapter on its own.
 
 - **Done:** M4.1's opening says Lumen's repo is a monorepo (`api/` and `web/`), and that each image carries the commit it was built from, so the web keeps its own. The Manual entry «Tags: el commit y `latest`» gets a «Un monorepo, un commit por imagen» paragraph, with the cost (a rebuilt web gets a new commit with the same front) and per-part versioning as the alternative.
 - **Why:** Uri asked why the API and the web share a commit and why the web then has a different one; the script decided it (the monorepo) but the game never said it.
+
+## Polish — the home redesign (2026-12-14)
+
+- **Done:** the catalog follows Uri's design canvas. Courses are cards in a grid; picking one moves them to a column (FLIP, staggered; a fade only with reduced motion) and slides in its panel: the company and role, where the user is («Estás en Acto N», a bar, «Seguir en el Acto N» or «Empezar»), the Playground only when it is open, and the syllabus with one act open at a time (summary, topics, commands, what it assumes). Another act than the current one asks before restarting the progress. ✕ or Escape closes it. Phones get a full-screen «Tu primer día arranca en una computadora» with the link to copy; a computer window under 1024 px, «Agrandá la ventana» (`ScreenGate`, the app behind stays mounted and inert).
+- **Decisions (and why):** the act data comes from the script's previews, not the canvas's placeholder acts. Progress says «Acto N de 9», not «N completados»: a jump does not mean the acts before were played. A narrow computer window gets its own message, since the phone's («abrilo desde tu compu») would not make sense there.

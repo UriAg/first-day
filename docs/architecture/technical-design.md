@@ -24,7 +24,7 @@
 
 Versions are pinned in block B0 to the latest stable release of each.
 
-**Platform:** the MVP is **desktop only** (≥ 1024 px). A terminal on a phone is a bad experience; small screens show a notice.
+**Platform:** the MVP is **desktop only** (≥ 1024 px). A terminal on a phone is a bad experience; small screens get a full-screen notice before anything else (`ScreenGate`): a phone or tablet with no mouse (`pointer: coarse` without `any-pointer: fine`) is told Primer Día works on a computer and can copy the link; a computer window under 1024 px is asked to widen. The app behind stays mounted and `inert`, so widening goes on where the user was.
 
 ---
 
