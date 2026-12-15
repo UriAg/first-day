@@ -322,9 +322,17 @@ function askOpened<W, E extends EngineEvent>(
 const conversationOf = (m: { from: string; to?: string }) => m.to ?? m.from;
 
 /**
- * A question asked while its gate was closed is asked again when the gate opens, if other lines
- * came after it in its conversation: the options appear under it, not under the last reaction
- * (Uri's playtest, 2026-12-14). Only its last line, the question itself, is repeated.
+ * Lines after a question, in its conversation, that bury it: from this many on, the question is
+ * asked again when its gate opens. With fewer it is still in view, and repeating it reads as a
+ * duplicate (Uri's playtest, 2026-12-15: one reaction in between, and the question came twice).
+ */
+export const REASK_AFTER = 3;
+
+/**
+ * A question asked while its gate was closed is asked again when the gate opens, if at least
+ * `REASK_AFTER` lines came after it in its conversation: the options appear under it, not under
+ * the last reactions (Uri's playtest, 2026-12-14). Only its last line, the question itself, is
+ * repeated.
  */
 function reaskOpened<W, E extends EngineEvent>(
   chapter: Chapter<W, E>,
@@ -344,11 +352,13 @@ function reaskOpened<W, E extends EngineEvent>(
   const last = lines(question.ask, next, world).at(-1);
   if (!last) return next;
   const where = conversationOf(last);
-  const latest = next.transcript.findLast(
+  const conversation = next.transcript.filter(
     (e): e is Extract<Entry, { kind: 'message' }> =>
       e.kind === 'message' && conversationOf(e) === where,
   );
-  return latest?.text === last.text ? next : say(next, [last]);
+  const asked = conversation.findLastIndex((e) => e.text === last.text);
+  const after = asked === -1 ? REASK_AFTER : conversation.length - 1 - asked;
+  return after < REASK_AFTER ? next : say(next, [last]);
 }
 
 /** Opens the current mission: sends the trigger and the first question. */

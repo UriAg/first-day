@@ -573,6 +573,29 @@ describe('M7.3 — ¿Quién enchufó recos a prod?', () => {
     expect(options(container.play)).toContain('same-project');
   });
 
+  it('the challenge: a wrong answer to Nico gets Lucía’s reply in «Devs», not in private', () => {
+    const play = playAll(reach7(CHALLENGE7), [
+      ...(EXPECTED7[CHALLENGE7] ?? []).filter(
+        (a) => typeof a === 'string' || !('answer' in a) || a.answer[0] !== 'ch7-nico',
+      ),
+      { answer: ['ch7-nico', 'everywhere'] },
+    ]);
+    const reply = play.state.transcript.findLast(
+      (e) =>
+        e.kind === 'message' && e.text === 'Solo adentro de cada red. Tu recos va a estar en otra.',
+    );
+    expect(reply).toMatchObject({ to: 'plataforma' });
+  });
+
+  it('one reaction in between: the question is not asked twice when it opens (Uri, 2026-12-15)', () => {
+    const { play, said } = after(reach7(M73), [
+      'docker inspect lumen-recos:dev',
+      'docker inspect lumen-recos-1',
+    ]);
+    expect(options(play)).toContain('same-project');
+    expect(said.filter((l) => l.startsWith('Recos lo levantó Nico'))).toEqual([]);
+  });
+
   it('docker image inspect also gets the reaction; the stray by ID opens the question', () => {
     const image = after(reach7(M73), ['docker image inspect lumen-recos:dev']);
     expect(image.said).toHaveLength(1);
@@ -677,6 +700,12 @@ describe('Act 7 challenge — Recos, ahora sí', () => {
 
   it('expected path, without hints: rm the stray, deploy, a product page, both answers', () => {
     const { play, said } = after(reach7(CHALLENGE7), EXPECTED7[CHALLENGE7] ?? []);
+    // Lucía's and Nico's lines go to «Devs», Caro's to «Tickets» (D210): none to a private chat.
+    const where = (start: string) =>
+      play.state.transcript.findLast((e) => e.kind === 'message' && e.text.startsWith(start));
+    expect(where('Deployá la v2.1 vos.')).toMatchObject({ to: 'plataforma' });
+    expect(where('Una duda antes de volver a probar')).toMatchObject({ to: 'plataforma' });
+    expect(where('Me dicen de Ventas')).toMatchObject({ to: 'tickets' });
     expect(completed(play, CHALLENGE7)).toBe(true);
     expect(play.state.hints[CHALLENGE7] ?? 0).toBe(0);
     expect(said).toContain('Ahora sí 👌 v2.1 con recomendaciones, y cada proyecto en lo suyo.');

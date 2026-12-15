@@ -1409,9 +1409,10 @@ export const act7: Act<DockerWorld, LumenEvent> = {
     workerElsewhere,
   ],
   guards: GUARDS,
-  // M7.1–M7.3 are talks with Caro and Nico: they happen in the team's channel.
+  // M7.1–M7.3 and the challenge are talks with Caro and Nico: they happen in the team's channel
+  // (the challenge too: Uri's playtest, 2026-12-15, Lucía's corrections went to her private chat).
   missions: [teamMission(m71), teamMission(m72), teamMission(m73)],
-  challenge,
+  challenge: teamMission(challenge),
   epilogue: wikiClose,
   closing: [
     lucia(
