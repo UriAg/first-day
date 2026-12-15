@@ -4179,6 +4179,8 @@ Act 6's conventions apply (two hosts, redirections, dumps, the act-wide reaction
 
 ### Act 7 challenge — "Recos, ahora sí" _(unguided)_
 
+- **Where it is said** (D210, Uri's playtest 2026-12-15): in «Devs», as M7.1–M7.3 (D195): Lucía's and Nico's lines, Nico's question and every reply to it. Caro's question and her replies stay in «Tickets».
+
 - **Type:** challenge.
 - **Trigger:** M7.3's world effects; Lucía is back at the office.
 - **Goal:** deploy the v2.1 with recos as part of prod, without `down`, and leave nothing of Nico's test plugged into prod.

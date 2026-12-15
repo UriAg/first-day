@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { answered } from './conditions';
-import { answer, createEngine, observe, pendingQuestion, startAct } from './engine';
+import { REASK_AFTER, answer, createEngine, observe, pendingQuestion, startAct } from './engine';
 import type { Chapter, ChatMessage, Ctx } from './types';
 
 interface Toy {
@@ -167,6 +167,7 @@ describe('engine: a gated question is asked again when its gate opens', () => {
             reactions: [
               {
                 id: 'oops',
+                once: false,
                 when: (e) => e.type === 'typed' && e.line === 'oops',
                 say: [lu('Uy, así no.')],
               },
@@ -183,12 +184,25 @@ describe('engine: a gated question is asked again when its gate opens', () => {
   const texts = (s: ReturnType<typeof createEngine<Toy, ToyEvent>>) =>
     s.transcript.flatMap((e) => (e.kind === 'message' ? [e.text] : []));
 
-  it('lines came after it: its last line again, once', () => {
+  it('buried under REASK_AFTER lines: its last line again, once', () => {
+    let s = createEngine(reasked);
+    for (let i = 0; i < REASK_AFTER; i++)
+      s = observe(reasked, s, { n: 0 }, [{ type: 'typed', line: 'oops' }]);
+    s = observe(reasked, s, { n: 2 }, [{ type: 'typed', line: 'ok' }]);
+    s = observe(reasked, s, { n: 2 }, [{ type: 'typed', line: 'ok' }]);
+    expect(texts(s)).toEqual([
+      'Mirá esto.',
+      '¿Por qué?',
+      ...Array<string>(REASK_AFTER).fill('Uy, así no.'),
+      '¿Por qué?',
+    ]);
+  });
+
+  it('fewer lines after it: still in view, not repeated (Uri, 2026-12-15)', () => {
     let s = createEngine(reasked);
     s = observe(reasked, s, { n: 0 }, [{ type: 'typed', line: 'oops' }]);
     s = observe(reasked, s, { n: 2 }, [{ type: 'typed', line: 'ok' }]);
-    s = observe(reasked, s, { n: 2 }, [{ type: 'typed', line: 'ok' }]);
-    expect(texts(s)).toEqual(['Mirá esto.', '¿Por qué?', 'Uy, así no.', '¿Por qué?']);
+    expect(texts(s)).toEqual(['Mirá esto.', '¿Por qué?', 'Uy, así no.']);
   });
 
   it('nothing came after it: not repeated', () => {
