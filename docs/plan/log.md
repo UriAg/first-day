@@ -580,3 +580,8 @@ Uri asked Claude to finish the whole Docker chapter on its own.
     - Challenge: the guide text and Lucía name checking the recommendations in the store.
   - `lumen-recos:dev` carries the labels Compose stamps on the images it builds (project, service, version).
 - **Pending:** ⚠️ verify the exact image labels of Compose 5.8. `docker build --label` in the simulator would let the world build that image instead of labelling it by hand.
+
+## Polish — Act 7, Caro's orders question (2026-12-15)
+
+- **Done (D209):** Caro's «Me pregunta Ventas si con todo esto se perdió algún pedido» is asked after the rollback: after Lucía's `.env` line and Caro's «¡Ahora sí se ven los productos!», so it comes as what is left. Before, it came together with the product error. Its options are in Caro's terms (no `down`, no volume). The technical side is Lucía's, in «Devs», also after the correct answer.
+- **Why:** Uri's playtest: two tasks at once hid that the orders check was still missing, and the answers to Caro were technical.
