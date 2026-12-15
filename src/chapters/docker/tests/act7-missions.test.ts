@@ -306,14 +306,31 @@ describe('M7.1 — La tienda no carga', () => {
     ]);
     ({ play, said } = after(play, [
       { answer: ['m71-web', 'down-removed'] },
+      ROLLBACK7,
+      { wait: 40_000 },
       'docker volume ls',
       { answer: ['m71-orders', 'backup'] },
     ]));
     expect(said).toContain('¿Y los de ayer y el finde? 😟');
     expect(said).toContain(
-      'El backup es del viernes: lo del finde no está ahí. Fijate si el volumen es el mismo.',
+      'El backup es del viernes: lo del finde no está ahí. Fijate si el volumen de la base es el mismo.',
     );
     expect(pending(play)?.question.id).toBe('m71-orders');
+  });
+
+  it('question 2 comes after the rollback and Caro’s «¡Ahora sí…», not with the product error', () => {
+    const before = after(storeRestored(), [
+      { answer: ['m71-web', 'down-removed'] },
+      { product: 1042 },
+      { wait: 30_000 },
+    ]);
+    const ASK = 'Me pregunta Ventas si con todo esto se perdió algún pedido 😟';
+    expect(before.said).toContain('Ya carga, pero cuando entrás a un producto sale un error 😬');
+    expect(before.said).not.toContain(ASK);
+    const { said } = after(before.play, [ROLLBACK7, { wait: 40_000 }]);
+    const fixed = said.indexOf('¡Ahora sí se ven los productos! 🙏');
+    expect(fixed).toBeGreaterThanOrEqual(0);
+    expect(said.indexOf(ASK)).toBeGreaterThan(fixed);
   });
 
   it('question 2 waits for evidence about the database volume on prod-01', () => {

@@ -10,7 +10,7 @@ import { answered, type Act, type Guard, type Mission, type Reaction } from '../
 import { normalizeProjectName, type Container, type DockerWorld } from '../../../simulators/docker';
 import { normalizePath, simulatorMessage, type VirtualFS } from '../../../simulators/shell';
 import { LUMEN } from '../../../companies/lumen';
-import { caro, inTeam, inTickets, lucia, nico, teamMission, type LumenEvent } from '../events';
+import { caro, inTeam, lucia, nico, teamMission, type LumenEvent } from '../events';
 import { MANUAL } from '../manual';
 import { nestLine } from '../apps/format';
 import { readFile } from '../world/effects';
@@ -767,37 +767,42 @@ const m71: LumenMission = {
     {
       id: 'm71-orders',
       ask: [caro('Me pregunta Ventas si con todo esto se perdió algún pedido 😟')],
-      askWhen: (ctx) => storeUp(ctx.world),
+      // After the rollback (and Caro's «¡Ahora sí se ven los productos!»), not along with the
+      // product error: one thing at a time, and it points at what is left (Uri's playtest).
+      askWhen: (ctx) => storeUp(ctx.world) && answered('m71-web')(ctx) && fired(ctx, ROLLED_BACK),
       gate: sawDbVolume,
       disabledText: 'Vas a poder responder cuando hayas mirado qué pasó con los datos de la base.',
       options: [
+        // Caro is Support: the options are in her terms, and the technical side is Lucía's, in
+        // «Devs» (D209, as D202 in Act 6; Uri's playtest, 2026-12-15).
         {
           id: 'volume-kept',
-          text: 'No: `down` borró contenedores, y los pedidos viven en un volumen que no tocó',
+          text: 'No se perdió ninguno: los pedidos están guardados aparte, y eso no se tocó',
           correct: true,
-          reply: [caro('¡Uf! Les aviso 🙏')],
+          reply: [
+            caro('¡Uf! Les aviso 🙏'),
+            lucia(
+              'Eso: `down` borró contenedores, y los pedidos viven en el volumen, que no tocó.',
+            ),
+          ],
         },
         {
           id: 'backup',
           text: 'No: igual tenemos el backup del viernes',
           reply: [
             caro('¿Y los de ayer y el finde? 😟'),
-            inTickets(
-              lucia(
-                'El backup es del viernes: lo del finde no está ahí. Fijate si el volumen es el mismo.',
-              ),
+            lucia(
+              'El backup es del viernes: lo del finde no está ahí. Fijate si el volumen de la base es el mismo.',
             ),
           ],
         },
         {
           id: 'all-gone',
-          text: 'Sí: `down` baja todo, base incluida, como dice la regla 3',
+          text: 'Sí, se perdieron: se borró todo, la base también',
           reply: [
             caro('😱'),
-            inTickets(
-              lucia(
-                'Tranqui: baja el contenedor de la base, no sus datos. Sin `-v`, `down` no toca volúmenes.',
-              ),
+            lucia(
+              'Tranqui: `down` baja el contenedor de la base, no sus datos. Sin `-v`, no toca volúmenes.',
             ),
           ],
         },
@@ -808,7 +813,7 @@ const m71: LumenMission = {
   hints: [
     'Antes de buscar culpables: ¿qué contenedores tendría que haber, y cuáles hay? Lo que falta, Compose lo sabe crear.',
     '`docker ps -a` en prod-01: falta `lumen-web`. Desde `/srv/lumen`, `docker compose up -d` crea lo que falte. Si después la v2.1 falla, volvé a `d2f6b18` como dice el runbook. Y para Caro: `docker volume inspect lumen_dbdata`.',
-    'El `down` de Nico borró los seis contenedores, y `up -d --wait api worker` creó solo la API, el worker y lo que necesitan (`db`, `redis`). `docker compose up -d` crea la web. La v2.1 rompe las páginas de producto: `API_TAG=d2f6b18 docker compose up -d --wait api worker` y Lucía cambia el `.env`. El volumen `lumen_dbdata` es el de marzo: `down` sin `-v` no borra volúmenes. Respuestas: «`down` la borró, y el deploy crea solo `api`, `worker` y lo que necesitan» y «No: `down` borró contenedores, y los pedidos viven en un volumen que no tocó».',
+    'El `down` de Nico borró los seis contenedores, y `up -d --wait api worker` creó solo la API, el worker y lo que necesitan (`db`, `redis`). `docker compose up -d` crea la web. La v2.1 rompe las páginas de producto: `API_TAG=d2f6b18 docker compose up -d --wait api worker` y Lucía cambia el `.env`. El volumen `lumen_dbdata` es el de marzo: `down` sin `-v` no borra volúmenes. Respuestas: «`down` la borró, y el deploy crea solo `api`, `worker` y lo que necesitan» y «No se perdió ninguno: los pedidos están guardados aparte, y eso no se tocó».',
   ],
   reactions: [rolledBack, v21Problem, restartedWeb],
   closing: (ctx) => [
