@@ -7,7 +7,7 @@
  */
 import { DEFAULT_BRIDGE, endpointId, ipToNumber } from './daemon';
 import { hexId, shortId } from './format';
-import type { Container, DockerWorld, Network } from './types';
+import type { Container, ContainerNetwork, DockerWorld, Network } from './types';
 
 /** The `host` network: the container shares the server's network stack. */
 export const HOST_NETWORK: Network = {
@@ -53,6 +53,49 @@ export function findNetwork(world: DockerWorld, ref: string): Network | undefine
   if (!/^[0-9a-f]+$/.test(ref)) return undefined;
   const matches = networks.filter((n) => n.id.startsWith(ref));
   return matches.length === 1 ? matches[0] : undefined;
+}
+
+/**
+ * The network a container's configuration points to, as the daemon looks it up when it starts
+ * the container: a user-defined network by the ID it recorded (so a network removed and created
+ * again with the same name is not the same one), a predefined one or an unrecorded one by name.
+ * Undefined when that network no longer exists. No entry: the default bridge.
+ */
+export function configuredNetwork(
+  world: DockerWorld,
+  entry: ContainerNetwork | undefined,
+): Network | undefined {
+  if (!entry) return DEFAULT_BRIDGE;
+  const networks = allNetworks(world);
+  if (entry.id !== undefined && !isPredefined(entry.name)) {
+    return networks.find((n) => n.id === entry.id);
+  }
+  return networks.find((n) => n.name === entry.name);
+}
+
+/**
+ * What a container's network configuration says, for whoever reads the world (the engine's
+ * conditions, the Map): the network it is configured on (`name`), whether that network still
+ * exists, and whether the container is an endpoint of it now (running or paused). A stopped
+ * container keeps its configuration but holds no endpoint.
+ */
+export function networkStatusOf(
+  world: DockerWorld,
+  container: Container,
+): { name: string; id?: string; exists: boolean; attached: boolean } {
+  const entry = container.config.networks[0];
+  const network = configuredNetwork(world, entry);
+  const attached =
+    network !== undefined &&
+    (container.state.status === 'running' || container.state.status === 'paused') &&
+    container.ipAddress !== '';
+  const id = entry?.id ?? network?.id;
+  return {
+    name: entry?.name ?? 'bridge',
+    ...(id !== undefined ? { id } : {}),
+    exists: network !== undefined,
+    attached,
+  };
 }
 
 /**

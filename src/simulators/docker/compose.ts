@@ -19,6 +19,7 @@ import {
 import { STDIN_NOT_A_TERMINAL, exec } from './exec';
 import type { CommandEnv, DockerCommand, Out } from './output';
 import { composeWarning } from './logrus';
+import { composeServices } from './compose-project';
 import type { Container } from './types';
 
 // --- Shared ---
@@ -319,6 +320,12 @@ export function normalizeService(service: YamlMap, projectDir: string): YamlMap 
       case 'mem_limit':
         out[key] = bytes(String(value));
         break;
+      case 'networks':
+        // `- default` and `default:` are the same: a map of network keys (null: no options).
+        out[key] = Array.isArray(value)
+          ? Object.fromEntries(value.map((n) => [String(n), null]))
+          : asMap(value);
+        break;
       case 'logging': {
         // Options are strings, printed in key order (`max-file: "3"`, `max-size: 10m`).
         const logging = asMap(value);
@@ -410,7 +417,8 @@ const BARE = new Set(['true', 'false']);
 function yamlScalar(value: string | number | null, key?: string): string {
   if (value === null) return 'null';
   if (typeof value === 'number') return String(value);
-  if (BARE.has(value) && (key === 'required' || key === 'create_host_path')) return value;
+  if (BARE.has(value) && (key === 'required' || key === 'create_host_path' || key === 'external'))
+    return value;
   const needsQuotes =
     value === '' ||
     /^(true|false|yes|no|on|off|y|n|null|~)$/i.test(value) ||
@@ -523,8 +531,21 @@ export function composeConfig(options: ComposeOptions): DockerCommand {
           .sort(([a], [b]) => (a < b ? -1 : 1))
           .map(([name, s]) => [name, normalizeService(asMap(s), dir)]),
       ),
-      networks: { default: { name: `${project}_default` } },
     };
+    // The networks the services use, by key, with the name the daemon knows them by (`name:` as
+    // the file gives it, or `<project>_<key>`).
+    const declared = composeServices(project, file.content, vars, dir);
+    if (declared.networkError !== undefined) {
+      out.err(declared.networkError);
+      return 1;
+    }
+    if (declared.networks.length) {
+      model.networks = Object.fromEntries(
+        [...declared.networks]
+          .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
+          .map((n) => [n.key, { name: n.name, ...(n.external ? { external: 'true' } : {}) }]),
+      );
+    }
     if (Object.keys(volumes).length) {
       model.volumes = Object.fromEntries(
         Object.keys(volumes).map((v) => [v, { name: `${project}_${v}` }]),

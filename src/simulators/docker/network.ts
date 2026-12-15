@@ -6,6 +6,7 @@ import { groupHelp } from './help';
 import { simulatorMessage } from '../shell';
 import { flagBool, flagValue, type CommandSpec } from './args';
 import { argsError, inspectCommand, parseOrFail, renderFormat } from './commands';
+import { removeNetwork } from './daemon';
 import { shortId } from './format';
 import {
   activeEndpointsError,
@@ -103,8 +104,9 @@ const rm: DockerCommand = (args, _env, out) => {
       failed = true;
       continue;
     }
-    out.world = { ...out.world, networks: out.world.networks.filter((n) => n.id !== network.id) };
-    out.events.push({ type: 'network.removed', name: network.name });
+    const removed = removeNetwork(out.world, network);
+    out.world = removed.world;
+    out.events.push(...removed.events);
     out.out(`${ref}\n`);
   }
   if (failed) {
