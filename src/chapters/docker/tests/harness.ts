@@ -877,7 +877,7 @@ export const EXPECTED7: Record<string, Action[]> = {
   'M7.challenge': [
     'docker rm -f lumen-recos-1',
     'docker compose up -d',
-    { wait: 65_000 },
+    { wait: 75_000 },
     'docker ps -a',
     'docker compose up -d --force-recreate migrations',
     { wait: 5_000 },

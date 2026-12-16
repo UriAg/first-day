@@ -20,7 +20,7 @@ import {
 } from '../../../simulators/docker';
 import { normalizePath } from '../../../simulators/shell';
 import { LUMEN } from '../../../companies/lumen';
-import { caro, lucia, nico, teamMission, type LumenEvent } from '../events';
+import { caro, inTeam, lucia, nico, teamMission, type LumenEvent } from '../events';
 import { MANUAL } from '../manual';
 import { API_DIR } from '../world/clone';
 import { act8World } from '../world/act8';
@@ -451,8 +451,10 @@ const permissionDenied: LumenReaction = {
     !/\bsudo\b/.test(e.line) &&
     /'[^']*\blib\/(docker|containerd)\b[^']*': Permission denied/.test(printed(e)),
   say: [
-    lucia(
-      'Ahí está la pista: `/var/lib/docker` es de root, así que `du` no pudo entrar y lo contó como si estuviera vacío. Lo que no estás viendo está ahí adentro. Para eso tenés `sudo` desde ayer.',
+    inTeam(
+      lucia(
+        'Ahí está la pista: `/var/lib/docker` es de root, así que `du` no pudo entrar y lo contó como si estuviera vacío. Lo que no estás viendo está ahí adentro. Para eso tenés `sudo` desde ayer.',
+      ),
     ),
   ],
 };
@@ -487,8 +489,10 @@ const theGap: LumenReaction = {
   holds: (ctx) =>
     ctx.mission === M81 && !measuredApiLog(ctx) && sawDiskFull(ctx) && sawSystemDf(ctx),
   say: [
-    lucia(
-      'Ojo con eso: Docker dice que usa unos pocos GB, y el disco de 20 está lleno. ¿Qué ocupa el resto? `du` te dice cuánto pesa cada carpeta. Yo empezaría por donde Docker guarda todo: `/var/lib/docker`.',
+    inTeam(
+      lucia(
+        'Ojo con eso: Docker dice que usa unos pocos GB, y el disco de 20 está lleno. ¿Qué ocupa el resto? `du` te dice cuánto pesa cada carpeta. Yo empezaría por donde Docker guarda todo: `/var/lib/docker`.',
+      ),
     ),
   ],
 };
