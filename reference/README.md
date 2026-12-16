@@ -162,5 +162,10 @@ lumen_default` and `up` exits 1, again with everything stopped (`act7-net-14`, `
   names, exit 0 (`-82` to `-84`).
 - Files 01 to 60 come from one run of the script (61 to 65 from a second run of its last scenario); races (which start fails first, the order of
   interleaved lines) differ between runs.
-- nginx's error-log line for an unresolvable `api` was not captured (`wget` from inside `lumen-web`
-  was refused on port 80; `act7-net-17`, `-18`).
+- nginx's answer when `web` cannot resolve `api` is in `capture-act7-nginx.sh` and
+  `outputs/act7-nginx-*.txt`, with the reference config (`web/default.conf`): a 502 of 157 bytes
+  and, on stderr just before its access line, the error line
+  `[error] <pid>#<pid>: *<n> api could not be resolved (3: Host not found), client: …, server: , request: "GET /api/… HTTP/1.1", host: "…"`.
+  It happens after the usual deploy (web left on `lumen_default`), keeps happening after the next
+  plain `up` (the moved API has no names, `-05`) and in state C (`-06`, `-07`). The earlier
+  stand-in of `act7-net-17` refused port 80; its cause was not looked into.
