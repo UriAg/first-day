@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { createEngine, startAct } from '../../../engine';
-import { diskStatus, freeBytes } from '../../../simulators/docker';
+import { diskStatus, freeBytes, networkStatusOf } from '../../../simulators/docker';
 import { hostFileBytes } from '../../../simulators/docker/disk';
 import { createFS } from '../../../simulators/shell';
 import { machineOf } from '../../../simulators/ssh';
@@ -96,6 +96,40 @@ describe('Act 8 snapshot', () => {
     expect(rotationEverywhere(w)).toBe(false);
   });
 
+  it('D211: prod on its network `lumen`, recreated Monday 10:15; staging keeps lumen_default', () => {
+    const w = act8World();
+    expect(w.networks.map((n) => n.name)).not.toContain('lumen_default');
+    const lumen = w.networks.find((n) => n.name === 'lumen');
+    expect(lumen?.labels).toMatchObject({
+      'com.docker.compose.project': 'lumen',
+      'com.docker.compose.network': 'default',
+    });
+    expect(lumen?.labels['com.docker.compose.config-hash']).toMatch(/^[0-9a-f]{64}$/);
+    for (const c of w.containers) {
+      expect(networkStatusOf(w, c).name, c.name).toBe('lumen');
+    }
+    const created = (name: string) =>
+      new Date(w.containers.find((c) => c.name === name)?.created ?? 0).toISOString().slice(0, 16);
+    for (const name of ['lumen-db', 'lumen-redis', 'lumen-recos', 'lumen-worker', 'lumen-web']) {
+      expect(created(name), name).toBe('2025-12-15T10:15');
+    }
+    expect(created('lumen-migrations')).toBe('2025-12-15T10:17');
+    const play = playAll(startAct8(), [
+      'ssh prod-01',
+      'docker ps -a',
+      'cat /srv/lumen/compose.yaml',
+    ]);
+    expect(play.output).toContain('networks:\n  default:\n    name: lumen\n');
+    const ps = playAll(startAct8(), ['ssh prod-01', 'docker ps -a']).output;
+    for (const name of ['lumen-db', 'lumen-redis', 'lumen-recos', 'lumen-worker', 'lumen-web']) {
+      expect(ps, name).toMatch(new RegExp(`Up 47 hours .*${name}\\n`));
+    }
+    expect(ps).toMatch(/Up 23 hours \(healthy\) .* lumen-api\n/);
+    expect(ps).toMatch(/Exited \(0\) 23 hours ago .* lumen-migrations\n/);
+    const staging = machineOf(startAct8().ws, STAGING)?.world;
+    expect(staging?.networks.map((n) => n.name)).toContain('lumen_default');
+  });
+
   it('Nico’s v2.2 build did not make it; the keep set and the leftovers are there', () => {
     const w = act8World();
     const all = w.images.flatMap((i) => i.tags);
@@ -162,7 +196,7 @@ describe('M8.1 — ¿Qué llenó el disco?', () => {
   it('the question waits for the API’s log measured: df and system df are not enough', () => {
     let play = playAll(startAct8(), ['ssh prod-01', 'df -h', 'docker system df']);
     expect(options(play)).toEqual([]);
-    expect(pending(play)?.disabledText).toContain('`docker system df` no cuenta');
+    expect(pending(play)?.disabledText).toContain('sepas qué está ocupando el disco');
     play = playAll(play, ['sudo du -h -d 1 /var/lib/docker/containers']);
     expect(options(play)).toContain('api-log');
   });
@@ -200,7 +234,31 @@ describe('M8.1 — ¿Qué llenó el disco?', () => {
 
   it('reaction: du without sudo is Permission denied, and Lucía points at sudo', () => {
     const { said } = after(startAct8(), ['ssh prod-01', 'du -sh /var/lib/docker/containers']);
-    expect(said).toContain('Eso es de root. Desde ayer tenés `sudo` en prod-01.');
+    expect(said.some((l) => l.startsWith('Ahí está la pista: `/var/lib/docker` es de root'))).toBe(
+      true,
+    );
+  });
+
+  it('reaction: a plain du -h from / (relative paths) also gets the root hint (D212)', () => {
+    const { said } = after(startAct8(), ['ssh prod-01', 'cd /', 'du -h']);
+    expect(said.some((l) => l.startsWith('Ahí está la pista: `/var/lib/docker` es de root'))).toBe(
+      true,
+    );
+  });
+
+  it('reaction: disk full and docker system df small pose the gap as a doubt (D212)', () => {
+    const gap = (l: string) => l.startsWith('Ojo con eso: Docker dice que usa unos pocos GB');
+    const onlyOne = after(startAct8(), ['ssh prod-01', 'docker system df']);
+    expect(onlyOne.said.some(gap)).toBe(false);
+    const both = after(startAct8(), ['ssh prod-01', 'df -h', 'docker system df']);
+    expect(both.said.some(gap)).toBe(true);
+    const measuredFirst = after(startAct8(), [
+      'ssh prod-01',
+      'sudo du -h -d 1 /var/lib/docker/containers',
+      'df -h',
+      'docker system df',
+    ]);
+    expect(measuredFirst.said.some(gap)).toBe(false);
   });
 
   it('reaction: the glob expanded before sudo reaches du as an asterisk', () => {
@@ -410,7 +468,7 @@ describe('M8.3 — Lugar, pero no a cualquier precio', () => {
       'docker rmi mysql:8.0',
       'docker stop lumen-db',
       'docker rm -f lumen-redis',
-      'docker network rm lumen_default',
+      'docker network rm lumen',
       'docker compose stop db',
     ]) {
       expect(playAll(atM83(), [line]).output).toBe(STOPPED);
@@ -525,6 +583,12 @@ describe('The Playground after Act 8', () => {
     expect(playgroundMilestone(dockerChapter, { ...at(actIndex('act8')), actDone: true })).toBe(8);
     expect(playAt8()).toBe(dockerPlayground8);
     expect(dockerPlayground8.id).toBe(PLAYGROUND8_ID);
+  });
+
+  it('D211: the ideas strip names prod’s network `lumen`, and staging’s lumen_default', () => {
+    expect(dockerPlayground8.notices).toContain(
+      'Ideas para probar: `docker compose down` y `up -d` en staging: ¿qué pasa con el volumen de redis? · `docker run --rm alpine nslookup db` en prod-01, con y sin `--network lumen` (en staging, la red es `lumen_default`) · un backup de staging y `down -v` · `docker system df -v`',
+    );
   });
 
   it('Wednesday 10:00: rotation everywhere, the v2.2 built, the disk at about 45%', () => {

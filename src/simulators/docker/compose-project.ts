@@ -21,6 +21,7 @@ import { resolveCompose, type ComposeOptions } from './commands';
 import { hexId } from './format';
 import type { CommandEnv, Out } from './output';
 import { composeWarning } from './logrus';
+import { simulatorMessage } from '../shell';
 import type { Container, DockerWorld, Healthcheck, Mount, Network, PortBinding } from './types';
 import { findImage } from './world';
 
@@ -38,6 +39,19 @@ export interface ServiceModel {
   hash: string;
   dependsOn: string[];
   containerName: string;
+  /** The key of the project network it attaches to (`default` unless it says otherwise). */
+  network: string;
+}
+
+/**
+ * A network of the project, as Compose models it: its key in the file (`default`) and the name
+ * the daemon knows it by. Compose names it `<project>_<key>` unless the file gives a `name:`,
+ * which is used as is (no prefix); an `external` one is never created or removed by Compose.
+ */
+export interface ProjectNetwork {
+  key: string;
+  name: string;
+  external: boolean;
 }
 
 export interface ComposeProject {
@@ -47,6 +61,78 @@ export interface ComposeProject {
   /** In the file's order. */
   services: ServiceModel[];
   volumes: string[];
+  /** The networks the services use, in the order they are first used. */
+  networks: ProjectNetwork[];
+}
+
+/** Top-level network keys this simulator models; anything else answers honestly. */
+const NETWORK_KEYS = ['name', 'external'];
+
+const isTrue = (value: Yaml | undefined): boolean =>
+  typeof value === 'string' && /^(true|yes|on)$/i.test(value);
+
+/**
+ * The project's networks that `services` use, or why the file cannot be modelled: Compose's error
+ * for a service that names a network the file does not declare, or the simulator's honest
+ * message for what it does not model (network options, a service on several networks).
+ */
+export function projectNetworks(
+  project: string,
+  raw: YamlMap,
+  services: ServiceModel[],
+): { ok: true; networks: ProjectNetwork[] } | { ok: false; error: string } {
+  const declared = asMap(raw.networks);
+  const networks: ProjectNetwork[] = [];
+  for (const s of services) {
+    const keys = Object.keys(asMap(s.config.networks));
+    if (keys.length > 1) {
+      return {
+        ok: false,
+        error: simulatorMessage(
+          `el servicio ${s.name} está en más de una red: eso todavía no está disponible en este escenario`,
+        ),
+      };
+    }
+    if (Object.values(asMap(s.config.networks)).some((v) => v !== null)) {
+      return {
+        ok: false,
+        error: simulatorMessage(
+          `las opciones de red del servicio ${s.name} (aliases, ipv4_address…) todavía no están disponibles en este escenario`,
+        ),
+      };
+    }
+    const key = s.network;
+    if (networks.some((n) => n.key === key)) continue;
+    if (key !== 'default' && !(key in declared)) {
+      // compose-go's validation. TODO(reference): capture it on Compose 5.8.
+      return {
+        ok: false,
+        error: `service "${s.name}" refers to undefined network ${key}: invalid compose project\n`,
+      };
+    }
+    const config = asMap(declared[key]);
+    const unsupported = Object.keys(config).filter((k) => !NETWORK_KEYS.includes(k));
+    if (
+      unsupported.length ||
+      (config.external !== undefined && typeof config.external !== 'string')
+    ) {
+      return {
+        ok: false,
+        error: simulatorMessage(
+          `la opción ${unsupported[0] ?? 'external'} de la red ${key} todavía no está disponible en este escenario: acá una red solo puede tener name: y external: true`,
+        ),
+      };
+    }
+    const external = isTrue(config.external);
+    const name =
+      typeof config.name === 'string' && config.name !== ''
+        ? config.name
+        : external
+          ? key
+          : `${project}_${key}`;
+    networks.push({ key, name, external });
+  }
+  return { ok: true, networks };
 }
 
 /** Keys that do not change the container, so Compose leaves them out of the hash. */
@@ -74,16 +160,36 @@ export function composeServices(
   vars: Record<string, string>,
   dir: string,
   missing = new Set<string>(),
-): { services: ServiceModel[]; volumes: string[] } {
+): {
+  services: ServiceModel[];
+  volumes: string[];
+  networks: ProjectNetwork[];
+  /** Why the networks cannot be modelled (see `projectNetworks`); then `networks` is empty. */
+  networkError?: string;
+} {
   const raw = asMap(interpolateAll(parseYaml(content), vars, missing));
   const services = Object.entries(asMap(raw.services)).map(([name, value]) => {
     const config = normalizeService(asMap(value), dir);
     const deps = Object.keys(asMap(config.depends_on));
     const containerName =
       typeof config.container_name === 'string' ? config.container_name : `${project}-${name}-1`;
-    return { name, config, hash: serviceConfigHash(config), dependsOn: deps, containerName };
+    const network = Object.keys(asMap(config.networks))[0] ?? 'default';
+    return {
+      name,
+      config,
+      hash: serviceConfigHash(config),
+      dependsOn: deps,
+      containerName,
+      network,
+    };
   });
-  return { services, volumes: Object.keys(asMap(raw.volumes)) };
+  const networks = projectNetworks(project, raw, services);
+  return {
+    services,
+    volumes: Object.keys(asMap(raw.volumes)),
+    networks: networks.ok ? networks.networks : [],
+    ...(networks.ok ? {} : { networkError: networks.error }),
+  };
 }
 
 /**
@@ -102,7 +208,7 @@ export function loadProject(
     return undefined;
   }
   const missing = new Set<string>();
-  const { services, volumes } = composeServices(
+  const { services, volumes, networks, networkError } = composeServices(
     resolved.project,
     resolved.file.content,
     projectVars(env, resolved.dir, options.envFiles),
@@ -111,7 +217,18 @@ export function loadProject(
   );
   for (const name of missing)
     composeWarning(env, out, `The "${name}" variable is not set. Defaulting to a blank string.`);
-  return { name: resolved.project, dir: resolved.dir, file: resolved.file.path, services, volumes };
+  if (networkError !== undefined) {
+    out.err(networkError);
+    return undefined;
+  }
+  return {
+    name: resolved.project,
+    dir: resolved.dir,
+    file: resolved.file.path,
+    services,
+    volumes,
+    networks,
+  };
 }
 
 /** Services in dependency order (dependencies first), keeping the file's order otherwise. */
@@ -301,7 +418,12 @@ export function containerSpec(
       memoryLimit: typeof config.mem_limit === 'string' ? Number(config.mem_limit) || 0 : 0,
       ...(healthcheck ? { healthcheck } : {}),
       networks: [
-        { name: `${project.name}_default`, aliases: [service.containerName, service.name] },
+        {
+          name:
+            project.networks.find((n) => n.key === service.network)?.name ??
+            `${project.name}_${service.network}`,
+          aliases: [service.containerName, service.name],
+        },
       ],
       ...(logConfig ? { logConfig } : {}),
     },
@@ -310,20 +432,38 @@ export function containerSpec(
   return { ok: true, spec };
 }
 
-/** The project's default network, as Compose creates it (next free 172.x.0.0/16). */
-export function projectNetwork(world: DockerWorld, project: string): Network {
+/**
+ * The configuration hash Compose stamps on a network it creates (`com.docker.compose.config-hash`):
+ * a digest of the network's configuration (here, its name: the only option modelled). The key and
+ * the project are not part of it, so two projects that declare the same name compute the same
+ * hash (Compose v5.0.0, `NetworkHash`; see docs/architecture/simplifications.md for the digest).
+ */
+export const networkConfigHash = (name: string): string =>
+  hexId(`compose-network-hash/${JSON.stringify({ name })}`);
+
+/**
+ * A network as Compose creates it for a project (`up`): a bridge on the next free 172.x.0.0/16
+ * (the daemon's default pools), with Compose's labels (Compose v5.0.0, `prepareNetworks` and
+ * `resolveOrCreateNetwork`).
+ */
+export function projectNetwork(
+  world: DockerWorld,
+  project: string,
+  network: ProjectNetwork = { key: 'default', name: `${project}_default`, external: false },
+): Network {
   const used = new Set([DEFAULT_BRIDGE, ...world.networks].map((n) => n.subnet));
   let second = 18;
   while (used.has(`172.${second}.0.0/16`) && second < 31) second++;
   return {
-    id: hexId(`network/${project}_default/${world.now}`),
-    name: `${project}_default`,
+    id: hexId(`network/${network.name}/${world.now}`),
+    name: network.name,
     driver: 'bridge',
     created: world.now,
     subnet: `172.${second}.0.0/16`,
     gateway: `172.${second}.0.1`,
     labels: {
-      'com.docker.compose.network': 'default',
+      'com.docker.compose.config-hash': networkConfigHash(network.name),
+      'com.docker.compose.network': network.key,
       'com.docker.compose.project': project,
       'com.docker.compose.version': COMPOSE_VERSION,
     },

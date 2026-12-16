@@ -5,6 +5,8 @@
  * The rules that make the chapters work live here, not in the commands:
  * - `config` is fixed at creation: starting again never reads anything new.
  * - A starting container gets the lowest free address of its network; exiting frees it.
+ * - A container's network is the one it was created on (by ID): a removed network cannot be
+ *   replaced under it, so the container cannot start until it is recreated.
  * - A manual start resets `RestartCount` (and the restart manager) and the health goes back to
  *   `starting`.
  * - A published port that another running container holds fails the start: the container stays
@@ -30,7 +32,16 @@ import {
 } from './kernel';
 import { closeLog, openLog } from './logs';
 import { MYSQL_INITDB, mysqlEntrypoint, mysqlStoreKey } from './mysql';
-import type { Behaviors, Container, DockerWorld, Image, Network, SimEvent } from './types';
+import { configuredNetwork } from './network-model';
+import type {
+  Behaviors,
+  Container,
+  ContainerConfig,
+  DockerWorld,
+  Image,
+  Network,
+  SimEvent,
+} from './types';
 import { anonymousVolumesOf, dropVolumes, provisionVolumes } from './volumes';
 import { imageOf } from './world';
 
@@ -99,6 +110,23 @@ export function lowestFreeIp(world: DockerWorld, networkName: string, except?: s
   return '';
 }
 
+/**
+ * The configuration with the ID of each network it names. The daemon holds that ID all along;
+ * the simulator writes it down only when it matters, when the network is removed (see
+ * `removeNetwork`): until then the name finds the same network. An ID already recorded is kept.
+ */
+export function withNetworkIds(world: DockerWorld, config: ContainerConfig): ContainerConfig {
+  if (config.networks.every((n) => n.id !== undefined)) return config;
+  return {
+    ...config,
+    networks: config.networks.map((n) => {
+      if (n.id !== undefined) return n;
+      const found = configuredNetwork(world, n);
+      return found ? { ...n, id: found.id } : n;
+    }),
+  };
+}
+
 /** The behavior an image's app has for this command (see `Image.apps`). */
 export function behaviorFor(image: Image | undefined, cmd: string[]): string | undefined {
   const app = image?.apps?.find(
@@ -157,11 +185,28 @@ export function startContainer(
   if (HOLDS_NETWORK.has(container.state.status)) return { ok: true, world, events: [] };
   if (container.state.status === 'restarting' && manual) return { ok: true, world, events: [] };
 
-  // Its network was removed while it was stopped (`docker network rm` only refuses endpoints).
-  // TODO(reference): capture `docker start` of a container whose network was removed.
-  const wanted = container.config.networks[0]?.name ?? 'bridge';
-  if (!networkOf(world, wanted) && !['host', 'none'].includes(wanted)) {
-    return { ok: false, error: `network ${wanted} not found`, world, events: [] };
+  // The daemon looks its network up by the ID it recorded: if that network was removed while
+  // the container was stopped (`docker network rm` only refuses active endpoints), it cannot
+  // start, whatever networks exist now. Only a new container (Compose's recreation) fixes it.
+  // TODO(reference): C7-18, capture `docker start` of a container whose network was removed.
+  const entry = container.config.networks[0];
+  const attached = configuredNetwork(world, entry);
+  if (!attached) {
+    const missing = entry?.id ?? entry?.name ?? 'bridge';
+    return {
+      ok: false,
+      error: `failed to set up container networking: network ${missing} not found`,
+      world,
+      events: [
+        {
+          type: 'network.missing',
+          id,
+          name: container.name,
+          network: entry?.name ?? 'bridge',
+          networkId: missing,
+        },
+      ],
+    };
   }
 
   for (const binding of container.config.ports) {
@@ -188,7 +233,7 @@ export function startContainer(
   }
 
   const now = world.now;
-  const network = container.config.networks[0]?.name ?? 'bridge';
+  const network = attached.name;
   // A host with a kernel model hands out its PIDs in order; otherwise a stable stand-in.
   const allocated = world.kernel ? allocateStart(world.kernel, now) : undefined;
   const base = allocated ? { ...world, kernel: allocated.kernel } : world;
@@ -502,5 +547,26 @@ export function newContainer(
     },
     logs: [],
     ipAddress: '',
+  };
+}
+
+/**
+ * The daemon removes a network (`docker network rm`, Compose's `down`); the caller checked it has
+ * no active endpoints. Stopped containers configured on it keep it in their configuration by its
+ * ID (written down now, see `withNetworkIds`): they cannot start again until they are recreated,
+ * even if another network with the same name appears.
+ */
+export function removeNetwork(world: DockerWorld, network: Network): Applied {
+  return {
+    world: {
+      ...world,
+      containers: world.containers.map((c) =>
+        c.config.networks.some((n) => n.id === undefined && n.name === network.name)
+          ? { ...c, config: withNetworkIds(world, c.config) }
+          : c,
+      ),
+      networks: world.networks.filter((n) => n.id !== network.id),
+    },
+    events: [{ type: 'network.removed', name: network.name }],
   };
 }

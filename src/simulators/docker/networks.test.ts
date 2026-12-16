@@ -344,13 +344,16 @@ describe('docker network', () => {
       sharedProject(),
       'docker stop lumen-api lumen-worker lumen-db lumen-recos-1',
     );
+    const id = stopped.world.networks.find((n) => n.name === 'lumen_default')?.id ?? '';
     const r = plain(stopped, 'docker network rm lumen_default');
     expect(r.exitCode).toBe(0);
     expect(text(r)).toBe('lumen_default\n');
     expect(ofType(r, 'network.removed')).toHaveLength(1);
     const start = plain(r.machine, 'docker start lumen-db');
     expect(start.exitCode).toBe(1);
-    expect(text(start, 'stderr')).toContain('network lumen_default not found');
+    expect(text(start, 'stderr')).toBe(
+      `Error response from daemon: failed to set up container networking: network ${id} not found\nfailed to start containers: lumen-db\n`,
+    );
   });
 
   it('predefined networks cannot be removed', () => {

@@ -7,7 +7,7 @@ import { hexId, rfc3339Nano, shortId } from './format';
 import { memorySwapOf } from './memory';
 import { GoStringer, goMap, goNilFields } from './template';
 import type { Container, DockerWorld, Image, Network } from './types';
-import { endpointsOf, isPredefined } from './network-model';
+import { configuredNetwork, endpointsOf, isPredefined } from './network-model';
 import { imageOf } from './world';
 import { logConfigOf } from './logs';
 
@@ -61,7 +61,7 @@ export function inspectContainer(
   const dir = `${DOCKER_ROOT}/containers/${container.id}`;
   const networks = Object.fromEntries(
     config.networks.map((n) => {
-      const network = world.networks.find((w) => w.name === n.name);
+      const network = configuredNetwork(world, n);
       return [
         n.name,
         {
@@ -70,7 +70,7 @@ export function inspectContainer(
           Aliases: n.aliases,
           MacAddress: running ? macAddress(container.ipAddress) : '',
           DriverOpts: null,
-          NetworkID: network?.id ?? '',
+          NetworkID: n.id ?? network?.id ?? '',
           EndpointID: running ? hexId(`${container.id}/endpoint`) : '',
           Gateway: running ? (network?.gateway ?? '') : '',
           IPAddress: running ? container.ipAddress : new GoStringer('', 'invalid IP'),

@@ -86,9 +86,18 @@ export function ellipsis(text: string, max: number): string {
   return chars.slice(0, max - 1).join('') + '…';
 }
 
-/** Go's `strconv.Quote` for the plain ASCII strings commands use. */
+/**
+ * Go's `strconv.Quote` for the plain ASCII strings commands use: backslashes, quotes and the
+ * usual control characters escaped (a logrus message with a line break prints `\n`).
+ */
 export function goQuote(text: string): string {
-  return '"' + text.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
+  const escaped = text
+    .replace(/\\/g, '\\\\')
+    .replace(/"/g, '\\"')
+    .replace(/\n/g, '\\n')
+    .replace(/\r/g, '\\r')
+    .replace(/\t/g, '\\t');
+  return '"' + escaped + '"';
 }
 
 /**

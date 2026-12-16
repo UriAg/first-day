@@ -20,7 +20,7 @@ import {
 } from '../../../simulators/docker';
 import { normalizePath } from '../../../simulators/shell';
 import { LUMEN } from '../../../companies/lumen';
-import { caro, lucia, nico, teamMission, type LumenEvent } from '../events';
+import { caro, inTeam, lucia, nico, teamMission, type LumenEvent } from '../events';
 import { MANUAL } from '../manual';
 import { API_DIR } from '../world/clone';
 import { act8World } from '../world/act8';
@@ -439,15 +439,62 @@ const GUARDS: LumenGuard[] = [
 const wordsOfLine = (e: LumenEvent): string[][] =>
   e.type === 'shell.line' ? rawWords(e.line).map(withoutAssignments) : [];
 
-/** A non-`sudo` `du`, `ls` or `cat` of Docker's folders: Permission denied. */
+/**
+ * A non-`sudo` `du`, `ls` or `cat` of Docker's folders: Permission denied. The path may be
+ * relative (`du -h` from `/` prints `'./var/lib/docker'`: Uri's playtest, 2026-12-15).
+ */
 const permissionDenied: LumenReaction = {
   id: 'permission-denied',
   when: (e) =>
     e.type === 'terminal.output' &&
     e.line !== null &&
     !/\bsudo\b/.test(e.line) &&
-    /'\/var\/lib\/(docker|containerd)[^']*': Permission denied/.test(printed(e)),
-  say: [lucia('Eso es de root. Desde ayer tenés `sudo` en prod-01.')],
+    /'[^']*\blib\/(docker|containerd)\b[^']*': Permission denied/.test(printed(e)),
+  say: [
+    inTeam(
+      lucia(
+        'Ahí está la pista: `/var/lib/docker` es de root, así que `du` no pudo entrar y lo contó como si estuviera vacío. Lo que no estás viendo está ahí adentro. Para eso tenés `sudo` desde ayer.',
+      ),
+    ),
+  ],
+};
+
+/** On prod-01 in this mission: `df` showed the root filesystem (nearly) full. */
+const sawDiskFull = (ctx: LumenCtx): boolean =>
+  ctx.missionEvents.some(
+    (e) =>
+      e.type === 'terminal.output' &&
+      e.line !== null &&
+      /^\s*(sudo\s+)?df\b/.test(e.line) &&
+      /\s(9\d|100)%\s+\/\s*$/m.test(printed(e)),
+  );
+
+/** On prod-01 in this mission: `docker system df` ran. */
+const sawSystemDf = (ctx: LumenCtx): boolean =>
+  ctx.events.some(
+    (e, i) =>
+      i >= ctx.events.length - ctx.missionEvents.length &&
+      e.type === 'terminal.output' &&
+      e.line !== null &&
+      hostAt(ctx, i) === 'prod' &&
+      /\bdocker\s+system\s+df\b/.test(e.line),
+  );
+
+/**
+ * The gap, posed as a concrete doubt once the user saw both numbers: the disk full, Docker's
+ * count small (D212, Uri's playtest 2026-12-15: «nunca hice esto»).
+ */
+const theGap: LumenReaction = {
+  id: 'the-gap',
+  holds: (ctx) =>
+    ctx.mission === M81 && !measuredApiLog(ctx) && sawDiskFull(ctx) && sawSystemDf(ctx),
+  say: [
+    inTeam(
+      lucia(
+        'Ojo con eso: Docker dice que usa unos pocos GB, y el disco de 20 está lleno. ¿Qué ocupa el resto? `du` te dice cuánto pesa cada carpeta. Yo empezaría por donde Docker guarda todo: `/var/lib/docker`.',
+      ),
+    ),
+  ],
 };
 
 /** The glob before `sudo`: `du` got the asterisk as typed. */
@@ -543,7 +590,7 @@ const m81: LumenMission = {
       `${wrote(ctx, LUCIA) ? 'Uh.' : '¡Buenas! Llegaste justo: no queda disco en prod.'} Mirá qué está ocupando el disco de prod-01. Medí antes de borrar nada: borrar a ciegas es como reiniciar a ciegas.`,
     ),
     lucia(
-      'Ah, y Sistemas te dio `sudo` en prod-01: lo que es de Docker adentro del disco es de root.',
+      'Ah, y Infra te dio `sudo` en prod-01: lo que es de Docker adentro del disco es de root.',
     ),
   ],
   goal: 'Encontrá qué está ocupando el disco de prod-01.',
@@ -552,8 +599,7 @@ const m81: LumenMission = {
       id: 'm81-what',
       ask: [lucia('¿Qué llenó el disco?')],
       gate: measuredApiLog,
-      disabledText:
-        'Vas a poder responder cuando hayas medido lo que `docker system df` no cuenta.',
+      disabledText: 'Vas a poder responder cuando sepas qué está ocupando el disco.',
       options: (ctx) => {
         const usage = dockerUsage(prodWorld(ctx));
         return [
@@ -1104,6 +1150,7 @@ export const act8: Act<DockerWorld, LumenEvent> = {
     composeV1,
     exportedApiTag,
     permissionDenied,
+    theGap,
     globBeforeSudo,
     sudoDocker,
     logRemoved,

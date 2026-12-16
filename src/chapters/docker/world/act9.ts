@@ -76,11 +76,11 @@ export const PROD_RAM: Omit<HostRam, 'unreclaimable'> = {
 };
 
 /**
- * The host's PIDs (implementation data): about 383,100 on Monday 15 December at 09:36, growing
- * with the server's own activity (cron, ssh, the shims' helpers) to about 405,500 by Thursday
- * 10:00.
+ * The host's PIDs (implementation data): about 383,100 on Monday 15 December at 10:15, when Act
+ * 7's challenge recreated the database and redis (D211), growing with the server's own activity
+ * (cron, ssh, the shims' helpers) to about 405,500 by Thursday 10:00.
  */
-const PID_ANCHOR = { at: Date.UTC(2025, 11, 15, 9, 36), pid: 383_100 };
+const PID_ANCHOR = { at: Date.UTC(2025, 11, 15, 10, 15), pid: 383_100 };
 export const PID_RATE = (405_500 - 383_100) / ((at(18, 10, 0) - PID_ANCHOR.at) / 1000);
 export const prodPidAt = (t: number): number =>
   Math.max(2_000, Math.round(PID_ANCHOR.pid + ((t - PID_ANCHOR.at) / 1000) * PID_RATE));

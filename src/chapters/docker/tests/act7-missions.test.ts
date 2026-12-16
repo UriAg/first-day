@@ -6,6 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { goalOf, requestHint, shownHints } from '../../../engine';
+import { networkStatusOf } from '../../../simulators/docker';
 import { machineOf } from '../../../simulators/ssh';
 import { CHALLENGE7, M71, M72, M73, WIKI7 } from '../acts/act7';
 import { STAGING, lumenView } from '../acts/servers';
@@ -17,6 +18,7 @@ import { wikiEditLine, wikiEditsFor, wikiSource } from '../wiki';
 import {
   EXPECTED7,
   ROLLBACK7,
+  linesSince,
   missionId,
   pending,
   playAll,
@@ -28,6 +30,7 @@ import {
 } from './harness';
 
 const STOPPED = 'simulador: Nico te frenó antes de que corriera: no se ejecutó.\n';
+const LUCIA_STOPPED = 'simulador: Lucía te frenó antes de que corriera: no se ejecutó.\n';
 
 function after(play: Play, actions: Action[]): { play: Play; said: string[] } {
   const since = play.state.transcript.length;
@@ -573,20 +576,6 @@ describe('M7.3 — ¿Quién enchufó recos a prod?', () => {
     expect(options(container.play)).toContain('same-project');
   });
 
-  it('the challenge: a wrong answer to Nico gets Lucía’s reply in «Devs», not in private', () => {
-    const play = playAll(reach7(CHALLENGE7), [
-      ...(EXPECTED7[CHALLENGE7] ?? []).filter(
-        (a) => typeof a === 'string' || !('answer' in a) || a.answer[0] !== 'ch7-nico',
-      ),
-      { answer: ['ch7-nico', 'everywhere'] },
-    ]);
-    const reply = play.state.transcript.findLast(
-      (e) =>
-        e.kind === 'message' && e.text === 'Solo adentro de cada red. Tu recos va a estar en otra.',
-    );
-    expect(reply).toMatchObject({ to: 'plataforma' });
-  });
-
   it('one reaction in between: the question is not asked twice when it opens (Uri, 2026-12-15)', () => {
     const { play, said } = after(reach7(M73), [
       'docker inspect lumen-recos:dev',
@@ -628,11 +617,52 @@ describe('M7.3 — ¿Quién enchufó recos a prod?', () => {
     expect(options(play)).toContain('same-project');
   });
 
-  it('after the answer: name: lumen on top of prod’s file, and Nico’s commit on the remote', () => {
+  it('after the answer: name: lumen on top, the network block at the end, Nico’s commit', () => {
     const play = playAll(reach7(M73), EXPECTED7[M73] ?? []);
-    expect(file(play, '/srv/lumen/compose.yaml').startsWith('name: lumen\n\n')).toBe(true);
+    const compose = file(play, '/srv/lumen/compose.yaml');
+    expect(compose.startsWith('name: lumen\n\n')).toBe(true);
+    expect(compose.endsWith('\nnetworks:\n  default:\n    name: lumen\n')).toBe(true);
+    // The file still parses: Compose names the default network `lumen` from now on.
+    expect(playAll(play, ['docker compose config --services']).exitCode).toBe(0);
     const pulled = playAll(play, ['cd /srv/build/lumen', 'git pull', 'head -1 compose.yaml']);
     expect(pulled.output).toBe('name: lumen-dev\n');
+  });
+
+  it('D211: Nico’s push, then Lucía’s two network lines, the first with the block quoted', () => {
+    const { said } = after(reach7(M73), [
+      'docker inspect lumen-recos-1',
+      { answer: ['m73-why', 'same-project'] },
+    ]);
+    const listo = said.indexOf('Listo, ya subí el mío con `name: lumen-dev`.');
+    expect(listo).toBeGreaterThanOrEqual(0);
+    expect(said[listo + 1]).toBe(
+      'Y yo le agregué dos cosas al nuestro. Arriba de todo, `name: lumen`: el nombre del proyecto, que sin eso sale de la carpeta (lo que nos pasó). Y al final, esto:\n> networks:\n>   default:\n>     name: lumen',
+    );
+    expect(said[listo + 2]).toBe(
+      'La red que Compose crea sola se llama `<proyecto>_default`: por eso la nuestra era `lumen_default`. Con esto se llama `lumen`, a secas, y todos los servicios se enchufan ahí sin tocar nada más. Se aplica cuando se recrean los contenedores.',
+    );
+  });
+
+  it('the challenge opens on the next command after the answer, not with it', () => {
+    let play = playAll(reach7(M73), [
+      'docker inspect lumen-recos-1',
+      { answer: ['m73-why', 'same-project'] },
+    ]);
+    expect(missionId(play)).toBe(M73);
+    play = playAll(play, ['docker ps']);
+    expect(completed(play, M73)).toBe(true);
+    expect(missionId(play)).toBe(CHALLENGE7);
+  });
+
+  it('…or 45 s after it, if the user runs nothing', () => {
+    let play = playAll(reach7(M73), [
+      'docker inspect lumen-recos-1',
+      { answer: ['m73-why', 'same-project'] },
+      { wait: 40_000 },
+    ]);
+    expect(missionId(play)).toBe(M73);
+    play = playAll(play, [{ wait: 6_000 }]);
+    expect(missionId(play)).toBe(CHALLENGE7);
   });
 
   it('guard 6: the evidence stays until the question (rm of the stray, down from the repo)', () => {
@@ -675,6 +705,28 @@ describe('M7.3 — ¿Quién enchufó recos a prod?', () => {
 });
 
 describe('Act 7 challenge — Recos, ahora sí', () => {
+  const SPLIT =
+    'La tienda no carga productos: la web quedó en la red vieja y la API ya está en `lumen`. Desde la web, `api` no existe. El deploy de siempre pasa solo lo que nombra y lo que eso necesita, y la web no entra.';
+  const MIGRATIONS_LEFT =
+    '`migrations` quedó en la red vieja: Compose pasa solo los que están corriendo, y a uno parado lo arranca donde estaba. Ahí `db` no existe, así que no pudo migrar. Ese recrealo vos: `up` tiene una opción que recrea aunque nada haya cambiado.';
+  const STORE_DOWN = '¿Pasa algo con la tienda? Me escriben clientes que no les carga 😬';
+  const PRODUCT_ERROR = 'Ya carga, pero cuando entrás a un producto sale un error 😬';
+  const CLOSING =
+    'Ahora sí 👌 v2.1 con recomendaciones, prod en su red, y cada proyecto en lo suyo.';
+  const NO_NAMES =
+    'Y bien que fue sin nombres: el deploy de siempre pasa solo `api`, `worker` y lo que necesitan; la web se habría quedado en `lumen_default`, sin ver a la API.';
+
+  /** The network a container is configured on, and whether it is an endpoint of it now. */
+  const net = (play: Play, name: string) => {
+    const c = container(play, name);
+    return c ? networkStatusOf(world(play), c) : undefined;
+  };
+  const networks = (play: Play) => world(play).networks.map((n) => n.name);
+
+  /** After the plain deploy: everything running moved, `migrations` started on the old network. */
+  const deployed = () =>
+    playAll(reach7(CHALLENGE7), ['docker rm -f lumen-recos-1', 'docker compose up -d']);
+
   it('Lucía’s edits at the trigger: recos in compose.yaml, RECOS_URL by name, the tag', () => {
     const play = reach7(CHALLENGE7);
     const compose = file(play, '/srv/lumen/compose.yaml');
@@ -683,58 +735,302 @@ describe('Act 7 challenge — Recos, ahora sí', () => {
     expect(compose).toContain(
       '  recos:\n    image: lumen-recos:7b3e5a0\n    container_name: lumen-recos\n',
     );
+    expect(compose.endsWith('\nnetworks:\n  default:\n    name: lumen\n')).toBe(true);
     expect(file(play, '/srv/lumen/.env')).toMatch(/^API_TAG=7b3e5a0$/m);
     const config = playAll(play, ['docker compose config --services']).output;
     expect(config).toContain('recos');
   });
 
-  it('the trigger and the guide text say to check the recommendations in the store', () => {
-    const start = reach7(CHALLENGE7);
-    expect(saidSince(start, 0)).toContain(
-      'Deployá la v2.1 vos. Sin `down`, y que no quede nada de la prueba de Nico enchufado a prod. Después mirá en la tienda que salgan las recomendaciones.',
+  it('the trigger: four lines in «Devs», the heads-up to Caro in «Tickets», the guide text', () => {
+    const before = playAll(reach7(M73), EXPECTED7[M73]?.slice(0, -1) ?? []);
+    const since = before.state.transcript.length;
+    const start = playAll(before, ['docker ps']);
+    const lines = linesSince(start, since);
+    expect(lines.map((l) => [l.from, l.to])).toEqual([
+      ['lucia', 'plataforma'],
+      ['lucia', 'plataforma'],
+      ['lucia', 'plataforma'],
+      ['lucia', 'tickets'],
+      ['caro', 'tickets'],
+    ]);
+    expect(lines[0]?.text).toBe(
+      '¡Ya llegué! 🙂 Agregué recos a nuestro `compose.yaml`, con su `container_name`, y arreglé `RECOS_URL`; el `.env` dice `7b3e5a0`. Deployá la v2.1 vos: sin `down`, y que no quede nada de la prueba de Nico enchufado a prod. Después mirá en la tienda que salgan las recomendaciones.',
     );
+    expect(lines[1]?.text.startsWith('Ojo con una cosa: como la red cambió de nombre')).toBe(true);
+    expect(lines[2]?.text.startsWith('Lo normal sería recrear la base de noche')).toBe(true);
+    expect(lines[3]?.text).toBe(
+      'Caro, en un rato la tienda se va a cortar medio minuto: es a propósito, por lo de recos.',
+    );
+    expect(lines[4]?.text).toBe('¡Dale, gracias por avisar! 👍');
     expect(goalOf(dockerChapter, start.state, lumenView(start.ws))).toBe(
-      'Deployá la v2.1 con recos y fijate en la tienda que se vean las recomendaciones. Sin `down`, y sin nada ajeno enchufado.',
+      'Deployá la v2.1 con recos y fijate en la tienda que se vean las recomendaciones. Sin `down`, con todo prod en la red nueva, y sin nada ajeno enchufado: ni el contenedor de Nico ni la red vieja.',
     );
   });
 
-  it('expected path, without hints: rm the stray, deploy, a product page, both answers', () => {
+  it('expected path, without hints: every container on `lumen`, the old network gone', () => {
     const { play, said } = after(reach7(CHALLENGE7), EXPECTED7[CHALLENGE7] ?? []);
-    // Lucía's and Nico's lines go to «Devs», Caro's to «Tickets» (D210): none to a private chat.
-    const where = (start: string) =>
-      play.state.transcript.findLast((e) => e.kind === 'message' && e.text.startsWith(start));
-    expect(where('Deployá la v2.1 vos.')).toMatchObject({ to: 'plataforma' });
-    expect(where('Una duda antes de volver a probar')).toMatchObject({ to: 'plataforma' });
-    expect(where('Me dicen de Ventas')).toMatchObject({ to: 'tickets' });
     expect(completed(play, CHALLENGE7)).toBe(true);
     expect(play.state.hints[CHALLENGE7] ?? 0).toBe(0);
-    expect(said).toContain('Ahora sí 👌 v2.1 con recomendaciones, y cada proyecto en lo suyo.');
-    expect(container(play, 'lumen-recos')?.state.status).toBe('running');
+    for (const name of [
+      'lumen-db',
+      'lumen-redis',
+      'lumen-recos',
+      'lumen-api',
+      'lumen-worker',
+      'lumen-web',
+      'lumen-migrations',
+    ]) {
+      expect(net(play, name)?.name, name).toBe('lumen');
+    }
+    expect(container(play, 'lumen-migrations')?.state).toMatchObject({
+      status: 'exited',
+      exitCode: 0,
+    });
+    expect(networks(play)).not.toContain('lumen_default');
     expect(strays(play)).toHaveLength(0);
+    // The stopped job left behind got its line; the trap never came, so the closing explains it.
+    expect(said).toContain(MIGRATIONS_LEFT);
+    expect(said).not.toContain(SPLIT);
+    expect(said).toContain(CLOSING);
+    expect(said).toContain(NO_NAMES);
+    // Lucía's and Nico's lines go to «Devs», Caro's to «Tickets» (D210): none to a private chat.
+    const where = (text: string) =>
+      play.state.transcript.findLast((e) => e.kind === 'message' && e.text.startsWith(text));
+    expect(where('Una duda antes de volver a probar')).toMatchObject({ to: 'plataforma' });
+    expect(where('Me dicen de Ventas')).toMatchObject({ to: 'tickets' });
+    expect(where('`migrations` quedó en la red vieja')).toMatchObject({ to: 'plataforma' });
   });
 
-  it('the other route: the deploy adopts the stray and recreates it as lumen-recos', () => {
-    const play = playAll(reach7(CHALLENGE7), ['docker compose up -d --wait api worker']);
-    expect(play.output).toContain('Container lumen-recos-1 Recreate');
-    expect(play.output).not.toContain('Found orphan containers');
-    const done = playAll(play, [
+  it('case 1: the plain up starts migrations on lumen_default, where db does not resolve', () => {
+    let play = deployed();
+    expect(play.exitCode).toBe(0);
+    expect(play.output).toContain('Network lumen');
+    expect(net(play, 'lumen-db')).toMatchObject({ name: 'lumen', attached: true });
+    expect(net(play, 'lumen-web')).toMatchObject({ name: 'lumen', attached: true });
+    expect(net(play, 'lumen-migrations')).toMatchObject({ name: 'lumen_default', attached: true });
+    // While it retries it is an endpoint: the old network cannot go.
+    const refused = after(play, ['docker network rm lumen_default']);
+    expect(refused.play.output).toContain('name:"lumen-migrations"');
+    expect(refused.play.exitCode).toBe(1);
+    expect(refused.said).toEqual([
+      'Todavía tiene contenedores enchufados: fijate cuáles lista. Se borra cuando quede vacía.',
+    ]);
+    play = playAll(refused.play, [{ wait: 62_000 }, 'docker logs lumen-migrations --tail 2']);
+    expect(play.output).toBe(
+      '[migrate] Waiting for database (30/30)\n[migrate] ERROR Database not reachable after 30 attempts\n',
+    );
+    expect(container(play, 'lumen-migrations')?.state).toMatchObject({
+      status: 'exited',
+      exitCode: 1,
+    });
+    // Recreated, it is born on `lumen` and runs.
+    play = playAll(play, ['docker compose up -d --force-recreate migrations', { wait: 5_000 }]);
+    expect(net(play, 'lumen-migrations')?.name).toBe('lumen');
+    expect(container(play, 'lumen-migrations')?.state.exitCode).toBe(0);
+  });
+
+  it('case 1 with --wait: it fails on exited (1) a minute later; the not-moved line answers', () => {
+    const play = playAll(reach7(CHALLENGE7), [
+      'docker rm -f lumen-recos-1',
+      'docker compose up -d --wait',
+      { wait: 80_000 },
+    ]);
+    const shown = play.state.events
+      .flatMap((e) => (e.type === 'terminal.output' ? e.chunks.map((c) => c.text) : []))
+      .join('');
+    expect(shown).toContain('container lumen-migrations exited (1)');
+    const said = saidSince(play, 0);
+    expect(said).toContain(MIGRATIONS_LEFT);
+    expect(said.some((l) => l.startsWith('Ese error es el de `migrations`'))).toBe(false);
+  });
+
+  it('Caro waits out the announced cut: no store-down or product line in the first minute', () => {
+    const { said } = after(deployed(), [{ wait: 55_000 }]);
+    expect(said).not.toContain(STORE_DOWN);
+    expect(said).not.toContain(PRODUCT_ERROR);
+  });
+
+  it('case 2: migrations created on d2f6b18 in M7.1 is recreated onto lumen by the plain up', () => {
+    const m71 = [
+      'ssh prod-01',
+      'cd /srv/lumen',
+      'API_TAG=d2f6b18 docker compose up -d',
       { wait: 40_000 },
-      { product: 117 },
+      'docker compose ps -a',
+      { answer: ['m71-web', 'down-removed'] },
+      'docker volume ls',
+      { answer: ['m71-orders', 'volume-kept'] },
+    ] satisfies Action[];
+    const start = reach7(CHALLENGE7, { [M71]: m71 });
+    const play = playAll(start, ['docker rm -f lumen-recos-1', 'docker compose up -d']);
+    expect(play.output).toMatch(/Container lumen-migrations +Recreate/);
+    expect(net(play, 'lumen-migrations')?.name).toBe('lumen');
+    // `--wait` on a plain up waits for the job too, and fails on its exit 0 (act4-43).
+    const waited = after(start, [
+      'docker rm -f lumen-recos-1',
+      'docker compose up -d --wait',
+      { wait: 30_000 },
+    ]);
+    const shown = waited.play.state.events
+      .flatMap((e) => (e.type === 'terminal.output' ? e.chunks.map((c) => c.text) : []))
+      .join('');
+    expect(shown).toContain('container lumen-migrations exited (0)');
+    expect(waited.said).toContain(
+      'Ese error es el de `migrations`, que termina y sale: con `--wait` sin nombres pasa siempre. Lo demás quedó bien.',
+    );
+    const done = playAll(waited.play, [
+      { wait: 30_000 },
+      'docker network rm lumen_default',
+      { product: 1042 },
       { answer: ['ch7-caro', 'seen'] },
-      'docker network inspect lumen_default',
       { answer: ['ch7-nico', 'own-network'] },
     ]);
-    expect(strays(done)).toHaveLength(0);
-    expect(
-      container(done, 'lumen-recos')?.config.labels['com.docker.compose.project.working_dir'],
-    ).toBe('/srv/lumen');
     expect(completed(done, CHALLENGE7)).toBe(true);
   });
 
+  it('case 3: migrations never created in M7.1 is created on lumen by the plain up', () => {
+    const m71 = [
+      'ssh prod-01',
+      'cd /srv/lumen',
+      'docker compose up -d web',
+      { answer: ['m71-web', 'down-removed'] },
+      ROLLBACK7,
+      { wait: 40_000 },
+      'docker volume inspect lumen_dbdata',
+      { answer: ['m71-orders', 'volume-kept'] },
+    ] satisfies Action[];
+    const play = playAll(reach7(CHALLENGE7, { [M71]: m71 }), [
+      'docker rm -f lumen-recos-1',
+      'docker compose up -d',
+      { wait: 10_000 },
+    ]);
+    expect(net(play, 'lumen-migrations')?.name).toBe('lumen');
+    expect(container(play, 'lumen-migrations')?.state.exitCode).toBe(0);
+    const done = playAll(play, [
+      { wait: 30_000 },
+      'docker network rm lumen_default',
+      { product: 1042 },
+      { answer: ['ch7-caro', 'seen'] },
+      { answer: ['ch7-nico', 'own-network'] },
+    ]);
+    expect(completed(done, CHALLENGE7)).toBe(true);
+  });
+
+  it('the old network removed first: migrations cannot start, and recreating it fixes it', () => {
+    let { play, said } = after(deployed(), [{ wait: 65_000 }, 'docker network rm lumen_default']);
+    expect(play.output).toBe('lumen_default\n');
+    expect(play.exitCode).toBe(0);
+    expect(said).toContain(MIGRATIONS_LEFT);
+    // Prod is not on its network yet: the challenge stays open.
+    playAll(play, [{ product: 1042 }]);
+    ({ play, said } = after(play, ['docker compose up -d']));
+    expect(play.exitCode).toBe(1);
+    expect(play.output).toContain('failed to set up container networking: network');
+    expect(said).toEqual([
+      'Borraste la red con `migrations` todavía configurado ahí: como estaba parado, Docker te dejó, pero ahora no lo puede arrancar. Recrealo, así nace en `lumen`.',
+    ]);
+    play = playAll(play, [
+      'docker compose up -d --force-recreate migrations',
+      { wait: 5_000 },
+      { product: 1042 },
+      { answer: ['ch7-caro', 'seen'] },
+      { answer: ['ch7-nico', 'own-network'] },
+    ]);
+    expect(net(play, 'lumen-migrations')?.name).toBe('lumen');
+    expect(completed(play, CHALLENGE7)).toBe(true);
+  });
+
+  it('the other route: the deploy adopts the stray and recreates it as lumen-recos', () => {
+    const play = playAll(reach7(CHALLENGE7), ['docker compose up -d']);
+    expect(play.output).toMatch(/Container lumen-recos-1 +Recreate/);
+    expect(play.output).not.toContain('Found orphan containers');
+    expect(strays(play)).toHaveLength(0);
+    expect(
+      container(play, 'lumen-recos')?.config.labels['com.docker.compose.project.working_dir'],
+    ).toBe('/srv/lumen');
+    expect(net(play, 'lumen-recos')?.name).toBe('lumen');
+    const done = playAll(play, [
+      { wait: 65_000 },
+      'docker compose up -d --force-recreate migrations',
+      { wait: 5_000 },
+      'docker network rm lumen_default',
+      { product: 117 },
+      { answer: ['ch7-caro', 'seen'] },
+      { answer: ['ch7-nico', 'own-network'] },
+    ]);
+    expect(completed(done, CHALLENGE7)).toBe(true);
+  });
+
+  it('the trap: the usual named deploy leaves the web on lumen_default, the catalog 502s', () => {
+    const play = playAll(reach7(CHALLENGE7), [
+      'docker rm -f lumen-recos-1',
+      'docker compose up -d --wait api worker',
+      { wait: 40_000 },
+    ]);
+    expect(net(play, 'lumen-api')?.name).toBe('lumen');
+    expect(net(play, 'lumen-db')?.name).toBe('lumen');
+    expect(net(play, 'lumen-web')).toMatchObject({ name: 'lumen_default', attached: true });
+    const trap = after(play, [{ wait: 0 }]);
+    expect(saidSince(trap.play, 0)).toContain(SPLIT);
+    const logs = playAll(trap.play, [
+      { browse: ['/api/products'] },
+      'docker logs lumen-web --tail 1',
+    ]);
+    expect(logs.output).toMatch(/"GET \/api\/products HTTP\/1\.1" 502 /);
+    // Caro's store-down line comes after Lucía's, once the announced minute is over.
+    const caro = after(trap.play, [{ wait: 70_000 }]);
+    expect(caro.said).toContain(STORE_DOWN);
+    expect(caro.said).not.toContain(PRODUCT_ERROR);
+    // The way out: the plain up recreates the web onto `lumen`.
+    const fixed = after(caro.play, [
+      'docker compose up -d',
+      { wait: 65_000 },
+      'docker compose up -d --force-recreate migrations',
+      { wait: 5_000 },
+      'docker network rm lumen_default',
+      { product: 1042 },
+      { answer: ['ch7-caro', 'seen'] },
+      { answer: ['ch7-nico', 'own-network'] },
+    ]);
+    expect(net(fixed.play, 'lumen-web')?.name).toBe('lumen');
+    expect(completed(fixed.play, CHALLENGE7)).toBe(true);
+    expect(fixed.said).toContain(CLOSING);
+    expect(fixed.said).not.toContain(NO_NAMES);
+  });
+
+  it('the trap seen in the Browser: the split line at once, before the 20 s', () => {
+    const { said } = after(reach7(CHALLENGE7), [
+      'docker rm -f lumen-recos-1',
+      'docker compose up -d --wait api worker',
+      { browse: ['/', '/api/products'] },
+    ]);
+    expect(said).toEqual([SPLIT]);
+  });
+
+  it('--no-recreate: nothing moves, Lucía says so, and later lists who is left behind', () => {
+    const { play, said } = after(reach7(CHALLENGE7), [
+      'docker rm -f lumen-recos-1',
+      'docker compose up -d --no-recreate',
+    ]);
+    expect(said).toEqual([
+      'Con `--no-recreate` Compose no recrea nada: ni la versión nueva ni la red nueva. Acá hace falta lo contrario.',
+    ]);
+    expect(net(play, 'lumen-recos')?.name).toBe('lumen');
+    expect(net(play, 'lumen-api')?.name).toBe('lumen_default');
+    expect(container(play, 'lumen-api')?.image).toBe('lumen-api:d2f6b18');
+    const left = after(play, [{ wait: 25_000 }]);
+    const line = left.said.find((l) => l.startsWith('Todavía quedan contenedores de prod'));
+    expect(line).toMatch(
+      /^Todavía quedan contenedores de prod en `lumen_default`: `[a-z-]+`(, `[a-z-]+`)*\. Desde ahí no ven a los que pasaron a `lumen`\.$/,
+    );
+    expect(line).toContain('`lumen-db`');
+    expect(line).toContain('`lumen-migrations`');
+  });
+
   it('a product page now has recos’s block', () => {
-    const play = playAll(reach7(CHALLENGE7), EXPECTED7[CHALLENGE7]?.slice(0, 4) ?? []);
+    const play = playAll(deployed(), [{ wait: 40_000 }]);
     expect(pending(play)?.disabledText).toBe(
-      'Caro no pregunta por contenedores: pregunta qué ve un cliente.',
+      'Caro no pregunta cómo anda por dentro: pregunta qué ve un cliente.',
     );
     const seen = playAll(play, [{ product: 1042 }]);
     const last = seen.state.events.filter((e) => e.type === 'store.product').at(-1);
@@ -742,7 +1038,74 @@ describe('Act 7 challenge — Recos, ahora sí', () => {
     expect(options(seen)).toContain('seen');
   });
 
-  it('guard 2: from the repo still on lumen, down and up are stopped until the pull', () => {
+  it('Caro’s wrong options: her reply in «Tickets», Lucía’s correction in «Devs»', () => {
+    const play = playAll(deployed(), [{ wait: 40_000 }, { product: 1042 }]);
+    for (const [option, caroLine, luciaLine] of [
+      [
+        'running',
+        '¿Y eso quiere decir que se ven? 😅',
+        'Que recos ande no dice que la tienda lo muestre. Entrá a un producto y fijate.',
+      ],
+      [
+        'reaches',
+        '🤔 ¿Eso es que sí?',
+        'Que la API llegue a recos es la mitad. Caro pregunta si un cliente las ve: entrá a un producto.',
+      ],
+    ] as const) {
+      const since = play.state.transcript.length;
+      const next = playAll(play, [{ answer: ['ch7-caro', option] }]);
+      expect(linesSince(next, since)).toEqual([
+        { from: 'caro', text: caroLine, to: 'tickets' },
+        { from: 'lucia', text: luciaLine, to: 'plataforma' },
+      ]);
+      expect(pending(next)?.question.id).toBe('ch7-caro');
+    }
+  });
+
+  it('Nico’s question: its options at once, each wrong one explained in «Devs»', () => {
+    const play = playAll(deployed(), [
+      { wait: 40_000 },
+      { product: 1042 },
+      { answer: ['ch7-caro', 'seen'] },
+    ]);
+    expect(pending(play)?.question.id).toBe('ch7-nico');
+    expect(options(play)).toEqual(['everywhere', 'own-network', 'joins', 'one-project']);
+    const texts = pending(play)?.options.map((o) => o.text);
+    expect(texts).toContain('Sí: la red `lumen` ya existe y se engancha a esa');
+    const replies: Record<string, string> = {
+      everywhere:
+        'No: `api` sí es un nombre de servicio, pero Docker lo resuelve solo adentro de su red. La nuestra ahora es `lumen`, la que nombramos en el `compose.yaml`; tu recos va a estar en la de tu proyecto, `lumen-dev_default`, y desde ahí `api` no existe.',
+      joins:
+        'No: que una red exista no hace que nadie se enganche. Con `name: lumen-dev`, Compose crea la red de ese proyecto, `lumen-dev_default`, y los servicios que declara solo se ven desde ahí. Tu recos entraría a `lumen` solo si tu archivo declarara una red con ese nombre.',
+      'one-project':
+        'Es cierto que no le habla, pero no por eso: Compose te deja levantar todos los proyectos que quieras en un server, cada uno con su nombre, sus contenedores y su red. Lo que los separa es justamente eso, que cada uno está en su red.',
+    };
+    for (const [option, text] of Object.entries(replies)) {
+      const since = play.state.transcript.length;
+      const next = playAll(play, [{ answer: ['ch7-nico', option] }]);
+      expect(linesSince(next, since)).toEqual([{ from: 'lucia', text, to: 'plataforma' }]);
+    }
+    const right = after(play, [{ answer: ['ch7-nico', 'own-network'] }]);
+    expect(right.said.slice(0, 2)).toEqual([
+      'Ah, claro: en mi proyecto no hay ninguna `api` 😅 Mejor así: si quiero una, la levanto en el mío.',
+      'Eso. Tu archivo no nombra ninguna red, así que Compose le crea la de siempre, `<proyecto>_default`. A la nuestra entraría solo si tu archivo también declarara una red llamada `lumen`: un nombre de red fijo lo comparte cualquier proyecto que lo use.',
+    ]);
+  });
+
+  it('hints: four things, then the trap and the stopped one, then the commands', () => {
+    const hints = hintsNow(reach7(CHALLENGE7));
+    expect(hints[0]?.startsWith('Cuatro cosas:')).toBe(true);
+    expect(hints[1]).toContain('Esta vez, sin nombres.');
+    expect(hints[2]).toContain('`docker compose up -d --force-recreate migrations`');
+    expect(hints[2]).toContain('`docker network rm lumen_default`');
+  });
+
+  it('guards from the challenge on are Lucía’s; guard 2 stays Nico’s', () => {
+    const down = after(reach7(CHALLENGE7), ['docker compose down']);
+    expect(down.play.output).toBe(LUCIA_STOPPED);
+    const last = down.play.state.transcript.filter((e) => e.kind === 'message').at(-1);
+    expect(last?.kind === 'message' && last.from).toBe('lucia');
+    expect(down.said.at(-1)).toBe('Justo eso fue lo de hoy 😅');
     for (const line of ['docker compose down', 'docker compose up -d']) {
       const { play, said } = after(reach7(CHALLENGE7), ['cd /srv/build/lumen', line]);
       expect(play.output, line).toBe(STOPPED);
@@ -750,6 +1113,24 @@ describe('Act 7 challenge — Recos, ahora sí', () => {
         true,
       );
     }
+    const connect = after(reach7(CHALLENGE7), [
+      'docker network disconnect lumen_default lumen-web',
+    ]);
+    expect(connect.play.output).toBe(LUCIA_STOPPED);
+    expect(connect.said).toEqual([
+      'Eso enchufa y desenchufa a mano, y el próximo `up` lo deshace. El arreglo va en los archivos.',
+    ]);
+  });
+
+  it('network prune: by name, Lucía asks, once lumen_default is empty', () => {
+    const busy = after(reach7(CHALLENGE7), ['docker network prune']);
+    expect(busy.play.output).toBe(LUCIA_STOPPED);
+    expect(busy.said[0]?.startsWith('¡Epa! Eso frena o borra cosas')).toBe(true);
+    const empty = after(deployed(), [{ wait: 65_000 }, 'docker network prune -f']);
+    expect(empty.play.output).toBe(LUCIA_STOPPED);
+    expect(empty.said).toContain(
+      'Prune borra toda red que no use nadie. Hoy sería solo esa, pero borrala por su nombre: así sabés qué se va.',
+    );
   });
 
   it('after the pull, down from the repo removes nothing, and Lucía says why', () => {
@@ -765,26 +1146,42 @@ describe('Act 7 challenge — Recos, ahora sí', () => {
       'Esa carpeta ahora es `lumen-dev`, y el contenedor viejo dice `lumen` en sus labels: para ese proyecto, no existe. Sacalo por su nombre.',
     );
     const v = after(play, ['docker compose down -v']);
-    expect(v.play.output).toBe(STOPPED);
+    expect(v.play.output).toBe(LUCIA_STOPPED);
     expect(v.said).toEqual(['`-v` en prod, no.']);
   });
 
-  it('Nico’s question comes once the stray is gone, and waits for its labels or the network', () => {
-    let play = playAll(reach7(CHALLENGE7), [
+  it('Nico’s own test from his folder: his line, and he takes it down at the closing', () => {
+    const test = after(reach7(CHALLENGE7), [
       'docker rm -f lumen-recos-1',
-      'docker compose up -d --wait api worker',
-      { wait: 40_000 },
+      'cd /srv/build/lumen',
+      'git pull',
+      'docker compose up -d',
+    ]);
+    expect(test.play.exitCode).toBe(0);
+    expect(net(test.play, 'lumen-dev-recos-1')).toMatchObject({
+      name: 'lumen-dev_default',
+      attached: true,
+    });
+    expect(test.said).toContain(
+      'Ah, lo probaste vos 😅 Ves que desde ahí `api` no existe. Bajalo con `docker compose down` ahí mismo.',
+    );
+    const done = after(test.play, [
+      'cd /srv/lumen',
+      'docker compose up -d',
+      { wait: 65_000 },
+      'docker compose up -d --force-recreate migrations',
+      { wait: 5_000 },
+      'docker network rm lumen_default',
       { product: 1042 },
       { answer: ['ch7-caro', 'seen'] },
+      { answer: ['ch7-nico', 'own-network'] },
     ]);
-    expect(pending(play)?.question.id).toBe('ch7-nico');
-    expect(options(play)).toEqual([]);
-    play = playAll(play, ['docker network inspect lumen_default']);
-    expect(options(play)).toContain('own-network');
-    const wrong = after(play, [{ answer: ['ch7-nico', 'joins'] }]);
-    expect(wrong.said).toEqual([
-      'Se engancha a la de su proyecto. Con `lumen-dev`, la suya es otra.',
-    ]);
+    expect(completed(done.play, CHALLENGE7)).toBe(true);
+    const cleanup = done.said.indexOf('El mío de prueba lo bajo yo 👍');
+    expect(cleanup).toBeGreaterThanOrEqual(0);
+    expect(done.said.indexOf(CLOSING)).toBeGreaterThan(cleanup);
+    expect(container(done.play, 'lumen-dev-recos-1')).toBeUndefined();
+    expect(networks(done.play)).not.toContain('lumen-dev_default');
   });
 });
 
@@ -793,6 +1190,13 @@ describe('Act 7 close — the Wiki', () => {
     const start = reach7(WIKI7);
     const wrong = after(start, [{ answer: ['w12-rule', 'remove-orphans'] }]);
     expect(effects(wrong.play)).not.toContain('wiki.w12');
+    const network = after(start, [{ answer: ['w12-rule', 'network'] }]);
+    expect(pending(start)?.options.find((o) => o.id === 'network')?.text).toBe(
+      'Con la red con nombre fijo ya alcanza',
+    );
+    expect(network.said).toEqual([
+      'Ayuda, pero no alcanza: sin `name:`, otra carpeta `lumen` sigue siendo nuestro proyecto, y para ella nuestros contenedores son sus «huérfanos».',
+    ]);
     const { play, said } = after(start, EXPECTED7[WIKI7] ?? []);
     expect(effects(play)).toEqual(
       expect.arrayContaining(['wiki.w12', 'wiki.w12-project', 'wiki.w12-recos']),
@@ -817,6 +1221,9 @@ describe('Act 7 close — the Wiki', () => {
     expect(lines[recos - 1]?.startsWith('| `worker`')).toBe(true);
     const project = lines.indexOf(wikiEditLine('wiki.w12-project') ?? '');
     expect(lines[project - 1]?.startsWith('- Ruta del proyecto en el servidor:')).toBe(true);
+    expect(lines[project]).toContain(
+      'y su red se llama `lumen` (`networks: default: name: lumen`)',
+    );
   });
 });
 
@@ -833,5 +1240,7 @@ describe('Act 7 playthrough', () => {
     expect(w.containers.find((c) => c.name === 'lumen-api')?.image).toBe('lumen-api:7b3e5a0');
     expect(w.containers.find((c) => c.name === 'lumen-recos')?.image).toBe('lumen-recos:7b3e5a0');
     expect(file(play, '/srv/lumen/.env')).toMatch(/^API_TAG=7b3e5a0$/m);
+    expect(w.networks.map((n) => n.name)).not.toContain('lumen_default');
+    expect(w.networks.map((n) => n.name)).toContain('lumen');
   });
 });

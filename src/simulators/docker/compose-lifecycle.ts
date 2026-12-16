@@ -14,22 +14,26 @@ import { simulatorMessage } from '../shell';
 import { help } from './help';
 import { flagBool, flagValue, parseFlags, type CommandSpec, type ParsedFlags } from './args';
 import type { ComposeOptions } from './commands';
+import { projectVars } from './compose';
 import { beginWait, stepWait } from './compose-wait';
 import { resolveCompose } from './commands';
 import {
   COMPOSE_VERSION,
+  composeServices,
   containerSpec,
   dependencyOrder,
   loadProject,
+  networkConfigHash,
   projectNetwork,
   projectOf,
   serviceContainer,
   serviceOf,
   withDependencies,
   type ComposeProject,
+  type ProjectNetwork,
   type ServiceModel,
 } from './compose-project';
-import { newContainer } from './daemon';
+import { newContainer, removeNetwork } from './daemon';
 import { lookupRegistry } from './pull';
 import { findImage } from './world';
 import { hexId } from './format';
@@ -38,7 +42,7 @@ import type { OutputChunk } from '../shell';
 import { Out, type CommandEnv, type DockerCommand } from './output';
 import { writeProgress, type ProgressEvent } from './progress';
 import { composeWarning } from './logrus';
-import { activeEndpointsError } from './network-model';
+import { activeEndpointsError, allNetworks, configuredNetwork } from './network-model';
 import { Timeline } from './timeline';
 import { asMap, parseYaml, serviceNames } from './yaml';
 import type { Behaviors, Container, DockerWorld, SimEvent } from './types';
@@ -78,10 +82,15 @@ const HELPS: Record<string, (env: CommandEnv) => string> = {
           usage: "Recreate containers even if their configuration and image haven't changed",
         },
         { flag: '      --no-deps', usage: "Don't start linked services" },
+        {
+          flag: '      --no-recreate',
+          usage:
+            "If containers already exist, don't recreate them. Incompatible with --force-recreate.",
+        },
       ],
       37,
       env,
-      'esta ayuda está recortada: la real lista más opciones. En este escenario funcionan -d, --force-recreate y --no-deps',
+      'esta ayuda está recortada: la real lista más opciones. En este escenario funcionan -d, --force-recreate, --no-deps y --no-recreate',
     ),
   down: (env) =>
     help(
@@ -224,6 +233,92 @@ const orphanWarning = (orphans: Container[]): string =>
 const fileVolumes = (content: string): string[] =>
   Object.keys(asMap(asMap(parseYaml(content)).volumes));
 
+// --- networks ---
+
+/**
+ * Whether the container is on the network with this ID now (Compose's `checkExpectedNetworks`
+ * compares the IDs in the container's `NetworkSettings`). A snapshot's container that did not
+ * record the ID is looked up by its network's name.
+ */
+function onNetwork(world: DockerWorld, c: Container, id: string | undefined): boolean {
+  if (id === undefined) return true;
+  return c.config.networks.some((n) => (n.id ?? configuredNetwork(world, n)?.id) === id);
+}
+
+/**
+ * Compose v5.0.0's `ensureNetwork` for one network of the project: an external one must exist; any
+ * other is looked up by its name and used if it is there (with a warning when another project or
+ * nobody's Compose created it; an error when its `com.docker.compose.network` label is another
+ * key), or created with Compose's labels (` Network <name> Creating`, ` Created`).
+ */
+function ensureNetwork(
+  tl: Timeline,
+  project: ComposeProject,
+  network: ProjectNetwork,
+  env: CommandEnv,
+  out: Out,
+  event: (resource: string, status: string, done: boolean) => void,
+): { ok: true; id: string } | { ok: false; error: string } {
+  const existing = allNetworks(tl.world).find(
+    (n) => n.name === network.name || n.id === network.name,
+  );
+  if (network.external) {
+    return existing
+      ? { ok: true, id: existing.id }
+      : {
+          ok: false,
+          error: `network ${network.name} declared as external, but could not be found\n`,
+        };
+  }
+  if (existing) {
+    const owner = existing.labels['com.docker.compose.project'];
+    // TODO(reference): C7-18, the layout of this warning on Compose 5.8 (plain and in a terminal).
+    if (owner === undefined) {
+      composeWarning(
+        env,
+        out,
+        `a network with name ${network.name} exists but was not created by compose.\nSet \`external: true\` to use an existing network`,
+        tl.now,
+      );
+    } else if (owner !== project.name) {
+      composeWarning(
+        env,
+        out,
+        `a network with name ${network.name} exists but was not created for project "${project.name}".\nSet \`external: true\` to use an existing network`,
+        tl.now,
+      );
+    }
+    const key = existing.labels['com.docker.compose.network'] ?? '';
+    if (key !== network.key) {
+      return {
+        ok: false,
+        error: `network ${network.name} was found but has incorrect label com.docker.compose.network set to "${key}" (expected: "${network.key}")\n`,
+      };
+    }
+    const hash = existing.labels['com.docker.compose.config-hash'];
+    if (hash !== undefined && hash !== networkConfigHash(network.name)) {
+      // Compose would remove the diverged network and create it again; with only `name:`
+      // modelled, a network found by its name always has the same configuration.
+      return {
+        ok: false,
+        error: simulatorMessage(
+          `la red ${network.name} tiene otra configuración: recrearla todavía no está disponible en este escenario`,
+        ),
+      };
+    }
+    return { ok: true, id: existing.id };
+  }
+  const created = projectNetwork(tl.world, project.name, network);
+  event(`Network ${created.name}`, 'Creating', false);
+  tl.world = { ...tl.world, networks: [...tl.world.networks, created] };
+  tl.events.push({ type: 'network.created', name: created.name });
+  // Compose creates its networks before it touches any container: `Created` comes at once (the
+  // daemon's call takes milliseconds), so no container line falls between the two.
+  // TODO(reference): C7-17, the network lines' timing in a terminal.
+  event(`Network ${created.name}`, 'Created', true);
+  return { ok: true, id: created.id };
+}
+
 // --- up ---
 
 const UP_SPEC: CommandSpec = {
@@ -231,6 +326,7 @@ const UP_SPEC: CommandSpec = {
   flags: [
     { long: 'detach', short: 'd' },
     { long: 'force-recreate' },
+    { long: 'no-recreate' },
     { long: 'no-deps' },
     { long: 'timeout', short: 't', value: true },
     { long: 'wait' },
@@ -250,7 +346,6 @@ const UP_SPEC: CommandSpec = {
     'no-build',
     'no-color',
     'no-log-prefix',
-    'no-recreate',
     'no-start',
     'pull',
     'quiet-build',
@@ -276,6 +371,10 @@ export function composeUp(options: ComposeOptions): DockerCommand {
         ),
       );
       return 2;
+    }
+    if (flagBool(flags, 'force-recreate') && flagBool(flags, 'no-recreate')) {
+      out.err('--force-recreate and --no-recreate are incompatible\n');
+      return 1;
     }
     const project = loadProject(env, options, out);
     if (!project) return 1;
@@ -341,6 +440,8 @@ function up(
   const order = dependencyOrder(project.services).filter((s) => targets.has(s.name));
   const forced = (s: ServiceModel) =>
     flagBool(flags, 'force-recreate') && (names.length === 0 || names.includes(s.name));
+  // `--no-recreate` holds for the named services and their dependencies alike.
+  const noRecreate = flagBool(flags, 'no-recreate');
   const timeout = Number.parseInt(flagValue(flags, 'timeout') ?? '10', 10) || 10;
 
   // With `pull_policy` missing (the default), Compose pulls the images it lacks before it touches
@@ -355,13 +456,18 @@ function up(
     events.push({ at: tl.now, resource, status, done });
   const errors: string[] = [];
 
-  // The project's network, if `down` removed it.
-  if (!tl.world.networks.some((n) => n.name === `${project.name}_default`)) {
-    const created = projectNetwork(tl.world, project.name);
-    event(`Network ${created.name}`, 'Creating', false);
-    tl.world = { ...tl.world, networks: [...tl.world.networks, created] };
-    tl.events.push({ type: 'network.created', name: created.name });
-    tl.after(TIMING.network, () => event(`Network ${created.name}`, 'Created', true));
+  // The networks the plan's services use: found by name, or created (Compose v5.0.0,
+  // `ensureNetworks`), before the volumes and the orphans.
+  const networkIds = new Map<string, string>();
+  for (const n of project.networks.filter((x) => order.some((s) => s.network === x.key))) {
+    const ensured = ensureNetwork(tl, project, n, env, out, event);
+    if (!ensured.ok) {
+      tl.run();
+      finish(tl, events, 'up', env, options, out);
+      out.write('stderr', ensured.error, tl.now);
+      return 1;
+    }
+    networkIds.set(n.key, ensured.id);
   }
   for (const v of project.volumes) {
     const name = `${project.name}_${v}`;
@@ -430,13 +536,27 @@ function up(
       ? tl.world.images.find((i) => i.tags.includes(s.config.image as string))
       : undefined;
     const imageChanged = c !== undefined && image !== undefined && c.imageId !== image.id;
+    const running = c?.state.status === 'running';
+    // Compose v5.0.0's `mustRecreate`: never with `--no-recreate`; always when forced, or when
+    // the configuration hash or the image changed; and a **running** container that is not on
+    // the network the file says now (the network's name is not in the hash). An exited one with
+    // an unchanged hash is only started again, on the network it was created on.
+    const offNetwork =
+      c !== undefined && running && !onNetwork(tl.world, c, networkIds.get(s.network));
     const plan: Plan = !c
       ? 'create'
-      : forced(s) || c.config.labels['com.docker.compose.config-hash'] !== s.hash || imageChanged
-        ? 'recreate'
-        : c.state.status === 'running'
+      : noRecreate
+        ? running
           ? 'running'
-          : 'start';
+          : 'start'
+        : forced(s) ||
+            c.config.labels['com.docker.compose.config-hash'] !== s.hash ||
+            imageChanged ||
+            offNetwork
+          ? 'recreate'
+          : running
+            ? 'running'
+            : 'start';
     plans.set(s.name, plan);
   }
   // Unchanged running services report at once: those without dependencies first, then the
@@ -701,6 +821,8 @@ interface Members {
   declared?: string[];
   /** The volumes the file declares (its top-level `volumes:` keys). */
   volumes?: string[];
+  /** The networks the file's services use; undefined with `-p` and no file. */
+  networks?: ProjectNetwork[];
 }
 
 /**
@@ -727,11 +849,26 @@ function members(
     .filter((c) => names.length === 0 || names.includes(serviceOf(c)))
     .filter((c) => orphans || declared === undefined || declared.includes(serviceOf(c)))
     .sort((a, b) => (a.name < b.name ? -1 : 1));
+  let networks: ProjectNetwork[] | undefined;
+  if (resolved.file) {
+    const model = composeServices(
+      resolved.project,
+      resolved.file.content,
+      projectVars(env, resolved.dir, options.envFiles),
+      resolved.dir,
+    );
+    if (model.networkError !== undefined) {
+      out.err(model.networkError);
+      return 1;
+    }
+    networks = model.networks;
+  }
   return {
     project: resolved.project,
     containers,
     ...(declared ? { declared } : {}),
     ...(resolved.file ? { volumes: fileVolumes(resolved.file.content) } : {}),
+    ...(networks ? { networks } : {}),
   };
 }
 
@@ -950,10 +1087,25 @@ export function composeDown(options: ComposeOptions): DockerCommand {
     // container, without a line of their own: act6-28/29).
     const removeVolumes = flagBool(flags, 'volumes');
     let left = found.containers.length;
-    const removeNetwork = () => {
-      const name = `${found.project}_default`;
+    const removeNetworks = () => {
       const world: DockerWorld = tl.world;
-      const network = world.networks.find((n) => n.name === name);
+      // The file's networks (its external ones are not the project's to remove); with `-p` and no
+      // file, every network labelled with the project. Each only if it carries this project's
+      // and this key's labels (Compose v5.0.0, `removeNetwork`): a network another project
+      // created, even one the file joined by its name, is left alone.
+      const wanted: { key: string; name: string }[] =
+        found.networks?.filter((n) => !n.external) ??
+        world.networks
+          .filter((n) => n.labels['com.docker.compose.project'] === found.project)
+          .map((n) => ({ key: n.labels['com.docker.compose.network'] ?? '', name: n.name }));
+      const networks = wanted.flatMap((w) =>
+        world.networks.filter(
+          (n) =>
+            n.name === w.name &&
+            n.labels['com.docker.compose.project'] === found.project &&
+            n.labels['com.docker.compose.network'] === w.key,
+        ),
+      );
       if (removeVolumes && flags.operands.length === 0) {
         // act6-28: the volumes' lines come before the network's, removed in parallel.
         for (const v of world.volumes.filter(
@@ -981,24 +1133,25 @@ export function composeDown(options: ComposeOptions): DockerCommand {
           });
         }
       }
-      if (flags.operands.length === 0 && network) {
-        events.push({ at: tl.now, resource: `Network ${name}`, status: 'Removing', done: false });
+      if (flags.operands.length > 0) return;
+      for (const network of networks) {
+        const resource = `Network ${network.name}`;
+        events.push({ at: tl.now, resource, status: 'Removing', done: false });
         tl.after(TIMING.network, () => {
           // Compose v5 looks at the network's endpoints first: containers of other files (or
           // orphans left running) keep it, and that is a warning, not an error.
           if (activeEndpointsError(tl.world, network)) {
             events.push({
               at: tl.now,
-              resource: `Network ${name}`,
+              resource,
               status: 'Resource is still in use',
               done: true,
               warning: true,
             });
             return;
           }
-          tl.world = { ...tl.world, networks: tl.world.networks.filter((n) => n.name !== name) };
-          tl.events.push({ type: 'network.removed', name });
-          events.push({ at: tl.now, resource: `Network ${name}`, status: 'Removed', done: true });
+          tl.apply(removeNetwork(tl.world, network));
+          events.push({ at: tl.now, resource, status: 'Removed', done: true });
         });
       }
     };
@@ -1008,10 +1161,10 @@ export function composeDown(options: ComposeOptions): DockerCommand {
         tl.remove(c.id, removeVolumes);
         events.push({ at: tl.now, resource: `Container ${c.name}`, status: 'Removed', done: true });
         left -= 1;
-        if (left === 0) removeNetwork();
+        if (left === 0) removeNetworks();
       });
     });
-    if (left === 0) removeNetwork();
+    if (left === 0) removeNetworks();
     tl.run();
     finish(tl, events, 'down', env, options, out);
     return 0;

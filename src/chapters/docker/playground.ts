@@ -89,7 +89,7 @@ export const PLAYGROUND8_INTRO =
   'Playground: prod-01 y staging-01, como quedaron al final del Acto 8. Probá lo que quieras: acá nada llega a los clientes. «Reiniciar el servidor» los deja como al final del Acto 8.';
 
 export const PLAYGROUND8_IDEAS =
-  'Ideas para probar: `docker compose down` y `up -d` en staging: ¿qué pasa con el volumen de redis? · `docker run --rm alpine nslookup db` con y sin `--network lumen_default` · un backup de staging y `down -v` · `docker system df -v`';
+  'Ideas para probar: `docker compose down` y `up -d` en staging: ¿qué pasa con el volumen de redis? · `docker run --rm alpine nslookup db` en prod-01, con y sin `--network lumen` (en staging, la red es `lumen_default`) · un backup de staging y `down -v` · `docker system df -v`';
 
 /**
  * The Playground after Act 8 (script, section 11, "The Playground after Act 8"; D126): both

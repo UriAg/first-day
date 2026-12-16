@@ -191,3 +191,14 @@ export const MIGRATIONS_TRIES = 30;
 // it goes with the job's own `[migrate]` lines.
 export const waitingLine = (time: number, n: number): LogLine =>
   out(time, `[migrate] Waiting for database (${n}/${MIGRATIONS_TRIES})`);
+
+/**
+ * After the 30th try with no database (Act 7's challenge, D211: `db` does not resolve on the
+ * network the job was started on), it gives up and exits 1. script gap: the script gives
+ * `ERROR Database not reachable after 30 attempts` without a prefix; the job's own `[migrate]`.
+ */
+export const giveUpLine = (time: number): LogLine => ({
+  time,
+  stream: 'stderr',
+  text: `[migrate] ERROR Database not reachable after ${MIGRATIONS_TRIES} attempts`,
+});

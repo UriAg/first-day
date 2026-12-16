@@ -370,12 +370,29 @@ export interface ContainerConfig {
   /** `--rm`: the daemon removes the container when it exits. */
   autoRemove?: boolean;
   healthcheck?: Healthcheck;
-  networks: { name: string; aliases: string[] }[];
+  /**
+   * The networks it is configured on (one, in this simulator; see `ContainerNetwork`). Fixed at
+   * creation: starting again never moves it to another network.
+   */
+  networks: ContainerNetwork[];
   /**
    * `HostConfig.LogConfig`: the log driver and its options, fixed at creation (Compose's
    * `logging:`). Missing: the daemon's default, `json-file` without options (it never rotates).
    */
   logConfig?: LogConfig;
+}
+
+/** A network in a container's configuration (`NetworkSettings.Networks.<name>`). */
+export interface ContainerNetwork {
+  name: string;
+  aliases: string[];
+  /**
+   * The network's ID (`NetworkID`). The daemon looks a user-defined network up by this ID, not by
+   * its name: once that network is removed, the container cannot start, even if another network
+   * with the same name appears. The simulator writes it down when the network is removed; while
+   * it is missing, the network is the one with this name.
+   */
+  id?: string;
 }
 
 export interface LogConfig {
@@ -810,6 +827,13 @@ export type SimEvent =
   | { type: 'volume.created' | 'volume.removed'; name: string; anonymous: boolean }
   /** A network appeared or went (Compose's `<project>_default`, `docker network rm`). */
   | { type: 'network.created' | 'network.removed'; name: string }
+  /**
+   * The daemon could not start a container because the network it is configured on no longer
+   * exists (`failed to set up container networking: network <id> not found`). `network` is the
+   * name it was configured with; `networkId` the ID the daemon looked for (or the name, when it
+   * never recorded one).
+   */
+  | { type: 'network.missing'; id: string; name: string; network: string; networkId: string }
   /**
    * A program inside a container looked a name up (`getent hosts`, `nslookup`, `wget`, `curl`):
    * `to` is the container the name led to and `ip` its address; neither when it did not resolve.

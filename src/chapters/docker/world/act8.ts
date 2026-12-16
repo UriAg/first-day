@@ -3,8 +3,8 @@
  * truth: chapters/docker/script.md, section 11, "The Act 8 snapshot" (D144, D159).
  *
  * prod-01 goes on from Act 7's snapshot through Act 7's canonical path (section 10, "End-of-act
- * state": the missing web created, the rollback, `name: lumen`, recos as a prod service and v2.1
- * deployed), then Tuesday (Lucía's `LOG_LEVEL: debug` and her plain `up -d` at 10:05:12) and
+ * state": the missing web created, the rollback, `name: lumen` and the network `lumen`, recos as a
+ * prod service and v2.1 deployed with every container moved to `lumen`, D211), then Tuesday (Lucía's `LOG_LEVEL: debug` and her plain `up -d` at 10:05:12) and
  * Wednesday morning (Nico's `3d8f0a6`, his pull and the build that runs out of space at 09:12).
  * The disk is one byte count (D159): calibrated so that 327,155,712 bytes are free at 09:30, with
  * the API's log at 9,018,816,000 bytes.
@@ -46,7 +46,7 @@ const APP_LOGS = 60_000_000;
 /** Act 7's canonical path, on Monday (section 10). */
 export const MONDAY7 = {
   // script gap: Act 7's canonical times are given only for some steps (web and migrations 09:42,
-  // the challenge's deploy 10:15); the rest are placed between them.
+  // the challenge's deploy 10:15, `migrations` recreated 10:17); the rest are placed between them.
   webBack: at(15, 9, 42),
   rollback: at(15, 9, 45),
   push: at(15, 10, 2, 30),
@@ -55,6 +55,8 @@ export const MONDAY7 = {
   challengeEdit: at(15, 10, 12),
   strayGone: at(15, 10, 14),
   deploy: at(15, 10, 15),
+  migrations: at(15, 10, 17),
+  networkRm: at(15, 10, 17, 30),
 };
 
 /** Tuesday (section 11, "Tuesday 10:05: the debug level"). */
@@ -121,17 +123,25 @@ function act7End(): Machine {
   m = sh(m, 'docker compose up -d');
   m = sh(to(m, MONDAY7.rollback), 'API_TAG=d2f6b18 docker compose up -d --wait api worker');
   m = effect(m, 'env.api-tag-d2f6b18');
-  // M7.3: Nico's rename, pulled into the clone; Lucía's `name: lumen`.
+  // M7.3: Nico's rename, pulled into the clone; Lucía's `name: lumen` and the network's name.
   m = effect(to(m, MONDAY7.push), 'git.push-5f0d9e3');
   m = sh(to(m, MONDAY7.pull), `cd ${CLONE}`);
   m = sh(m, 'git pull');
   m = effect(to(m, MONDAY7.nameLumen), 'compose.name-lumen');
-  // The challenge: Lucía's recos service and tag, the stray out, the v2.1 deploy.
+  // The challenge: Lucía's recos service and tag, the stray out, the v2.1 deploy with a plain
+  // `up -d` (every running container recreated onto the network `lumen`, D211), the stopped
+  // `migrations` (left on `lumen_default`, where it gave up) recreated, the old network removed.
   m = to(m, MONDAY7.challengeEdit);
   m = effect(effect(m, 'compose.recos-service'), 'env.api-tag-7b3e5a0');
   m = sh(to(m, MONDAY7.strayGone), 'docker rm -f lumen-recos-1');
   m = sh(to(m, MONDAY7.deploy), 'cd /srv/lumen');
-  return sh(m, 'docker compose up -d --wait api worker');
+  m = sh(m, 'docker compose up -d');
+  m = sh(to(m, MONDAY7.migrations), 'docker compose up -d --force-recreate migrations');
+  m = sh(to(m, MONDAY7.networkRm), 'docker network rm lumen_default');
+  if (m.world.networks.some((n) => n.name === 'lumen_default')) {
+    throw new Error('lumen_default should be gone at the end of Act 7');
+  }
+  return m;
 }
 
 // --- prod-01 -------------------------------------------------------------------------------------

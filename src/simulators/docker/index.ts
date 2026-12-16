@@ -73,8 +73,11 @@ export {
   ENGINE_BUILD,
   ENGINE_VERSION,
   composeServices,
+  networkConfigHash,
+  projectNetwork,
   serviceConfigHash,
   serviceContainer,
+  type ProjectNetwork,
   type ServiceModel,
 } from './compose-project';
 export {
@@ -137,9 +140,11 @@ export {
   HOST_NETWORK,
   NONE_NETWORK,
   allNetworks,
+  configuredNetwork,
   endpointsOf,
   findNetwork,
   isPredefined,
+  networkStatusOf,
 } from './network-model';
 export {
   EMBEDDED_DNS,

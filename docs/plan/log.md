@@ -592,3 +592,10 @@ Uri asked Claude to finish the whole Docker chapter on its own.
   - **Re-asking:** the engine asks a gated question again when its gate opens only if at least `REASK_AFTER` (3) lines came after it in its conversation. With fewer, it is still in view.
   - **Act 7's challenge** is a team conversation (D210): Lucía's and Nico's lines, Nico's question and the replies go to «Devs»; Caro's to «Tickets».
 - **Why:** Uri's playtest. In M7.3, one reaction in between («Esa es la imagen…») made Lucía repeat «Recos lo levantó Nico…». In the challenge, Lucía answered a wrong reply to Nico's question in her private chat.
+
+## Act 7 named network (D211) and Act 8's disk gap (D212)
+
+- **Simulator:** `networks: default: name:` (network named as is, Compose's four labels, `Network <n> Creating/Created`); recreation follows Compose's `mustRecreate` (a running container on another network is recreated, an exited one with an unchanged hash is started on its old network); starting a container whose network was removed fails; `network rm` blocks only on running endpoints; another project declaring the same name joins it with Compose's warning; `--no-recreate`.
+- **Act 7:** M7.3 adds `name: lumen` and the `networks:` block; Nico's question replies explain each wrong option; the challenge moves all of prod to `lumen` (plain `up -d`, the stopped `migrations` recreated, `lumen_default` removed), with the cut announced to Caro in «Tickets», reactions for the split, what is left behind, `--no-recreate` and Nico's own test; Caro's options in her terms. Acts 8 and 9 start on `lumen`.
+- **Act 8:** M8.1 poses the gap (disk full, Docker's count small) as a doubt; the permission-denied hint also catches `du` relative paths; the disabled text no longer names a command. «Infra» gives `sudo` (was «Sistemas», which is the player's own area).
+- **Pending:** the Map's dashed plug for an exited box and the dimmed old band need two flags on the Map contract's network frame; C7-17/C7-18 output wording still to capture.
