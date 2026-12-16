@@ -77,8 +77,8 @@ export const PROD_RAM: Omit<HostRam, 'unreclaimable'> = {
 
 /**
  * The host's PIDs (implementation data): about 383,100 on Monday 15 December at about 10:05, when
- * Act 7's M7.4 stopped and started the database and redis to move them to the network `lumen`
- * (same containers, new processes; D211, D214, D219), growing with the server's own activity
+ * Act 7's M7.4 recreated the database and redis on the network `lumen` (new containers, new
+ * processes; D211, D214, D223), growing with the server's own activity
  * (cron, ssh, the shims' helpers) to about 405,500 by Thursday 10:00.
  */
 const PID_ANCHOR = { at: Date.UTC(2025, 11, 15, 10, 5), pid: 383_100 };

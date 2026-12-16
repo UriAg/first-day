@@ -1,0 +1,8 @@
+$ docker ps -a --format "{{.Names}} {{.Status}}"
+lumen-web Up Less than a second
+lumen-migrations Exited (0) 1 second ago
+lumen-api Up Less than a second
+lumen-worker Up 1 second
+lumen-db Up 1 second
+lumen-redis Up 1 second
+[exit 0]

@@ -29,25 +29,41 @@ import {
   serviceOf,
   withDependencies,
   type ComposeProject,
+  type ContainerSpec,
   type ProjectNetwork,
   type ServiceModel,
 } from './compose-project';
-import { connectStopped, disconnectStopped, newContainer, removeNetwork } from './daemon';
+import {
+  connectStopped,
+  disconnectStopped,
+  newContainer,
+  removeNetwork,
+  startContainer,
+  stopPlan,
+} from './daemon';
 import { lookupRegistry } from './pull';
 import { findImage } from './world';
-import { hexId } from './format';
+import { hexId, shortId } from './format';
 import { dropVolumes, isAnonymous } from './volumes';
 import type { OutputChunk } from '../shell';
 import { Out, type CommandEnv, type DockerCommand } from './output';
 import { writePlain, writeProgress, type ProgressEvent } from './progress';
 import { composeWarning } from './logrus';
-import { activeEndpointsError, allNetworks } from './network-model';
+import { activeEndpointsError, allNetworks, endpointsOf } from './network-model';
 import {
   hasNetworkMismatch,
   planNetworks,
   resolveNetworks,
-  type NetworkPlan,
+  type NetworkRecreation,
 } from './compose-networks';
+import {
+  byList,
+  renamePlanOrder,
+  RESTART_ORDER,
+  START_FAILURE_ORDERS,
+  type PlanStep,
+  type StartFailureOrder,
+} from './compose-races';
 import { Timeline } from './timeline';
 import { asMap, parseYaml, serviceNames } from './yaml';
 import type { Behaviors, Container, DockerWorld, Network, SimEvent } from './types';
@@ -267,101 +283,282 @@ const fileVolumes = (content: string): string[] =>
 
 // --- networks ---
 
-/**
- * The aliases Compose gives a service's container on its network (`getAliases`): the container's
- * name and the service's.
- */
-function aliasesOf(project: ComposeProject, c: Container): string[] {
-  const service = project.services.find((s) => s.name === serviceOf(c));
-  return service ? [service.containerName, service.name] : [c.name];
-}
+/** Compose's progress event, at the timeline's present. */
+type Emit = (resource: string, status: string, done: boolean, error?: boolean) => void;
 
 /** Compose creates a network of the file (` Network <name> Creating`, ` Created`). */
 function createNetwork(
   tl: Timeline,
   project: ComposeProject,
   network: ProjectNetwork,
-  event: (resource: string, status: string, done: boolean) => void,
+  event: Emit,
 ): Network {
   const created = projectNetwork(tl.world, project.name, network);
   event(`Network ${created.name}`, 'Creating', false);
   tl.world = { ...tl.world, networks: [...tl.world.networks, created] };
   tl.events.push({ type: 'network.created', name: created.name });
   // The daemon's call takes milliseconds: `Created` comes at once.
-  // TODO(reference): C7-17, the network lines' timing in a terminal.
   event(`Network ${created.name}`, 'Created', true);
   return created;
 }
 
 /**
- * Runs the networks' part of the plan (Compose v5.8.2, `planCreateNetwork` and
- * `planRecreateNetworks`): the missing networks are created; for a diverged one, each container
- * that uses it is stopped (` Container <name> Stopping`, ` Stopped`, an exited one too: the
- * daemon's stop of a stopped container succeeds), disconnected from it and connected to the new
- * one with the aliases it got at creation (no output for either; Compose 5.8.2, the fix of
- * docker/compose#14584: 5.8.1 reconnected it with none). On a rename the new network is created at once and the old one's
- * removal is best-effort, once every container left it: still in use (a container outside the plan
- * on it), Compose logs a warning and goes on, and its row still ends `Removed` (the operation did
- * not fail). On the same name, the old network is removed first. The containers keep their IDs;
- * the start phase starts them again. TODO(reference): C7-17, the interleaving and the failed
- * removal's row, never captured (here: the stops, the new network, the old one's removal).
+ * Compose 5.8.1 moves a stopped container from the old network to the new one: disconnect, then
+ * connect with no endpoint settings, so without aliases and without DNS names
+ * (docker/compose#14584), its `NetworkMode` still the old network (act7-net-05, -25, -73).
  */
-function runNetworkPlan(
+function moveStopped(tl: Timeline, id: string, from: Network, to: Network): void {
+  const disconnected = disconnectStopped(tl.world, id, from);
+  if (!disconnected.ok) return;
+  tl.world = connectStopped(disconnected.world, id, to, { aliases: [], dnsNames: [] });
+}
+
+/**
+ * A network recreated under the same name (its config hash diverged without a rename; only a
+ * snapshot's label can make it so): its containers are stopped, the old network removed, the new
+ * one created and the containers reconnected as on a rename (`moveStopped`).
+ * TODO(reference): never captured; `planNetworks` refuses it when something else holds it.
+ */
+function recreateSameName(
   tl: Timeline,
   project: ComposeProject,
-  plan: NetworkPlan,
-  event: (resource: string, status: string, done: boolean) => void,
-  logs: CommandLog[],
+  r: NetworkRecreation,
+  event: Emit,
   timeout: number,
 ): void {
-  for (const n of plan.creates) createNetwork(tl, project, n, event);
-  for (const r of plan.recreates) {
-    for (const c of r.containers) event(`Container ${c.name}`, 'Stopping', false);
+  for (const c of r.containers) event(`Container ${c.name}`, 'Stopping', false);
+  let left = r.containers.length;
+  const removeOld = () => {
+    const resource = `Network ${r.from.name}`;
+    event(resource, 'Removing', false);
+    tl.after(TIMING.network, () => {
+      tl.apply(removeNetwork(tl.world, r.from));
+      event(resource, 'Removed', true);
+      const target = createNetwork(tl, project, r.to, event);
+      for (const c of r.containers) {
+        tl.world = connectStopped(tl.world, c.id, target, { aliases: [], dnsNames: [] });
+      }
+    });
+  };
+  for (const c of r.containers) {
+    tl.stop(
+      c.id,
+      () => {
+        event(`Container ${c.name}`, 'Stopped', true);
+        const disconnected = disconnectStopped(tl.world, c.id, r.from);
+        if (disconnected.ok) tl.world = disconnected.world;
+        left -= 1;
+        if (left === 0) removeOld();
+      },
+      timeout,
+    );
   }
-  for (const r of plan.recreates) {
-    let target: Network | undefined = r.rename
-      ? createNetwork(tl, project, r.to, event)
-      : undefined;
-    const removeOld = () => {
-      const resource = `Network ${r.from.name}`;
-      event(resource, 'Removing', false);
-      tl.after(TIMING.network, () => {
-        const old = tl.world.networks.find((n) => n.id === r.from.id);
-        if (old && activeEndpointsError(tl.world, old)) {
-          logs.push({
-            at: tl.now,
-            message: `network ${old.name} is still in use and was left in place; remove it manually once no container is attached`,
-          });
-        } else if (old) {
-          tl.apply(removeNetwork(tl.world, old));
-        }
-        event(resource, 'Removed', true);
-        if (!target) {
-          target = createNetwork(tl, project, r.to, event);
-          for (const c of r.containers) {
-            tl.world = connectStopped(tl.world, c.id, target, aliasesOf(project, c));
-          }
-        }
-      });
-    };
-    let left = r.containers.length;
-    for (const c of r.containers) {
-      tl.stop(
-        c.id,
-        () => {
-          event(`Container ${c.name}`, 'Stopped', true);
-          // `planNetworks` checked that every one is on the old network.
-          const disconnected = disconnectStopped(tl.world, c.id, r.from);
-          if (disconnected.ok) tl.world = disconnected.world;
-          if (target) tl.world = connectStopped(tl.world, c.id, target, aliasesOf(project, c));
-          left -= 1;
-          if (left === 0) removeOld();
-        },
-        timeout,
-      );
+  if (r.containers.length === 0) removeOld();
+}
+
+/** The outcome of a rename plan, known once the timeline ran it. */
+interface RenameOutcome {
+  failed: boolean;
+  /** Services whose container the plan recreated (each now `Created`, or left half-done). */
+  recreated: string[];
+}
+
+/**
+ * Compose 5.8.1's rename plan (`planRecreateNetworks`, as it behaves on Engine 29.10; D223,
+ * act7-net-*): every existing container of the plan that uses the old network is stopped (an
+ * exited one too), the new network is created, each stopped container is moved onto it
+ * (`moveStopped`), those to recreate are recreated on it (Compose's recreation: the new container
+ * under the temporary name `<12-hex of the old>_<name>` first, then the old one removed and the new
+ * one renamed), and the old network is removed. A running container still attached (one outside
+ * the plan) makes that removal fail: Compose prints the daemon's error on the network's line and
+ * stops there, with whatever was done, half-done recreations included (state D). There is no
+ * best-effort branch: on Engine 29.10 the daemon's `has active endpoints` is not a conflict.
+ * The lines come in the order of the capture `renamePlanOrder` picks (races fixed, D223).
+ */
+function runRenamePlan(
+  tl: Timeline,
+  project: ComposeProject,
+  r: NetworkRecreation,
+  recreate: Set<string>,
+  options: { force: boolean; wait: boolean; timeout: number },
+  event: Emit,
+  errors: string[],
+): RenameOutcome {
+  const outcome: RenameOutcome = { failed: false, recreated: [] };
+  const byService = new Map(r.containers.map((c) => [serviceOf(c), c]));
+  const services = [...byService.keys()];
+  const planIds = new Set(r.containers.map((c) => c.id));
+  const outside = endpointsOf(tl.world, r.from.name).filter((c) => !planIds.has(c.id));
+  const order = renamePlanOrder(
+    services,
+    services.filter((s) => recreate.has(s)),
+    { force: options.force, fails: outside.length > 0, wait: options.wait },
+  );
+  const t0 = tl.now;
+  const exitAt = new Map<string, number>();
+  for (const c of r.containers) {
+    exitAt.set(
+      serviceOf(c),
+      c.state.status === 'running' ? t0 + stopPlan(tl.behaviors, c, options.timeout).after : t0,
+    );
+  }
+  const recreateAt = new Map<string, number>();
+  const temporary = new Map<string, Container>();
+  const moved = new Set<string>();
+  let target: Network | undefined;
+  let removingAt = t0;
+  let prev = t0;
+
+  const move = (c: Container) => {
+    const live = tl.find(c.id);
+    if (!target || !live || moved.has(c.id) || live.state.status === 'running') return;
+    moved.add(c.id);
+    moveStopped(tl, c.id, r.from, target);
+  };
+  const service = (name: string) => project.services.find((s) => s.name === name);
+
+  const readyAt = (step: PlanStep): number => {
+    switch (step.kind) {
+      case 'T':
+        return exitAt.get(step.service) ?? t0;
+      case 'D':
+        return (
+          Math.max(exitAt.get(step.service) ?? t0, recreateAt.get(step.service) ?? t0) +
+          TIMING.recreateCreate
+        );
+      case 'RM':
+        return Math.max(t0, ...exitAt.values());
+      case 'RR':
+        return removingAt + TIMING.network;
+      default:
+        return t0;
     }
-    if (r.containers.length === 0) removeOld();
-  }
+  };
+
+  const run = (step: PlanStep): boolean => {
+    switch (step.kind) {
+      case 'S': {
+        const c = byService.get(step.service);
+        if (!c) return true;
+        event(`Container ${c.name}`, 'Stopping', false);
+        tl.stop(c.id, () => undefined, options.timeout);
+        return true;
+      }
+      case 'T': {
+        const c = byService.get(step.service);
+        if (!c) return true;
+        event(`Container ${c.name}`, 'Stopped', true);
+        move(c);
+        return true;
+      }
+      case 'NC': {
+        target = projectNetwork(tl.world, project.name, r.to);
+        event(`Network ${target.name}`, 'Creating', false);
+        tl.world = { ...tl.world, networks: [...tl.world.networks, target] };
+        tl.events.push({ type: 'network.created', name: target.name });
+        return true;
+      }
+      case 'ND': {
+        if (target) event(`Network ${target.name}`, 'Created', true);
+        for (const c of r.containers) move(c);
+        return true;
+      }
+      case 'R': {
+        const c = byService.get(step.service);
+        const s = service(step.service);
+        if (!c || !s) return true;
+        event(`Container ${c.name}`, 'Recreate', false);
+        recreateAt.set(step.service, tl.now);
+        const spec = containerSpec(tl.world, project, s);
+        if (!spec.ok) {
+          errors.push(spec.error);
+          return true;
+        }
+        const created = newContainer(
+          { ...withInherited(tl.world, spec.spec, c), name: `${shortId(c.id)}_${s.containerName}` },
+          tl.now,
+        );
+        tl.add(created);
+        temporary.set(step.service, created);
+        outcome.recreated.push(step.service);
+        return true;
+      }
+      case 'D': {
+        const c = byService.get(step.service);
+        const created = temporary.get(step.service);
+        const s = service(step.service);
+        if (!c || !created || !s) return true;
+        tl.remove(c.id);
+        tl.world = {
+          ...tl.world,
+          containers: tl.world.containers.map((x) =>
+            x.id === created.id ? { ...x, name: s.containerName } : x,
+          ),
+        };
+        tl.events.push({
+          type: 'container.recreated',
+          oldId: c.id,
+          newId: created.id,
+          name: s.containerName,
+          project: project.name,
+          service: s.name,
+        });
+        event(`Container ${c.name}`, 'Recreated', true);
+        return true;
+      }
+      case 'RM': {
+        for (const c of r.containers) move(c);
+        removingAt = tl.now;
+        event(`Network ${r.from.name}`, 'Removing', false);
+        return true;
+      }
+      case 'RR': {
+        const resource = `Network ${r.from.name}`;
+        const old = tl.world.networks.find((n) => n.id === r.from.id);
+        const error = old ? activeEndpointsError(tl.world, old) : undefined;
+        if (error) {
+          event(resource, `Error response from daemon: ${error}`, true, true);
+          errors.push(`Error response from daemon: ${error}\n`);
+          outcome.failed = true;
+          return false;
+        }
+        if (old) tl.apply(removeNetwork(tl.world, old));
+        event(resource, 'Removed', true);
+        return true;
+      }
+    }
+  };
+
+  const step = (i: number) => {
+    const next = order.steps[i];
+    if (!next) return;
+    const at = Math.max(prev, readyAt(next));
+    tl.at(at, () => {
+      prev = at;
+      if (run(next)) step(i + 1);
+    });
+  };
+  step(0);
+  return outcome;
+}
+
+/**
+ * A recreated container keeps the anonymous volumes of the one it replaces (Compose's default;
+ * `-V` would renew them).
+ */
+function withInherited(
+  world: DockerWorld,
+  spec: ContainerSpec,
+  previous: Container,
+): ContainerSpec {
+  const inherited = previous.config.mounts.filter(
+    (m) =>
+      m.type === 'volume' &&
+      world.volumes.some((v) => v.name === m.name && isAnonymous(v)) &&
+      !spec.config.mounts.some((x) => x.destination === m.destination),
+  );
+  if (!inherited.length) return spec;
+  return { ...spec, config: { ...spec.config, mounts: [...spec.config.mounts, ...inherited] } };
 }
 
 // --- up ---
@@ -497,11 +694,11 @@ function up(
   const tl = new Timeline(out.world, env.behaviors, env.shell.fs);
   const printedBefore = new Map(out.world.containers.map((c) => [c.id, c.logs.length]));
   const events: ProgressEvent[] = [];
-  const event = (resource: string, status: string, done: boolean) =>
-    events.push({ at: tl.now, resource, status, done });
+  const event: Emit = (resource, status, done, error) =>
+    events.push({ at: tl.now, resource, status, done, ...(error ? { error } : {}) });
   const errors: string[] = [];
 
-  // What Compose decides before it touches anything (Compose v5.8.2, `preparePlan` and
+  // What Compose decides before it touches anything (Compose v5.8.1, `preparePlan` and
   // `reconcile`): the networks it finds for the file, its warnings, and each service's plan.
   const used = project.networks.filter((x) => order.some((s) => s.network === x.key));
   const resolution = resolveNetworks(tl.world, project, used);
@@ -533,36 +730,50 @@ function up(
     composeWarning(env, out, w, tl.now);
   }
 
-  // Each service's plan (Compose v5.8.2's `mustRecreate`): never with `--no-recreate`; always when
+  // A rename of a network moves the containers that use it (`runRenamePlan`).
+  const rename = networkPlan.recreates.find((r) => r.rename);
+  const inRename = new Set(rename?.containers.map(serviceOf) ?? []);
+
+  // A service with more containers than its one (a recreation cut halfway left the old one and
+  // one under the temporary name): Compose keeps the newest and removes the others (act7-net-41,
+  // -47, -61, -74), and does not start the one it keeps in this `up` (it starts what it planned to
+  // start, the removed one), though what depends on it goes on.
+  const surplus = new Map<string, Container[]>();
+  for (const s of order) {
+    const all = containersOfService(tl.world, project.name, s.name);
+    if (all.length > 1) surplus.set(s.name, all.slice(0, -1));
+  }
+
+  // Each service's plan (Compose v5.8.1's `mustRecreate`): never with `--no-recreate`; always when
   // forced, or when the configuration hash or the image changed, or when the container, whatever
-  // its state, is not on the network selected for its key (the network's name is not in the
-  // hash). A recreated network does not count: its containers are moved, not recreated.
-  const moved = new Set(networkPlan.recreates.flatMap((r) => r.containers.map((c) => c.id)));
+  // its state, is not connected to the network the file gives it (by ID; `NetworkMode` and the
+  // aliases do not count: act7-net-08, -19, -74). Inside a rename plan, the recreations run in the
+  // plan, and the others are moved: either way they are only started afterwards.
   type Plan = 'running' | 'start' | 'create' | 'recreate';
   const plans = new Map<string, Plan>();
+  const recreateInPlan = new Set<string>();
   for (const s of order) {
     const c = serviceContainer(tl.world, project.name, s.name);
     const image = c
       ? tl.world.images.find((i) => i.tags.includes(s.config.image as string))
       : undefined;
     const imageChanged = c !== undefined && image !== undefined && c.imageId !== image.id;
-    // A running container the network's recreation stops is started again: not `Running`.
-    const running = c?.state.status === 'running' && !moved.has(c.id);
-    const plan: Plan = !c
-      ? 'create'
-      : noRecreate
-        ? running
-          ? 'running'
-          : 'start'
-        : forced(s) ||
-            c.config.labels['com.docker.compose.config-hash'] !== s.hash ||
-            imageChanged ||
-            hasNetworkMismatch(tl.world, project, resolution, s, c)
-          ? 'recreate'
-          : running
-            ? 'running'
-            : 'start';
-    plans.set(s.name, plan);
+    const recreate =
+      c !== undefined &&
+      !noRecreate &&
+      (forced(s) ||
+        c.config.labels['com.docker.compose.config-hash'] !== s.hash ||
+        imageChanged ||
+        (!inRename.has(s.name) && hasNetworkMismatch(tl.world, project, resolution, s, c)));
+    if (inRename.has(s.name)) {
+      if (recreate) recreateInPlan.add(s.name);
+      plans.set(s.name, 'start');
+      continue;
+    }
+    plans.set(
+      s.name,
+      !c ? 'create' : recreate ? 'recreate' : c.state.status === 'running' ? 'running' : 'start',
+    );
   }
   // Unchanged running services report before the plan runs (`emitRunningEvents`): those without
   // dependencies first, then the rest, each group in the file's order (the order of
@@ -579,9 +790,22 @@ function up(
   }
 
   // The plan runs. Networks first: the missing ones and those recreated.
-  const logs: CommandLog[] = [];
   const networkWork = networkPlan.recreates.length > 0;
-  runNetworkPlan(tl, project, networkPlan, event, logs, timeout);
+  for (const n of networkPlan.creates) createNetwork(tl, project, n, event);
+  for (const r of networkPlan.recreates.filter((x) => !x.rename)) {
+    recreateSameName(tl, project, r, event, timeout);
+  }
+  const renamed = rename
+    ? runRenamePlan(
+        tl,
+        project,
+        rename,
+        recreateInPlan,
+        { force: flagBool(flags, 'force-recreate'), wait: flagBool(flags, 'wait'), timeout },
+        event,
+        errors,
+      )
+    : undefined;
   for (const v of project.volumes) {
     const name = `${project.name}_${v}`;
     if (tl.world.volumes.some((x) => x.name === name)) continue;
@@ -608,6 +832,12 @@ function up(
     event(`Volume ${name}`, 'Created', true);
   }
   tl.run();
+  if (renamed?.failed) {
+    // The plan stopped at the old network's removal: nothing else runs (act7-net-02, -45).
+    finish(tl, events, 'up', env, options, out);
+    out.write('stderr', errors.join(''), tl.now);
+    return 1;
+  }
 
   if (removeOrphans) {
     stopInReverseOrder(tl, orphans, events, timeout, (c) => {
@@ -645,22 +875,7 @@ function up(
       done();
       return;
     }
-    if (previous) {
-      // A recreated container keeps the anonymous volumes of the one it replaces (Compose's
-      // default; `-V` would renew them).
-      const inherited = previous.config.mounts.filter(
-        (m) =>
-          m.type === 'volume' &&
-          tl.world.volumes.some((v) => v.name === m.name && isAnonymous(v)) &&
-          !spec.spec.config.mounts.some((x) => x.destination === m.destination),
-      );
-      if (inherited.length) {
-        spec.spec = {
-          ...spec.spec,
-          config: { ...spec.spec.config, mounts: [...spec.spec.config.mounts, ...inherited] },
-        };
-      }
-    }
+    if (previous) spec.spec = withInherited(tl.world, spec.spec, previous);
     // The daemon refuses a container on a network it does not have (a file whose network was
     // renamed while the old one, without a config hash, was kept). TODO(reference): capture it.
     const wanted = spec.spec.config.networks[0]?.name;
@@ -685,7 +900,8 @@ function up(
   const converge = (s: ServiceModel) => {
     const old = serviceContainer(tl.world, project.name, s.name);
     // A recreation reports under the old container's name: a container adopted from another
-    // folder keeps its name until the new one replaces it (act7-01).
+    // folder, or one under Compose's temporary name, keeps it until the new one replaces it
+    // (act7-01, act7-net-47, -67).
     const resource = `Container ${old?.name ?? s.containerName}`;
     if (plans.get(s.name) === 'create' || !old) {
       event(resource, 'Creating', false);
@@ -730,38 +946,59 @@ function up(
     );
   };
 
+  /** Removes a service's surplus containers (` Stopping`/` Stopped`, an exited one too). */
+  const dropSurplus = (s: ServiceModel, then: () => void) => {
+    const extra = surplus.get(s.name) ?? [];
+    let left = extra.length;
+    if (left === 0) {
+      then();
+      return;
+    }
+    for (const c of extra) {
+      event(`Container ${c.name}`, 'Stopping', false);
+      tl.stop(
+        c.id,
+        () => {
+          event(`Container ${c.name}`, 'Stopped', true);
+          event(`Container ${c.name}`, 'Removing', false);
+          tl.after(TIMING.remove, () => {
+            tl.remove(c.id);
+            event(`Container ${c.name}`, 'Removed', true);
+            left -= 1;
+            if (left === 0) then();
+          });
+        },
+        timeout,
+      );
+    }
+  };
+
   // Phase 2: start what is not running, dependencies first.
   let startsBegun = false;
-  const started = new Barrier();
   function beginStarts() {
     if (startsBegun) return;
     startsBegun = true;
     const begin =
       phaseEnd === phaseStart && !networkWork ? phaseStart : phaseEnd + TIMING.startPhase;
     tl.at(begin, () => {
-      for (const s of order) {
-        const c = serviceContainer(tl.world, project.name, s.name);
-        if (!c || c.state.status === 'running') {
-          started.mark(s.name);
-          continue;
-        }
-        const deps = s.dependsOn.filter((d) => targets.has(d));
-        started.when(deps, () => {
-          const resource = `Container ${c.name}`;
-          event(resource, 'Starting', false);
-          tl.startContainer(c.id, (error) => {
-            if (error) errors.push(`Error response from daemon: ${error}\n`);
-            else event(resource, 'Started', true);
-            started.mark(s.name);
-          });
-        });
-      }
+      const items: StartItem[] = order.map((s) => ({
+        service: s.name,
+        container: serviceContainer(tl.world, project.name, s.name),
+        deps: s.dependsOn.filter((d) => targets.has(d)),
+        hold: surplus.has(s.name),
+      }));
+      const failure = renamed
+        ? renamed.recreated.length
+          ? START_FAILURE_ORDERS.planRecreated
+          : START_FAILURE_ORDERS.plan
+        : START_FAILURE_ORDERS.up;
+      startInOrder(tl, items, failure, event, errors);
     });
   }
 
   for (const s of order) {
     const plan = plans.get(s.name);
-    if (plan === 'create' || plan === 'recreate') pending.add(s.name);
+    if (plan === 'create' || plan === 'recreate' || surplus.has(s.name)) pending.add(s.name);
   }
   for (const s of order) {
     if (!pending.has(s.name)) converged.mark(s.name);
@@ -770,15 +1007,22 @@ function up(
   else {
     for (const s of order) {
       if (!pending.has(s.name)) continue;
-      // A service is recreated after the services it depends on.
-      converged.when(
-        s.dependsOn.filter((d) => targets.has(d)),
-        () => tl.at(tl.now, () => converge(s)),
-      );
+      dropSurplus(s, () => {
+        const plan = plans.get(s.name);
+        if (plan !== 'create' && plan !== 'recreate') {
+          tl.at(tl.now, () => convergedOne(s));
+          return;
+        }
+        // A service is recreated after the services it depends on.
+        converged.when(
+          s.dependsOn.filter((d) => targets.has(d)),
+          () => tl.at(tl.now, () => converge(s)),
+        );
+      });
     }
   }
   tl.run();
-  const drawn = finish(tl, events, 'up', env, options, out, logs);
+  const drawn = finish(tl, events, 'up', env, options, out);
   if (errors.length) {
     out.write('stderr', errors.join(''), tl.now);
     return 1;
@@ -808,6 +1052,159 @@ function up(
   }
   if (!flagBool(flags, 'detach')) attach(tl, project, targets, printedBefore, env, options, out);
   return 0;
+}
+
+/** The project's containers of a service, oldest first (one-off containers aside). */
+function containersOfService(world: DockerWorld, project: string, service: string): Container[] {
+  return world.containers
+    .filter(
+      (c) =>
+        projectOf(c) === project &&
+        serviceOf(c) === service &&
+        c.config.labels['com.docker.compose.oneoff'] !== 'True',
+    )
+    .sort((a, b) => a.created - b.created);
+}
+
+/** A service's container in a start phase. */
+interface StartItem {
+  service: string;
+  /** Undefined: nothing to start. */
+  container: Container | undefined;
+  /** The services it waits for (those in the same command). */
+  deps: string[];
+  /** Converged but not started by this command; what depends on it goes on. */
+  hold?: boolean;
+}
+
+/**
+ * Compose's start phase (`up`, `compose start`): each container that is not running starts once
+ * what it depends on started, through the daemon (one start at a time, `START_LATENCY`).
+ * Those ready at once go first if this command created them, then in name order; those that
+ * wait, as each becomes ready (fewer dependencies first, then by name): the order of the captures
+ * (act7-net-08, -47, -49, -57, -61) and of the script's Act 2 challenge.
+ *
+ * A failed start cancels the rest (errgroup): the failing container's line carries the daemon's
+ * error, every container not begun gets ` not started: interrupted by the failure of Container
+ * <c>`, a start in flight ` interrupted by the failure of Container <c>` (and does not happen),
+ * and the error is printed alone at the end. Which of two parallel starts fails first, and the
+ * order of the "not started" lines, are races: `failure` fixes them (act7-net-14, -26, -58).
+ */
+function startInOrder(
+  tl: Timeline,
+  items: StartItem[],
+  failure: StartFailureOrder,
+  event: Emit,
+  errors: string[],
+): void {
+  const started = new Barrier();
+  const live = (i: StartItem) => (i.container ? tl.find(i.container.id) : undefined);
+  const toStart = items.filter((i) => {
+    const c = live(i);
+    return c !== undefined && c.state.status !== 'running';
+  });
+  for (const i of items) if (!toStart.includes(i)) started.mark(i.service);
+  const byService = new Map(items.map((i) => [i.service, i]));
+  const levels = new Map<string, number>();
+  const level = (i: StartItem, seen: string[] = []): number => {
+    const known = levels.get(i.service);
+    if (known !== undefined) return known;
+    const deps = i.deps.flatMap((d) => {
+      const dep = byService.get(d);
+      return dep && !seen.includes(d) ? [dep] : [];
+    });
+    const value = deps.length
+      ? 1 + Math.max(...deps.map((d) => level(d, [...seen, i.service])))
+      : 0;
+    levels.set(i.service, value);
+    return value;
+  };
+  const byName = (a: StartItem, b: StartItem) =>
+    a.service < b.service ? -1 : a.service > b.service ? 1 : 0;
+
+  const begun = new Set<string>();
+  const inFlight = new Map<string, StartItem>();
+  let failed = false;
+  const nameOf = (i: StartItem) => live(i)?.name ?? i.container?.name ?? i.service;
+
+  const fail = (i: StartItem, error: string) => {
+    failed = true;
+    // The others in flight that would fail too: the race decides which one reports.
+    const others = [...inFlight.values()].filter((x) => {
+      const c = live(x);
+      return c !== undefined && !startContainer(tl.world, tl.behaviors, c.id).ok;
+    });
+    const first = [i, ...others].sort(byList(failure.first, (x) => x.service))[0] ?? i;
+    const firstError =
+      first === i
+        ? error
+        : (() => {
+            const c = live(first);
+            const r = c ? startContainer(tl.world, tl.behaviors, c.id) : undefined;
+            return r && !r.ok ? r.error : error;
+          })();
+    const by = `Container ${nameOf(first)}`;
+    event(by, `Error response from daemon: ${firstError}`, true, true);
+    for (const x of toStart
+      .filter((x) => !begun.has(x.service) && !x.hold)
+      .sort(byList(failure.notStarted, (y) => y.service))) {
+      event(
+        `Container ${nameOf(x)}`,
+        `not started: interrupted by the failure of ${by}`,
+        true,
+        true,
+      );
+    }
+    for (const x of [i, ...inFlight.values()].filter((y) => y !== first).sort(byName)) {
+      event(`Container ${nameOf(x)}`, `interrupted by the failure of ${by}`, true, true);
+    }
+    inFlight.clear();
+    errors.push(`Error response from daemon: ${firstError}\n`);
+  };
+
+  const launch = (i: StartItem) => {
+    if (failed) return;
+    begun.add(i.service);
+    const c = live(i);
+    if (i.hold || !c) {
+      started.mark(i.service);
+      return;
+    }
+    const resource = `Container ${c.name}`;
+    event(resource, 'Starting', false);
+    inFlight.set(i.service, i);
+    tl.startContainer(
+      c.id,
+      (error) => {
+        inFlight.delete(i.service);
+        if (error) {
+          fail(i, error);
+          return;
+        }
+        event(resource, 'Started', true);
+        started.mark(i.service);
+      },
+      true,
+      () => !failed,
+    );
+  };
+
+  const ready = (i: StartItem) => i.deps.every((d) => started.has(d) || !byService.has(d));
+  const waiting = toStart
+    .filter((i) => !ready(i))
+    .sort((a, b) => level(a) - level(b) || a.deps.length - b.deps.length || byName(a, b));
+  for (const i of waiting) {
+    started.when(
+      i.deps.filter((d) => byService.has(d)),
+      () => launch(i),
+    );
+  }
+  // Among those ready at once, the containers this command created go first (the Act 2
+  // challenge's recreated worker before `migrations`, script section 3), then by name.
+  const fresh = (i: StartItem) => ((live(i)?.created ?? -Infinity) >= tl.start ? 0 : 1);
+  for (const i of toStart.filter(ready).sort((a, b) => fresh(a) - fresh(b) || byName(a, b))) {
+    launch(i);
+  }
 }
 
 /**
@@ -968,7 +1365,9 @@ export function composeRestart(options: ComposeOptions): DockerCommand {
     const timeout = Number.parseInt(flagValue(flags, 'timeout') ?? '10', 10) || 10;
     const tl = new Timeline(out.world, env.behaviors, env.shell.fs);
     const events: ProgressEvent[] = [];
-    for (const c of found.containers) {
+    // All at once: the lines' order is a race, fixed to act7-net-44's.
+    const ordered = [...found.containers].sort(byList(RESTART_ORDER.lines, serviceOf));
+    for (const c of ordered) {
       events.push({
         at: tl.now,
         resource: `Container ${c.name}`,
@@ -976,12 +1375,16 @@ export function composeRestart(options: ComposeOptions): DockerCommand {
         done: false,
       });
     }
-    for (const c of found.containers) {
+    const failures: { c: Container; error: string }[] = [];
+    for (const c of ordered) {
       tl.stop(
         c.id,
         () =>
           tl.startContainer(c.id, (error) => {
-            if (error) return;
+            if (error) {
+              failures.push({ c, error });
+              return;
+            }
             tl.events.push({ type: 'container.restarted', id: c.id, name: c.name, policy: false });
             events.push({
               at: tl.now,
@@ -995,6 +1398,16 @@ export function composeRestart(options: ComposeOptions): DockerCommand {
     }
     tl.run();
     finish(tl, events, 'restart', env, options, out);
+    // The daemon's error for one of them, by its full ID (act7-net-44); which one is a race.
+    const first = [...failures].sort(byList(RESTART_ORDER.first, (f) => serviceOf(f.c)))[0];
+    if (first) {
+      out.write(
+        'stderr',
+        `Error response from daemon: Cannot restart container ${first.c.id}: ${first.error}\n`,
+        tl.now,
+      );
+      return 1;
+    }
     return 0;
   };
 }
@@ -1074,7 +1487,10 @@ const START_SPEC: CommandSpec = {
   unsupported: ['dry-run', 'wait', 'wait-timeout'],
 };
 
-/** Starts the project's containers that are not running, dependencies first. */
+/**
+ * Starts the project's containers that are not running, dependencies first (`startInOrder`; a
+ * failed start as in `up`, act7-net-57, -58).
+ */
 export function composeStart(options: ComposeOptions): DockerCommand {
   return (args, env, out) => {
     const flags = parse('start', START_SPEC, args, env, out);
@@ -1083,38 +1499,16 @@ export function composeStart(options: ComposeOptions): DockerCommand {
     if (typeof found === 'number') return found;
     const tl = new Timeline(out.world, env.behaviors, env.shell.fs);
     const events: ProgressEvent[] = [];
+    const event: Emit = (resource, status, done, error) =>
+      events.push({ at: tl.now, resource, status, done, ...(error ? { error } : {}) });
     const errors: string[] = [];
-    const started = new Barrier();
     const services = new Set(found.containers.map(serviceOf));
-    for (const c of found.containers) {
-      if (c.state.status === 'running') started.mark(serviceOf(c));
-    }
-    for (const c of found.containers) {
-      if (c.state.status === 'running') continue;
-      started.when(
-        dependsOnLabel(c).filter((d) => services.has(d)),
-        () =>
-          tl.at(tl.now, () => {
-            events.push({
-              at: tl.now,
-              resource: `Container ${c.name}`,
-              status: 'Starting',
-              done: false,
-            });
-            tl.startContainer(c.id, (error) => {
-              if (error) errors.push(`Error response from daemon: ${error}\n`);
-              else
-                events.push({
-                  at: tl.now,
-                  resource: `Container ${c.name}`,
-                  status: 'Started',
-                  done: true,
-                });
-              started.mark(serviceOf(c));
-            });
-          }),
-      );
-    }
+    const items: StartItem[] = found.containers.map((c) => ({
+      service: serviceOf(c),
+      container: c,
+      deps: dependsOnLabel(c).filter((d) => services.has(d)),
+    }));
+    startInOrder(tl, items, START_FAILURE_ORDERS.start, event, errors);
     tl.run();
     finish(tl, events, 'start', env, options, out);
     if (errors.length) {

@@ -376,6 +376,13 @@ export interface ContainerConfig {
    */
   networks: ContainerNetwork[];
   /**
+   * `HostConfig.NetworkMode`: the network it was created for, fixed at creation. Missing: the
+   * first of `networks` as it was created (or `bridge`). Connecting or disconnecting a stopped
+   * container changes its endpoints, never its network mode (act7-net-25): the daemon writes it
+   * down then. A start needs that network to exist (act7-net-43).
+   */
+  networkMode?: string;
+  /**
    * `HostConfig.LogConfig`: the log driver and its options, fixed at creation (Compose's
    * `logging:`). Missing: the daemon's default, `json-file` without options (it never rotates).
    */
@@ -393,6 +400,12 @@ export interface ContainerNetwork {
    * it is missing, the network is the one with this name.
    */
   id?: string;
+  /**
+   * The names the embedded DNS answers for this endpoint (`DNSNames`). Missing: the daemon's
+   * own, the container's name, its aliases and its short ID. Empty: none, as after Compose
+   * 5.8.1's reconnection of a renamed network (docker/compose#14584; act7-net-30, -36).
+   */
+  dnsNames?: string[];
 }
 
 export interface LogConfig {

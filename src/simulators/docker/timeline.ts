@@ -120,10 +120,17 @@ export class Timeline {
    * The daemon starts the container: it waits its turn (starts are serialized) and takes
    * `START_LATENCY`. `done` gets the error text if the start failed.
    */
-  startContainer(id: string, done: (error?: string) => void, manual = true): void {
+  startContainer(
+    id: string,
+    done: (error?: string) => void,
+    manual = true,
+    /** Checked when the daemon's turn comes: false, the start was cancelled (no call). */
+    proceed: () => boolean = () => true,
+  ): void {
     const begin = Math.max(this.now, this.startsFreeAt);
     this.startsFreeAt = begin + START_LATENCY;
     this.at(begin + START_LATENCY, () => {
+      if (!proceed()) return;
       const result = startContainer(this.world, this.behaviors, id, manual, this.host);
       this.world = result.world;
       this.events.push(...result.events);

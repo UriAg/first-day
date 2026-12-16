@@ -10,7 +10,7 @@ import {
   rfc3339Nano,
   tabwrite,
 } from './format';
-import { compileTemplate, goJson, goMap, TemplateError } from './template';
+import { compileTemplate, goJson, goMap, GoStringer, TemplateError } from './template';
 
 const s = 1000;
 const m = 60 * s;
@@ -121,6 +121,21 @@ describe('Go templates', () => {
   it('a missing map key prints <no value>; a missing field is an error', () => {
     expect(render('{{.Labels.zzz}}')).toBe('<no value>');
     expect(() => render('{{.Nope}}')).toThrow(TemplateError);
+  });
+
+  it('range with variables: $k, $v, $v.Field and $ (act7-net-05)', () => {
+    expect(render('{{range $k, $v := .Labels}}{{$k}}={{$v}} {{end}}')).toBe('a=1 b=2 ');
+    expect(render('{{range $i, $e := .Env}}{{$i}}:{{$e}} {{end}}')).toBe('0:A=1 1:B=2 ');
+    expect(render('{{range $e := .Env}}{{$e}}{{$.Name}} {{end}}')).toBe('A=1web B=2web ');
+    expect(render('{{range $k, $v := .Labels}}{{.}}{{end}}')).toBe('12');
+    expect(() => render('{{$nope}}')).toThrow(TemplateError);
+    expect(() => render('{{$x := .Name}}')).toThrow(TemplateError);
+  });
+
+  it('a nil slice prints [] and is null in JSON (act7-net-05)', () => {
+    const nil = { Aliases: new GoStringer(null, '[]') };
+    expect(compileTemplate('{{.Aliases}} {{json .Aliases}}')(nil)).toBe('[] null');
+    expect(compileTemplate('{{if .Aliases}}yes{{else}}no{{end}}')(nil)).toBe('no');
   });
 
   it('trim markers', () => {

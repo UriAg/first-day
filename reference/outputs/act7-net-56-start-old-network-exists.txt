@@ -1,0 +1,3 @@
+$ docker start lumen-db
+lumen-db
+[exit 0]

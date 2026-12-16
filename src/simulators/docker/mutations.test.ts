@@ -267,7 +267,9 @@ describe('docker compose up -d', () => {
 
   it('a recreated container gets the lowest free address (reference extra-recreate-keeps-ip)', () => {
     const before = edited();
-    const ip = byName(before, 'lumen-api').ipAddress;
+    // The lowest one free: the one `migrations` released when it ended.
+    const ip = lowestFreeIp(before.world, 'lumen_default');
+    expect(ip).toBe('172.18.0.4');
     const after = sh(before, 'docker compose up -d').machine;
     expect(byName(after, 'lumen-api').ipAddress).toBe(ip);
     // migrations takes the next free one while it runs, and frees it when it ends.
@@ -521,9 +523,8 @@ describe('help and versions', () => {
     expect(sh(composeMachine(), 'docker --version').stdout).toBe(
       'Docker version 29.10.1, build b0d7e6f\n',
     );
-    // The capture's v5.8.1, as the fictional v5.8.2 the world runs (D222).
     expect(sh(composeMachine(), 'docker compose version').stdout).toBe(
-      (reference('01-versions').body.split('\n')[1] ?? '').replace('v5.8.1', 'v5.8.2') + '\n',
+      (reference('01-versions').body.split('\n')[1] ?? '') + '\n',
     );
   });
 });
@@ -604,9 +605,9 @@ describe('curl -X inside a container', () => {
 describe('the IP rule', () => {
   it('the lowest address no running container holds, skipping the gateway', () => {
     const m = composeMachine();
-    expect(lowestFreeIp(m.world, 'lumen_default')).toBe('172.18.0.6');
+    expect(lowestFreeIp(m.world, 'lumen_default')).toBe('172.18.0.4');
     const stopped = sh(m, 'docker stop lumen-db').machine;
-    expect(lowestFreeIp(stopped.world, 'lumen_default')).toBe('172.18.0.3');
+    expect(lowestFreeIp(stopped.world, 'lumen_default')).toBe('172.18.0.2');
   });
 
   it('an exited container shows "invalid IP" in a template (reference act2-01)', () => {

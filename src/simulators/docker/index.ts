@@ -83,6 +83,7 @@ export {
 export {
   DEFAULT_BRIDGE,
   lowestFreeIp,
+  networkModeOf,
   RESTART_FIRST_WAIT,
   RESTART_MAX_WAIT,
   RESTART_RESET_RUN,

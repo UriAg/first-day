@@ -1,0 +1,3 @@
+$ docker inspect lumen-api --format "{{.HostConfig.NetworkMode}} / {{range \$k, \$v := .NetworkSettings.Networks}}{{\$k}} {{\$v.Aliases}} {{end}}"
+lumen_default / lumen [] 
+[exit 0]

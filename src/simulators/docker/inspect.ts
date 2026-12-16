@@ -11,6 +11,10 @@ import { configuredNetwork, endpointsOf, isPredefined } from './network-model';
 import { imageOf } from './world';
 import { logConfigOf } from './logs';
 
+/** A nil Go slice: `null` in JSON, `[]` in a template (act7-net-05). */
+const NIL_LIST = new GoStringer(null, '[]');
+import { networkModeOf } from './daemon';
+
 const DOCKER_ROOT = '/var/lib/docker';
 
 function exposedPortsObject(ports: string[]): Record<string, unknown> | null {
@@ -67,9 +71,9 @@ export function inspectContainer(
         {
           IPAMConfig: null,
           Links: null,
-          // No aliases (`docker run --network`, a Compose reconnection): Go's nil slice.
-          // TODO(reference): capture an endpoint without aliases.
-          Aliases: n.aliases.length ? n.aliases : null,
+          // No aliases (`docker run --network`, Compose 5.8.1's reconnection): Go's nil slice,
+          // which a template prints `[]` (act7-net-05, -25). TODO(reference): C7-19, the JSON.
+          Aliases: n.aliases.length ? n.aliases : NIL_LIST,
           MacAddress: running ? macAddress(container.ipAddress) : '',
           DriverOpts: null,
           NetworkID: n.id ?? network?.id ?? '',
@@ -82,13 +86,13 @@ export function inspectContainer(
           GlobalIPv6PrefixLen: 0,
           // The default bridge has no embedded DNS: no names. TODO(reference): a bridge capture.
           DNSNames:
-            running && !isPredefined(n.name)
-              ? [
+            running && !isPredefined(n.name) && n.dnsNames?.length !== 0
+              ? (n.dnsNames ?? [
                   container.name,
                   ...n.aliases.filter((a) => a !== container.name),
                   shortId(container.id),
-                ]
-              : null,
+                ])
+              : NIL_LIST,
         },
       ];
     }),
@@ -151,7 +155,7 @@ export function inspectContainer(
         Type: logConfigOf(container).type,
         Config: goMap(logConfigOf(container).config),
       },
-      NetworkMode: config.networks[0]?.name ?? 'bridge',
+      NetworkMode: networkModeOf(config),
       PortBindings: portBindings(container),
       RestartPolicy: {
         Name: config.restartPolicy.name,

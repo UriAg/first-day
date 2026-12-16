@@ -1,18 +1,18 @@
 $ docker compose up -d --no-recreate
  Container lumen-api Stopping 
  Container lumen-db Stopping 
- Container lumen-migrations Stopping 
- Container lumen-redis Stopping 
  Container lumen-worker Stopping 
+ Container lumen-redis Stopping 
  Container lumen-web Stopping 
+ Container lumen-migrations Stopping 
  Network lumen Creating 
  Container lumen-migrations Stopped 
  Network lumen Created 
  Container lumen-web Stopped 
- Container lumen-db Stopped 
- Container lumen-api Stopped 
- Container lumen-redis Stopped 
  Container lumen-worker Stopped 
+ Container lumen-api Stopped 
+ Container lumen-db Stopped 
+ Container lumen-redis Stopped 
  Network lumen_default Removing 
  Network lumen_default Removed 
  Container lumen-db Starting 

@@ -872,15 +872,14 @@ export const EXPECTED7: Record<string, Action[]> = {
     { answer: ['m73-why', 'same-project'] },
     'docker ps',
   ],
-  // Hint 3's order (D219): a plain `up -d` moves prod to `lumen` and leaves the old network, which
-  // still has the stray; `network rm` says so; the stray out, then the old network. The challenge
-  // opens on the next command.
+  // The canonical path (D223): who is on the old network, Nico's stray out, then every container
+  // recreated on `lumen` (Compose removes `lumen_default`). The closing's two messages are 3 s
+  // apart; the challenge opens on the next command.
   'M7.4': [
-    { wait: 5_000 },
-    'docker compose up -d',
-    'docker network rm lumen_default',
+    'docker network inspect lumen_default',
     'docker rm -f lumen-recos-1',
-    'docker network rm lumen_default',
+    'docker compose up -d --force-recreate',
+    { wait: 4_000 },
     'docker ps',
   ],
   // D215: the runbook's deploy creates recos as a dependency of the API, on `lumen`.

@@ -339,12 +339,11 @@ describe('docker network', () => {
     expect(r.machine.world.networks).toHaveLength(1);
   });
 
-  it('stopped containers are not endpoints: rm removes the network, and they cannot start without it', () => {
+  it('stopped containers are not endpoints: rm removes the network, and they cannot start without it (act7-net-11, -43)', () => {
     const stopped = given(
       sharedProject(),
       'docker stop lumen-api lumen-worker lumen-db lumen-recos-1',
     );
-    const id = stopped.world.networks.find((n) => n.name === 'lumen_default')?.id ?? '';
     const r = plain(stopped, 'docker network rm lumen_default');
     expect(r.exitCode).toBe(0);
     expect(text(r)).toBe('lumen_default\n');
@@ -352,7 +351,7 @@ describe('docker network', () => {
     const start = plain(r.machine, 'docker start lumen-db');
     expect(start.exitCode).toBe(1);
     expect(text(start, 'stderr')).toBe(
-      `Error response from daemon: failed to set up container networking: network ${id} not found\nfailed to start containers: lumen-db\n`,
+      'Error response from daemon: failed to set up container networking: could not find a network matching network mode lumen_default: network lumen_default not found\nfailed to start containers: lumen-db\n',
     );
   });
 

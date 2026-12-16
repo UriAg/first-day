@@ -1,0 +1,12 @@
+$ docker compose start
+ Container lumen-migrations Starting 
+ Container lumen-redis Starting 
+ Container lumen-migrations Started 
+ Container lumen-redis Started 
+ Container lumen-worker Starting 
+ Container lumen-api Starting 
+ Container lumen-worker Started 
+ Container lumen-api Started 
+ Container lumen-web Starting 
+ Container lumen-web Started 
+[exit 0]

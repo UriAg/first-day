@@ -30,13 +30,10 @@ services:
   web:
     image: nginx:1.27-alpine
     container_name: lumen-web
-    # The config inline: a bind mount from a Windows CLI to a Linux daemon fails.
-    command:
-      - sh
-      - -c
-      - |
-        printf 'server {\n listen 80;\n resolver 127.0.0.11 valid=10s;\n location /api/ { set $$api api; proxy_pass http://$$api:3000; }\n location / { return 200 "store\\n"; }\n}\n' >/etc/nginx/conf.d/default.conf
-        exec nginx -g 'daemon off;'
+    # The config inline (configs.content): a bind mount from a Windows CLI to a Linux daemon fails.
+    configs:
+      - source: nginx
+        target: /etc/nginx/conf.d/default.conf
     depends_on: [api]
   api:
     image: alpine:3.20
@@ -61,6 +58,15 @@ services:
     image: alpine:3.20
     container_name: lumen-redis
     command: sleep 36000
+configs:
+  nginx:
+    content: |
+      server {
+        listen 80;
+        resolver 127.0.0.11 valid=10s;
+        location /api/ { set $$api api; proxy_pass http://$$api:3000; }
+        location / { return 200 "store"; }
+      }
 EOF
   cat >"$W/build/lumen/compose.yaml" <<'EOF'
 services:
@@ -156,6 +162,177 @@ cap ps-a-after-clean-move 'docker ps -a --format "{{.Names}} {{.Status}}"'
 cap inspect-db-network-mode 'docker inspect lumen-db --format "{{.HostConfig.NetworkMode}} / {{range \$k, \$v := .NetworkSettings.Networks}}{{\$k}} {{\$v.Aliases}}{{end}}"'
 cap up-again-after-clean-move 'docker compose up -d'
 cap up-force-recreate-recovers 'docker compose up -d --force-recreate'
+
+# 8. After the failed move with the stray attached: a second plain up, then DNS from the API
+reset
+name_it
+cd "$W/lumen"
+docker compose up -d >/dev/null 2>&1
+cap up-second-after-failed-move 'docker compose up -d'
+cap inspect-api-after-second-up 'docker inspect lumen-api --format "{{.HostConfig.NetworkMode}} / {{range \$k, \$v := .NetworkSettings.Networks}}{{\$k}} {{\$v.Aliases}} {{end}}"'
+cap getent-db-from-api 'docker exec lumen-api getent hosts db lumen-db'
+cap network-inspect-old-after-second-up 'docker network inspect lumen_default --format "{{range .Containers}}{{.Name}} {{end}}"'
+
+# 9. After the failed move with the stray attached: remove the stray, then --force-recreate
+reset
+name_it
+cd "$W/lumen"
+docker compose up -d >/dev/null 2>&1
+docker rm -f lumen-recos-1 >/dev/null
+cap up-force-recreate-after-failed-stray-removed 'docker compose up -d --force-recreate'
+cap network-ls-after-recovery 'docker network ls --format "{{.Name}}"'
+cap getent-db-after-recovery 'docker exec lumen-api getent hosts db'
+
+# 10. The same, with a plain up instead of --force-recreate
+reset
+name_it
+cd "$W/lumen"
+docker compose up -d >/dev/null 2>&1
+docker rm -f lumen-recos-1 >/dev/null
+cap up-plain-after-failed-stray-removed 'docker compose up -d'
+cap getent-db-after-plain 'docker exec lumen-api getent hosts db'
+
+# 11. --force-recreate with the stray removed first, then DNS
+reset
+docker rm -f lumen-recos-1 >/dev/null
+name_it
+cd "$W/lumen"
+docker compose up -d --force-recreate >/dev/null 2>&1
+cap getent-db-after-force-recreate 'docker exec lumen-api getent hosts db'
+cap ps-after-force-recreate 'docker ps -a --format "{{.Names}} {{.Status}}"'
+
+# 12. A stopped stray: Compose's removal, then network rm
+reset
+docker stop lumen-recos-1 >/dev/null
+name_it
+cd "$W/lumen"
+cap up-move-stray-stopped 'docker compose up -d'
+cap network-rm-stray-stopped 'docker network rm lumen_default'
+
+# 13. Recovery from the half-recreated state: the stray out, then --force-recreate
+reset
+name_it
+cd "$W/lumen"
+docker compose up -d --force-recreate >/dev/null 2>&1
+docker rm -f lumen-recos-1 >/dev/null
+cap up-force-recreate-from-half 'docker compose up -d --force-recreate'
+cap ps-a-after-half-recovery 'docker ps -a --format "{{.Names}} {{.Status}}"'
+
+# 14. docker start / compose restart after the old network was removed
+reset
+docker rm -f lumen-recos-1 >/dev/null
+name_it
+cd "$W/lumen"
+docker compose up -d >/dev/null 2>&1
+cap docker-start-network-gone 'docker start lumen-db'
+cap compose-restart-network-gone 'docker compose restart'
+
+# 15. State D end to end, one run: --force-recreate with the stray attached, then its way out
+reset
+name_it
+cd "$W/lumen"
+cap d-up-force-recreate-stray 'docker compose up -d --force-recreate'
+cap d-ps-a-half 'docker ps -a --format "{{.ID}} {{.Names}} {{.Status}}"'
+docker rm -f lumen-recos-1 >/dev/null
+cap d-up-force-recreate-after 'docker compose up -d --force-recreate'
+cap d-ps-a-after 'docker ps -a --format "{{.ID}} {{.Names}} {{.Status}}"'
+cap d-up-plain-after 'docker compose up -d'
+cap d-ps-a-final 'docker ps -a --format "{{.Names}} {{.Status}}"'
+cap d-network-rm 'docker network rm lumen_default'
+cap d-getent-db 'docker exec lumen-api getent hosts db'
+
+# 16. migrations with a changed hash in the rename plan (states A and B)
+reset
+name_it
+sed -i 's/command: "true"/command: ["true", "changed"]/' "$W/lumen/compose.yaml"
+cd "$W/lumen"
+cap mig-changed-state-a 'docker compose up -d'
+cap mig-changed-ps-a 'docker ps -a --format "{{.Names}} {{.Status}}"'
+reset
+docker rm -f lumen-recos-1 >/dev/null
+name_it
+sed -i 's/command: "true"/command: ["true", "changed"]/' "$W/lumen/compose.yaml"
+cd "$W/lumen"
+cap mig-changed-state-b 'docker compose up -d'
+
+# 17. start/restart variants
+reset
+name_it
+cd "$W/lumen"
+docker compose up -d >/dev/null 2>&1
+cap start-old-network-exists 'docker start lumen-db'
+cap compose-start-old-network-exists 'docker compose start'
+reset
+docker rm -f lumen-recos-1 >/dev/null
+name_it
+cd "$W/lumen"
+docker compose up -d >/dev/null 2>&1
+cap compose-start-network-gone 'docker compose start'
+cap docker-restart-network-gone 'docker restart lumen-db'
+
+# 18. The usual deploy with --wait (the trap of M7.1's habit)
+reset
+docker rm -f lumen-recos-1 >/dev/null
+name_it
+cd "$W/lumen"
+cap up-wait-api-worker 'docker compose up -d --wait api worker'
+
+# 19. A plain up straight after state D (stray still attached), then with the stray out
+reset
+name_it
+cd "$W/lumen"
+docker compose up -d --force-recreate >/dev/null 2>&1
+cap d-up-plain-straight 'docker compose up -d'
+cap d-ps-a-plain-straight 'docker ps -a --format "{{.Names}} {{.Status}}"'
+docker rm -f lumen-recos-1 >/dev/null
+cap d-up-plain-stray-out 'docker compose up -d'
+cap d-ps-a-plain-stray-out 'docker ps -a --format "{{.Names}} {{.Status}}"'
+cap d-getent-plain 'docker exec lumen-api getent hosts db'
+
+# 20. --force-recreate from the temporary name: left Created, then running
+reset
+name_it
+cd "$W/lumen"
+docker compose up -d --force-recreate >/dev/null 2>&1
+docker compose up -d >/dev/null 2>&1
+docker rm -f lumen-recos-1 >/dev/null
+cap tmp-ps-a-created 'docker ps -a --format "{{.Names}} {{.Status}}"'
+cap tmp-force-recreate-from-created 'docker compose up -d --force-recreate'
+cap tmp-ps-a-after-created 'docker ps -a --format "{{.Names}} {{.Status}}"'
+docker compose up -d >/dev/null 2>&1
+cap tmp-ps-a-running 'docker ps -a --format "{{.Names}} {{.Status}}"'
+cap tmp-force-recreate-from-running 'docker compose up -d --force-recreate'
+cap tmp-ps-a-after-running 'docker ps -a --format "{{.Names}} {{.Status}}"'
+
+# 21. After state D: web's networks; a temporary-named container running; its ways out
+reset
+name_it
+cd "$W/lumen"
+docker compose up -d --force-recreate >/dev/null 2>&1
+cap d2-ps-a-half 'docker ps -a --format "{{.Names}} {{.Status}}"'
+cap d2-inspect-web 'docker inspect lumen-web --format "{{.HostConfig.NetworkMode}} / {{range \$k, \$v := .NetworkSettings.Networks}}{{\$k}} {{\$v.Aliases}} {{end}}"'
+cap d2-up-plain 'docker compose up -d'
+cap d2-inspect-web-after 'docker inspect lumen-web --format "{{.HostConfig.NetworkMode}} / {{range \$k, \$v := .NetworkSettings.Networks}}{{\$k}} {{\$v.Aliases}} {{end}}"'
+docker rm -f lumen-recos-1 >/dev/null
+cap d2-up-plain-stray-out 'docker compose up -d'
+cap d2-ps-a-tmp-running 'docker ps -a --format "{{.Names}} {{.Status}}"'
+cap d2-getent-web-from-api 'for c in $(docker ps --format "{{.Names}}" | grep lumen-api); do docker exec $c getent hosts web db; done'
+TMP=$(docker ps -a --format "{{.Names}}" | grep "^[0-9a-f]\{12\}_" | head -1)
+cap d2-rm-tmp "docker rm -f $TMP"
+cap d2-up-after-rm-tmp 'docker compose up -d'
+cap d2-ps-a-final 'docker ps -a --format "{{.Names}} {{.Status}}"'
+
+# 22. A temporary-named container running, then --force-recreate
+reset
+name_it
+cd "$W/lumen"
+docker compose up -d --force-recreate >/dev/null 2>&1
+docker compose up -d >/dev/null 2>&1
+docker rm -f lumen-recos-1 >/dev/null
+docker compose up -d >/dev/null 2>&1
+cap d3-ps-a-tmp-running 'docker ps -a --format "{{.Names}} {{.Status}}"'
+cap d3-force-recreate-tmp-running 'docker compose up -d --force-recreate'
+cap d3-ps-a-after 'docker ps -a --format "{{.Names}} {{.Status}}"'
 
 cd /
 docker rm -f $(docker ps -aq) >/dev/null 2>&1

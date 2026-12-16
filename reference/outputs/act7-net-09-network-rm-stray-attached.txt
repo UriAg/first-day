@@ -1,4 +1,4 @@
 $ docker network rm lumen_default
-Error response from daemon: error while removing network: network lumen_default has active endpoints (name:"lumen-recos-1" id:"fd584abbf935")
+Error response from daemon: error while removing network: network lumen_default has active endpoints (name:"lumen-recos-1" id:"a4d22ab0a3a0")
 exit status 1
 [exit 1]

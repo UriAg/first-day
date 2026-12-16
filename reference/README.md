@@ -113,5 +113,54 @@ lumen_default` and `up` exits 1, again with everything stopped (`act7-net-14`, `
 - A partial `up -d api worker` stops the plan, fails on the removal (web is still attached) and
   exits 1; the next plain `up` warns, recreates `web` and `migrations` and starts everything
   (`act7-net-15`, `-19`).
-- nginx's error-log line for an unresolvable `api` was not captured (the inline config did not
-  load; `act7-net-17`, `-18`).
+- After a failed move with the stray attached, a second plain `up` warns that `lumen_default` "carries
+  the compose label" and is left untouched, and starts everything (exit 0), but the containers are
+  on `lumen` without aliases: from the API neither `db` nor `lumen-db` resolves (`act7-net-28` to
+  `-31`). The same after removing the stray (`act7-net-35`, `-36`). `--force-recreate` instead
+  recreates everything on `lumen` with its aliases and leaves the empty `lumen_default` for a manual
+  `network rm` (`act7-net-32` to `-34`).
+- Removing the stray first and then `up -d --force-recreate` is the clean path (`act7-net-37`,
+  `-38`).
+- Which container's start fails first on the network mode is a race between `db` and `redis` (the
+  other one prints "interrupted by the failure of"): runs differ (`act7-net-14`, `-21`, `-26`,
+  `-39`).
+- A **stopped** stray blocks nothing: Compose removes `lumen_default` and the start fails on the
+  network mode, as without a stray (`act7-net-39`); a later `network rm` answers not found (`-40`).
+- From the half-recreated state (stray removed), `--force-recreate` exits 0 but recreates the
+  container under Compose's temporary name, `<12-hex of the replaced container>_<name>` (which service is a race; `act7-net-46` shows `<id>_lumen-api`) and removes the old `lumen-db`, which ends `Created`, not started:
+  the database is down until another `up` (`act7-net-41`, `-42`).
+- With `lumen_default` removed, `docker start lumen-db` and `docker compose restart` fail on the
+  network mode too (`act7-net-43`, `-44`).
+- **One full run of the half-recreated state** (`act7-net-45` to `-52`): `--force-recreate` with
+  the stray attached leaves `0f4647e8ca53_lumen-api` `Created` next to the old `lumen-api`
+  (`Exited`) and the old `lumen-web` (`Exited`); the stray out, `--force-recreate` exits 0 but ends
+  with `lumen-api` `Created`; a plain `up -d` starts it (`Running` for the rest), `db` resolves, and
+  `network rm lumen_default` works.
+- `migrations` with a changed hash is recreated inside the rename plan (`Recreate`/`Recreated`
+  right after `Network lumen Created`) and ends `Created` in state A (`act7-net-53` to `-55`).
+- `docker start` and `docker compose start` work while `lumen_default` exists (`act7-net-56`,
+  `-57`); once it is gone they fail on the network mode, as does `docker restart`
+  (`act7-net-58`, `-59`).
+- `up -d --wait api worker` fails on the removal (web attached) with exit 1 before any wait
+  (`act7-net-60`).
+- A plain `up -d` straight after the half-recreated state (`act7-net-61` to `-65`, run apart, so
+  here the temporary-named container is `db`'s): both warnings, the old `lumen-db` stopped and
+  removed, the rest started, exit 0, the temporary `fcc531a88cd4_lumen-db` left `Created`; with the
+  stray out, another plain `up` starts it **under its temporary name**, and `db` resolves (it was
+  recreated on `lumen` with its aliases). A recreation gives it back its name (`-80`, `-83`).
+- From a temporary-named container left `Created` (the stray out), `--force-recreate` recreates it
+  under its usual name and starts everything, exit 0 (`act7-net-66` to `-68`, a third run: here the
+  temporary one was `redis`'s). `act7-net-69` to `-71` were meant to cover a temporary-named
+  container already running, but the state did not hold one (see `-82` to `-84`).
+- After the half-recreated state (`act7-net-72` to `-84`, two more runs; the temporary one was
+  `db`'s): the old `lumen-web`, not recreated, is on `lumen` without aliases with `NetworkMode`
+  `lumen_default` (`-73`); a plain `up` does not recreate it, it only starts it (`-74`, `-75`): a
+  plain `up` recreates only a container not connected to a network the file gives it. With the
+  temporary-named container running, from the API neither `web` nor `db` resolves (`-78`).
+  `docker rm -f <12-hex>_lumen-db` and `up -d` create `lumen-db` under its name (`-79` to `-81`);
+  `--force-recreate` with a temporary-named container running recreates everything under the usual
+  names, exit 0 (`-82` to `-84`).
+- Files 01 to 60 come from one run of the script (61 to 65 from a second run of its last scenario); races (which start fails first, the order of
+  interleaved lines) differ between runs.
+- nginx's error-log line for an unresolvable `api` was not captured (`wget` from inside `lumen-web`
+  was refused on port 80; `act7-net-17`, `-18`).

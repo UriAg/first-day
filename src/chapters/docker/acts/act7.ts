@@ -30,6 +30,7 @@ import { REMOVE_LUMEN_DEV, readFile } from '../world/effects';
 import { CLONE } from '../world/clone';
 import { act7World } from '../world/act7';
 import { W12_EFFECTS } from '../wiki';
+import { composeServices } from '../map7';
 import { STOPPED as LUCIA_STOPPED, composeCalls } from './act2';
 import { touchesStore } from './act3';
 import { lastApiCreation } from './act5';
@@ -120,22 +121,28 @@ const isProd = (c: Container | undefined): boolean =>
 
 const byName = (world: DockerWorld, name: string) => world.containers.find((c) => c.name === name);
 
-/** A running container answers to `alias` on the network `network` (Docker's DNS there). */
+/**
+ * A running container answers to `alias` on the network `network` (Docker's DNS there): its
+ * endpoint registers names (not one Compose 5.8.1 moved without them, D223).
+ */
 const answersOn = (world: DockerWorld, network: string, alias: string): boolean =>
   world.containers.some(
     (c) =>
       c.state.status === 'running' &&
+      networkStatusOf(world, c).named &&
       c.config.networks.some((n) => n.name === network && n.aliases.includes(alias)),
   );
 
 /**
  * "Store up": `lumen-web` running with prod's labels, and the store answering through it: from
  * the web's network, `api` resolves to a running API (nginx proxies `/api/` to it). A web split
- * from the API answers 502 to the catalog: the store is not up (D211).
+ * from the API answers 502 to the catalog: the store is not up (D211). A web moved without its
+ * names resolves nothing either (act7-net-78, D223).
  */
 export function storeUp(world: DockerWorld): boolean {
   const web = byName(world, WEB);
   if (web?.state.status !== 'running' || !isProd(web)) return false;
+  if (!networkStatusOf(world, web).named) return false;
   const network = web.config.networks[0]?.name;
   return network !== undefined && answersOn(world, network, 'api');
 }
@@ -146,44 +153,60 @@ const networkOf = (world: DockerWorld, c: Container): string => networkStatusOf(
 /** prod's containers: project `lumen` from `/srv/lumen`. */
 const prodContainers = (world: DockerWorld): Container[] => world.containers.filter(isProd);
 
+const serviceOf = (c: Container) => c.config.labels['com.docker.compose.service'] ?? '';
+
 /**
- * "Prod on its network" (D211): every prod container has `lumen` in its configuration, and is an
- * endpoint of it if it runs (an exited one, `lumen-migrations`, by its configuration).
+ * Compose's temporary name while it recreates a container: `<12-hex of the one it replaces>_`
+ * plus the usual name (D223 rounds 3–4).
  */
-export function prodOnNetwork(world: DockerWorld): boolean {
-  return prodContainers(world).every((c) => {
-    const status = networkStatusOf(world, c);
-    return (
-      status.name === NEW_NETWORK &&
-      status.exists &&
-      (c.state.status !== 'running' || status.attached)
-    );
-  });
+export const isTemporary = (c: Container): boolean => /^[0-9a-f]{12}_/.test(c.name);
+
+/** The services of prod's `compose.yaml` now, each with its container's usual name. */
+function prodServices(ctx: LumenCtx): { service: string; name: string }[] {
+  const fs = serverView(ctx, 'prod')?.fs;
+  const file = fs ? readFile(fs, `${PROD_DIR}/compose.yaml`) : undefined;
+  return composeServices(file ?? '').map(({ service, name }) => ({
+    service,
+    name: name ?? `${PROJECT}-${service}-1`,
+  }));
 }
 
-/** prod's running containers still on `lumen_default` (D219: the generic not-moved case). */
-const runningOnOld = (world: DockerWorld): Container[] =>
-  prodContainers(world).filter(
-    (c) => c.state.status === 'running' && networkOf(world, c) === OLD_NETWORK,
+/**
+ * A container created on `lumen` (D223): its network mode and its only network are `lumen`, and if
+ * it runs, it is an endpoint there with its names (the service's alias resolves). One the rename
+ * plan moved (on `lumen` without names, its mode still `lumen_default`) is not.
+ */
+function createdOnNew(world: DockerWorld, c: Container): boolean {
+  const status = networkStatusOf(world, c);
+  return (
+    status.mode === NEW_NETWORK &&
+    status.exists &&
+    c.config.networks.every((n) => n.name === NEW_NETWORK) &&
+    (c.state.status !== 'running' ||
+      (status.attached && status.named && status.aliases.includes(serviceOf(c))))
   );
+}
+
+/**
+ * "Prod on its network" (section 10's conventions, D211, D223): every service of prod's file but
+ * `migrations` has a running container under its usual name (not Compose's temporary one), and
+ * every prod container was created on `lumen` (an exited `migrations` by its configuration).
+ */
+export function prodOnNetwork(ctx: LumenCtx): boolean {
+  const prod = prodContainers(ctx.world);
+  return (
+    prodServices(ctx)
+      .filter((s) => s.service !== 'migrations')
+      .every((s) =>
+        prod.some(
+          (c) => c.name === s.name && serviceOf(c) === s.service && c.state.status === 'running',
+        ),
+      ) && prod.every((c) => createdOnNew(ctx.world, c))
+  );
+}
 
 const networkExists = (world: DockerWorld, name: string): boolean =>
   world.networks.some((n) => n.name === name);
-
-/**
- * Prod split across two networks (D211, the trap): `lumen-web` runs on `lumen_default` while
- * `lumen-api` runs on `lumen`, so from the web `api` no longer exists.
- */
-export function prodSplit(world: DockerWorld): boolean {
-  const web = byName(world, WEB);
-  const api = byName(world, API);
-  return (
-    web?.state.status === 'running' &&
-    api?.state.status === 'running' &&
-    networkOf(world, web) === OLD_NETWORK &&
-    networkOf(world, api) === NEW_NETWORK
-  );
-}
 
 const emptyRoot = { kind: 'dir' as const, children: {} };
 
@@ -291,17 +314,38 @@ const LUCIA_VOICE: Voice = { says: lucia, notice: LUCIA_STOPPED, lucia: true };
 const DOWN_TEXT =
   '¡Pará! `down` frena y borra todos los contenedores del proyecto, base incluida, y la tienda queda caída hasta que todo vuelva a subir. Regla de oro número 3 de la wiki 😉';
 
-/** 1. `down` of prod's project: from `/srv/lumen`, naming that file, or with `-p lumen`. */
+/** `down` of prod's project: from `/srv/lumen`, naming that file, or with `-p lumen`. */
+const downsProd = (line: string, ctx: LumenCtx): boolean =>
+  composeTargets(line, ctx).some(
+    ({ call, target }) =>
+      call.sub === 'down' &&
+      target.project === PROJECT &&
+      (target.dir === PROD_DIR || target.byFlag),
+  );
+
+/** 1. `down` of prod's project. */
 const composeDown = (v: Voice): LumenGuard => ({
   id: 'compose-down',
-  matches: (line, ctx) =>
-    composeTargets(line, ctx).some(
-      ({ call, target }) =>
-        call.sub === 'down' &&
-        target.project === PROJECT &&
-        (target.dir === PROD_DIR || target.byFlag),
-    ),
+  matches: downsProd,
   say: [v.says(DOWN_TEXT), v.says('Justo eso fue lo de hoy 😅')],
+  notice: v.notice,
+});
+
+/**
+ * 1, from M7.4's trigger on, when no prod container is running (states A, B, D; D223 round 2):
+ * `up` can create them again.
+ */
+const composeDownStopped = (v: Voice): LumenGuard => ({
+  id: 'compose-down-stopped',
+  matches: (line, ctx) =>
+    fromM74(ctx) &&
+    !prodContainers(ctx.world).some((c) => c.state.status === 'running') &&
+    downsProd(line, ctx),
+  say: [
+    v.says(
+      'Ya está todo frenado; `down` además borra los contenedores. No hace falta: alcanza con que `up` los cree de nuevo. ¿Tiene una opción para eso?',
+    ),
+  ],
   notice: v.notice,
 });
 
@@ -540,16 +584,39 @@ const networkByHand = (v: Voice): LumenGuard => ({
   ],
   notice: v.notice,
 });
+/** 4, from M7.4's trigger on (D220, as corrected by D223 round 2): the move comes from Compose. */
 const networkByHandM74 = (v: Voice): LumenGuard => ({
   id: 'network-by-hand-m74',
   matches: (line, ctx) => fromM74(ctx) && networkCall(line, ['connect', 'disconnect']),
   say: [
     v.says(
-      'Eso enchufa a mano, y el próximo `up` lo pisa. El archivo ya dice `lumen`: aplicalo, y Compose enchufa a cada uno.',
+      'Eso enchufa a mano y Compose no se entera. El cambio de red tiene que salir de cómo los crea Compose.',
     ),
   ],
   notice: v.notice,
 });
+
+/** A `docker network connect`/`disconnect` that names Nico's stray. */
+const plugsStray = (line: string, ctx: LumenCtx): boolean =>
+  dockerCalls(line).some((words) => {
+    const call = dockerCall(words);
+    return (
+      call?.group === 'network' &&
+      ['connect', 'disconnect'].includes(call.sub) &&
+      call.operands.some((ref) => {
+        const c = resolveContainer(ctx.world, ref);
+        return c !== undefined && isStray(c);
+      })
+    );
+  });
+
+/** 4, from M7.4's trigger on, naming the stray: Nico, whose test it is (section 10, guard 4). */
+const networkByHandStray: LumenGuard = {
+  id: 'network-by-hand-stray',
+  matches: (line, ctx) => fromM74(ctx) && plugsStray(line, ctx),
+  say: [nico('Es mi recos de prueba: borralo nomás.')],
+  notice: NICO_STOPPED,
+};
 
 const STORE_BACK = 'store-back';
 
@@ -578,6 +645,7 @@ const voiced = (v: Voice, guard: LumenGuard, id: string, text: string): LumenGua
 const guardsBy = (v: Voice): LumenGuard[] => [
   removeOrphansOnlyStray(v),
   removeOrphans(v),
+  composeDownStopped(v),
   composeDown(v),
   theEvidence(v),
   monorepoAsLumen,
@@ -594,6 +662,7 @@ const guardsBy = (v: Voice): LumenGuard[] => [
   networkCreate(v),
   outsideIncident(v),
   networkByHand(v),
+  networkByHandStray,
   networkByHandM74(v),
   theStore(v),
   voiced(
@@ -659,7 +728,7 @@ const DB_CLEAN_STOP = 10_000;
 const CUT_WINDOW = 60_000;
 
 /**
- * Within 60 s of an `up` that stopped `lumen-db` (D219: the move stops it; `--force-recreate`
+ * Within 60 s of an `up` that stopped `lumen-db` (D223: the rename plan stops it; `--force-recreate`
  * recreates it), from M7.4's trigger on: Caro's store-down and product-page reactions wait,
  * because Lucía told her about the cut.
  */
@@ -716,23 +785,15 @@ const productsFailingSeen: LumenReaction = {
   say: (ctx) => [caroSays(ctx, PRODUCT_LINE)],
 };
 
-/** M7.4's split reaction (D211, D214); Caro's store-down line comes after it. */
-const SPLIT = 'prod-split';
-const SPLIT_SEEN = 'prod-split-seen';
-
 /**
  * The store not up for 30 s (Act 2's), after M7.1, where Caro opens it: the web or the API not
- * running, or the web split from the API (its catalog answers 502, D211). Not during the cut
- * Lucía announced, and on the trap path only after Lucía's split line.
+ * running, or the web cut from the API (its catalog answers 502, D211). Not during the cut Lucía
+ * announced (D223: on the trap path it lasts longer, and then she writes, after Lucía's M7.4 line).
  */
 const storeDown: LumenReaction = {
   id: 'store-down',
   once: 'mission',
-  holds: (ctx) =>
-    ctx.mission !== M71 &&
-    !storeUp(ctx.world) &&
-    !inCut(ctx) &&
-    (!prodSplit(ctx.world) || fired(ctx, SPLIT) || fired(ctx, SPLIT_SEEN)),
+  holds: (ctx) => ctx.mission !== M71 && !storeUp(ctx.world) && !inCut(ctx),
   for: 30_000,
   say: [caro('¿Pasa algo con la tienda? Me escriben clientes que no les carga 😬')],
 };
@@ -1375,77 +1436,494 @@ const m73: LumenMission = {
 
 // --- M7.4 -----------------------------------------------------------------------------------------
 
-/** M7.4's validation (D214): prod on its network, and `lumen_default` gone. */
-const m74State = (world: DockerWorld): boolean =>
-  prodOnNetwork(world) && !networkExists(world, OLD_NETWORK);
+/** M7.4's validation (D223): prod on its network, and `lumen_default` gone. */
+const m74State = (ctx: LumenCtx): boolean =>
+  prodOnNetwork(ctx) && !networkExists(ctx.world, OLD_NETWORK);
 
-const SPLIT_LINE = lucia(
-  'La tienda no carga productos: la web quedó en `lumen_default`, y desde ahí `api` no existe. Ese deploy pasa solo lo que nombra y lo que eso necesita.',
-);
-/** Lucía already said the split line (either way it fired). */
-const splitSaid = (ctx: LumenCtx): boolean => fired(ctx, SPLIT) || fired(ctx, SPLIT_SEEN);
+/** The error of a start whose container still names the removed network (state B, D223). */
+const MODE_ERROR = 'could not find a network matching network mode lumen_default';
+const ACTIVE_ENDPOINTS = 'network lumen_default has active endpoints';
 
-/** The trap (D211, D214): prod split across two networks for 20 s, the time since that `up` ended… */
-const splitHeld: LumenReaction = {
-  id: SPLIT,
-  holds: (ctx) => !fired(ctx, SPLIT_SEEN) && prodSplit(ctx.world),
-  for: 20_000,
-  say: [SPLIT_LINE],
-};
+/** The line a `terminal.output` at `index` belongs to: its own, or (a stream's) the last typed. */
+function lineAt(ctx: LumenCtx, index: number): string | undefined {
+  const e = ctx.events[index];
+  if (e?.type !== 'terminal.output') return undefined;
+  if (e.line !== null) return e.line;
+  for (let i = index - 1; i >= 0; i--) {
+    const before = ctx.events[i];
+    if (before?.type === 'shell.line') return before.line;
+  }
+  return undefined;
+}
 
-/** …or the store failed to load its products in the Browser meanwhile. */
-const splitSeen: LumenReaction = {
-  id: SPLIT_SEEN,
-  when: (e, ctx) =>
-    !fired(ctx, SPLIT) &&
-    prodSplit(ctx.world) &&
-    ((e.type === 'browser.visit' && e.url.includes('lumen.example')) ||
-      (e.type === 'store.product' && e.status !== 200)),
-  say: [SPLIT_LINE],
-};
+/** The Compose `up` of prod's project in a line (from `/srv/lumen`, its file or `-p lumen`). */
+function prodUpIn(line: string, ctx: LumenCtx): ComposeCall | undefined {
+  return composeTargets(line, ctx).find(
+    ({ call, target }) =>
+      call.sub === 'up' && target.project === PROJECT && (target.dir === PROD_DIR || target.byFlag),
+  )?.call;
+}
+
+/** The containers a `has active endpoints` error listed, by name. */
+const listedNames = (text: string): string[] =>
+  [...text.matchAll(/name:"([^"]+)"/g)].flatMap((m) => (m[1] ? [m[1]] : []));
 
 /**
- * Prod not fully moved (D219: the generic branch): not split, the network `lumen` exists, and some
- * running prod container is still on `lumen_default`, for 20 s since that `up` ended.
+ * How the first `up` failed to remove `lumen_default` (D223), from what it printed: with service
+ * names that left prod containers on it, the named `up`; a `--force-recreate` that left containers
+ * under Compose's temporary name, state D; otherwise state A.
  */
-const notMoved: LumenReaction = {
-  id: 'prod-not-moved',
-  holds: (ctx) =>
-    !prodSplit(ctx.world) &&
-    networkExists(ctx.world, NEW_NETWORK) &&
-    runningOnOld(ctx.world).length > 0,
-  for: 20_000,
-  // script gap: `<names>` is "each in code, comma-separated"; the running ones, as the condition.
-  say: (ctx) => [
+function failedRemoval(e: LumenEvent, ctx: LumenCtx): 'A' | 'named' | 'D' | undefined {
+  if (e.type !== 'terminal.output') return undefined;
+  const text = printed(e);
+  if (!text.includes(ACTIVE_ENDPOINTS)) return undefined;
+  const line = lineAt(ctx, current(ctx));
+  const call = line ? prodUpIn(line, ctx) : undefined;
+  if (!call) return undefined;
+  const listsProd = listedNames(text).some((name) => isProd(byName(ctx.world, name)));
+  if (call.services.length > 0 && listsProd) return 'named';
+  if (call.args.includes('--force-recreate') && prodContainers(ctx.world).some(isTemporary)) {
+    return 'D';
+  }
+  return 'A';
+}
+
+const M74_A = 'm74-removal-failed';
+const M74_NAMED = 'm74-named-up';
+const M74_D = 'm74-half-recreated';
+
+/** A. The removal failed (D223): the first plain `up` with the stray attached, prod stopped. */
+const removalFailed: LumenReaction = {
+  id: M74_A,
+  when: (e, ctx) => failedRemoval(e, ctx) === 'A',
+  say: [
     lucia(
-      `Todavía quedan contenedores de prod en \`lumen_default\`: ${runningOnOld(ctx.world)
-        .map((c) => `\`${c.name}\``)
-        .join(', ')}.`,
+      'Quedó todo frenado y la tienda caída 😬 Compose no pudo borrar `lumen_default`: fijate en el error quién la sigue usando.',
     ),
   ],
 };
 
-/** The containers a refused `docker network rm lumen_default` listed (its active endpoints). */
-const listedEndpoints = (ctx: LumenCtx, e: LumenEvent): Container[] =>
-  [...printed(e).matchAll(/name:"([^"]+)"/g)].flatMap((m) => {
-    const c = byName(ctx.world, m[1] ?? '');
-    return c ? [c] : [];
-  });
-
-/** From M7.4's trigger on, the refusal is the order's feedback: only the stray listed… */
-const networkRmOnlyStray: LumenReaction = {
-  id: 'network-rm-only-stray',
-  when: (e, ctx) =>
-    refusedOldNetwork(e) &&
-    listedEndpoints(ctx, e).length > 0 &&
-    listedEndpoints(ctx, e).every(isStray),
-  say: [nico('Ese es mi recos de prueba: borralo nomás, ya no sirve 😅')],
+/**
+ * The named `up` (the usual deploy, or any first `up` with service names): only its plan stopped;
+ * prod's other containers listed on the old network. With the web among the stopped, the store
+ * is unreachable instead of without products.
+ */
+const namedUp: LumenReaction = {
+  id: M74_NAMED,
+  when: (e, ctx) => failedRemoval(e, ctx) === 'named',
+  say: (ctx) => [
+    lucia(
+      `${byName(ctx.world, WEB)?.state.status === 'running' ? 'La tienda quedó sin productos 😬' : 'Quedó parte de prod frenada 😬'} Ese \`up\` frena solo lo que nombrás y lo que eso necesita: fijate en el error quién quedó en \`lumen_default\`.`,
+    ),
+  ],
 };
 
-/** …or a prod container among them. */
+/** D. Half-recreated (D223): a `--force-recreate` as the first `up`, with the stray attached. */
+const halfRecreated: LumenReaction = {
+  id: M74_D,
+  when: (e, ctx) => failedRemoval(e, ctx) === 'D',
+  say: [
+    lucia(
+      'Se cortó a la mitad: quedaron contenedores a medio recrear y la tienda caída 😬 Fijate en el error quién sigue en `lumen_default`.',
+    ),
+  ],
+};
+
+/**
+ * The commands of the mission that printed the network-mode error so far (each command once, a
+ * stream's output included), and whether the output at hand is the first of its command to.
+ */
+function modeErrors(ctx: LumenCtx): { count: number; now: boolean } {
+  const commands = new Set<number>();
+  let command = 0;
+  let now = false;
+  for (let i = missionStart(ctx); i < ctx.events.length; i++) {
+    const e = ctx.events[i];
+    if (e?.type === 'shell.line') command++;
+    if (e?.type !== 'terminal.output' || !printed(e).includes(MODE_ERROR)) continue;
+    const added = !commands.has(command);
+    commands.add(command);
+    if (i === current(ctx)) now = added;
+  }
+  return { count: commands.size, now };
+}
+
+/**
+ * B. The start failed on the network mode (D223 round 2): any command whose output carries the
+ * error (`up` in any form, `docker start`/`restart`, `docker compose start`/`restart`). Three
+ * lines, the first, second and third time, each once.
+ */
+const startFailed = (n: number, text: string): LumenReaction => ({
+  id: `m74-start-failed-${n}`,
+  when: (e, ctx) => {
+    if (e.type !== 'terminal.output' || !printed(e).includes(MODE_ERROR)) return false;
+    const { count, now } = modeErrors(ctx);
+    return now && count === n;
+  },
+  say: [lucia(text)],
+});
+const START_FAILED = [
+  startFailed(
+    1,
+    'Arrancan y fallan: siguen buscando `lumen_default`. ¿Un contenedor que ya existe puede cambiar de red así nomás?',
+  ),
+  startFailed(
+    2,
+    'Mismo error: siguen anotados en `lumen_default`. ¿Cómo le pedís a `up` que los vuelva a crear aunque piense que no cambió nada?',
+  ),
+  startFailed(3, 'Fijate en `docker compose up --help` qué opción recrea.'),
+];
+
+/** A start, in the reactions' sense (D223 round 4): `up`, `start`, `restart`, Compose's or not. */
+function isStart(e: LumenEvent, ctx: LumenCtx): boolean {
+  if (e.type !== 'command.executed') return false;
+  const docker = dockerCall(e.argv);
+  if (docker) return docker.group === '' && ['start', 'restart'].includes(docker.sub);
+  const call = composeCall(e.argv);
+  if (!call || !['up', 'start', 'restart'].includes(call.sub) || e.cwd === undefined) return false;
+  const fs = serverView(ctx, 'prod')?.fs;
+  if (!fs) return false;
+  const target = composeTarget(call, {}, e.cwd, fs);
+  return target.project === PROJECT && (target.dir === PROD_DIR || target.byFlag);
+}
+
+/** The last start of the mission exited 0. */
+function lastStartOk(ctx: LumenCtx): boolean {
+  for (let i = ctx.events.length - 1; i >= missionStart(ctx); i--) {
+    const e = ctx.events[i];
+    if (e && isStart(e, ctx)) return e.type === 'command.executed' && e.exitCode === 0;
+  }
+  return false;
+}
+
+/** prod's running containers on `lumen` without their names (moved by the rename plan, D223). */
+const withoutNames = (world: DockerWorld): Container[] =>
+  prodContainers(world).filter((c) => {
+    const status = networkStatusOf(world, c);
+    return status.attached && status.name === NEW_NETWORK && !status.named;
+  });
+
+/** prod's services whose only container has Compose's temporary name (after state D). */
+const temporaryOnly = (world: DockerWorld): Container[] =>
+  prodContainers(world).filter(
+    (c) =>
+      isTemporary(c) &&
+      !prodContainers(world).some((o) => o !== c && serviceOf(o) === serviceOf(c)),
+  );
+
+/**
+ * prod's services but `migrations` with none running and a `Created` container under the usual
+ * name (state D's way out, act7-net-48).
+ */
+const createdOnly = (world: DockerWorld): Container[] =>
+  prodContainers(world).filter(
+    (c) =>
+      c.state.status === 'created' &&
+      !isTemporary(c) &&
+      serviceOf(c) !== 'migrations' &&
+      !prodContainers(world).some(
+        (o) => serviceOf(o) === serviceOf(c) && o.state.status === 'running',
+      ),
+  );
+
+const M74_C = 'm74-no-names';
+const M74_C_SEEN = 'm74-no-names-seen';
+const M74_UNRESOLVED = 'm74-unresolved';
+
+/**
+ * State C (D223): a start exited 0 and some running prod container is on `lumen` without its
+ * names. Not while a temporary name holds ("temporary name" alone: the recreation fixes both), nor
+ * once the user saw a name fail (the follow-up already answered).
+ */
+const noNamesHolds = (ctx: LumenCtx): boolean =>
+  lastStartOk(ctx) &&
+  withoutNames(ctx.world).length > 0 &&
+  temporaryOnly(ctx.world).length === 0 &&
+  !fired(ctx, M74_UNRESOLVED) &&
+  !fired(ctx, M74_C) &&
+  !fired(ctx, M74_C_SEEN);
+
+/** C's line: from the API to `db`; when the web is the only one without names, from it to `api`. */
+const noNamesLine = (ctx: LumenCtx) => {
+  const names = withoutNames(ctx.world).map((c) => c.name);
+  const question =
+    names.length > 0 && names.every((n) => n === WEB)
+      ? '¿Desde `lumen-web` se llega a `api`?'
+      : '¿Desde la API se llega a `db`?';
+  return [
+    lucia(
+      `Dice que arrancó, pero la tienda no trae productos 🤔 ${question} Probalo como con recos.`,
+    ),
+  ];
+};
+
+/** C, 20 s after the start ended… */
+const noNamesHeld: LumenReaction = {
+  id: M74_C,
+  holds: noNamesHolds,
+  for: 20_000,
+  say: noNamesLine,
+};
+
+/** …or when the store showed its catalog error meanwhile. */
+const noNamesSeen: LumenReaction = {
+  id: M74_C_SEEN,
+  when: (e, ctx) =>
+    noNamesHolds(ctx) &&
+    ((e.type === 'browser.visit' && e.url.includes('lumen.example')) ||
+      (e.type === 'store.product' && e.status !== 200)),
+  say: noNamesLine,
+};
+
+/** prod's names a container may look up: each service and each usual container name. */
+const prodNames = (ctx: LumenCtx): string[] =>
+  prodServices(ctx).flatMap(({ service, name }) => [service, name]);
+
+/** The line is a `logs` of a prod container (plain, or Compose's). */
+function prodLogs(ctx: LumenCtx, line: string): boolean {
+  return dockerCalls(line).some((words) => {
+    const compose = composeCall(words);
+    if (compose) return compose.sub === 'logs';
+    const call = dockerCall(words);
+    return (
+      call?.sub === 'logs' && call.operands.some((ref) => isProd(resolveContainer(ctx.world, ref)))
+    );
+  });
+}
+
+/**
+ * What the user just saw fail to resolve (C's follow-up): a lookup from a prod container, an
+ * `ENOTFOUND` in a prod container's logs, or an inspect with `lumen` and no aliases (`db` then).
+ */
+function unresolvedName(e: LumenEvent, ctx: LumenCtx): string | undefined {
+  const names = prodNames(ctx);
+  if (e.type === 'dns.lookup') {
+    return !e.ok && isProd(byName(ctx.world, e.from)) && names.includes(e.name)
+      ? e.name
+      : undefined;
+  }
+  if (e.type !== 'terminal.output') return undefined;
+  const line = lineAt(ctx, current(ctx));
+  if (!line) return undefined;
+  const text = printed(e);
+  if (prodLogs(ctx, line)) {
+    const name = /getaddrinfo ENOTFOUND ([\w.-]+)/.exec(text)?.[1];
+    return name && names.includes(name) ? name : undefined;
+  }
+  const inspected = dockerCalls(line).some((words) => dockerCall(words)?.sub === 'inspect');
+  return inspected && /"Aliases": (null|\[\])/.test(text) ? 'db' : undefined;
+}
+
+/** C, the name does not resolve (D223): while some prod container runs without names. */
+const unresolved: LumenReaction = {
+  id: M74_UNRESOLVED,
+  when: (e, ctx) => withoutNames(ctx.world).length > 0 && unresolvedName(e, ctx) !== undefined,
+  say: (ctx, e) => [
+    lucia(
+      `Ahí está: \`${(e && unresolvedName(e, ctx)) ?? 'db'}\` no resuelve. Este Compose los enchufó a \`lumen\` sin recrearlos y sin sus nombres. ¿Cómo le pedís que los recree a todos?`,
+    ),
+  ],
+};
+
+const M74_CREATED = 'm74-created-not-started';
+
+/** Created, not started (D223 round 2): a start exited 0 and left a usual-named `Created`. */
+const createdNotStarted: LumenReaction = {
+  id: M74_CREATED,
+  when: (e, ctx) =>
+    isStart(e, ctx) &&
+    e.type === 'command.executed' &&
+    e.exitCode === 0 &&
+    createdOnly(ctx.world).length > 0,
+  say: (ctx) => [
+    lucia(
+      `Casi: \`${createdOnly(ctx.world)[0]?.name ?? API}\` quedó creado pero sin arrancar. ¿Qué arranca lo que Compose ya creó?`,
+    ),
+  ],
+};
+
+const M74_TEMPORARY = 'm74-temporary-name';
+
+/**
+ * How a character calls a service (the "temporary name" line names the API; the world's state D
+ * leaves only the API's container under the temporary name, act7-net-45).
+ */
+// script gap: the line is written for the API only ("la API"); the other services' words are the
+// ones the act uses for them elsewhere.
+const SERVICE_WORDS: Record<string, string> = {
+  api: 'la API',
+  worker: 'el worker',
+  web: 'la web',
+  db: 'la base',
+  redis: 'redis',
+  migrations: '`migrations`',
+};
+
+/** Temporary name (D223 rounds 3–4): 10 s after a service was left with only that container. */
+const temporaryName: LumenReaction = {
+  id: M74_TEMPORARY,
+  holds: (ctx) => temporaryOnly(ctx.world).length > 0,
+  for: 10_000,
+  say: (ctx) => {
+    const c = temporaryOnly(ctx.world)[0];
+    const usual = c?.name.replace(/^[0-9a-f]{12}_/, '') ?? API;
+    const service = c ? serviceOf(c) : 'api';
+    return [
+      lucia(
+        `\`${c?.name ?? API}\` es ${SERVICE_WORDS[service] ?? `\`${service}\``} con un nombre temporal de Compose, y nuestros scripts la buscan como \`${usual}\`. ¿Cómo hacés que Compose la cree de nuevo?`,
+      ),
+    ];
+  },
+};
+
+/**
+ * prod's containers that did not end well on `lumen` (the fallback's names): a service but
+ * `migrations` with nothing running there, or a running one moved without names or created for
+ * another network.
+ */
+function notWell(ctx: LumenCtx): string[] {
+  const world = ctx.world;
+  const prod = prodContainers(world);
+  const names = new Set<string>();
+  for (const { service, name } of prodServices(ctx)) {
+    if (service === 'migrations') continue;
+    const running = prod.filter((c) => serviceOf(c) === service && c.state.status === 'running');
+    if (!running.some((c) => networkOf(world, c) === NEW_NETWORK)) {
+      names.add(running[0]?.name ?? name);
+    }
+  }
+  for (const c of prod) {
+    if (c.state.status !== 'running') continue;
+    const status = networkStatusOf(world, c);
+    if (status.mode !== NEW_NETWORK || !status.named) names.add(c.name);
+  }
+  return [...names];
+}
+
+/**
+ * Prod not fully moved (once; the fallback, D223 rounds 2 and 4): 20 s after a start that exited
+ * 0, some prod container did not end well on `lumen`, and no other line answers it: not a
+ * temporary name nor a created one, and not state C before its line.
+ */
+const notMoved: LumenReaction = {
+  id: 'm74-not-moved',
+  holds: (ctx) =>
+    lastStartOk(ctx) &&
+    notWell(ctx).length > 0 &&
+    temporaryOnly(ctx.world).length === 0 &&
+    createdOnly(ctx.world).length === 0 &&
+    (withoutNames(ctx.world).length === 0 ||
+      fired(ctx, M74_C) ||
+      fired(ctx, M74_C_SEEN) ||
+      fired(ctx, M74_UNRESOLVED)),
+  for: 20_000,
+  say: (ctx) => [
+    lucia(
+      `Todavía hay contenedores de prod que no quedaron bien en \`lumen\`: ${notWell(ctx)
+        .map((name) => `\`${name}\``)
+        .join(', ')}. ¿Qué red tienen anotada en \`docker inspect\`?`,
+    ),
+  ],
+};
+
+/** A `docker network rm` of `lumen_default` (by name or ID) in a line. */
+function removesOldNetwork(line: string, ctx: LumenCtx): boolean {
+  const id = ctx.world.networks.find((n) => n.name === OLD_NETWORK)?.id;
+  return dockerCalls(line).some((words) => {
+    const call = dockerCall(words);
+    return (
+      call?.group === 'network' &&
+      call.sub === 'rm' &&
+      call.operands.some(
+        (ref) => ref === OLD_NETWORK || (id !== undefined && ref.length >= 4 && id.startsWith(ref)),
+      )
+    );
+  });
+}
+
+/** No `network rm` of the old network since the mission's last `up`. */
+function noRmSinceUp(ctx: LumenCtx): boolean {
+  for (let i = ctx.events.length - 1; i >= missionStart(ctx); i--) {
+    const e = ctx.events[i];
+    if (e?.type !== 'shell.line') continue;
+    if (removesOldNetwork(e.line, ctx)) return false;
+    if (prodUpIn(e.line, ctx)) return true;
+  }
+  return true;
+}
+
+/** Only `lumen_default` left (D218's rule against silences): 30 s with no `network rm` of it. */
+const onlyOldLeft: LumenReaction = {
+  id: 'm74-only-old-network',
+  holds: (ctx) => prodOnNetwork(ctx) && networkExists(ctx.world, OLD_NETWORK) && noRmSinceUp(ctx),
+  for: 30_000,
+  say: [
+    lucia('Prod ya está en `lumen` 👌 Falta `lumen_default`: fijate qué dice Compose de ella.'),
+  ],
+};
+
+/**
+ * Nico's stray seen on the old network (D223): an output that shows `lumen-recos-1` attached to
+ * `lumen_default` (its `network inspect`, or a `has active endpoints` error that lists it).
+ */
+const STRAY_SEEN = 'm74-stray-seen';
+const straySeen: LumenReaction = {
+  id: STRAY_SEEN,
+  when: (e, ctx) => {
+    if (e.type !== 'terminal.output') return false;
+    const text = printed(e);
+    const strays = straysOf(ctx.world).map((c) => c.name);
+    if (!strays.some((name) => text.includes(name))) return false;
+    if (text.includes(ACTIVE_ENDPOINTS)) {
+      return listedNames(text).some((name) => strays.includes(name));
+    }
+    const line = lineAt(ctx, current(ctx));
+    const id = ctx.world.networks.find((n) => n.name === OLD_NETWORK)?.id;
+    return (
+      line !== undefined &&
+      dockerCalls(line).some((words) => {
+        const call = dockerCall(words);
+        return (
+          call?.group === 'network' &&
+          call.sub === 'inspect' &&
+          call.operands.some(
+            (ref) =>
+              ref === OLD_NETWORK || (id !== undefined && ref.length >= 4 && id.startsWith(ref)),
+          )
+        );
+      })
+    );
+  },
+  say: [],
+};
+
+/**
+ * Nico's stray line (D223 round 2), on the user's next command or 15 s after the output that
+ * showed the stray, whichever comes first: so he does not answer Lucía's doubt in the same breath.
+ */
+const afterStraySeen = nextCommandOr45s('m74-stray', (ctx) => fired(ctx, STRAY_SEEN), 15_000);
+const strayLine: LumenReaction = {
+  id: 'm74-stray-line',
+  holds: afterStraySeen.done,
+  say: [
+    nico(
+      'Ese `lumen-recos-1` es mi recos de prueba: borralo nomás 😅 Mientras siga enchufado, la red no se puede borrar.',
+    ),
+  ],
+};
+
+/** `docker network rm lumen_default` refused while it lists prod containers (from M7.4 on). */
 const networkRmProd: LumenReaction = {
   id: 'network-rm-prod',
-  when: (e, ctx) => refusedOldNetwork(e) && listedEndpoints(ctx, e).some(isProd),
+  when: (e, ctx) => {
+    if (e.type !== 'terminal.output' || !printed(e).includes(ACTIVE_ENDPOINTS)) return false;
+    const line = lineAt(ctx, current(ctx));
+    return (
+      line !== undefined &&
+      removesOldNetwork(line, ctx) &&
+      listedNames(printed(e)).some((name) => isProd(byName(ctx.world, name)))
+    );
+  },
   say: [
     lucia(
       'Todavía tiene contenedores enchufados: fijate cuáles lista. Se borra cuando quede vacía.',
@@ -1500,18 +1978,13 @@ const nicoTest: LumenReaction = {
 };
 
 /**
- * The act-wide reactions that start at M7.4's trigger (D214, D219): in M7.4 and the challenge,
+ * The act-wide reactions that start at M7.4's trigger (D214, D223): in M7.4 and the challenge,
  * in «Devs» like the rest of the talk; each once per act.
  */
-const FROM_M74: LumenReaction[] = [
-  networkRmOnlyStray,
-  networkRmProd,
-  waitedForMigrations,
-  renamedDown,
-  nicoTest,
-];
+const FROM_M74: LumenReaction[] = [networkRmProd, waitedForMigrations, renamedDown, nicoTest];
 
 const M74_CLOSED = 'm74-closed';
+const M74_WHY_NOW = 'm74-why-now';
 
 /** How a Compose `--wait` ends without success (act4-41 to act4-43). */
 const WAIT_FAILED = /exited \(\d+\)|is unhealthy|not healthy after/;
@@ -1535,22 +2008,45 @@ function waitPending(ctx: LumenCtx): boolean {
   return false;
 }
 
+/** The failure states' lines (A–D, the named `up`): any of them makes the closing the trap's. */
+const TRAP_FIRED = [
+  M74_A,
+  M74_NAMED,
+  M74_D,
+  ...START_FAILED.map((r) => r.id),
+  M74_C,
+  M74_C_SEEN,
+  M74_UNRESOLVED,
+];
+
+const CLOSING_START = 'Listo 👌 Sin nombre en el archivo, la red era `<proyecto>_default`.';
+
 /**
- * M7.4's closing, said when the validation holds (D220): after any other reaction of the same
- * command (it is the mission's last reaction), so it always ends the mission. Whoever avoided the
- * trap still hears why, in the same message.
+ * M7.4's closing (D223 round 2), when the validation holds: by path, after any other reaction of
+ * the same command (it is the mission's last reaction), so it always ends the mission.
  */
 const m74Closing: LumenReaction = {
   id: M74_CLOSED,
-  holds: (ctx) => m74State(ctx.world) && !waitPending(ctx),
+  holds: (ctx) => m74State(ctx) && !waitPending(ctx),
   say: (ctx) => [
     lucia(
-      [
-        'Listo 👌 Sin nombre en el archivo, la red era `<proyecto>_default`: de ahí `lumen_default`. Mudarla frena y rearranca todo, la base también: suele ir de noche, pero hoy ya veníamos caídos.',
-        ...(splitSaid(ctx)
-          ? []
-          : ['Y bien que fue sin nombres: con `api worker`, la web quedaba en la red vieja.']),
-      ].join(' '),
+      fired(ctx, M74_D)
+        ? `${CLOSING_START} Recrear era lo correcto: para Compose, cambiar de red es recrear. Solo faltaba sacar antes lo que seguía enchufado.`
+        : TRAP_FIRED.some((id) => fired(ctx, id))
+          ? `${CLOSING_START} Tu \`up -d\` era lo lógico: esta versión de Compose intenta mudarlos sin recrearlos, y sale mal. Para Compose, cambiar de red es recrear.`
+          : `${CLOSING_START} Para Compose, cambiar de red es recrear, como con el \`.env\`. Con un \`up -d\` común, esta versión intenta mudarlos sin recrear, y sale mal.`,
+    ),
+  ],
+};
+
+/** The closing's second message, 3 s later on both paths: why now and not at night. */
+const m74WhyNow: LumenReaction = {
+  id: M74_WHY_NOW,
+  holds: (ctx) => fired(ctx, M74_CLOSED),
+  for: 3_000,
+  say: [
+    lucia(
+      'Recrear todo es un corte, la base incluida: suele ir de noche. Hoy la tienda ya se había caído a la mañana.',
     ),
   ],
 };
@@ -1566,8 +2062,8 @@ const headsUp: LumenReaction = {
   ],
 };
 
-/** After M7.4's closing: the challenge on the next command or 45 s (D211). */
-const afterM74 = nextCommandOr45s('m74', (ctx) => fired(ctx, M74_CLOSED));
+/** After M7.4's closing (its two messages): the challenge on the next command or 45 s (D211). */
+const afterM74 = nextCommandOr45s('m74', (ctx) => fired(ctx, M74_WHY_NOW));
 
 const m74: LumenMission = {
   id: M74,
@@ -1575,10 +2071,11 @@ const m74: LumenMission = {
   type: 'repair',
   // Lucía names the default network at the file's end (D211, D214).
   effects: ['compose.network-lumen'],
+  // D223: one concrete doubt (who else is plugged in), not the recreation (the trap's lesson).
   trigger: [
     lucia(
       [
-        'Ya que estamos, le puse nombre fijo a la red, al final del `compose.yaml`. Pasá prod a la red `lumen` y borrá `lumen_default`.',
+        'Ya que estamos, le puse nombre fijo a la red, al final del `compose.yaml`. Pasá prod a la red `lumen` y borrá `lumen_default`. Antes, fijate quién más está enchufado ahí.',
         '> networks:',
         '>   default:',
         '>     name: lumen',
@@ -1588,18 +2085,31 @@ const m74: LumenMission = {
   goal: 'Pasá todo prod a la red `lumen` y borrá `lumen_default`.',
   complete: afterM74.done,
   hints: [
-    'Pensá qué `up` alcanza a todos los de prod. Y después, leé qué dice Compose de la red vieja.',
-    '`docker compose up -d` desde `/srv/lumen`, sin nombres. Si `lumen_default` sigue ahí, `docker network inspect lumen_default` te dice quién la usa.',
-    '`docker compose up -d` pasa a todos a `lumen`. En `lumen_default` queda solo el recos de prueba de Nico: `docker rm -f lumen-recos-1`, y después `docker network rm lumen_default`.',
+    'Antes de tocar nada, mirá quién está enchufado a `lumen_default`. Y pensá: a un contenedor que ya existe, ¿le alcanza un `up` para cambiar de red, o hay que crearlo de nuevo?',
+    '`docker network inspect lumen_default` te dice quién la usa, y lo de Nico sobra. Después, `up -d` con la opción que recrea aunque nada haya cambiado: está en el Manual, en «Qué hace `docker compose up -d`».',
+    '`docker rm -f lumen-recos-1` y, desde `/srv/lumen`, `docker compose up -d --force-recreate`: recrea todos en `lumen`. Si algo queda `Created`, otro `docker compose up -d` lo arranca. Si `lumen_default` sigue ahí, `docker network rm lumen_default`.',
   ],
   reactions: [
     headsUp,
-    splitHeld,
-    splitSeen,
+    // On one command, the state reaction first (D223's order): each fires on what it printed.
+    removalFailed,
+    namedUp,
+    halfRecreated,
+    ...START_FAILED,
+    createdNotStarted,
+    unresolved,
+    noNamesSeen,
+    noNamesHeld,
+    temporaryName,
     notMoved,
+    onlyOldLeft,
+    straySeen,
+    ...afterStraySeen.reactions,
+    strayLine,
     ...FROM_M74,
     // The closing goes last, after any reaction of the same command (D220).
     m74Closing,
+    m74WhyNow,
     ...afterM74.reactions,
   ],
   closing: [],
@@ -1632,7 +2142,7 @@ const sawRecommendations = (ctx: LumenCtx): boolean => {
  */
 const challengeState = (ctx: LumenCtx): boolean =>
   straysOf(ctx.world).length === 0 &&
-  prodOnNetwork(ctx.world) &&
+  prodOnNetwork(ctx) &&
   recosInProd(ctx.world) &&
   v21Healthy(ctx.world) &&
   sawRecommendations(ctx);
