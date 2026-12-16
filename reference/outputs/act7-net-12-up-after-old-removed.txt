@@ -1,0 +1,10 @@
+$ docker compose up -d
+ Container lumen-db Running 
+ Container lumen-redis Running 
+ Container lumen-web Running 
+ Container lumen-api Running 
+ Container lumen-worker Running 
+ Container lumen-migrations Starting 
+ Container lumen-migrations Error response from daemon: failed to set up container networking: could not find a network matching network mode lumen_default: network lumen_default not found 
+Error response from daemon: failed to set up container networking: could not find a network matching network mode lumen_default: network lumen_default not found
+[exit 1]

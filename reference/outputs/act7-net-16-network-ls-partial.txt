@@ -1,0 +1,8 @@
+$ docker network ls
+NETWORK ID     NAME            DRIVER    SCOPE
+07bbd84cb95d   bridge          bridge    local
+a18f3838320a   host            host      local
+026440bc3a65   lumen           bridge    local
+c0258354d78e   lumen_default   bridge    local
+9c265274536d   none            null      local
+[exit 0]

@@ -1,0 +1,3 @@
+$ docker network rm lumen_default
+lumen_default
+[exit 0]

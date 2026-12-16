@@ -1,0 +1,4 @@
+$ docker inspect lumen-migrations --format "{{range \$k, \$v := .NetworkSettings.Networks}}{{\$k}} {{\$v.Aliases}}{{println}}{{end}}"
+lumen []
+
+[exit 0]
