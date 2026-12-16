@@ -1,3 +1,3 @@
 $ docker exec lumen-web getent hosts api
-Error response from daemon: container aebacb09dc9e287c50cdfb9e0642b6749acfae6fbba7d05f1e8f3e06c2adb401 is not running
+Error response from daemon: container 1f58e868d13fc1704b63503ff8a97126e703755bbe8c6139f5a99aa52af2c9cf is not running
 [exit 1]

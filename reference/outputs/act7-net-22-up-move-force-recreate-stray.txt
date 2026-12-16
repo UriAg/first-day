@@ -1,27 +1,25 @@
 $ docker compose up -d --force-recreate
-time="2026-12-16T10:38:45-03:00" level=warning msg="Found orphan containers (lumen-recos-1) for this project. If you removed or renamed this service in your compose file, you can run this command with the --remove-orphans flag to clean it up."
+time="2026-12-16T10:50:34-03:00" level=warning msg="Found orphan containers (lumen-recos-1) for this project. If you removed or renamed this service in your compose file, you can run this command with the --remove-orphans flag to clean it up."
+ Container lumen-db Stopping 
  Network lumen Creating 
- Container lumen-worker Stopping 
  Container lumen-migrations Stopping 
  Container lumen-redis Stopping 
  Container lumen-web Stopping 
- Container lumen-db Stopping 
+ Container lumen-worker Stopping 
  Container lumen-api Stopping 
  Container lumen-migrations Stopped 
  Network lumen Created 
- Container lumen-redis Recreate 
  Container lumen-db Recreate 
+ Container lumen-redis Recreate 
  Container lumen-web Stopped 
- Container lumen-worker Stopped 
- Container lumen-redis Stopped 
- Container lumen-redis Recreated 
  Container lumen-db Stopped 
  Container lumen-db Recreated 
- Container lumen-worker Recreate 
- Container lumen-api Recreate 
  Container lumen-migrations Recreate 
  Container lumen-api Stopped 
+ Container lumen-migrations Recreated 
+ Container lumen-worker Stopped 
+ Container lumen-redis Stopped 
  Network lumen_default Removing 
- Network lumen_default Error response from daemon: error while removing network: network lumen_default has active endpoints (name:"lumen-recos-1" id:"41e84f62c3b1") 
-Error response from daemon: error while removing network: network lumen_default has active endpoints (name:"lumen-recos-1" id:"41e84f62c3b1")
+ Network lumen_default Error response from daemon: error while removing network: network lumen_default has active endpoints (name:"lumen-recos-1" id:"19771342bcd1") 
+Error response from daemon: error while removing network: network lumen_default has active endpoints (name:"lumen-recos-1" id:"19771342bcd1")
 [exit 1]

@@ -1,15 +1,15 @@
 $ docker compose up -d
-time="2026-12-16T10:40:29-03:00" level=warning msg="network \"lumen_default\" (id 01f3e99ca736cb76db57b84f92226a18695b4b9d627ab8df8f66af426abd322c) carries the compose label \"default\" but does not match the compose file (using \"lumen\"); it is left untouched — remove it manually if it is no longer needed"
- Container lumen-redis Starting 
+time="2026-12-16T10:52:18-03:00" level=warning msg="network \"lumen_default\" (id 609b0503df3d538a7b46bdb3c3ddd3101330734852af32363b1e925c7b237783) carries the compose label \"default\" but does not match the compose file (using \"lumen\"); it is left untouched — remove it manually if it is no longer needed"
  Container lumen-db Starting 
- Container lumen-redis Started 
+ Container lumen-redis Starting 
  Container lumen-db Started 
+ Container lumen-migrations Starting 
+ Container lumen-redis Started 
  Container lumen-worker Starting 
  Container lumen-api Starting 
- Container lumen-migrations Starting 
+ Container lumen-migrations Started 
  Container lumen-worker Started 
  Container lumen-api Started 
  Container lumen-web Starting 
- Container lumen-migrations Started 
  Container lumen-web Started 
 [exit 0]

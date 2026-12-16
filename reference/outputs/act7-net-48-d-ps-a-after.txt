@@ -1,0 +1,8 @@
+$ docker ps -a --format "{{.ID}} {{.Names}} {{.Status}}"
+942c76f106e6 lumen-worker Up Less than a second
+9938751d3eec lumen-migrations Exited (0) Less than a second ago
+09761a1b228c lumen-api Created
+e3eff9547bb9 lumen-web Up Less than a second
+1e7546ce1d16 lumen-redis Up 1 second
+32701394e569 lumen-db Up 1 second
+[exit 0]

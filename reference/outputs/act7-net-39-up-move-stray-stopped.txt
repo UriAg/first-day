@@ -1,19 +1,19 @@
 $ docker compose up -d
-time="2026-12-16T10:41:18-03:00" level=warning msg="Found orphan containers (lumen-recos-1) for this project. If you removed or renamed this service in your compose file, you can run this command with the --remove-orphans flag to clean it up."
- Container lumen-migrations Stopping 
+time="2026-12-16T10:53:07-03:00" level=warning msg="Found orphan containers (lumen-recos-1) for this project. If you removed or renamed this service in your compose file, you can run this command with the --remove-orphans flag to clean it up."
+ Container lumen-api Stopping 
  Container lumen-worker Stopping 
  Network lumen Creating 
- Container lumen-db Stopping 
- Container lumen-api Stopping 
- Container lumen-web Stopping 
  Container lumen-redis Stopping 
+ Container lumen-web Stopping 
+ Container lumen-migrations Stopping 
+ Container lumen-db Stopping 
  Container lumen-migrations Stopped 
  Network lumen Created 
  Container lumen-web Stopped 
- Container lumen-db Stopped 
  Container lumen-worker Stopped 
- Container lumen-redis Stopped 
  Container lumen-api Stopped 
+ Container lumen-db Stopped 
+ Container lumen-redis Stopped 
  Network lumen_default Removing 
  Network lumen_default Removed 
  Container lumen-db Starting 

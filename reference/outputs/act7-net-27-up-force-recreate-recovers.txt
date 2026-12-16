@@ -1,15 +1,15 @@
 $ docker compose up -d --force-recreate
  Container lumen-db Recreate 
  Container lumen-redis Recreate 
- Container lumen-redis Recreated 
  Container lumen-db Recreated 
+ Container lumen-migrations Recreate 
+ Container lumen-redis Recreated 
  Container lumen-worker Recreate 
  Container lumen-api Recreate 
- Container lumen-migrations Recreate 
- Container lumen-worker Recreated 
+ Container lumen-migrations Recreated 
  Container lumen-api Recreated 
  Container lumen-web Recreate 
- Container lumen-migrations Recreated 
+ Container lumen-worker Recreated 
  Container lumen-web Recreated 
  Container lumen-db Starting 
  Container lumen-redis Starting 

@@ -1,15 +1,15 @@
 $ docker compose up -d api worker
- Container lumen-redis Stopping 
  Container lumen-api Stopping 
  Container lumen-worker Stopping 
- Network lumen Creating 
  Container lumen-db Stopping 
+ Container lumen-redis Stopping 
+ Network lumen Creating 
  Network lumen Created 
- Container lumen-redis Stopped 
- Container lumen-db Stopped 
- Container lumen-worker Stopped 
  Container lumen-api Stopped 
+ Container lumen-redis Stopped 
+ Container lumen-worker Stopped 
+ Container lumen-db Stopped 
  Network lumen_default Removing 
- Network lumen_default Error response from daemon: error while removing network: network lumen_default has active endpoints (name:"lumen-web" id:"91287619013b") 
-Error response from daemon: error while removing network: network lumen_default has active endpoints (name:"lumen-web" id:"91287619013b")
+ Network lumen_default Error response from daemon: error while removing network: network lumen_default has active endpoints (name:"lumen-web" id:"1a5134e5651f") 
+Error response from daemon: error while removing network: network lumen_default has active endpoints (name:"lumen-web" id:"1a5134e5651f")
 [exit 1]

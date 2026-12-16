@@ -227,6 +227,56 @@ docker compose up -d >/dev/null 2>&1
 cap docker-start-network-gone 'docker start lumen-db'
 cap compose-restart-network-gone 'docker compose restart'
 
+# 15. State D end to end, one run: --force-recreate with the stray attached, then its way out
+reset
+name_it
+cd "$W/lumen"
+cap d-up-force-recreate-stray 'docker compose up -d --force-recreate'
+cap d-ps-a-half 'docker ps -a --format "{{.ID}} {{.Names}} {{.Status}}"'
+docker rm -f lumen-recos-1 >/dev/null
+cap d-up-force-recreate-after 'docker compose up -d --force-recreate'
+cap d-ps-a-after 'docker ps -a --format "{{.ID}} {{.Names}} {{.Status}}"'
+cap d-up-plain-after 'docker compose up -d'
+cap d-ps-a-final 'docker ps -a --format "{{.Names}} {{.Status}}"'
+cap d-network-rm 'docker network rm lumen_default'
+cap d-getent-db 'docker exec lumen-api getent hosts db'
+
+# 16. migrations with a changed hash in the rename plan (states A and B)
+reset
+name_it
+sed -i 's/command: "true"/command: ["true", "changed"]/' "$W/lumen/compose.yaml"
+cd "$W/lumen"
+cap mig-changed-state-a 'docker compose up -d'
+cap mig-changed-ps-a 'docker ps -a --format "{{.Names}} {{.Status}}"'
+reset
+docker rm -f lumen-recos-1 >/dev/null
+name_it
+sed -i 's/command: "true"/command: ["true", "changed"]/' "$W/lumen/compose.yaml"
+cd "$W/lumen"
+cap mig-changed-state-b 'docker compose up -d'
+
+# 17. start/restart variants
+reset
+name_it
+cd "$W/lumen"
+docker compose up -d >/dev/null 2>&1
+cap start-old-network-exists 'docker start lumen-db'
+cap compose-start-old-network-exists 'docker compose start'
+reset
+docker rm -f lumen-recos-1 >/dev/null
+name_it
+cd "$W/lumen"
+docker compose up -d >/dev/null 2>&1
+cap compose-start-network-gone 'docker compose start'
+cap docker-restart-network-gone 'docker restart lumen-db'
+
+# 18. The usual deploy with --wait (the trap of M7.1's habit)
+reset
+docker rm -f lumen-recos-1 >/dev/null
+name_it
+cd "$W/lumen"
+cap up-wait-api-worker 'docker compose up -d --wait api worker'
+
 cd /
 docker rm -f $(docker ps -aq) >/dev/null 2>&1
 docker network prune -f >/dev/null 2>&1

@@ -127,9 +127,23 @@ lumen_default` and `up` exits 1, again with everything stopped (`act7-net-14`, `
 - A **stopped** stray blocks nothing: Compose removes `lumen_default` and the start fails on the
   network mode, as without a stray (`act7-net-39`); a later `network rm` answers not found (`-40`).
 - From the half-recreated state (stray removed), `--force-recreate` exits 0 but recreates the
-  renamed `<12-hex>_lumen-db` and removes the old `lumen-db`, which ends `Created`, not started:
+  container under Compose's temporary name, `<12-hex of the replaced container>_<name>` (which service is a race; `act7-net-46` shows `<id>_lumen-api`) and removes the old `lumen-db`, which ends `Created`, not started:
   the database is down until another `up` (`act7-net-41`, `-42`).
 - With `lumen_default` removed, `docker start lumen-db` and `docker compose restart` fail on the
   network mode too (`act7-net-43`, `-44`).
+- **One full run of the half-recreated state** (`act7-net-45` to `-52`): `--force-recreate` with
+  the stray attached leaves `0f4647e8ca53_lumen-api` `Created` next to the old `lumen-api`
+  (`Exited`) and the old `lumen-web` (`Exited`); the stray out, `--force-recreate` exits 0 but ends
+  with `lumen-api` `Created`; a plain `up -d` starts it (`Running` for the rest), `db` resolves, and
+  `network rm lumen_default` works.
+- `migrations` with a changed hash is recreated inside the rename plan (`Recreate`/`Recreated`
+  right after `Network lumen Created`) and ends `Created` in state A (`act7-net-53` to `-55`).
+- `docker start` and `docker compose start` work while `lumen_default` exists (`act7-net-56`,
+  `-57`); once it is gone they fail on the network mode, as does `docker restart`
+  (`act7-net-58`, `-59`).
+- `up -d --wait api worker` fails on the removal (web attached) with exit 1 before any wait
+  (`act7-net-60`).
+- All the files come from one run of the script; races (which start fails first, the order of
+  interleaved lines) differ between runs.
 - nginx's error-log line for an unresolvable `api` was not captured (`wget` from inside `lumen-web`
   was refused on port 80; `act7-net-17`, `-18`).
