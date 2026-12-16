@@ -148,6 +148,10 @@ lumen_default` and `up` exits 1, again with everything stopped (`act7-net-14`, `
   removed, the rest started, exit 0, the temporary `fcc531a88cd4_lumen-db` left `Created`; with the
   stray out, another plain `up` starts it **under its temporary name**, and `db` resolves (it was
   recreated on `lumen` with its aliases). Only a `--force-recreate` gives it back its name.
+- From a temporary-named container left `Created` (the stray out), `--force-recreate` recreates it
+  under its usual name and starts everything, exit 0 (`act7-net-66` to `-68`, a third run: here the
+  temporary one was `redis`'s). `act7-net-69` to `-71` were meant to cover a temporary-named
+  container already running, but the state did not hold one: that case is still uncaptured.
 - Files 01 to 60 come from one run of the script (61 to 65 from a second run of its last scenario); races (which start fails first, the order of
   interleaved lines) differ between runs.
 - nginx's error-log line for an unresolvable `api` was not captured (`wget` from inside `lumen-web`

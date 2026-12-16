@@ -289,6 +289,21 @@ cap d-up-plain-stray-out 'docker compose up -d'
 cap d-ps-a-plain-stray-out 'docker ps -a --format "{{.Names}} {{.Status}}"'
 cap d-getent-plain 'docker exec lumen-api getent hosts db'
 
+# 20. --force-recreate from the temporary name: left Created, then running
+reset
+name_it
+cd "$W/lumen"
+docker compose up -d --force-recreate >/dev/null 2>&1
+docker compose up -d >/dev/null 2>&1
+docker rm -f lumen-recos-1 >/dev/null
+cap tmp-ps-a-created 'docker ps -a --format "{{.Names}} {{.Status}}"'
+cap tmp-force-recreate-from-created 'docker compose up -d --force-recreate'
+cap tmp-ps-a-after-created 'docker ps -a --format "{{.Names}} {{.Status}}"'
+docker compose up -d >/dev/null 2>&1
+cap tmp-ps-a-running 'docker ps -a --format "{{.Names}} {{.Status}}"'
+cap tmp-force-recreate-from-running 'docker compose up -d --force-recreate'
+cap tmp-ps-a-after-running 'docker ps -a --format "{{.Names}} {{.Status}}"'
+
 cd /
 docker rm -f $(docker ps -aq) >/dev/null 2>&1
 docker network prune -f >/dev/null 2>&1
