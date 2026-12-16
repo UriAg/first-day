@@ -1,27 +1,27 @@
 $ docker compose up -d --no-recreate
- Container lumen-db Stopping 
  Container lumen-api Stopping 
- Container lumen-worker Stopping 
- Network lumen Creating 
+ Container lumen-db Stopping 
+ Container lumen-migrations Stopping 
  Container lumen-redis Stopping 
  Container lumen-web Stopping 
- Container lumen-migrations Stopping 
+ Container lumen-worker Stopping 
+ Network lumen Creating 
  Container lumen-migrations Stopped 
  Network lumen Created 
  Container lumen-web Stopped 
+ Container lumen-worker Stopped 
  Container lumen-redis Stopped 
  Container lumen-api Stopped 
  Container lumen-db Stopped 
- Container lumen-worker Stopped 
  Network lumen_default Removing 
  Network lumen_default Removed 
- Container lumen-redis Starting 
  Container lumen-db Starting 
- Container lumen-redis Error response from daemon: failed to set up container networking: could not find a network matching network mode lumen_default: network lumen_default not found 
- Container lumen-api not started: interrupted by the failure of Container lumen-redis 
- Container lumen-worker not started: interrupted by the failure of Container lumen-redis 
- Container lumen-migrations not started: interrupted by the failure of Container lumen-redis 
- Container lumen-web not started: interrupted by the failure of Container lumen-redis 
- Container lumen-db interrupted by the failure of Container lumen-redis 
+ Container lumen-redis Starting 
+ Container lumen-db Error response from daemon: failed to set up container networking: could not find a network matching network mode lumen_default: network lumen_default not found 
+ Container lumen-worker not started: interrupted by the failure of Container lumen-db 
+ Container lumen-migrations not started: interrupted by the failure of Container lumen-db 
+ Container lumen-api not started: interrupted by the failure of Container lumen-db 
+ Container lumen-web not started: interrupted by the failure of Container lumen-db 
+ Container lumen-redis interrupted by the failure of Container lumen-db 
 Error response from daemon: failed to set up container networking: could not find a network matching network mode lumen_default: network lumen_default not found
 [exit 1]

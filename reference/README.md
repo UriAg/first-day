@@ -121,5 +121,15 @@ lumen_default` and `up` exits 1, again with everything stopped (`act7-net-14`, `
   `network rm` (`act7-net-32` to `-34`).
 - Removing the stray first and then `up -d --force-recreate` is the clean path (`act7-net-37`,
   `-38`).
+- Which container's start fails first on the network mode is a race between `db` and `redis` (the
+  other one prints "interrupted by the failure of"): runs differ (`act7-net-14`, `-21`, `-26`,
+  `-39`).
+- A **stopped** stray blocks nothing: Compose removes `lumen_default` and the start fails on the
+  network mode, as without a stray (`act7-net-39`); a later `network rm` answers not found (`-40`).
+- From the half-recreated state (stray removed), `--force-recreate` exits 0 but recreates the
+  renamed `<12-hex>_lumen-db` and removes the old `lumen-db`, which ends `Created`, not started:
+  the database is down until another `up` (`act7-net-41`, `-42`).
+- With `lumen_default` removed, `docker start lumen-db` and `docker compose restart` fail on the
+  network mode too (`act7-net-43`, `-44`).
 - nginx's error-log line for an unresolvable `api` was not captured (`wget` from inside `lumen-web`
   was refused on port 80; `act7-net-17`, `-18`).

@@ -201,6 +201,32 @@ docker compose up -d --force-recreate >/dev/null 2>&1
 cap getent-db-after-force-recreate 'docker exec lumen-api getent hosts db'
 cap ps-after-force-recreate 'docker ps -a --format "{{.Names}} {{.Status}}"'
 
+# 12. A stopped stray: Compose's removal, then network rm
+reset
+docker stop lumen-recos-1 >/dev/null
+name_it
+cd "$W/lumen"
+cap up-move-stray-stopped 'docker compose up -d'
+cap network-rm-stray-stopped 'docker network rm lumen_default'
+
+# 13. Recovery from the half-recreated state: the stray out, then --force-recreate
+reset
+name_it
+cd "$W/lumen"
+docker compose up -d --force-recreate >/dev/null 2>&1
+docker rm -f lumen-recos-1 >/dev/null
+cap up-force-recreate-from-half 'docker compose up -d --force-recreate'
+cap ps-a-after-half-recovery 'docker ps -a --format "{{.Names}} {{.Status}}"'
+
+# 14. docker start / compose restart after the old network was removed
+reset
+docker rm -f lumen-recos-1 >/dev/null
+name_it
+cd "$W/lumen"
+docker compose up -d >/dev/null 2>&1
+cap docker-start-network-gone 'docker start lumen-db'
+cap compose-restart-network-gone 'docker compose restart'
+
 cd /
 docker rm -f $(docker ps -aq) >/dev/null 2>&1
 docker network prune -f >/dev/null 2>&1

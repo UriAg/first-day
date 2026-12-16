@@ -759,3 +759,39 @@ D213–D221 in the script. The main ones:
 - C7-17/C7-18 captures on Compose 5.8.x (see above).
 - A playtest of Acts 7–9 with someone who does not know the content (E4, and Uri's course-vs-practice question).
 - A simple file editor, so the user writes the fixes Lucía writes today (retro, future).
+
+## Iteration 13 — v0.13 → v0.14 (2026-12-16)
+
+### Inputs
+
+- The M7.4 captures on the real Compose v5.8.1 CLI against an isolated Docker-in-Docker Engine 29.10.1: `reference/outputs/act7-net-01…38`, summarized in `reference/README.md` ("Act 7: the named default network on Compose v5.8.1"). They contradict the script's model: the rename plan reconnects the containers without aliases and keeps their `NetworkMode` on the old network; the "left in place" warning never fires on Engine 29.10, so with a running container attached the `up` exits 1 with prod stopped; without one, the first start fails on the network mode; only `--force-recreate` moves prod cleanly.
+- Uri's approval (2026-12-16) to make the world run the real Compose v5.8.1 again, with the plain `up -d` as a real trap and recovery through `--force-recreate`.
+
+### Decisions
+
+D223 in the script (section 10, end of Act 7). It replaces D222 entirely (the fictional 5.8.2) and D219's move model (its snapshot labels stay); D211, D214, D141 and D211's implementation notes carry the amendment.
+
+- **Canonical path:** Lucía's opening plants one doubt (who else is plugged into `lumen_default`); Nico says to delete his stray when it shows up; `docker compose up -d --force-recreate` from `/srv/lumen`. Validation by state: every prod service running, created on `lumen` with its aliases, and `lumen_default` gone.
+- **The trap:** the plain `up -d` (and the usual named deploy) is allowed and fails honestly. Four failure states (removal failed, start failed on the network mode, up without names, half-recreated) and the named `up` each get one short line with a concrete doubt (D208/D212), plus Nico's stray line and a nudge when only `lumen_default` is left. One hint ladder; hint 3 gives the commands that get out of any state.
+- **The why after acting:** the closing says `<proyecto>_default`, that for Compose changing network is recreating (as with the `.env`), and that "esta versión" tries to move them without recreating and it goes wrong. The Manual's `compose-network-name` separates the general rule from 5.8.1's behaviour.
+- **Ripples:** section 7's network rules (three state-driven rules), the act's "prod on its network" condition, the `network rm` act-wide line, the `--wait` line, the Map (hollow plugs, "creado para `lumen_default`" tags, failed-start ✖, half-recreated leftovers), the challenge (no `--no-recreate` case), the end-of-act state and Acts 8–9 (db, redis and web recreated at Monday 10:05: same rendered ages, IDs from state), the technical notes, the capture plan (C7-17/C7-18 captured, C7-19 opened).
+
+### Rubric (only ⚠️ and ❌)
+
+| Criterion      | Status | Detail                                                                                                                                                                          |
+| -------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| C1 Realism     | ✅     | Was ❌: M7.4 taught a move the real Compose 5.8.1 does not make (D219), then a release that does not exist (D222). Rebuilt on the captures (D223).                              |
+| E1 Dead ends   | ✅     | Every failure state of M7.4 has a line and a way out; hint 3 recovers all of them.                                                                                              |
+| E4 Length      | ⚠️     | Act 7 is 24 minutes on the canonical path and about 27–28 on the trap path, over the 25-minute cap. Accepted (the trap is the lesson); needs the playtest.                      |
+| C1 Captures    | ⚠️     | C7-19: nginx's 502 log line, TTY forms, a stopped stray, recovery from the half-recreated state, state C with a changed `migrations` hash, `docker start` on a removed network. |
+| A2 ≤2 concepts | ⚠️     | M7.4's second concept bundles "recreate to move" (a recall) with "a network is removed when nothing running is attached". Watch in the playtest.                                |
+
+### Review
+
+- Pending: the `teaching-reviewer` and `technical-verifier` rounds on the new M7.4.
+
+### Pending
+
+- C7-19 captures (see the capture plan).
+- The simulator: per-container `NetworkMode` and per-endpoint aliases, the three rename rules of section 7, the state reactions A–D.
+- A playtest of M7.4 with someone new, on both paths (E4).

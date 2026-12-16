@@ -1,0 +1,4 @@
+$ docker start lumen-db
+Error response from daemon: failed to set up container networking: could not find a network matching network mode lumen_default: network lumen_default not found
+failed to start containers: lumen-db
+[exit 1]

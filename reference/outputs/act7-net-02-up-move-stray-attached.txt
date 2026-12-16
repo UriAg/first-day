@@ -1,20 +1,20 @@
 $ docker compose up -d
-time="2026-12-16T10:17:22-03:00" level=warning msg="Found orphan containers (lumen-recos-1) for this project. If you removed or renamed this service in your compose file, you can run this command with the --remove-orphans flag to clean it up."
+time="2026-12-16T10:36:58-03:00" level=warning msg="Found orphan containers (lumen-recos-1) for this project. If you removed or renamed this service in your compose file, you can run this command with the --remove-orphans flag to clean it up."
  Container lumen-api Stopping 
+ Network lumen Creating 
  Container lumen-db Stopping 
  Container lumen-redis Stopping 
  Container lumen-web Stopping 
  Container lumen-worker Stopping 
- Network lumen Creating 
  Container lumen-migrations Stopping 
  Container lumen-migrations Stopped 
  Network lumen Created 
  Container lumen-web Stopped 
+ Container lumen-redis Stopped 
  Container lumen-api Stopped 
  Container lumen-db Stopped 
- Container lumen-redis Stopped 
  Container lumen-worker Stopped 
  Network lumen_default Removing 
- Network lumen_default Error response from daemon: error while removing network: network lumen_default has active endpoints (name:"lumen-recos-1" id:"b7f8ca2d4f23") 
-Error response from daemon: error while removing network: network lumen_default has active endpoints (name:"lumen-recos-1" id:"b7f8ca2d4f23")
+ Network lumen_default Error response from daemon: error while removing network: network lumen_default has active endpoints (name:"lumen-recos-1" id:"10abc93c8b25") 
+Error response from daemon: error while removing network: network lumen_default has active endpoints (name:"lumen-recos-1" id:"10abc93c8b25")
 [exit 1]

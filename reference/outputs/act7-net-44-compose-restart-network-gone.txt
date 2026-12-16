@@ -1,0 +1,9 @@
+$ docker compose restart
+ Container lumen-db Restarting 
+ Container lumen-api Restarting 
+ Container lumen-worker Restarting 
+ Container lumen-web Restarting 
+ Container lumen-redis Restarting 
+ Container lumen-migrations Restarting 
+Error response from daemon: Cannot restart container c96b47691ec500777112be1414f7738215a2df30d0484906120edb22a877522d: failed to set up container networking: could not find a network matching network mode lumen_default: network lumen_default not found
+[exit 1]

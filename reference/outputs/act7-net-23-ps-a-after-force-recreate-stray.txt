@@ -1,10 +1,12 @@
 $ docker ps -a --format "{{.Names}} {{.Status}}"
-2bd8da1b58a5_lumen-worker Created
-fd4ad98c6cfe_lumen-api Created
-lumen-migrations Created
+1a15f836e689_lumen-migrations Created
+6d4c5fcef475_lumen-api Created
+bcefc227effa_lumen-worker Created
 lumen-db Created
 lumen-redis Created
-lumen-recos-1 Up 13 seconds
+lumen-recos-1 Up 14 seconds
 lumen-web Exited (0) 11 seconds ago
 lumen-worker Exited (137) 1 second ago
+lumen-migrations Exited (0) 15 seconds ago
+lumen-api Exited (137) 1 second ago
 [exit 0]
