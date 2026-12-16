@@ -104,8 +104,8 @@ against the v5.8.1 source that M7.4 was modelled on (D219):
   a conflict, so with a stray attached the removal fails, `up` exits 1 and **all of prod stays
   stopped** (`act7-net-02`, `-04`). The "left in place" warning is never printed.
 - Without a stray, the removal works, but the containers keep `HostConfig.NetworkMode:
-  lumen_default`, so the first start fails with `could not find a network matching network mode
-  lumen_default` and `up` exits 1, again with everything stopped (`act7-net-14`, `-21`, `-26`).
+lumen_default`, so the first start fails with `could not find a network matching network mode
+lumen_default` and `up` exits 1, again with everything stopped (`act7-net-14`, `-21`, `-26`).
   `--no-recreate` is the same.
 - `up -d --force-recreate` without a stray moves everything and exits 0 (`act7-net-20`); it also
   recovers a broken move (`act7-net-27`). With the stray attached it fails halfway and leaves a
