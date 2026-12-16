@@ -1,0 +1,3 @@
+$ docker rm -f 6a5e5d86387f_lumen-db
+6a5e5d86387f_lumen-db
+[exit 0]

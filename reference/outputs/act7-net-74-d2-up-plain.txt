@@ -1,0 +1,18 @@
+$ docker compose up -d
+time="2026-12-16T11:10:53-03:00" level=warning msg="Found orphan containers (lumen-recos-1) for this project. If you removed or renamed this service in your compose file, you can run this command with the --remove-orphans flag to clean it up."
+time="2026-12-16T11:10:53-03:00" level=warning msg="network \"lumen_default\" (id b49fd356fd055f0279087905e17aa0d0c587e1197e8825be1bd8996edadb655f) carries the compose label \"default\" but does not match the compose file (using \"lumen\"); it is left untouched — remove it manually if it is no longer needed"
+ Container lumen-db Stopping 
+ Container lumen-db Stopped 
+ Container lumen-db Removing 
+ Container lumen-db Removed 
+ Container lumen-migrations Starting 
+ Container lumen-redis Starting 
+ Container lumen-migrations Started 
+ Container lumen-redis Started 
+ Container lumen-api Starting 
+ Container lumen-worker Starting 
+ Container lumen-api Started 
+ Container lumen-web Starting 
+ Container lumen-worker Started 
+ Container lumen-web Started 
+[exit 0]

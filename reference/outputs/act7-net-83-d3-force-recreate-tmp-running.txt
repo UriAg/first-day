@@ -1,0 +1,27 @@
+$ docker compose up -d --force-recreate
+time="2026-12-16T11:11:28-03:00" level=warning msg="network \"lumen_default\" (id 308e935db2ae49f27ffeee4219b1d33809d1b6ad6a896328c54c130f86afaefe) carries the compose label \"default\" but does not match the compose file (using \"lumen\"); it is left untouched — remove it manually if it is no longer needed"
+ Container lumen-redis Recreate 
+ Container 54ee5eb2df0a_lumen-db Recreate 
+ Container 54ee5eb2df0a_lumen-db Recreated 
+ Container lumen-migrations Recreate 
+ Container lumen-redis Recreated 
+ Container lumen-api Recreate 
+ Container lumen-worker Recreate 
+ Container lumen-migrations Recreated 
+ Container lumen-api Recreated 
+ Container lumen-web Recreate 
+ Container lumen-worker Recreated 
+ Container lumen-web Recreated 
+ Container lumen-db Starting 
+ Container lumen-redis Starting 
+ Container lumen-db Started 
+ Container lumen-migrations Starting 
+ Container lumen-redis Started 
+ Container lumen-worker Starting 
+ Container lumen-api Starting 
+ Container lumen-migrations Started 
+ Container lumen-worker Started 
+ Container lumen-api Started 
+ Container lumen-web Starting 
+ Container lumen-web Started 
+[exit 0]

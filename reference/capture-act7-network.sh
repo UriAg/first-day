@@ -304,6 +304,36 @@ cap tmp-ps-a-running 'docker ps -a --format "{{.Names}} {{.Status}}"'
 cap tmp-force-recreate-from-running 'docker compose up -d --force-recreate'
 cap tmp-ps-a-after-running 'docker ps -a --format "{{.Names}} {{.Status}}"'
 
+# 21. After state D: web's networks; a temporary-named container running; its ways out
+reset
+name_it
+cd "$W/lumen"
+docker compose up -d --force-recreate >/dev/null 2>&1
+cap d2-ps-a-half 'docker ps -a --format "{{.Names}} {{.Status}}"'
+cap d2-inspect-web 'docker inspect lumen-web --format "{{.HostConfig.NetworkMode}} / {{range \$k, \$v := .NetworkSettings.Networks}}{{\$k}} {{\$v.Aliases}} {{end}}"'
+cap d2-up-plain 'docker compose up -d'
+cap d2-inspect-web-after 'docker inspect lumen-web --format "{{.HostConfig.NetworkMode}} / {{range \$k, \$v := .NetworkSettings.Networks}}{{\$k}} {{\$v.Aliases}} {{end}}"'
+docker rm -f lumen-recos-1 >/dev/null
+cap d2-up-plain-stray-out 'docker compose up -d'
+cap d2-ps-a-tmp-running 'docker ps -a --format "{{.Names}} {{.Status}}"'
+cap d2-getent-web-from-api 'for c in $(docker ps --format "{{.Names}}" | grep lumen-api); do docker exec $c getent hosts web db; done'
+TMP=$(docker ps -a --format "{{.Names}}" | grep "^[0-9a-f]\{12\}_" | head -1)
+cap d2-rm-tmp "docker rm -f $TMP"
+cap d2-up-after-rm-tmp 'docker compose up -d'
+cap d2-ps-a-final 'docker ps -a --format "{{.Names}} {{.Status}}"'
+
+# 22. A temporary-named container running, then --force-recreate
+reset
+name_it
+cd "$W/lumen"
+docker compose up -d --force-recreate >/dev/null 2>&1
+docker compose up -d >/dev/null 2>&1
+docker rm -f lumen-recos-1 >/dev/null
+docker compose up -d >/dev/null 2>&1
+cap d3-ps-a-tmp-running 'docker ps -a --format "{{.Names}} {{.Status}}"'
+cap d3-force-recreate-tmp-running 'docker compose up -d --force-recreate'
+cap d3-ps-a-after 'docker ps -a --format "{{.Names}} {{.Status}}"'
+
 cd /
 docker rm -f $(docker ps -aq) >/dev/null 2>&1
 docker network prune -f >/dev/null 2>&1

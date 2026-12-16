@@ -147,11 +147,19 @@ lumen_default` and `up` exits 1, again with everything stopped (`act7-net-14`, `
   here the temporary-named container is `db`'s): both warnings, the old `lumen-db` stopped and
   removed, the rest started, exit 0, the temporary `fcc531a88cd4_lumen-db` left `Created`; with the
   stray out, another plain `up` starts it **under its temporary name**, and `db` resolves (it was
-  recreated on `lumen` with its aliases). Only a `--force-recreate` gives it back its name.
+  recreated on `lumen` with its aliases). A recreation gives it back its name (`-80`, `-83`).
 - From a temporary-named container left `Created` (the stray out), `--force-recreate` recreates it
   under its usual name and starts everything, exit 0 (`act7-net-66` to `-68`, a third run: here the
   temporary one was `redis`'s). `act7-net-69` to `-71` were meant to cover a temporary-named
-  container already running, but the state did not hold one: that case is still uncaptured.
+  container already running, but the state did not hold one (see `-82` to `-84`).
+- After the half-recreated state (`act7-net-72` to `-84`, two more runs; the temporary one was
+  `db`'s): the old `lumen-web`, not recreated, is on `lumen` without aliases with `NetworkMode`
+  `lumen_default` (`-73`); a plain `up` does not recreate it, it only starts it (`-74`, `-75`): a
+  plain `up` recreates only a container not connected to a network the file gives it. With the
+  temporary-named container running, from the API neither `web` nor `db` resolves (`-78`).
+  `docker rm -f <12-hex>_lumen-db` and `up -d` create `lumen-db` under its name (`-79` to `-81`);
+  `--force-recreate` with a temporary-named container running recreates everything under the usual
+  names, exit 0 (`-82` to `-84`).
 - Files 01 to 60 come from one run of the script (61 to 65 from a second run of its last scenario); races (which start fails first, the order of
   interleaved lines) differ between runs.
 - nginx's error-log line for an unresolvable `api` was not captured (`wget` from inside `lumen-web`
