@@ -76,22 +76,69 @@ volumes:
     expect(map(play).edges.some((e) => e.id.startsWith('dns:'))).toBe(false);
   });
 
-  it('M7.4: a second band for `lumen`; the old one keeps the stray, and goes with rm', () => {
-    let play = playAll(reach7('M7.4'), ['docker compose up -d', 'docker network ls']);
+  it('M7.4: the canonical recreation, a second band; the old one goes with Compose', () => {
+    let play = playAll(reach7('M7.4'), ['docker network ls']);
     const frame = (id: string) => map(play).frames.find((f) => f.id === id);
+    expect(frame('network:lumen_default')?.nodes).toContain('lumen-recos-1');
+    play = playAll(play, ['docker rm -f lumen-recos-1', 'docker compose up -d --force-recreate']);
     expect(frame('network:lumen')?.label).toBe('red lumen');
     expect(frame('network:lumen')?.nodes).toEqual(
       expect.arrayContaining(['lumen-db', 'lumen-api', 'lumen-web', 'lumen-worker', 'lumen-redis']),
     );
-    expect(frame('network:lumen_default')?.nodes).toEqual(['lumen-recos-1']);
-    play = playAll(play, ['docker rm -f lumen-recos-1', 'docker network rm lumen_default']);
     expect(frame('network:lumen_default')).toBeUndefined();
+    // Recreated: solid plugs, no tag.
+    const icons = (id: string) => node(play, id)?.badges?.map((b) => b.icon) ?? [];
+    expect(icons('lumen-db')).not.toContain('○ sin nombre');
+    expect(icons('lumen-db')).not.toContain('creado para lumen_default');
   });
 
-  it('M7.4’s trap: the web left on the old band, a split project', () => {
+  it('M7.4’s trap: moved without names, tagged with the old network, the failed start marked', () => {
+    let play = playAll(reach7('M7.4'), [
+      'docker network ls',
+      'docker rm -f lumen-recos-1',
+      'docker compose up -d',
+    ]);
+    const icons = (id: string) => node(play, id)?.badges?.map((b) => b.icon) ?? [];
+    const frame = (id: string) => map(play).frames.find((f) => f.id === id);
+    expect(frame('network:lumen')?.nodes).toContain('lumen-db');
+    for (const id of ['lumen-db', 'lumen-api', 'lumen-web']) {
+      expect(icons(id), id).toEqual(
+        expect.arrayContaining(['creado para lumen_default', '○ sin nombre']),
+      );
+    }
+    // The start that failed (act7-net-14: `db`'s) is the one marked.
+    expect(icons('lumen-db')).toContain('✖ busca lumen_default');
+    expect(icons('lumen-api')).not.toContain('✖ busca lumen_default');
+    // `migrations`, recreated in the plan and never started.
+    expect(icons('lumen-migrations')).toContain('creado, sin arrancar');
+    play = playAll(play, ['docker ps']);
+    expect(icons('lumen-db')).not.toContain('✖ busca lumen_default');
+  });
+
+  it('M7.4’s state C: a lookup of a name nobody registers ends in ✖ sin nombre', () => {
+    const play = playAll(reach7('M7.4'), [
+      'docker ps',
+      'docker compose up -d',
+      'docker rm -f lumen-recos-1',
+      'docker compose up -d',
+      'docker exec lumen-api getent hosts db',
+    ]);
+    const arrow = map(play).edges.find((e) => e.id.startsWith('dns:'));
+    expect(arrow).toMatchObject({ from: 'lumen-api', to: 'lumen-db', tone: 'error' });
+    expect(arrow?.label).toBe('db ✖ sin nombre');
+  });
+
+  it('M7.4’s state D: the half-recreated API muted, the rest created and not started', () => {
+    const start = playAll(reach7('M7.4'), ['docker ps']);
+    const tmp = `${start.ws.remote.world.containers.find((c) => c.name === 'lumen-api')?.id.slice(0, 12)}_lumen-api`;
+    const play = playAll(start, ['docker compose up -d --force-recreate', 'docker ps -a']);
+    expect(node(play, tmp)).toMatchObject({ note: 'a medio recrear', tone: 'muted' });
+    expect(node(play, 'lumen-db')?.badges?.map((b) => b.icon)).toContain('creado, sin arrancar');
+  });
+
+  it('M7.4’s named up: the web left on the old band, a split project', () => {
     const play = playAll(reach7('M7.4'), [
       'docker compose up -d --wait api worker',
-      { wait: 40_000 },
       'docker network ls',
     ]);
     const frame = (id: string) => map(play).frames.find((f) => f.id === id);

@@ -4,7 +4,8 @@
  *
  * prod-01 goes on from Act 7's snapshot through Act 7's canonical path (section 10, "End-of-act
  * state": the missing web created, the rollback, `name: lumen`, prod moved to the network
- * `lumen` without recreations (D219), recos as a prod service and v2.1 deployed), then Tuesday
+ * `lumen` by `up -d --force-recreate`, every container recreated at 10:05 (D223), recos as a prod
+ * service and v2.1 deployed), then Tuesday
  * (Lucía's `LOG_LEVEL: debug` and her plain `up -d` at 10:05:12, which recreates the API and
  * `migrations`) and
  * Wednesday morning (Nico's `3d8f0a6`, his pull and the build that runs out of space at 09:12).
@@ -48,16 +49,15 @@ const APP_LOGS = 60_000_000;
 /** Act 7's canonical path, on Monday (section 10). */
 export const MONDAY7 = {
   // script gap: Act 7's canonical times are given only for some steps (the web about 09:45, M7.4's
-  // plain `up` about 10:05, the challenge's deploy about 10:15); the rest are placed between them.
+  // recreation about 10:05, the challenge's deploy about 10:15); the rest are placed between them.
   webBack: at(15, 9, 42),
   rollback: at(15, 9, 45),
   push: at(15, 10, 2, 30),
   pull: at(15, 10, 3),
   nameLumen: at(15, 10, 3, 30),
   networkEdit: at(15, 10, 4, 30),
+  strayGone: at(15, 10, 4, 45),
   move: at(15, 10, 5),
-  strayGone: at(15, 10, 6),
-  networkRm: at(15, 10, 6, 30),
   challengeEdit: at(15, 10, 12),
   deploy: at(15, 10, 15),
 };
@@ -131,14 +131,13 @@ function act7End(): Machine {
   m = sh(to(m, MONDAY7.pull), `cd ${CLONE}`);
   m = sh(m, 'git pull');
   m = effect(to(m, MONDAY7.nameLumen), 'compose.name-lumen');
-  // M7.4 (D214, D219): the network's name, a plain `up -d` that stops, moves and starts every
-  // container of prod (not recreated; `migrations` recreated for its own hash, on `d2f6b18`),
-  // the stray out and the old network removed.
+  // M7.4's canonical path (D214, D223): the network's name, Nico's stray out, then
+  // `up -d --force-recreate`, which recreates every container of prod on `lumen` (db, redis and
+  // the web at 10:05; `migrations` on `d2f6b18`) and removes `lumen_default` itself.
   m = effect(to(m, MONDAY7.networkEdit), 'compose.network-lumen');
-  m = sh(to(m, MONDAY7.move), 'cd /srv/lumen');
-  m = sh(m, 'docker compose up -d');
   m = sh(to(m, MONDAY7.strayGone), 'docker rm -f lumen-recos-1');
-  m = sh(to(m, MONDAY7.networkRm), 'docker network rm lumen_default');
+  m = sh(to(m, MONDAY7.move), 'cd /srv/lumen');
+  m = sh(m, 'docker compose up -d --force-recreate');
   if (m.world.networks.some((n) => n.name === 'lumen_default')) {
     throw new Error('lumen_default should be gone at the end of M7.4');
   }
@@ -273,7 +272,7 @@ function prodMachine(): Machine {
   let m = act7End();
 
   // Tuesday: the debug level, and a plain `up -d`: the API recreated, and `migrations` too (its
-  // image moved from `d2f6b18` to `7b3e5a0`, D219, D221).
+  // image moved from `d2f6b18` to `7b3e5a0`, D221).
   m = editFile(to(m, TUESDAY8.edit), COMPOSE_PATH, addDebugLevel, TUESDAY8.edit);
   m = sh(to(m, TUESDAY8.up), 'cd /srv/lumen');
   m = sh(m, 'docker compose up -d');

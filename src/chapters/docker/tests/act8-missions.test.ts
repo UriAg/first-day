@@ -96,7 +96,7 @@ describe('Act 8 snapshot', () => {
     expect(rotationEverywhere(w)).toBe(false);
   });
 
-  it('D219: prod on its network `lumen`, moved Monday 10:05 without recreations; staging keeps lumen_default', () => {
+  it('D223: prod on its network `lumen`, recreated Monday 10:05 by M7.4; staging keeps lumen_default', () => {
     const w = act8World();
     expect(w.networks.map((n) => n.name)).not.toContain('lumen_default');
     const lumen = w.networks.find((n) => n.name === 'lumen');
@@ -110,14 +110,14 @@ describe('Act 8 snapshot', () => {
     }
     const created = (name: string) =>
       new Date(w.containers.find((c) => c.name === name)?.created ?? 0).toISOString().slice(0, 16);
-    // db and redis from Nico's Monday deploy, the web from M7.1: moved by M7.4, not recreated.
-    expect(created('lumen-db')).toBe('2025-12-15T09:36');
-    expect(created('lumen-redis')).toBe('2025-12-15T09:36');
-    expect(created('lumen-web')).toBe('2025-12-15T09:42');
+    // db, redis and the web recreated on `lumen` by M7.4's `up -d --force-recreate` (D223).
+    for (const name of ['lumen-db', 'lumen-redis', 'lumen-web']) {
+      expect(created(name), name).toBe('2025-12-15T10:05');
+    }
     for (const name of ['lumen-recos', 'lumen-worker']) {
       expect(created(name), name).toBe('2025-12-15T10:15');
     }
-    // Tuesday's `up` recreated `migrations` too: its image moved to `7b3e5a0` (D219, D221).
+    // Tuesday's `up` recreated `migrations` too: its image moved to `7b3e5a0` (D221).
     expect(created('lumen-migrations')).toBe('2025-12-16T10:05');
     expect(w.containers.find((c) => c.name === 'lumen-migrations')?.image).toBe(
       'lumen-api:7b3e5a0',

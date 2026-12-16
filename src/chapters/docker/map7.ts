@@ -15,15 +15,20 @@
  * - The orphan cylinder: an anonymous volume no container mounts, on `docker volume ls`.
  *
  * The network itself is the `red lumen_default` frame around the boxes attached to it (Act 1's),
- * which the stray joins: its members are the "plugs". M7.4's second band (D211, D214) is the same
- * frame for the network `lumen`, drawn by `map.ts` for every network of the world: a moved box
- * (stopped, reconnected and started again, D219: the same container) leaves the old frame for the
- * new one, a box left on `lumen_default` keeps the old frame (so a split project shows), and the
- * old frame goes when the network is removed (by Compose at the end of an `up`, or by `docker
- * network rm`). Not drawn (the Map's contract has no tone for a frame): the old band dimming when
- * nothing runs on it.
+ * which the stray joins: its members are the "plugs". M7.4's second band (D211, D214, D223) is the
+ * same frame for the network `lumen`, drawn by `map.ts` for every network of the world: a box
+ * moved by Compose 5.8.1's rename plan (the same container, stopped) leaves the old frame for the
+ * new one with a hollow plug (the badge "○ sin nombre": the network does not know its name) and
+ * the tag "creado para `lumen_default`" (its `NetworkMode`); a start that fails on it marks it
+ * "✖ busca `lumen_default`"; a recreated box is a new container there, with neither. A box left on
+ * `lumen_default` keeps the old frame (so a split project shows); a half-recreated leftover
+ * (`<12-hex>_lumen-api`) is muted, "a medio recrear"; a box created and never started has the
+ * chip "creado, sin arrancar". A failed lookup of a box without its name ends in "✖ sin nombre".
+ * The old frame goes when the network is removed (by Compose during an `up`, or by `docker
+ * network rm`). Not drawn (the Map's contract has no tone for a frame, nor dashed boxes): the old
+ * band dimming when nothing runs on it, and the leftovers' dashed outline.
  */
-import type { DockerWorld } from '../../simulators/docker';
+import { networkStatusOf, type Container, type DockerWorld } from '../../simulators/docker';
 import { readFile } from './world/effects';
 import type { VirtualFS } from '../../simulators/shell';
 import type { MapEdge, MapFrame, MapNode } from '../../engine';
@@ -76,6 +81,17 @@ function sawServices(events: readonly LumenEvent[]): boolean {
     return /\bdocker\s+compose\b.*\bps\b.*(\s-a\b|--all\b)/.test(e.line) && inProject;
   });
 }
+
+/** prod's containers: project `lumen` from `/srv/lumen`. */
+const isProd = (labels: Record<string, string>) =>
+  labels['com.docker.compose.project'] === 'lumen' &&
+  labels['com.docker.compose.project.working_dir'] === PROJECT_DIR;
+
+/** Compose's temporary name while it recreates a container (D223). */
+const isTemporary = (c: Container) => /^[0-9a-f]{12}_/.test(c.name);
+
+/** The error of a start whose container still names a removed network (M7.4's state B). */
+const MODE_ERROR = 'could not find a network matching network mode';
 
 const isStray = (labels: Record<string, string>) =>
   labels['com.docker.compose.project'] === 'lumen' &&
@@ -197,6 +213,25 @@ export function act7Pieces(
         dashed: true,
         label: `${e.name} → ${e.ip ?? '?'} · DNS de la red`,
       });
+    } else if (!e.ok && e.network !== 'bridge') {
+      // A box on that network that answers to the name, but was moved without it (D223).
+      const target = world.containers.find(
+        (c) =>
+          c.state.status === 'running' &&
+          c.config.networks.some((n) => n.name === e.network) &&
+          (c.name === e.name || c.config.labels['com.docker.compose.service'] === e.name) &&
+          !networkStatusOf(world, c).named,
+      );
+      if (!target || !nodes.some((n) => n.id === target.name)) return;
+      edges.push({
+        id: `dns:${i}:${e.from}`,
+        from: e.from,
+        to: target.name,
+        kind: 'link',
+        dashed: true,
+        tone: 'error',
+        label: `${e.name} ✖ sin nombre`,
+      });
     } else if (!e.ok && e.network === 'bridge') {
       const id = `nodns:${e.from}`;
       if (!nodes.some((n) => n.id === id)) {
@@ -222,6 +257,44 @@ export function act7Pieces(
       });
     }
   });
+
+  // --- M7.4: boxes moved without being recreated, failed starts, leftovers (D223) ---
+  // eslint-disable-next-line no-control-regex
+  const lastOutput = (outputs.at(-1)?.text ?? '').replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '');
+  for (const c of world.containers.filter((x) => isProd(x.config.labels))) {
+    const node = nodes.find((n) => n.id === c.name);
+    if (!node) continue;
+    const status = networkStatusOf(world, c);
+    const badges = node.badges ?? [];
+    if (c.config.networks.length > 0 && status.mode !== status.name) {
+      const tag = `creado para ${status.mode}`;
+      badges.push({ icon: tag, label: `HostConfig.NetworkMode: ${status.mode}`, tone: 'warn' });
+    }
+    if (status.exists && !status.named) {
+      badges.push({
+        icon: '○ sin nombre',
+        label: `enchufado a ${status.name} sin sus nombres: nadie lo encuentra por nombre`,
+        tone: 'warn',
+      });
+    }
+    if (
+      !status.modeExists &&
+      c.state.status !== 'running' &&
+      lastOutput.includes(MODE_ERROR) &&
+      (new RegExp(`Container ${c.name} +Error`).test(lastOutput) || lastOutput.includes(c.id))
+    ) {
+      const chip = `✖ busca ${status.mode}`;
+      badges.push({ icon: chip, label: 'no arranca: su red ya no existe', tone: 'error' });
+    }
+    if (isTemporary(c)) {
+      node.note = 'a medio recrear';
+      node.tone = 'muted';
+    } else if (c.state.status === 'created') {
+      const chip = 'creado, sin arrancar';
+      badges.push({ icon: chip, label: chip, tone: 'muted' });
+    }
+    if (badges.length) node.badges = badges;
+  }
 
   // --- The orphan cylinder: an anonymous volume no container mounts ---
   const listed = lines(events).some((e) => /\bdocker\s+volume\s+ls\b/.test(e.line));
