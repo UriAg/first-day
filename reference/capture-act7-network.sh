@@ -277,6 +277,18 @@ name_it
 cd "$W/lumen"
 cap up-wait-api-worker 'docker compose up -d --wait api worker'
 
+# 19. A plain up straight after state D (stray still attached), then with the stray out
+reset
+name_it
+cd "$W/lumen"
+docker compose up -d --force-recreate >/dev/null 2>&1
+cap d-up-plain-straight 'docker compose up -d'
+cap d-ps-a-plain-straight 'docker ps -a --format "{{.Names}} {{.Status}}"'
+docker rm -f lumen-recos-1 >/dev/null
+cap d-up-plain-stray-out 'docker compose up -d'
+cap d-ps-a-plain-stray-out 'docker ps -a --format "{{.Names}} {{.Status}}"'
+cap d-getent-plain 'docker exec lumen-api getent hosts db'
+
 cd /
 docker rm -f $(docker ps -aq) >/dev/null 2>&1
 docker network prune -f >/dev/null 2>&1

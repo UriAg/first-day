@@ -143,7 +143,12 @@ lumen_default` and `up` exits 1, again with everything stopped (`act7-net-14`, `
   (`act7-net-58`, `-59`).
 - `up -d --wait api worker` fails on the removal (web attached) with exit 1 before any wait
   (`act7-net-60`).
-- All the files come from one run of the script; races (which start fails first, the order of
+- A plain `up -d` straight after the half-recreated state (`act7-net-61` to `-65`, run apart, so
+  here the temporary-named container is `db`'s): both warnings, the old `lumen-db` stopped and
+  removed, the rest started, exit 0, the temporary `fcc531a88cd4_lumen-db` left `Created`; with the
+  stray out, another plain `up` starts it **under its temporary name**, and `db` resolves (it was
+  recreated on `lumen` with its aliases). Only a `--force-recreate` gives it back its name.
+- Files 01 to 60 come from one run of the script (61 to 65 from a second run of its last scenario); races (which start fails first, the order of
   interleaved lines) differ between runs.
 - nginx's error-log line for an unresolvable `api` was not captured (`wget` from inside `lumen-web`
   was refused on port 80; `act7-net-17`, `-18`).
