@@ -23,7 +23,6 @@ import {
   containerSpec,
   dependencyOrder,
   loadProject,
-  networkConfigHash,
   projectNetwork,
   projectOf,
   serviceContainer,
@@ -33,19 +32,25 @@ import {
   type ProjectNetwork,
   type ServiceModel,
 } from './compose-project';
-import { newContainer, removeNetwork } from './daemon';
+import { connectStopped, disconnectStopped, newContainer, removeNetwork } from './daemon';
 import { lookupRegistry } from './pull';
 import { findImage } from './world';
 import { hexId } from './format';
 import { dropVolumes, isAnonymous } from './volumes';
 import type { OutputChunk } from '../shell';
 import { Out, type CommandEnv, type DockerCommand } from './output';
-import { writeProgress, type ProgressEvent } from './progress';
+import { writePlain, writeProgress, type ProgressEvent } from './progress';
 import { composeWarning } from './logrus';
-import { activeEndpointsError, allNetworks, configuredNetwork } from './network-model';
+import { activeEndpointsError, allNetworks } from './network-model';
+import {
+  hasNetworkMismatch,
+  planNetworks,
+  resolveNetworks,
+  type NetworkPlan,
+} from './compose-networks';
 import { Timeline } from './timeline';
 import { asMap, parseYaml, serviceNames } from './yaml';
-import type { Behaviors, Container, DockerWorld, SimEvent } from './types';
+import type { Behaviors, Container, DockerWorld, Network, SimEvent } from './types';
 
 /** How long Compose's own steps take (implementation data, fitted to reference/outputs). */
 const TIMING = {
@@ -156,6 +161,12 @@ function parse(
 
 // --- Shared ---
 
+/** A warning Compose logs while its plan runs, at the time it logs it. */
+interface CommandLog {
+  at: number;
+  message: string;
+}
+
 function finish(
   tl: Timeline,
   events: ProgressEvent[],
@@ -163,6 +174,7 @@ function finish(
   env: CommandEnv,
   options: ComposeOptions,
   out: Out,
+  logs: CommandLog[] = [],
 ): { frame: string[]; tty: boolean; columns: number } {
   out.world = tl.world;
   out.events.push(...tl.events);
@@ -173,14 +185,34 @@ function finish(
   const sorted = events.map((e, i) => ({ e, i })).sort((a, b) => a.e.at - b.e.at || a.i - b.i);
   const mode = options.progress ?? 'auto';
   const columns = Number(env.shell.env.COLUMNS) || 80;
-  if (mode === 'quiet') return { frame: [], tty: false, columns };
+  const log = (l: CommandLog) => composeWarning(env, out, l.message, l.at);
   // Compose draws its live view only when stderr is a terminal.
   const tty = mode === 'tty' || (mode === 'auto' && env.tty && env.context.stderrIsTTY);
+  if (mode === 'quiet' || (!tty && logs.length)) {
+    // Plain lines and logrus's share stderr in the order they happen; a warning goes before the
+    // event its operation then reports at the same instant.
+    const lines = [
+      ...logs.map((l, i) => ({ at: l.at, rank: 0, i, run: () => log(l) })),
+      ...(mode === 'quiet'
+        ? []
+        : sorted.map((x, i) => ({
+            at: x.e.at,
+            rank: 1,
+            i,
+            run: () => writePlain(out, [x.e]),
+          }))),
+    ].sort((a, b) => a.at - b.at || a.rank - b.rank || a.i - b.i);
+    for (const line of lines) line.run();
+    return { frame: [], tty: false, columns };
+  }
   const frame = writeProgress(
     out,
     sorted.map((x) => x.e),
     { tty, title, start: tl.start, end: tl.now, columns },
   );
+  // TODO(reference): C7-17, where a warning logged while the live view draws lands (here, after
+  // its last frame).
+  for (const l of logs) log({ ...l, at: tl.now });
   return { frame, tty, columns };
 }
 
@@ -236,87 +268,100 @@ const fileVolumes = (content: string): string[] =>
 // --- networks ---
 
 /**
- * Whether the container is on the network with this ID now (Compose's `checkExpectedNetworks`
- * compares the IDs in the container's `NetworkSettings`). A snapshot's container that did not
- * record the ID is looked up by its network's name.
+ * The aliases Compose gives a service's container on its network (`getAliases`): the container's
+ * name and the service's.
  */
-function onNetwork(world: DockerWorld, c: Container, id: string | undefined): boolean {
-  if (id === undefined) return true;
-  return c.config.networks.some((n) => (n.id ?? configuredNetwork(world, n)?.id) === id);
+function aliasesOf(project: ComposeProject, c: Container): string[] {
+  const service = project.services.find((s) => s.name === serviceOf(c));
+  return service ? [service.containerName, service.name] : [c.name];
 }
 
-/**
- * Compose v5.0.0's `ensureNetwork` for one network of the project: an external one must exist; any
- * other is looked up by its name and used if it is there (with a warning when another project or
- * nobody's Compose created it; an error when its `com.docker.compose.network` label is another
- * key), or created with Compose's labels (` Network <name> Creating`, ` Created`).
- */
-function ensureNetwork(
+/** Compose creates a network of the file (` Network <name> Creating`, ` Created`). */
+function createNetwork(
   tl: Timeline,
   project: ComposeProject,
   network: ProjectNetwork,
-  env: CommandEnv,
-  out: Out,
   event: (resource: string, status: string, done: boolean) => void,
-): { ok: true; id: string } | { ok: false; error: string } {
-  const existing = allNetworks(tl.world).find(
-    (n) => n.name === network.name || n.id === network.name,
-  );
-  if (network.external) {
-    return existing
-      ? { ok: true, id: existing.id }
-      : {
-          ok: false,
-          error: `network ${network.name} declared as external, but could not be found\n`,
-        };
-  }
-  if (existing) {
-    const owner = existing.labels['com.docker.compose.project'];
-    // TODO(reference): C7-18, the layout of this warning on Compose 5.8 (plain and in a terminal).
-    if (owner === undefined) {
-      composeWarning(
-        env,
-        out,
-        `a network with name ${network.name} exists but was not created by compose.\nSet \`external: true\` to use an existing network`,
-        tl.now,
-      );
-    } else if (owner !== project.name) {
-      composeWarning(
-        env,
-        out,
-        `a network with name ${network.name} exists but was not created for project "${project.name}".\nSet \`external: true\` to use an existing network`,
-        tl.now,
-      );
-    }
-    const key = existing.labels['com.docker.compose.network'] ?? '';
-    if (key !== network.key) {
-      return {
-        ok: false,
-        error: `network ${network.name} was found but has incorrect label com.docker.compose.network set to "${key}" (expected: "${network.key}")\n`,
-      };
-    }
-    const hash = existing.labels['com.docker.compose.config-hash'];
-    if (hash !== undefined && hash !== networkConfigHash(network.name)) {
-      // Compose would remove the diverged network and create it again; with only `name:`
-      // modelled, a network found by its name always has the same configuration.
-      return {
-        ok: false,
-        error: simulatorMessage(
-          `la red ${network.name} tiene otra configuración: recrearla todavía no está disponible en este escenario`,
-        ),
-      };
-    }
-    return { ok: true, id: existing.id };
-  }
+): Network {
   const created = projectNetwork(tl.world, project.name, network);
   event(`Network ${created.name}`, 'Creating', false);
   tl.world = { ...tl.world, networks: [...tl.world.networks, created] };
   tl.events.push({ type: 'network.created', name: created.name });
-  // Compose creates its networks before it touches any container: `Created` comes at once (the
-  // daemon's call takes milliseconds), so no container line falls between the two.
+  // The daemon's call takes milliseconds: `Created` comes at once.
   // TODO(reference): C7-17, the network lines' timing in a terminal.
   event(`Network ${created.name}`, 'Created', true);
-  return { ok: true, id: created.id };
+  return created;
+}
+
+/**
+ * Runs the networks' part of the plan (Compose v5.8.2, `planCreateNetwork` and
+ * `planRecreateNetworks`): the missing networks are created; for a diverged one, each container
+ * that uses it is stopped (` Container <name> Stopping`, ` Stopped`, an exited one too: the
+ * daemon's stop of a stopped container succeeds), disconnected from it and connected to the new
+ * one with the aliases it got at creation (no output for either; Compose 5.8.2, the fix of
+ * docker/compose#14584: 5.8.1 reconnected it with none). On a rename the new network is created at once and the old one's
+ * removal is best-effort, once every container left it: still in use (a container outside the plan
+ * on it), Compose logs a warning and goes on, and its row still ends `Removed` (the operation did
+ * not fail). On the same name, the old network is removed first. The containers keep their IDs;
+ * the start phase starts them again. TODO(reference): C7-17, the interleaving and the failed
+ * removal's row, never captured (here: the stops, the new network, the old one's removal).
+ */
+function runNetworkPlan(
+  tl: Timeline,
+  project: ComposeProject,
+  plan: NetworkPlan,
+  event: (resource: string, status: string, done: boolean) => void,
+  logs: CommandLog[],
+  timeout: number,
+): void {
+  for (const n of plan.creates) createNetwork(tl, project, n, event);
+  for (const r of plan.recreates) {
+    for (const c of r.containers) event(`Container ${c.name}`, 'Stopping', false);
+  }
+  for (const r of plan.recreates) {
+    let target: Network | undefined = r.rename
+      ? createNetwork(tl, project, r.to, event)
+      : undefined;
+    const removeOld = () => {
+      const resource = `Network ${r.from.name}`;
+      event(resource, 'Removing', false);
+      tl.after(TIMING.network, () => {
+        const old = tl.world.networks.find((n) => n.id === r.from.id);
+        if (old && activeEndpointsError(tl.world, old)) {
+          logs.push({
+            at: tl.now,
+            message: `network ${old.name} is still in use and was left in place; remove it manually once no container is attached`,
+          });
+        } else if (old) {
+          tl.apply(removeNetwork(tl.world, old));
+        }
+        event(resource, 'Removed', true);
+        if (!target) {
+          target = createNetwork(tl, project, r.to, event);
+          for (const c of r.containers) {
+            tl.world = connectStopped(tl.world, c.id, target, aliasesOf(project, c));
+          }
+        }
+      });
+    };
+    let left = r.containers.length;
+    for (const c of r.containers) {
+      tl.stop(
+        c.id,
+        () => {
+          event(`Container ${c.name}`, 'Stopped', true);
+          // `planNetworks` checked that every one is on the old network.
+          const disconnected = disconnectStopped(tl.world, c.id, r.from);
+          if (disconnected.ok) tl.world = disconnected.world;
+          if (target) tl.world = connectStopped(tl.world, c.id, target, aliasesOf(project, c));
+          left -= 1;
+          if (left === 0) removeOld();
+        },
+        timeout,
+      );
+    }
+    if (r.containers.length === 0) removeOld();
+  }
 }
 
 // --- up ---
@@ -456,19 +501,87 @@ function up(
     events.push({ at: tl.now, resource, status, done });
   const errors: string[] = [];
 
-  // The networks the plan's services use: found by name, or created (Compose v5.0.0,
-  // `ensureNetworks`), before the volumes and the orphans.
-  const networkIds = new Map<string, string>();
-  for (const n of project.networks.filter((x) => order.some((s) => s.network === x.key))) {
-    const ensured = ensureNetwork(tl, project, n, env, out, event);
-    if (!ensured.ok) {
-      tl.run();
-      finish(tl, events, 'up', env, options, out);
-      out.write('stderr', ensured.error, tl.now);
-      return 1;
-    }
-    networkIds.set(n.key, ensured.id);
+  // What Compose decides before it touches anything (Compose v5.8.2, `preparePlan` and
+  // `reconcile`): the networks it finds for the file, its warnings, and each service's plan.
+  const used = project.networks.filter((x) => order.some((s) => s.network === x.key));
+  const resolution = resolveNetworks(tl.world, project, used);
+  if (!resolution.ok) {
+    out.write('stderr', resolution.error, tl.now);
+    return 1;
   }
+  const networkPlan = planNetworks(tl.world, project, used, resolution, order);
+  if (!networkPlan.ok) {
+    out.err(networkPlan.error);
+    return 1;
+  }
+  for (const w of resolution.unmanaged) composeWarning(env, out, w, tl.now);
+  // Orphans: containers labelled with this project whose service the file does not have, wherever
+  // they were created from (act7-01/02). Compose warns about them, or removes them with
+  // `--remove-orphans`, before it converges the services.
+  const orphans = orphansOf(tl.world, project);
+  const removeOrphans = orphans.length > 0 && flagBool(flags, 'remove-orphans');
+  if (orphans.length && !removeOrphans) {
+    composeWarning(env, out, orphanWarning(orphans), tl.now);
+    tl.events.push({
+      type: 'compose.orphans',
+      project: project.name,
+      containers: orphans.map((c) => c.name),
+      action: 'warned',
+    });
+  }
+  for (const w of [...resolution.leftovers, ...networkPlan.warnings]) {
+    composeWarning(env, out, w, tl.now);
+  }
+
+  // Each service's plan (Compose v5.8.2's `mustRecreate`): never with `--no-recreate`; always when
+  // forced, or when the configuration hash or the image changed, or when the container, whatever
+  // its state, is not on the network selected for its key (the network's name is not in the
+  // hash). A recreated network does not count: its containers are moved, not recreated.
+  const moved = new Set(networkPlan.recreates.flatMap((r) => r.containers.map((c) => c.id)));
+  type Plan = 'running' | 'start' | 'create' | 'recreate';
+  const plans = new Map<string, Plan>();
+  for (const s of order) {
+    const c = serviceContainer(tl.world, project.name, s.name);
+    const image = c
+      ? tl.world.images.find((i) => i.tags.includes(s.config.image as string))
+      : undefined;
+    const imageChanged = c !== undefined && image !== undefined && c.imageId !== image.id;
+    // A running container the network's recreation stops is started again: not `Running`.
+    const running = c?.state.status === 'running' && !moved.has(c.id);
+    const plan: Plan = !c
+      ? 'create'
+      : noRecreate
+        ? running
+          ? 'running'
+          : 'start'
+        : forced(s) ||
+            c.config.labels['com.docker.compose.config-hash'] !== s.hash ||
+            imageChanged ||
+            hasNetworkMismatch(tl.world, project, resolution, s, c)
+          ? 'recreate'
+          : running
+            ? 'running'
+            : 'start';
+    plans.set(s.name, plan);
+  }
+  // Unchanged running services report before the plan runs (`emitRunningEvents`): those without
+  // dependencies first, then the rest, each group in the file's order (the order of
+  // reference/outputs 36, 40 and 42; Compose checks them in parallel, so the real order varies
+  // between runs).
+  const reportOrder = [...order].sort(
+    (a, b) =>
+      Number(a.dependsOn.length > 0) - Number(b.dependsOn.length > 0) ||
+      project.services.indexOf(a) - project.services.indexOf(b),
+  );
+  for (const s of reportOrder) {
+    const current = serviceContainer(tl.world, project.name, s.name);
+    if (plans.get(s.name) === 'running') event(`Container ${current?.name ?? ''}`, 'Running', true);
+  }
+
+  // The plan runs. Networks first: the missing ones and those recreated.
+  const logs: CommandLog[] = [];
+  const networkWork = networkPlan.recreates.length > 0;
+  runNetworkPlan(tl, project, networkPlan, event, logs, timeout);
   for (const v of project.volumes) {
     const name = `${project.name}_${v}`;
     if (tl.world.volumes.some((x) => x.name === name)) continue;
@@ -494,12 +607,9 @@ function up(
     };
     event(`Volume ${name}`, 'Created', true);
   }
+  tl.run();
 
-  // Orphans: containers labelled with this project whose service the file does not have, wherever
-  // they were created from (act7-01/02). Compose warns about them, or removes them with
-  // `--remove-orphans`, before it converges the services.
-  const orphans = orphansOf(tl.world, project);
-  if (orphans.length && flagBool(flags, 'remove-orphans')) {
+  if (removeOrphans) {
     stopInReverseOrder(tl, orphans, events, timeout, (c) => {
       event(`Container ${c.name}`, 'Removing', false);
       tl.after(TIMING.remove, () => {
@@ -514,63 +624,12 @@ function up(
       containers: orphans.map((c) => c.name),
       action: 'removed',
     });
-  } else if (orphans.length) {
-    composeWarning(env, out, orphanWarning(orphans), tl.now);
-    tl.events.push({
-      type: 'compose.orphans',
-      project: project.name,
-      containers: orphans.map((c) => c.name),
-      action: 'warned',
-    });
   }
   const phaseStart = tl.now;
 
   // Phase 1: converge each service's container to the configuration.
   const converged = new Barrier();
   const pending = new Set<string>();
-  type Plan = 'running' | 'start' | 'create' | 'recreate';
-  const plans = new Map<string, Plan>();
-  for (const s of order) {
-    const c = serviceContainer(tl.world, project.name, s.name);
-    const image = c
-      ? tl.world.images.find((i) => i.tags.includes(s.config.image as string))
-      : undefined;
-    const imageChanged = c !== undefined && image !== undefined && c.imageId !== image.id;
-    const running = c?.state.status === 'running';
-    // Compose v5.0.0's `mustRecreate`: never with `--no-recreate`; always when forced, or when
-    // the configuration hash or the image changed; and a **running** container that is not on
-    // the network the file says now (the network's name is not in the hash). An exited one with
-    // an unchanged hash is only started again, on the network it was created on.
-    const offNetwork =
-      c !== undefined && running && !onNetwork(tl.world, c, networkIds.get(s.network));
-    const plan: Plan = !c
-      ? 'create'
-      : noRecreate
-        ? running
-          ? 'running'
-          : 'start'
-        : forced(s) ||
-            c.config.labels['com.docker.compose.config-hash'] !== s.hash ||
-            imageChanged ||
-            offNetwork
-          ? 'recreate'
-          : running
-            ? 'running'
-            : 'start';
-    plans.set(s.name, plan);
-  }
-  // Unchanged running services report at once: those without dependencies first, then the
-  // rest, each group in the file's order (the order of reference/outputs 36, 40 and 42; Compose
-  // checks them in parallel, so the real order varies between runs).
-  const reportOrder = [...order].sort(
-    (a, b) =>
-      Number(a.dependsOn.length > 0) - Number(b.dependsOn.length > 0) ||
-      project.services.indexOf(a) - project.services.indexOf(b),
-  );
-  for (const s of reportOrder) {
-    const current = serviceContainer(tl.world, project.name, s.name);
-    if (plans.get(s.name) === 'running') event(`Container ${current?.name ?? ''}`, 'Running', true);
-  }
   let phaseEnd = tl.now;
   const convergedOne = (s: ServiceModel) => {
     phaseEnd = Math.max(phaseEnd, tl.now);
@@ -601,6 +660,14 @@ function up(
           config: { ...spec.spec.config, mounts: [...spec.spec.config.mounts, ...inherited] },
         };
       }
+    }
+    // The daemon refuses a container on a network it does not have (a file whose network was
+    // renamed while the old one, without a config hash, was kept). TODO(reference): capture it.
+    const wanted = spec.spec.config.networks[0]?.name;
+    if (wanted !== undefined && !allNetworks(tl.world).some((n) => n.name === wanted)) {
+      errors.push(`Error response from daemon: network ${wanted} not found\n`);
+      done();
+      return;
     }
     const taken = tl.world.containers.find((c) => c.name === s.containerName);
     if (taken) {
@@ -669,7 +736,8 @@ function up(
   function beginStarts() {
     if (startsBegun) return;
     startsBegun = true;
-    const begin = phaseEnd === phaseStart ? phaseStart : phaseEnd + TIMING.startPhase;
+    const begin =
+      phaseEnd === phaseStart && !networkWork ? phaseStart : phaseEnd + TIMING.startPhase;
     tl.at(begin, () => {
       for (const s of order) {
         const c = serviceContainer(tl.world, project.name, s.name);
@@ -710,7 +778,7 @@ function up(
     }
   }
   tl.run();
-  const drawn = finish(tl, events, 'up', env, options, out);
+  const drawn = finish(tl, events, 'up', env, options, out, logs);
   if (errors.length) {
     out.write('stderr', errors.join(''), tl.now);
     return 1;

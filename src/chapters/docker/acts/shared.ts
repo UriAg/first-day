@@ -2,7 +2,7 @@
  * Rules shared by the Prologue and Act 1. Source of truth: chapters/docker/script.md,
  * "Act 1 conventions (engine)".
  */
-import type { Guard, Reaction } from '../../../engine';
+import type { ChatMessage, Ctx, Guard, Reaction } from '../../../engine';
 import type { DockerWorld } from '../../../simulators/docker';
 import { simulatorMessage } from '../../../simulators/shell';
 import { lucia, type LumenEvent } from '../events';
@@ -154,3 +154,44 @@ export const neverComposeDown: Guard<DockerWorld, LumenEvent> = {
   say: [READ_ONLY, NEVER_DOWN],
   notice: DISABLED,
 };
+
+type LumenCtx = Ctx<DockerWorld, LumenEvent>;
+
+/**
+ * A mission that opens after another one's closing waits for the user's next command (any line
+ * that ran; a guarded one does not) or `wait` ms (45 s by default), whichever comes first (D211,
+ * D217, D220): markers keyed by `id`, counted from the moment `from` holds. Acts 7 to 9.
+ */
+export function nextCommandOr45s(
+  id: string,
+  from: (ctx: LumenCtx) => boolean,
+  wait = 45_000,
+): { reactions: Reaction<DockerWorld, LumenEvent>[]; done: (ctx: LumenCtx) => boolean } {
+  const next = `${id}-next-command`;
+  const waited = `${id}-waited`;
+  return {
+    reactions: [
+      { id: next, when: (e, ctx) => e.type === 'shell.line' && from(ctx), say: [] },
+      { id: waited, holds: from, for: wait, say: [] },
+    ],
+    done: (ctx) => ctx.fired.includes(next) || ctx.fired.includes(waited),
+  };
+}
+
+/**
+ * A mission's closing said by a reaction once the mission is done, so the next mission can wait
+ * for the next command or 45 s after it (D217): the reactions (the closing, then the markers; put
+ * them last in the mission's reactions) and the mission's `complete`.
+ */
+export function closingThenWait(
+  id: string,
+  done: (ctx: LumenCtx) => boolean,
+  say: (ctx: LumenCtx) => ChatMessage[],
+): { reactions: Reaction<DockerWorld, LumenEvent>[]; complete: (ctx: LumenCtx) => boolean } {
+  const closed = `${id}-closed`;
+  const after = nextCommandOr45s(id, (ctx) => ctx.fired.includes(closed));
+  return {
+    reactions: [{ id: closed, holds: done, say }, ...after.reactions],
+    complete: after.done,
+  };
+}

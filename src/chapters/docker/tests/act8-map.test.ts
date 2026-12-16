@@ -60,7 +60,8 @@ describe('Act 8 on the Map', () => {
     let play = reach8('M8.2');
     play = playAll(play, ['cd /srv/lumen', 'docker compose up -d', { wait: 6_000 }]);
     expect(icons(play, 'lumen-api')).not.toContain('rota · 10m × 3');
-    play = playAll(play, ['df -h', { answer: ['m82-daemon', 'until-recreated'] }]);
+    // Revealed when M8.2 completes: on the next command after its closing (D217).
+    play = playAll(play, ['df -h', { answer: ['m82-daemon', 'until-recreated'] }, 'docker ps']);
     for (const box of ['lumen-api', 'lumen-worker', 'lumen-web', 'lumen-recos']) {
       expect(icons(play, box)).toContain('rota · 10m × 3');
     }

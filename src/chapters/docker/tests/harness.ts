@@ -865,23 +865,28 @@ export const EXPECTED7: Record<string, Action[]> = {
     { answer: ['m72-url', 'by-name'] },
     'docker exec lumen-api curl -s http://recos:4000/health',
   ],
-  // The challenge opens on the user's next command after M7.3's last message (D211).
+  // M7.4 opens on the user's next command after M7.3's last message (D220).
   'M7.3': [
     'docker network inspect lumen_default',
     'docker inspect lumen-recos-1',
     { answer: ['m73-why', 'same-project'] },
     'docker ps',
   ],
-  // Hint 3's order: the stray out, a plain `up -d` (every running container moves to `lumen`),
-  // the stopped `migrations` recreated once it gave up on `lumen_default`, the old network out.
-  'M7.challenge': [
-    'docker rm -f lumen-recos-1',
-    'docker compose up -d',
-    { wait: 75_000 },
-    'docker ps -a',
-    'docker compose up -d --force-recreate migrations',
+  // Hint 3's order (D219): a plain `up -d` moves prod to `lumen` and leaves the old network, which
+  // still has the stray; `network rm` says so; the stray out, then the old network. The challenge
+  // opens on the next command.
+  'M7.4': [
     { wait: 5_000 },
+    'docker compose up -d',
     'docker network rm lumen_default',
+    'docker rm -f lumen-recos-1',
+    'docker network rm lumen_default',
+    'docker ps',
+  ],
+  // D215: the runbook's deploy creates recos as a dependency of the API, on `lumen`.
+  'M7.challenge': [
+    'docker compose up -d --wait api worker',
+    { wait: 40_000 },
     { product: 1042 },
     { answer: ['ch7-caro', 'seen'] },
     { answer: ['ch7-nico', 'own-network'] },
@@ -941,13 +946,16 @@ export const EXPECTED8: Record<string, Action[]> = {
     'sudo du -h -d 1 /var/lib/docker/containers',
     "docker inspect -f '{{.Id}}' lumen-api",
     { answer: ['m81-what', 'api-log'] },
+    // M8.2 opens on the next command (D217).
+    'cd /srv/lumen',
   ],
   'M8.2': [
-    'cd /srv/lumen',
     'docker compose up -d',
     { wait: 6_000 },
     'df -h',
     { answer: ['m82-daemon', 'until-recreated'] },
+    // M8.3 opens on the next command (D217).
+    'docker ps',
   ],
   'M8.3': [
     'docker images',
@@ -959,9 +967,10 @@ export const EXPECTED8: Record<string, Action[]> = {
     'y',
     'docker system df',
     { answer: ['m83-prune', 'unused'] },
+    // The challenge opens on the next command (D217).
+    'cd /srv/build/lumen/api',
   ],
   'M8.challenge': [
-    'cd /srv/build/lumen/api',
     'docker build -t lumen-api:3d8f0a6 .',
     'docker volume ls',
     'docker volume prune',
@@ -996,8 +1005,8 @@ export const startAct9 = (): Play =>
 export const EXPECTED9: Record<string, Action[]> = {
   'M9.1': [
     'ssh prod-01',
+    // Lucía's statement, which is also the question (D218).
     'docker ps',
-    { answer: ['m91-found', 'policy'] },
     'docker logs lumen-recos --since 1h',
     "docker inspect -f '{{.RestartCount}} {{.State.OOMKilled}} {{.HostConfig.Memory}}' lumen-recos",
     { answer: ['m91-why', 'memory-forgotten'] },
@@ -1005,6 +1014,7 @@ export const EXPECTED9: Record<string, Action[]> = {
   'M9.2': [
     'sudo journalctl -k | grep -i oom',
     { answer: ['m92-kernel', 'biggest'] },
+    // Question 2 is sent on this command (D221).
     'free -h',
     { answer: ['m92-slow', 'one-memory'] },
   ],
@@ -1016,17 +1026,20 @@ export const EXPECTED9: Record<string, Action[]> = {
     'docker update --memory 512m --memory-swap 512m lumen-recos',
     // The kernel kills it on the spot; Docker brings it back with the limit a moment later.
     { wait: 3_000 },
+    // M9.4 opens on the next command (D217).
+    'cd /srv/lumen',
   ],
   'M9.4': [
     'docker stats --no-stream',
     { answer: ['m94-db', '1g'] },
-    'cd /srv/lumen',
     'docker compose up -d --no-deps web api worker recos',
     { wait: 6_000 },
     'docker stats --no-stream',
+    // Nico about 20 s after Lucía's handover; the challenge on the next command (D217).
+    { wait: 21_000 },
+    'cd /srv/build/lumen',
   ],
   'M9.challenge': [
-    'cd /srv/build/lumen',
     'git pull',
     'cd recos',
     'docker build -t lumen-recos:f2d7a60 .',

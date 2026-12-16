@@ -25,8 +25,11 @@ import { simulatorMessage } from '../shell';
 import type { Container, DockerWorld, Healthcheck, Mount, Network, PortBinding } from './types';
 import { findImage } from './world';
 
-/** The Compose version this world runs (reference/outputs/01-versions.txt). */
-export const COMPOSE_VERSION = '5.8.1';
+/**
+ * The Compose version this world runs: a fictional 5.8.2, reference/outputs/01-versions.txt's
+ * 5.8.1 plus the fix of docker/compose#14584 (D222; see docs/architecture/simplifications.md).
+ */
+export const COMPOSE_VERSION = '5.8.2';
 /** The Docker Engine version this world runs. */
 export const ENGINE_VERSION = '29.10.1';
 /** Build of the engine (fictional, same style as the real ones). */

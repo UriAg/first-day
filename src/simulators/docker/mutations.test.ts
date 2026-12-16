@@ -521,8 +521,9 @@ describe('help and versions', () => {
     expect(sh(composeMachine(), 'docker --version').stdout).toBe(
       'Docker version 29.10.1, build b0d7e6f\n',
     );
+    // The capture's v5.8.1, as the fictional v5.8.2 the world runs (D222).
     expect(sh(composeMachine(), 'docker compose version').stdout).toBe(
-      reference('01-versions').body.split('\n')[1] + '\n',
+      (reference('01-versions').body.split('\n')[1] ?? '').replace('v5.8.1', 'v5.8.2') + '\n',
     );
   });
 });

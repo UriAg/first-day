@@ -55,10 +55,15 @@ export const WORLD_EFFECTS: Record<string, FileEdit> = {
   'env.api-tag-d2f6b18': { path: ENV_PATH, edit: (c) => setVar(c, 'API_TAG', 'd2f6b18') },
   /** Act 7: the challenge's tag (M7.1's rollback reuses `env.api-tag-d2f6b18`). */
   'env.api-tag-7b3e5a0': { path: ENV_PATH, edit: (c) => setVar(c, 'API_TAG', '7b3e5a0') },
-  /** M7.3: Lucía's `name: lumen` as the file's first line and the network's name at its end. */
+  /** M7.3: Lucía's `name: lumen` as the file's first line (nothing else, D214). */
   'compose.name-lumen': { path: COMPOSE_PATH, edit: nameLumen },
+  /** M7.4's trigger: the top-level block that names the default network, at the file's end. */
+  'compose.network-lumen': { path: COMPOSE_PATH, edit: (c) => nameNetwork(nameLumen(c)) },
   /** The challenge's trigger: recos in prod's `compose.yaml`, and `RECOS_URL` by its name. */
-  'compose.recos-service': { path: COMPOSE_PATH, edit: (c) => addRecosService(nameLumen(c)) },
+  'compose.recos-service': {
+    path: COMPOSE_PATH,
+    edit: (c) => addRecosService(nameNetwork(nameLumen(c))),
+  },
   /**
    * M8.2's trigger: Lucía removes `LOG_LEVEL: debug` from `api` and gives `api`, `worker`, `web`
    * and `recos` a `logging` block (section 11, "The edit").
@@ -156,14 +161,16 @@ function addLogging(content: string): string {
 /** M7.3's network block (D211): the project's default network gets the fixed name `lumen`. */
 export const NETWORK_BLOCK = 'networks:\n  default:\n    name: lumen\n';
 
-/**
- * M7.3 (D211): `name: lumen` and a blank line on top, and at the file's end the top-level block
- * that names the default network (once each).
- */
+/** M7.3 (D213): `name: lumen` and a blank line on top (once). */
 function nameLumen(content: string): string {
-  let next = content.startsWith('name: lumen\n') ? content : `name: lumen\n\n${content}`;
-  if (!/^networks:$/m.test(next)) next = `${next.replace(/\n*$/, '\n')}\n${NETWORK_BLOCK}`;
-  return next;
+  return content.startsWith('name: lumen\n') ? content : `name: lumen\n\n${content}`;
+}
+
+/** M7.4 (D214): at the file's end, the top-level block that names the default network (once). */
+function nameNetwork(content: string): string {
+  return /^networks:$/m.test(content)
+    ? content
+    : `${content.replace(/\n*$/, '\n')}\n${NETWORK_BLOCK}`;
 }
 
 /** Lucía's recos service (section 10, the challenge's `compose.yaml`), after the last service. */

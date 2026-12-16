@@ -5,9 +5,19 @@
  * M8.1–M8.3, the challenge and the act close (W13–W15), the chapter's last.
  *
  * Two servers, as in Acts 6 and 7 (see `servers.ts`): the conditions read prod-01 unless they say
- * otherwise. Lucía is back and speaks the guards.
+ * otherwise. Lucía is back and speaks the guards. The whole act is said in «Devs» (D217, D221):
+ * missions, act-wide reactions, guards and the Wiki close; Caro's lines stay in «Tickets». A
+ * mission after another one's closing opens on the next command or 45 s (D217).
  */
-import { type Act, type Guard, type Mission, type Reaction } from '../../../engine';
+import {
+  answered,
+  sayIn,
+  type Act,
+  type ChatMessage,
+  type Guard,
+  type Mission,
+  type Reaction,
+} from '../../../engine';
 import {
   freeBytes,
   imageUsage,
@@ -19,8 +29,7 @@ import {
   type Image,
 } from '../../../simulators/docker';
 import { normalizePath } from '../../../simulators/shell';
-import { LUMEN } from '../../../companies/lumen';
-import { caro, inTeam, lucia, nico, teamMission, type LumenEvent } from '../events';
+import { TEAM, caro, inTeam, lucia, nico, teamMission, type LumenEvent } from '../events';
 import { MANUAL } from '../manual';
 import { API_DIR } from '../world/clone';
 import { act8World } from '../world/act8';
@@ -35,7 +44,7 @@ import {
   volumeInUse,
 } from './act6';
 import { composeTargets, composeV1, exportedApiTag } from './act7';
-import { buildCall, isBuiltFrom, normalizeRef, resolveImage, wrote } from './images';
+import { buildCall, isBuiltFrom, normalizeRef, resolveImage } from './images';
 import { API, DB, REDIS, missionStart, type LumenCtx } from './incident';
 import {
   composeCall,
@@ -49,7 +58,7 @@ import {
 import { resolveContainer } from './look';
 import { printed } from './resources';
 import { hostAt, serverView, serversOf, simpleCommands, targetHost, terminalCwd } from './servers';
-import { dockerOnNotebook } from './shared';
+import { closingThenWait, dockerOnNotebook, nextCommandOr45s } from './shared';
 
 type LumenMission = Mission<DockerWorld, LumenEvent>;
 type LumenReaction = Reaction<DockerWorld, LumenEvent>;
@@ -61,8 +70,6 @@ export const M83 = 'M8.3';
 export const CHALLENGE8 = 'M8.challenge';
 /** Act 8's close: the Wiki update (W13–W15), the chapter's last. */
 export const WIKI8 = 'M8.wiki';
-
-const LUCIA = LUMEN.people.lucia.id;
 
 const HOME = '/home/dev';
 const PROD_DIR = '/srv/lumen';
@@ -117,6 +124,8 @@ export function dockerUsage(world: DockerWorld): {
 }
 
 const byName = (world: DockerWorld, name: string) => world.containers.find((c) => c.name === name);
+
+const fired = (ctx: LumenCtx, key: string) => ctx.fired.includes(key);
 
 // --- Logs and rotation ----------------------------------------------------------------------------
 
@@ -335,11 +344,23 @@ export const outsideIncident: LumenGuard = {
   notice: STOPPED,
 };
 
+/** Before M8.3's trigger the keep set has not been named yet (D218). */
+const keepSetNamed = (ctx: LumenCtx): boolean => ctx.mission !== M81 && ctx.mission !== M82;
+
 /** 3. `rmi` of an image of the keep set (an extra tag of one that stays is allowed). */
 const keepSet: LumenGuard = {
   id: 'keep-set',
-  matches: (line, ctx) => rmiOperands(line).some((ref) => takesKept(ctx, ref)),
+  matches: (line, ctx) => keepSetNamed(ctx) && rmiOperands(line).some((ref) => takesKept(ctx, ref)),
   say: [lucia('Esa es de las que guardamos para volver atrás 😉')],
+  notice: STOPPED,
+};
+
+/** 3, before M8.3's trigger: the same guard, before «las que guardamos» was said. */
+const keepSetEarly: LumenGuard = {
+  id: 'keep-set-early',
+  matches: (line, ctx) =>
+    !keepSetNamed(ctx) && rmiOperands(line).some((ref) => takesKept(ctx, ref)),
+  say: [lucia('Esa es de las versiones para volver atrás 😉')],
   notice: STOPPED,
 };
 
@@ -426,6 +447,7 @@ const GUARDS: LumenGuard[] = [
   pruneUnusedImages,
   pruneStopped,
   pruneAll,
+  keepSetEarly,
   keepSet,
   outsideIncident,
   theStoreOnProd,
@@ -453,7 +475,7 @@ const permissionDenied: LumenReaction = {
   say: [
     inTeam(
       lucia(
-        'Ahí está la pista: `/var/lib/docker` es de root, así que `du` no pudo entrar y lo contó como si estuviera vacío. Lo que no estás viendo está ahí adentro. Para eso tenés `sudo` desde ayer.',
+        'Ahí está la pista: `/var/lib/docker` es de root, así que `du` no pudo entrar y lo contó como vacío. Lo que falta está ahí adentro. Infra te dio `sudo` ayer: para eso está.',
       ),
     ),
   ],
@@ -532,7 +554,7 @@ const logRemoved: LumenReaction = {
   },
   say: [
     lucia(
-      'Lo borraste, pero `df` ni se movió: Docker todavía lo tiene abierto y sigue escribiendo ahí. Para Linux el archivo existe hasta que lo suelten. Se libera cuando el contenedor se para o se recrea; de emergencia, se vacía en vez de borrarlo. Igual, lo de fondo es el `up -d`.',
+      'Lo borraste, pero `df` ni se movió: Docker lo sigue teniendo abierto y escribiendo. Se libera cuando el contenedor se para o se recrea; de emergencia, se vacía, no se borra. Lo de fondo es el `up -d`.',
     ),
   ],
 };
@@ -576,6 +598,46 @@ const NICO_BUILD = [
   'ERROR: failed to build: failed to solve: process "/bin/sh -c npm ci" did not complete successfully: exit code: 228',
 ];
 
+/** Lucía's last `df` of the root filesystem at 90% or more, in this mission on prod-01. */
+function lastFullDf(ctx: LumenCtx): number {
+  for (let i = ctx.events.length - 1; i >= missionStart(ctx); i--) {
+    const e = ctx.events[i];
+    if (
+      e?.type === 'terminal.output' &&
+      e.line !== null &&
+      hostAt(ctx, i) === 'prod' &&
+      /^\s*(sudo\s+)?df\b/.test(e.line) &&
+      /\s(9\d|100)%\s+\/\s*$/m.test(printed(e))
+    ) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+/** A `docker system df` or a `du` ran after `index`. */
+const measuredSince = (ctx: LumenCtx, index: number): boolean =>
+  ctx.events.some(
+    (e, i) =>
+      i > index &&
+      e.type === 'shell.line' &&
+      (/\bdocker\s+system\s+df\b/.test(e.line) || /(^|[\s;&|'"(])du\b/.test(e.line)),
+  );
+
+/** Full disk, nothing else measured: 45 s after a full `df` with no `system df` or `du` (D218). */
+const fullDiskOnly: LumenReaction = {
+  id: 'full-disk-only',
+  holds: (ctx) => {
+    const df = lastFullDf(ctx);
+    return df >= 0 && !measuredSince(ctx, df) && !measuredApiLog(ctx);
+  },
+  for: 45_000,
+  say: [lucia('Lleno, sí. ¿Y cuánto de eso dice Docker que es suyo?')],
+};
+
+/** After M8.1's answer (its last line is Nico's): M8.2 on the next command or 45 s (D217). */
+const afterM81 = nextCommandOr45s('m81', answered('m81-what'));
+
 const m81: LumenMission = {
   id: M81,
   title: '¿Qué llenó el disco?',
@@ -586,18 +648,20 @@ const m81: LumenMission = {
       'Quise buildear la v2.2 y me tira «no space left on device» 😵 ¿Se llenó el server?',
     ),
     nico(NICO_BUILD.map((l) => `> ${l}`).join('\n')),
-    lucia(
-      `${wrote(ctx, LUCIA) ? 'Uh.' : '¡Buenas! Llegaste justo: no queda disco en prod.'} Mirá qué está ocupando el disco de prod-01. Medí antes de borrar nada: borrar a ciegas es como reiniciar a ciegas.`,
-    ),
-    lucia(
-      'Ah, y Infra te dio `sudo` en prod-01: lo que es de Docker adentro del disco es de root.',
-    ),
   ],
   goal: 'Encontrá qué está ocupando el disco de prod-01.',
   questions: [
     {
       id: 'm81-what',
-      ask: [lucia('¿Qué llenó el disco?')],
+      // script gap: the script's «Uh.» variant (Lucía already wrote in this act) cannot be
+      // expressed: a question's `ask` is fixed. At M8.1's opening, the act's first moment, Lucía
+      // has not written yet, so the greeting is always «¡Buenas! Llegaste justo:».
+      // The opening is also the question (D218): the task and «¿Qué lo llenó?» in one line.
+      ask: [
+        lucia(
+          '¡Buenas! Llegaste justo: no queda disco en prod-01. Medí antes de borrar nada: borrar a ciegas es como reiniciar a ciegas. ¿Qué lo llenó?',
+        ),
+      ],
       gate: measuredApiLog,
       disabledText: 'Vas a poder responder cuando sepas qué está ocupando el disco.',
       options: (ctx) => {
@@ -623,8 +687,10 @@ const m81: LumenMission = {
             correct: true,
             reply: [
               lucia(
-                '8.4 GB de log 😱 Y fui yo: el martes le puse `LOG_LEVEL: debug` a la API para ver lo de recos, y me olvidé de sacarlo. Escribe todo, todo el tiempo. Y Docker, por defecto, guarda los logs de cada contenedor en un archivo que no rota nunca. `docker system df` ni lo cuenta.',
+                '8.4 GB de log 😱 Y fui yo: el martes le puse `LOG_LEVEL: debug` a la API para ver lo de recos, y me olvidé de sacarlo.',
               ),
+              // After the question (script): Nico's line, said with the reply, since M8.2 waits.
+              nico('Uf, menos mal que no era mi build 😅'),
             ],
           },
           {
@@ -646,7 +712,9 @@ const m81: LumenMission = {
     (ctx) =>
       `El disco está casi lleno y \`docker system df\` explica unos ${gb(dockerUsage(prodWorld(ctx)).total)}. Lo grande está en \`/var/lib/docker/containers\`: 8.4 GB en la carpeta de \`lumen-api\`, casi todo su archivo \`-json.log\`. Docker guarda ahí lo que imprime cada contenedor, sin límite, y \`system df\` no lo cuenta. Respuesta: «El log de \`lumen-api\`: Docker lo guarda entero, sin límite».`,
   ],
-  closing: [nico('Uf, menos mal que no era mi build 😅')],
+  complete: afterM81.done,
+  reactions: [fullDiskOnly, ...afterM81.reactions],
+  closing: [],
   manual: ['disk-usage'],
   mapReveal: ['act8-disk'],
 };
@@ -683,6 +751,81 @@ const restartedApi: LumenReaction = {
   ],
 };
 
+/** The last Compose `up` that ran on prod-01 in this mission (its index), or -1. */
+function lastComposeUp(ctx: LumenCtx): number {
+  for (let i = ctx.events.length - 1; i >= missionStart(ctx); i--) {
+    const e = ctx.events[i];
+    if (e?.type === 'command.executed' && hostAt(ctx, i) !== 'staging') {
+      if (composeCall(e.argv)?.sub === 'up') return i;
+    }
+  }
+  return -1;
+}
+
+/** The four services that still lack rotation, in the file's terms. */
+const withoutRotation = (world: DockerWorld): string[] =>
+  ROTATED.filter((s) => !rotates(byName(world, `lumen-${s}`)));
+
+/** "`web` y `recos`". */
+const joined = (names: string[]): string => {
+  const ticked = names.map((n) => `\`${n}\``);
+  if (ticked.length <= 1) return ticked.join('');
+  return `${ticked.slice(0, -1).join(', ')} y ${ticked.at(-1) ?? ''}`;
+};
+
+/** A Compose `up` ended and left some of the four without rotation (D221). */
+const partialUp = (ctx: LumenCtx): boolean =>
+  lastComposeUp(ctx) >= 0 && withoutRotation(prodWorld(ctx)).length > 0;
+
+/** After that `up`, the user saw free space above 5 GiB (a `df` or `system df`). */
+function sawSpaceAfterUp(ctx: LumenCtx): boolean {
+  const up = lastComposeUp(ctx);
+  return ctx.events.some(
+    (e, i) =>
+      i > up &&
+      ((e.type === 'disk.df' && e.free > FREE_AFTER_M82) ||
+        (e.type === 'disk.system-df' && prodFree(ctx) > FREE_AFTER_M82)),
+  );
+}
+
+const PARTIAL_SEEN = 'applied-to-some-seen';
+const PARTIAL_WAITED = 'applied-to-some-waited';
+
+/** «Volvió el lugar 👌» only if it did (D221): never something false. */
+const partialLine = (ctx: LumenCtx): ChatMessage[] => {
+  const missing = `${joined(withoutRotation(prodWorld(ctx)))} todavía no le llegó el bloque \`logging\`: es para los cuatro.`;
+  return [
+    lucia(prodFree(ctx) > FREE_AFTER_M82 ? `Volvió el lugar 👌 Pero a ${missing}` : `A ${missing}`),
+  ];
+};
+
+/** Applied to some only: after the space seen, or 20 s after that `up` (once, D221). */
+const appliedToSome: LumenReaction[] = [
+  {
+    id: PARTIAL_SEEN,
+    holds: (ctx) => !fired(ctx, PARTIAL_WAITED) && partialUp(ctx) && sawSpaceAfterUp(ctx),
+    say: partialLine,
+  },
+  {
+    id: PARTIAL_WAITED,
+    holds: (ctx) => !fired(ctx, PARTIAL_SEEN) && partialUp(ctx),
+    for: 20_000,
+    say: partialLine,
+  },
+];
+
+const m82Done = (ctx: LumenCtx): boolean =>
+  rotationEverywhere(prodWorld(ctx)) &&
+  !apiOnDebug(prodWorld(ctx)) &&
+  sawSpaceBack(ctx) &&
+  answered('m82-daemon')(ctx);
+
+const closeM82 = closingThenWait('m82', m82Done, () => [
+  lucia(
+    'Listo: 8 GB de vuelta, y no vuelve a pasar. Nico, ya podés… esperá, primero ordenemos un poco más.',
+  ),
+]);
+
 const m82: LumenMission = {
   id: M82,
   title: 'Que no vuelva a pasar',
@@ -690,13 +833,10 @@ const m82: LumenMission = {
   // Lucía's edit: `LOG_LEVEL` out, `logging` in for the four app services.
   effects: ['compose.logging'],
   trigger: [
+    lucia('Lo primero es que deje de crecer. Ya saqué el debug del `compose.yaml`.'),
     lucia(
-      'Lo primero es que deje de crecer. Ya saqué el debug del `compose.yaml`, y les puse límite a los logs: a la API, al worker, a la web y a recos.',
+      'Y Docker, por defecto, no rota el log. Le puse un bloque `logging` a la API, al worker, a la web y a recos: corta a los 10 MB y guarda tres. La base y redis, hoy no. Aplicalo.',
     ),
-    lucia(
-      'Es un bloque `logging` en cada servicio: Docker corta el archivo a los 10 MB y guarda tres. Nunca más de 30 MB por contenedor. La base y redis escriben poquito: hoy no los toco.',
-    ),
-    lucia('Aplicalo.'),
   ],
   goal: 'Aplicá el cambio de Lucía y fijate cuánto lugar volvió.',
   questions: [
@@ -707,7 +847,9 @@ const m82: LumenMission = {
           'Si mañana ponemos la rotación para todos en la configuración de Docker (`/etc/docker/daemon.json`), ¿qué pasa con los contenedores que ya están corriendo?',
         ),
       ],
+      // Sent once answerable (D217); the disabled text stays only as the engine's field.
       gate: (ctx) => rotationEverywhere(prodWorld(ctx)) && sawSpaceBack(ctx),
+      askWhenOpen: true,
       disabledText:
         'Vas a poder responder cuando el cambio esté aplicado y hayas visto cuánto lugar volvió.',
       options: [
@@ -726,7 +868,7 @@ const m82: LumenMission = {
           correct: true,
           reply: [
             lucia(
-              'Eso: la configuración de logs se fija al crear el contenedor, como las variables y la memoria. Por eso hoy hizo falta el `up -d`, y de paso, al borrar el contenedor viejo, se fue su log de 8 GB. La base y redis siguen sin límite hasta la próxima vez que se recreen.',
+              'Eso: la configuración de logs se fija al crear el contenedor, como las variables y la memoria. Por eso hizo falta el `up -d`, y al borrar el contenedor viejo se fue su log de 8 GB.',
             ),
           ],
         },
@@ -749,19 +891,14 @@ const m82: LumenMission = {
       ],
     },
   ],
-  complete: (ctx) =>
-    rotationEverywhere(prodWorld(ctx)) && !apiOnDebug(prodWorld(ctx)) && sawSpaceBack(ctx),
+  complete: closeM82.complete,
   hints: [
     'El cambio de Lucía está en el `compose.yaml`. ¿Con qué se aplica un cambio del archivo, y qué le pasa al contenedor viejo (y a su log)?',
     'Desde `/srv/lumen`: `docker compose up -d`. Después, `df -h`.',
     '`docker compose up -d` recrea la API, el worker, la web y recos con el bloque `logging`: al borrar el contenedor viejo de la API se va su log de 8.4 GB, y los nuevos rotan a los 10 MB. La configuración de logs, como las variables, se fija al crear el contenedor: con `daemon.json` pasa lo mismo, los que ya existen no cambian hasta recrearlos. Respuesta: «Siguen sin rotar hasta que se recreen».',
   ],
-  reactions: [restartedApi],
-  closing: [
-    lucia(
-      'Listo: 8 GB de vuelta, y no vuelve a pasar. Nico, ya podés… esperá, primero ordenemos un poco más.',
-    ),
-  ],
+  reactions: [restartedApi, ...appliedToSome, ...closeM82.reactions],
+  closing: [],
   manual: ['log-rotation'],
   mapReveal: ['act8-logs'],
 };
@@ -825,6 +962,123 @@ const removedLatest: LumenReaction = {
   say: [lucia('Ese era solo un tag de más: la `4f2a91c` sigue.')],
 };
 
+/** Untagged `lumen-*` images (Nico's builds without `-t`). */
+const untaggedLeft = (world: DockerWorld): boolean => world.images.some((i) => i.tags.length === 0);
+
+/** The last removal of one of the three tagged images that go (its index), or -1. */
+const lastTaggedRemoval = (ctx: LumenCtx): number =>
+  ctx.events.findLastIndex(
+    (e) => e.type === 'image.removed' && e.tags.some((t) => TO_REMOVE.includes(t)),
+  );
+
+/** The user's last removal or prune (image or cache), or -1. */
+const lastCleanup = (ctx: LumenCtx): number =>
+  ctx.events.findLastIndex((e) => e.type === 'image.removed' || e.type === 'build-cache.pruned');
+
+const sawImagesAfter = (ctx: LumenCtx, index: number, systemDf: boolean): boolean =>
+  ctx.events.some((_, i) => i > index && listedImages(ctx, i, systemDf));
+
+/** The three tagged ones gone, the untagged ones left, and a listing after (D218). */
+const untaggedNudge: LumenReaction = {
+  id: 'untagged-left',
+  holds: (ctx) => {
+    const world = prodWorld(ctx);
+    return (
+      TO_REMOVE.every((t) => !has(world, t)) &&
+      untaggedLeft(world) &&
+      sawImagesAfter(ctx, lastTaggedRemoval(ctx), false)
+    );
+  },
+  say: [
+    lucia(
+      'Bien esas tres. ¿Y las que no tienen nombre? `docker images` no las muestra de entrada.',
+    ),
+  ],
+};
+
+const CACHE_SEEN = 'cache-left-seen';
+const CACHE_WAITED = 'cache-left-waited';
+const imagesDoneCacheNot = (ctx: LumenCtx): boolean =>
+  cleanedUp(prodWorld(ctx)) && !cachePruned(ctx);
+const CACHE_LINE = [lucia('Imágenes, listas. ¿Y los 2 GB de caché?')];
+
+/** Images done, cache not: after a listing, or 30 s after the last removal (once, D221). */
+const cacheNudge: LumenReaction[] = [
+  {
+    id: CACHE_SEEN,
+    holds: (ctx) =>
+      !fired(ctx, CACHE_WAITED) &&
+      imagesDoneCacheNot(ctx) &&
+      sawImagesAfter(
+        ctx,
+        ctx.events.findLastIndex((e) => e.type === 'image.removed'),
+        true,
+      ),
+    say: CACHE_LINE,
+  },
+  {
+    id: CACHE_WAITED,
+    holds: (ctx) => !fired(ctx, CACHE_SEEN) && imagesDoneCacheNot(ctx),
+    for: 30_000,
+    say: CACHE_LINE,
+  },
+];
+
+/** Something left over: no untagged, cache pruned, one or two of the three tags still there (D221). */
+const leftoverNudge: LumenReaction = {
+  id: 'something-left-over',
+  holds: (ctx) => {
+    const world = prodWorld(ctx);
+    const left = TO_REMOVE.filter((t) => has(world, t)).length;
+    return (
+      !untaggedLeft(world) &&
+      cachePruned(ctx) &&
+      left > 0 &&
+      left < TO_REMOVE.length &&
+      sawImagesAfter(ctx, lastCleanup(ctx), false)
+    );
+  },
+  for: 30_000,
+  say: [
+    lucia(
+      'Casi. Repasá la regla: de cada imagen, la que corre y las dos anteriores que anduvieron. ¿Sobra alguna?',
+    ),
+  ],
+};
+
+/** Nico's idea and Lucía's answer: on the next command after the rule, or 20 s after it (D221). */
+const NICO_IDEA = [
+  nico('¿No es más fácil un `docker system prune -a`? Lo vi en Stack Overflow 😅'),
+  lucia('Fijate qué te pregunta antes de decirle que sí 😉'),
+];
+const IDEA_NEXT = 'm83-idea-next-command';
+const IDEA_WAITED = 'm83-idea-waited';
+const nicoIdea: LumenReaction[] = [
+  {
+    id: IDEA_NEXT,
+    when: (e, ctx) => e.type === 'shell.line' && !fired(ctx, IDEA_WAITED),
+    say: NICO_IDEA,
+  },
+  { id: IDEA_WAITED, holds: (ctx) => !fired(ctx, IDEA_NEXT), for: 20_000, say: NICO_IDEA },
+];
+
+const m83Done = (ctx: LumenCtx): boolean =>
+  cleanedUp(prodWorld(ctx)) &&
+  cachePruned(ctx) &&
+  sawAfterLastRemoval(ctx) &&
+  answered('m83-prune')(ctx);
+
+const closeM83 = closingThenWait('m83', m83Done, (ctx) => [
+  lucia('Impecable 👌 Tres versiones de cada una, cero basura.'),
+  ...(cachePrunedAll(ctx)
+    ? []
+    : [
+        lucia(
+          '(La caché la podés borrar entera: desde el lockfile, construir de cero da lo mismo, solo tarda más.)',
+        ),
+      ]),
+]);
+
 const m83: LumenMission = {
   id: M83,
   title: 'Lugar, pero no a cualquier precio',
@@ -838,8 +1092,6 @@ const m83: LumenMission = {
       lucia(
         'La regla que quiero de acá en más: de cada imagen guardamos la que corre y las dos versiones anteriores que anduvieron, con su commit en el tag. Lo de prueba, como `lumen-recos:dev`, se va. Vos decidí cuáles.',
       ),
-      nico('¿No es más fácil un `docker system prune -a`? Lo vi en Stack Overflow 😅'),
-      lucia('Fijate qué te pregunta antes de decirle que sí 😉'),
     ];
   },
   goal: 'Limpiá imágenes y caché, sin perder las tres versiones para volver atrás.',
@@ -847,8 +1099,11 @@ const m83: LumenMission = {
     {
       id: 'm83-prune',
       ask: [lucia('Nico proponía `system prune -a`. ¿Por qué se hubiera llevado `d2f6b18`?')],
+      // Sent once answerable (D217): asked at the trigger, it gave guard 6's trap away.
       gate: (ctx) => (sawImagesInMission(ctx) && cleanedUp(prodWorld(ctx))) || guard6Fired(ctx),
-      disabledText: 'Vas a poder responder cuando hayas mirado qué imágenes usa algún contenedor.',
+      askWhenOpen: true,
+      disabledText:
+        'Vas a poder responder cuando termines de limpiar y mires cómo quedaron las imágenes.',
       options: [
         {
           id: 'older',
@@ -888,23 +1143,21 @@ const m83: LumenMission = {
       ],
     },
   ],
-  complete: (ctx) => cleanedUp(prodWorld(ctx)) && cachePruned(ctx) && sawAfterLastRemoval(ctx),
+  complete: closeM83.complete,
   hints: [
     'Antes de borrar, separá: lo que no tiene nombre, lo que corre, lo que guardamos para volver, y lo demás. ¿Cuáles son las dos versiones anteriores de la API que anduvieron?',
     'El orden de las versiones lo da `git log --oneline` en `/srv/build/lumen`: cada tag es un commit. `docker images` (y `-a`) muestra qué hay. Las sin nombre: `docker image prune`. Las que no guardamos, por nombre: `docker rmi`. La caché: `docker builder prune -a`.',
     'Se guardan `7b3e5a0` (corre), `d2f6b18` y `4f2a91c` de la API (la `c5a09f3` nunca anduvo), las dos de la web y `lumen-recos:7b3e5a0`. Se van las dos sin nombre (`docker image prune`), `lumen-api:9c1d2e0`, `lumen-api:c5a09f3` y `lumen-recos:dev` (`docker rmi`), y la caché (`docker builder prune -a`: con el lockfile, reconstruir da lo mismo). `system prune -a` borraría toda imagen sin contenedor, incluidas las de volver. Respuesta: «Porque ningún contenedor la usa».',
   ],
-  reactions: [removedLatest],
-  closing: (ctx) => [
-    lucia('Impecable 👌 Tres versiones de cada una, cero basura.'),
-    ...(cachePrunedAll(ctx)
-      ? []
-      : [
-          lucia(
-            '(La caché la podés borrar entera: desde el lockfile, construir de cero da lo mismo, solo tarda más.)',
-          ),
-        ]),
+  reactions: [
+    ...nicoIdea,
+    removedLatest,
+    untaggedNudge,
+    ...cacheNudge,
+    leftoverNudge,
+    ...closeM83.reactions,
   ],
+  closing: [],
   manual: ['safe-cleanup'],
   mapReveal: ['act8-pins'],
 };
@@ -988,10 +1241,10 @@ const challenge: LumenMission = {
         ),
       ],
       gate: sawV22Listed,
-      // script gap: the script gives this question a conceptual hint ("Volver sin construir es
-      // usar una imagen que ya está en el server"); the engine has no per-question hints, so it
-      // is the reply area's text while it waits.
-      disabledText: 'Volver sin construir es usar una imagen que ya está en el server.',
+      // script gap: the script also gives this question a conceptual hint ("Volver sin construir
+      // es usar una imagen que ya está en el server"); the engine has no per-question hints.
+      disabledText:
+        'Vas a poder responder cuando la imagen de la v2.2 exista y hayas mirado qué imágenes quedan.',
       options: (ctx) => [
         {
           id: 'kept',
@@ -1004,7 +1257,7 @@ const challenge: LumenMission = {
           text: 'A cualquiera: se reconstruyen en un minuto',
           reply: [
             lucia(
-              'Las nuevas, casi. Pero la `4f2a91c` no usaba el lockfile: reconstruida hoy traería la 2.4.0 de `dbpool-lite`, la que nos rompió todo el jueves. Y en un incidente, el minuto pesa.',
+              'Las nuevas, casi. Pero la `4f2a91c` no usaba el lockfile: reconstruida hoy traería la 2.4.0 de `dbpool-lite`, la que nos rompió todo el jueves pasado. Y en un incidente, el minuto pesa.',
             ),
           ],
         },
@@ -1140,6 +1393,7 @@ export const act8: Act<DockerWorld, LumenEvent> = {
     'act8',
   ],
   mapReveal: ['act8-done'],
+  // Every act-wide reaction and guard is said in «Devs» too (D217); Caro's stay in «Tickets».
   reactions: [
     dockerOnNotebook,
     sshFromProd,
@@ -1157,12 +1411,13 @@ export const act8: Act<DockerWorld, LumenEvent> = {
     logTruncated,
     lowDisk,
     checkoutsHang,
-  ],
-  guards: GUARDS,
+  ].map((r) => ({ ...r, say: sayIn(TEAM, r.say) })),
+  guards: GUARDS.map((g) => ({ ...g, say: g.say.map((m) => ({ to: TEAM, ...m })) })),
   // M8.1, M8.3 and the challenge are talks with Nico: they happen in the team's channel.
-  missions: [teamMission(m81), m82, teamMission(m83)],
+  // Everything in «Devs» (D217, D221): missions, the Wiki close and the act's last lines.
+  missions: [teamMission(m81), teamMission(m82), teamMission(m83)],
   challenge: teamMission(challenge),
-  epilogue: wikiClose,
+  epilogue: teamMission(wikiClose),
   closing: [
     lucia(
       'Arrancaste hace nueve días mirando `docker ps`, y hoy ordenaste el disco de prod sin tirar ni una versión 🙌',
@@ -1170,6 +1425,6 @@ export const act8: Act<DockerWorld, LumenEvent> = {
     lucia(
       'Ya sos parte del equipo de verdad. Mañana, deploy de la v2.2: con `--wait`, sin `down`, y con backup antes 😉',
     ),
-  ],
+  ].map(inTeam),
   estimatedMinutes: 23,
 };

@@ -93,18 +93,21 @@ describe('Act 9 snapshot: prod-01 at Thursday 15:20', () => {
     expect(byName(m, 'lumen-worker').config.memoryLimit).toBe(512 * MIB);
   });
 
-  it('D211: everything on the network `lumen`; db and redis up since Monday 10:15', () => {
+  it('D211, D219: everything on the network `lumen`; db and redis created Monday 09:36, up since M7.4’s move at 10:05', () => {
     expect(m.world.networks.map((n) => n.name)).not.toContain('lumen_default');
     for (const c of m.world.containers) {
       expect(networkStatusOf(m.world, c).name, c.name).toBe('lumen');
     }
     for (const name of ['lumen-db', 'lumen-redis']) {
       expect(new Date(byName(m, name).state.startedAt).toISOString().slice(0, 16), name).toBe(
-        '2025-12-15T10:15',
+        '2025-12-15T10:05',
+      );
+      expect(new Date(byName(m, name).created).toISOString().slice(0, 16), name).toBe(
+        '2025-12-15T09:36',
       );
     }
     const ps = sh(m, 'docker ps').stdout;
-    expect(ps).toMatch(/Up 3 days +3306\/tcp, 33060\/tcp +lumen-db\n/);
+    expect(ps).toMatch(/3 days ago +Up 3 days +3306\/tcp, 33060\/tcp +lumen-db\n/);
     expect(ps).toMatch(/Up 3 days +6379\/tcp +lumen-redis\n/);
   });
 

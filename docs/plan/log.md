@@ -599,3 +599,11 @@ Uri asked Claude to finish the whole Docker chapter on its own.
 - **Act 7:** M7.3 adds `name: lumen` and the `networks:` block; Nico's question replies explain each wrong option; the challenge moves all of prod to `lumen` (plain `up -d`, the stopped `migrations` recreated, `lumen_default` removed), with the cut announced to Caro in «Tickets», reactions for the split, what is left behind, `--no-recreate` and Nico's own test; Caro's options in her terms. Acts 8 and 9 start on `lumen`.
 - **Act 8:** M8.1 poses the gap (disk full, Docker's count small) as a doubt; the permission-denied hint also catches `du` relative paths; the disabled text no longer names a command. «Infra» gives `sudo` (was «Sistemas», which is the player's own area).
 - **Pending:** the Map's dashed plug for an exited box and the dimmed old band need two flags on the Map contract's network frame; C7-17/C7-18 output wording still to capture.
+
+## Iteration 12: practice over course (D213–D222)
+
+- **Retro:** Acts 5–7 had drifted toward a course (longer lines, explanation before action, an Act 7 challenge that stated its steps). Acts 8 and 9 audited in depth.
+- **Simulator:** Compose networks follow the v5.8.1 reconcile engine: a renamed network stops, moves and restarts the plan's containers (no recreation), removes the old network best-effort with Compose's warning, and later `up`s recreate containers left on another network, whatever their state. The world runs a fictional Compose 5.8.2 (5.8.1 plus the fix of upstream issue #14584, which kept reconnected containers without their service-name aliases).
+- **Act 7:** M7.3 with two concepts; new M7.4 where the user moves prod to the network `lumen` and the why comes after; a recall-only challenge.
+- **Acts 8 and 9:** no bursts (missions open on the next command or after 45 s), questions sent when answerable, everything in «Devs» (Caro in «Tickets», answered in Act 9), lines trimmed, nudges where a novice was stuck in silence, disabled texts that do not give the answer, Act 9's preview corrected, M9.4's validation fitted to the expected path.
+- **Pending:** C7-17/C7-18 captures on Compose 5.8.x; a playtest of Acts 7–9 with someone new; per-question hints in the engine (the challenges' conceptual hints).

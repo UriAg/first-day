@@ -67,7 +67,9 @@ export function inspectContainer(
         {
           IPAMConfig: null,
           Links: null,
-          Aliases: n.aliases,
+          // No aliases (`docker run --network`, a Compose reconnection): Go's nil slice.
+          // TODO(reference): capture an endpoint without aliases.
+          Aliases: n.aliases.length ? n.aliases : null,
           MacAddress: running ? macAddress(container.ipAddress) : '',
           DriverOpts: null,
           NetworkID: n.id ?? network?.id ?? '',
