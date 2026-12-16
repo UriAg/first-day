@@ -6,7 +6,8 @@
  * - `config` is fixed at creation: starting again never reads anything new.
  * - A starting container gets the lowest free address of its network; exiting frees it.
  * - A container's network is the one it was created on (by ID): a removed network cannot be
- *   replaced under it, so the container cannot start until it is recreated.
+ *   replaced under it, so the container cannot start until it is recreated (or, stopped, connected
+ *   to another network: Compose's network recreation, with the aliases it had).
  * - A manual start resets `RestartCount` (and the restart manager) and the health goes back to
  *   `starting`.
  * - A published port that another running container holds fails the start: the container stays
@@ -568,5 +569,72 @@ export function removeNetwork(world: DockerWorld, network: Network): Applied {
       networks: world.networks.filter((n) => n.id !== network.id),
     },
     events: [{ type: 'network.removed', name: network.name }],
+  };
+}
+
+/**
+ * The daemon disconnects a container that is not running from a network (`NetworkDisconnect`,
+ * what Compose does before it recreates a network): the network leaves the container's
+ * configuration. A container not configured on it is the daemon's error (Moby,
+ * `DisconnectFromNetwork`). Running containers are not modelled here: Compose stops them first.
+ */
+export function disconnectStopped(
+  world: DockerWorld,
+  id: string,
+  network: Network,
+): { ok: true; world: DockerWorld } | { ok: false; error: string } {
+  const container = world.containers.find((c) => c.id === id);
+  if (!container) return { ok: false, error: `No such container: ${id}` };
+  const on = (n: ContainerConfig['networks'][number]) =>
+    n.name === network.name && (n.id === undefined || n.id === network.id);
+  if (!container.config.networks.some(on)) {
+    // TODO(reference): capture it (Compose's network recreation over a container elsewhere).
+    return {
+      ok: false,
+      error: `container ${id} is not connected to the network ${network.name}`,
+    };
+  }
+  return {
+    ok: true,
+    world: {
+      ...world,
+      containers: world.containers.map((c) =>
+        c.id === id
+          ? { ...c, config: { ...c.config, networks: c.config.networks.filter((n) => !on(n)) } }
+          : c,
+      ),
+    },
+  };
+}
+
+/**
+ * The daemon connects a container that is not running to a network (`NetworkConnect`), with the
+ * aliases the caller gives in its endpoint configuration: Compose's network recreation passes the
+ * ones the container got at creation (`createEndpointSettings`: the container name and the
+ * service name, Compose 5.8.2). The embedded DNS knows it by its name, those aliases and its short
+ * ID (Moby's `buildEndpointDNSNames`). It gets an address when it starts.
+ */
+export function connectStopped(
+  world: DockerWorld,
+  id: string,
+  network: Network,
+  aliases: string[],
+): DockerWorld {
+  return {
+    ...world,
+    containers: world.containers.map((c) =>
+      c.id === id
+        ? {
+            ...c,
+            config: {
+              ...c.config,
+              networks: [
+                ...c.config.networks.filter((n) => n.name !== network.name),
+                { name: network.name, aliases, id: network.id },
+              ],
+            },
+          }
+        : c,
+    ),
   };
 }
