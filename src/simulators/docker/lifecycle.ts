@@ -84,16 +84,17 @@ const timeoutFlag = { long: 'timeout', short: 't', value: true };
 export const restart: DockerCommand = lifecycle({
   usage: 'docker restart [OPTIONS] CONTAINER [CONTAINER...]',
   spec: { path: 'docker restart', flags: [timeoutFlag], unsupported: ['signal'] },
-  step: (flags) => (tl, c, _ref, done) => {
+  step: (flags) => (tl, c, ref, done) => {
     const timeout = timeoutOf(flags);
-    // The same container stops and starts again: same ID, same configuration.
+    // The same container stops and starts again: same ID, same configuration. The daemon wraps
+    // a failed start with the name it was given (act7-net-59).
     tl.stop(
       c.id,
       () =>
         tl.startContainer(c.id, (error) => {
           if (error === undefined)
             tl.events.push({ type: 'container.restarted', id: c.id, name: c.name, policy: false });
-          done(error);
+          done(error === undefined ? undefined : `Cannot restart container ${ref}: ${error}`);
         }),
       timeout,
     );

@@ -33,7 +33,7 @@ import {
 } from './kernel';
 import { closeLog, openLog } from './logs';
 import { MYSQL_INITDB, mysqlEntrypoint, mysqlStoreKey } from './mysql';
-import { configuredNetwork } from './network-model';
+import { configuredNetwork, findNetwork } from './network-model';
 import type {
   Behaviors,
   Container,
@@ -186,10 +186,25 @@ export function startContainer(
   if (HOLDS_NETWORK.has(container.state.status)) return { ok: true, world, events: [] };
   if (container.state.status === 'restarting' && manual) return { ok: true, world, events: [] };
 
-  // The daemon looks its network up by the ID it recorded: if that network was removed while
-  // the container was stopped (`docker network rm` only refuses active endpoints), it cannot
-  // start, whatever networks exist now. Only a new container (Compose's recreation) fixes it.
-  // TODO(reference): C7-18, capture `docker start` of a container whose network was removed.
+  // First the network it was created for (`HostConfig.NetworkMode`), by name: once that network
+  // is gone (`docker network rm` only refuses active endpoints), the container cannot start,
+  // whatever it is connected to now (act7-net-43, -58, -59). Only a new container fixes it.
+  const mode = networkModeOf(container.config);
+  if (!['bridge', 'host', 'none', 'default'].includes(mode) && !mode.startsWith('container:')) {
+    if (!findNetwork(world, mode)) {
+      return {
+        ok: false,
+        error: `failed to set up container networking: could not find a network matching network mode ${mode}: network ${mode} not found`,
+        world,
+        events: [
+          { type: 'network.missing', id, name: container.name, network: mode, networkId: mode },
+        ],
+      };
+    }
+  }
+
+  // Then each endpoint's network, by the ID it recorded: a network removed and created again
+  // with the same name is not the same one. TODO(reference): capture that start.
   const entry = container.config.networks[0];
   const attached = configuredNetwork(world, entry);
   if (!attached) {
@@ -578,6 +593,10 @@ export function removeNetwork(world: DockerWorld, network: Network): Applied {
  * configuration. A container not configured on it is the daemon's error (Moby,
  * `DisconnectFromNetwork`). Running containers are not modelled here: Compose stops them first.
  */
+/** `HostConfig.NetworkMode` (see `ContainerConfig.networkMode`). */
+export const networkModeOf = (config: ContainerConfig): string =>
+  config.networkMode ?? config.networks[0]?.name ?? 'bridge';
+
 export function disconnectStopped(
   world: DockerWorld,
   id: string,
@@ -600,7 +619,14 @@ export function disconnectStopped(
       ...world,
       containers: world.containers.map((c) =>
         c.id === id
-          ? { ...c, config: { ...c.config, networks: c.config.networks.filter((n) => !on(n)) } }
+          ? {
+              ...c,
+              config: {
+                ...c.config,
+                networkMode: networkModeOf(c.config),
+                networks: c.config.networks.filter((n) => !on(n)),
+              },
+            }
           : c,
       ),
     },
@@ -609,16 +635,16 @@ export function disconnectStopped(
 
 /**
  * The daemon connects a container that is not running to a network (`NetworkConnect`), with the
- * aliases the caller gives in its endpoint configuration: Compose's network recreation passes the
- * ones the container got at creation (`createEndpointSettings`: the container name and the
- * service name, Compose 5.8.2). The embedded DNS knows it by its name, those aliases and its short
- * ID (Moby's `buildEndpointDNSNames`). It gets an address when it starts.
+ * endpoint settings the caller gives. Its network mode does not change. Compose 5.8.1's
+ * reconnection after a rename passes none: no aliases and no DNS names, so neither the service
+ * nor the container name resolves there (docker/compose#14584; act7-net-05, -25, -30). It gets an
+ * address when it starts.
  */
 export function connectStopped(
   world: DockerWorld,
   id: string,
   network: Network,
-  aliases: string[],
+  endpoint: { aliases: string[]; dnsNames?: string[] },
 ): DockerWorld {
   return {
     ...world,
@@ -628,9 +654,15 @@ export function connectStopped(
             ...c,
             config: {
               ...c.config,
+              networkMode: networkModeOf(c.config),
               networks: [
                 ...c.config.networks.filter((n) => n.name !== network.name),
-                { name: network.name, aliases, id: network.id },
+                {
+                  name: network.name,
+                  aliases: endpoint.aliases,
+                  id: network.id,
+                  ...(endpoint.dnsNames ? { dnsNames: endpoint.dnsNames } : {}),
+                },
               ],
             },
           }

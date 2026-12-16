@@ -16,6 +16,8 @@ export interface ProgressEvent {
   done: boolean;
   /** Compose reports it as a warning (`Network … Resource is still in use`). */
   warning?: boolean;
+  /** Compose reports it as an error (` Container <c> Error response from daemon: …`). */
+  error?: boolean;
 }
 
 const ESC = '\x1b';
@@ -27,6 +29,7 @@ const SPINNER_MS = 120;
 const green = (text: string) => `${ESC}[32m${text}${ESC}[0m`;
 const yellow = (text: string) => `${ESC}[33m${text}${ESC}[0m`;
 const blue = (text: string) => `${ESC}[34m${text}${ESC}[0m`;
+const red = (text: string) => `${ESC}[31m${text}${ESC}[0m`;
 
 export function writePlain(out: Out, events: ProgressEvent[]): void {
   for (const e of events) out.write('stderr', ` ${e.resource} ${e.status} \n`, e.at);
@@ -39,6 +42,7 @@ interface Row {
   done: boolean;
   doneAt: number;
   warning: boolean;
+  error: boolean;
 }
 
 function rowsAt(events: ProgressEvent[], time: number): Row[] {
@@ -54,6 +58,7 @@ function rowsAt(events: ProgressEvent[], time: number): Row[] {
         done: e.done,
         doneAt: e.at,
         warning: false,
+        error: false,
       };
       rows.push(row);
     }
@@ -61,6 +66,7 @@ function rowsAt(events: ProgressEvent[], time: number): Row[] {
     row.done = e.done;
     row.doneAt = e.at;
     row.warning = e.warning ?? false;
+    row.error = e.error ?? false;
   }
   return rows;
 }
@@ -70,12 +76,21 @@ function rowText(row: Row, width: number, columns: number, time: number): string
   const timer = `${(elapsed / 1000).toFixed(1)}s`;
   // A warning ends with a yellow `!`. TODO(reference): capture a TTY `down` whose network is
   // still in use (C7-01 was captured plain only): the icon and the status's color.
-  const icon = row.warning
-    ? yellow('!')
-    : row.done
-      ? green('✔')
-      : yellow(SPINNER[Math.floor(elapsed / SPINNER_MS) % 10] ?? '⠋');
-  const status = row.warning ? yellow(row.status) : row.done ? green(row.status) : row.status;
+  // An error ends with a red `✘`. TODO(reference): C7-19, a TTY capture of a failed rename plan.
+  const icon = row.error
+    ? red('✘')
+    : row.warning
+      ? yellow('!')
+      : row.done
+        ? green('✔')
+        : yellow(SPINNER[Math.floor(elapsed / SPINNER_MS) % 10] ?? '⠋');
+  const status = row.error
+    ? red(row.status)
+    : row.warning
+      ? yellow(row.status)
+      : row.done
+        ? green(row.status)
+        : row.status;
   const visible = 1 + 1 + 1 + width + 1 + row.status.length;
   const pad = Math.max(1, columns - visible - timer.length);
   return ` ${icon} ${row.resource.padEnd(width)} ${status}${' '.repeat(pad)}${blue(timer)}`;

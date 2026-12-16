@@ -1,6 +1,7 @@
 /**
  * Subset of Go's text/template for `--format` / `-f`: fields (`{{.A.B}}`), `json`, `index`,
- * `join`, `upper`, `lower`, `len`, `range … end` and `if … else … end`, with `{{-` / `-}}`.
+ * `join`, `upper`, `lower`, `len`, `println`, `range … end` (also `range $k, $v := …`, with `$k`,
+ * `$v.Field` and `$` inside) and `if … else … end`, with `{{-` / `-}}`.
  * Values come from plain objects built in Go's field order. Objects that are Go maps are tagged
  * with `goMap`, because Go prints maps (`map[k:v]`) and structs (`{v1 v2}`) differently.
  * Anything outside the subset fails with an honest simulator message, never a made-up output.
@@ -81,7 +82,7 @@ export function goJson(value: unknown, indent?: string): string {
 type Node =
   | { kind: 'text'; text: string }
   | { kind: 'action'; pipe: string }
-  | { kind: 'range'; pipe: string; body: Node[] }
+  | { kind: 'range'; pipe: string; body: Node[]; vars: string[] }
   | { kind: 'if'; pipe: string; then: Node[]; otherwise: Node[] };
 
 function lex(source: string): { text?: string; action?: string }[] {
@@ -130,7 +131,16 @@ function parse(source: string): Node[] {
       if (word === 'range') {
         const body = block(['end']);
         if (body.ender !== 'end') throw new TemplateError('falta {{end}} para {{range}}');
-        nodes.push({ kind: 'range', pipe: rest.join(' '), body: body.nodes });
+        const declared = /^(\$\w+)(?:\s*,\s*(\$\w+))?\s*:=\s*(.+)$/.exec(rest.join(' '));
+        if (!declared && rest.join(' ').includes(':=')) {
+          throw new TemplateError(`la acción {{${action}}} todavía no está disponible`);
+        }
+        nodes.push({
+          kind: 'range',
+          pipe: declared ? (declared[3] ?? '') : rest.join(' '),
+          body: body.nodes,
+          vars: declared ? [declared[1] ?? '', ...(declared[2] ? [declared[2]] : [])] : [],
+        });
       } else if (word === 'if') {
         const then = block(['else', 'end']);
         let otherwise: Node[] = [];
@@ -190,8 +200,20 @@ function field(dot: unknown, path: string): unknown {
   return value;
 }
 
-function argument(dot: unknown, word: string): unknown {
+/** Variables in scope: `$` (the data) and those a `range` declared. */
+type Vars = Record<string, unknown>;
+
+/** `$name` or `$name.A.B`. */
+function variable(vars: Vars, word: string): unknown {
+  const dot = word.indexOf('.');
+  const name = dot < 0 ? word : word.slice(0, dot);
+  if (!Object.hasOwn(vars, name)) throw new TemplateError(`la variable ${name} no está definida`);
+  return dot < 0 ? vars[name] : field(vars[name], word.slice(dot));
+}
+
+function argument(dot: unknown, vars: Vars, word: string): unknown {
   if (word.startsWith('.')) return field(dot, word);
+  if (word.startsWith('$')) return variable(vars, word);
   if (/^"(?:[^"\\]|\\.)*"$/.test(word)) return JSON.parse(word) as string;
   if (/^`[^`]*`$/.test(word)) return word.slice(1, -1);
   if (/^-?\d+$/.test(word)) return Number(word);
@@ -200,14 +222,14 @@ function argument(dot: unknown, word: string): unknown {
 
 const MISSING = Symbol('missing');
 
-function evaluate(dot: unknown, pipe: string): unknown {
+function evaluate(dot: unknown, vars: Vars, pipe: string): unknown {
   const [fn = '', ...args] = words(pipe);
-  if (fn.startsWith('.')) {
+  if (fn.startsWith('.') || fn.startsWith('$')) {
     if (args.length > 0) throw new TemplateError(`${pipe}: un campo no recibe argumentos`);
-    const value = field(dot, fn);
+    const value = fn.startsWith('$') ? variable(vars, fn) : field(dot, fn);
     return value === undefined ? MISSING : value;
   }
-  const values = args.map((a) => argument(dot, a));
+  const values = args.map((a) => argument(dot, vars, a));
   switch (fn) {
     case 'json':
       return goJson(values[0] ?? null);
@@ -247,6 +269,8 @@ function evaluate(dot: unknown, pipe: string): unknown {
 
 function truthy(value: unknown): boolean {
   if (value === MISSING || value === null || value === undefined) return false;
+  // A nil slice is false; a struct with its own printed form (an IP) is always true.
+  if (value instanceof GoStringer) return value.json !== null;
   if (typeof value === 'boolean') return value;
   if (typeof value === 'number') return value !== 0;
   if (typeof value === 'string') return value !== '';
@@ -255,21 +279,34 @@ function truthy(value: unknown): boolean {
   return true;
 }
 
-function render(nodes: Node[], dot: unknown): string {
+function render(nodes: Node[], dot: unknown, vars: Vars): string {
   let out = '';
   for (const node of nodes) {
     if (node.kind === 'text') out += node.text;
     else if (node.kind === 'action') {
-      const value = evaluate(dot, node.pipe);
+      const value = evaluate(dot, vars, node.pipe);
       out += value === MISSING ? '<no value>' : goPrint(value);
     } else if (node.kind === 'range') {
-      const value = evaluate(dot, node.pipe);
-      if (Array.isArray(value)) for (const item of value) out += render(node.body, item);
-      else if (value !== null && typeof value === 'object') {
-        for (const item of Object.values(value)) out += render(node.body, item);
+      const value = evaluate(dot, vars, node.pipe);
+      // With one variable it gets the element; with two, the key (or index) and the element.
+      const each = (key: unknown, item: unknown) => {
+        const [first, second] = node.vars;
+        const scope =
+          first === undefined
+            ? vars
+            : second === undefined
+              ? { ...vars, [first]: item }
+              : { ...vars, [first]: key, [second]: item };
+        out += render(node.body, item, scope);
+      };
+      if (Array.isArray(value)) value.forEach((item, i) => each(i, item));
+      else if (value instanceof GoStringer) {
+        // A nil slice or map: nothing to range over.
+      } else if (value !== null && typeof value === 'object') {
+        for (const [key, item] of Object.entries(value)) each(key, item);
       } else if (truthy(value)) throw new TemplateError('range espera una lista o un mapa');
     } else {
-      out += render(truthy(evaluate(dot, node.pipe)) ? node.then : node.otherwise, dot);
+      out += render(truthy(evaluate(dot, vars, node.pipe)) ? node.then : node.otherwise, dot, vars);
     }
   }
   return out;
@@ -278,7 +315,7 @@ function render(nodes: Node[], dot: unknown): string {
 /** Compiles once, renders many times (one per container in `docker ps --format`). */
 export function compileTemplate(source: string): (dot: unknown) => string {
   const nodes = parse(source);
-  return (dot) => render(nodes, dot);
+  return (dot) => render(nodes, dot, { $: dot });
 }
 
 /** The CLI turns the `\t` and `\n` typed in `--format` into real tabs and newlines. */

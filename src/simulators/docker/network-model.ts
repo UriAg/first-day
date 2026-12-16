@@ -5,7 +5,7 @@
  * the network in its configuration but holds no address, so it does not keep the network from
  * being removed.
  */
-import { DEFAULT_BRIDGE, endpointId, ipToNumber } from './daemon';
+import { DEFAULT_BRIDGE, endpointId, ipToNumber, networkModeOf } from './daemon';
 import { hexId, shortId } from './format';
 import type { Container, ContainerNetwork, DockerWorld, Network } from './types';
 
@@ -82,8 +82,22 @@ export function configuredNetwork(
 export function networkStatusOf(
   world: DockerWorld,
   container: Container,
-): { name: string; id?: string; exists: boolean; attached: boolean } {
+): {
+  name: string;
+  id?: string;
+  exists: boolean;
+  attached: boolean;
+  /** `HostConfig.NetworkMode`: the network it was created for. */
+  mode: string;
+  /** That network exists: otherwise the container cannot start. */
+  modeExists: boolean;
+  /** The names the embedded DNS answers for it there besides its own (Compose's aliases). */
+  aliases: string[];
+  /** Its endpoint registers names in the embedded DNS (false after Compose 5.8.1's move). */
+  named: boolean;
+} {
   const entry = container.config.networks[0];
+  const mode = networkModeOf(container.config);
   const network = configuredNetwork(world, entry);
   const attached =
     network !== undefined &&
@@ -95,6 +109,10 @@ export function networkStatusOf(
     ...(id !== undefined ? { id } : {}),
     exists: network !== undefined,
     attached,
+    mode,
+    modeExists: findNetwork(world, mode) !== undefined,
+    aliases: entry?.aliases ?? [],
+    named: entry?.dnsNames?.length !== 0,
   };
 }
 

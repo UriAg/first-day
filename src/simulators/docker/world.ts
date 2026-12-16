@@ -75,7 +75,9 @@ export function resolveHost(
       c.config.networks.some(
         (n) =>
           shared.has(n.name) &&
-          (c.name === host || n.aliases.includes(host) || c.id.slice(0, 12) === host),
+          (n.dnsNames
+            ? n.dnsNames.includes(host)
+            : c.name === host || n.aliases.includes(host) || c.id.slice(0, 12) === host),
       ),
   );
 }

@@ -11,10 +11,12 @@
  * - **Reconciled:** a key with no network gets one created. A selected network whose
  *   `com.docker.compose.config-hash` is missing or equal to the file's is used as it is. One whose
  *   hash differs (a rename: the name is part of the hash) is recreated: the containers of the
- *   plan's services that use it are stopped, disconnected, connected to the new network and
- *   started again, keeping their IDs and their aliases (see `compose-lifecycle.ts`).
+ *   plan's services that use it are stopped and moved onto the new network, keeping their IDs but
+ *   not their aliases, and the old network is removed (`runRenamePlan` in `compose-lifecycle.ts`;
+ *   act7-net-*, D223).
  * - **Mismatch:** a container (whatever its state) not connected to the selected network is
- *   recreated; so is one that names the file's network when that network does not exist.
+ *   recreated; so is one that names the file's network when that network does not exist. Its
+ *   `NetworkMode` and its aliases do not count (act7-net-08, -19, -74).
  */
 import { simulatorMessage } from '../shell';
 import { networkConfigHash, projectOf, serviceOf, type ComposeProject } from './compose-project';
@@ -126,7 +128,7 @@ export interface NetworkRecreation {
   from: Network;
   /** The file's network. */
   to: ProjectNetwork;
-  /** Another name: the old network's removal is best-effort, after the new one exists. */
+  /** Another name: the new network is created first, and the old one removed at the end. */
   rename: boolean;
   /** The containers of the plan's services that use the key, by service name. */
   containers: Container[];

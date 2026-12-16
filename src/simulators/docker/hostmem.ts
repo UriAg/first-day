@@ -180,7 +180,11 @@ export function nextGlobalOom(
       0,
     );
     if (slope > 0) {
-      const cross = t + Math.ceil(gap / slope);
+      // The estimate can be a millisecond off either way (the use is rounded to bytes): settle on
+      // the first millisecond that reaches it, so the answer does not depend on where `from` was.
+      let cross = Math.min(end, t + Math.ceil(gap / slope));
+      while (cross > t && at(cross - 1) >= threshold) cross -= 1;
+      for (let tries = 0; tries < 3 && cross < end && at(cross) < threshold; tries++) cross += 1;
       if (cross <= end && at(cross) >= threshold) return cross;
     }
     if (end >= to) return at(to) >= threshold ? to : undefined;
