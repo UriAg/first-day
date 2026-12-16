@@ -1080,8 +1080,9 @@ interface StartItem {
 /**
  * Compose's start phase (`up`, `compose start`): each container that is not running starts once
  * what it depends on started, through the daemon (one start at a time, `START_LATENCY`).
- * Those ready at once go in name order; those that wait, as each becomes ready (fewer
- * dependencies first, then by name): the order of the captures (act7-net-08, -47, -49, -57, -61).
+ * Those ready at once go first if this command created them, then in name order; those that
+ * wait, as each becomes ready (fewer dependencies first, then by name): the order of the captures
+ * (act7-net-08, -47, -49, -57, -61) and of the script's Act 2 challenge.
  *
  * A failed start cancels the rest (errgroup): the failing container's line carries the daemon's
  * error, every container not begun gets ` not started: interrupted by the failure of Container
@@ -1198,7 +1199,12 @@ function startInOrder(
       () => launch(i),
     );
   }
-  for (const i of toStart.filter(ready).sort(byName)) launch(i);
+  // Among those ready at once, the containers this command created go first (the Act 2
+  // challenge's recreated worker before `migrations`, script section 3), then by name.
+  const fresh = (i: StartItem) => ((live(i)?.created ?? -Infinity) >= tl.start ? 0 : 1);
+  for (const i of toStart.filter(ready).sort((a, b) => fresh(a) - fresh(b) || byName(a, b))) {
+    launch(i);
+  }
 }
 
 /**
