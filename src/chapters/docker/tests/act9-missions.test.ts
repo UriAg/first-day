@@ -41,6 +41,8 @@ import {
 } from './harness';
 
 const STOPPED = 'simulador: Lucía te frenó antes de que corriera: no se ejecutó.\n';
+const STATEMENT =
+  'Ahí está: a recos lo crearon a la mañana con el deploy, y está arriba desde poco antes de las tres. Algo lo tiró y Docker lo volvió a arrancar. ¿Qué lo tiró?';
 
 function after(play: Play, actions: Action[]): { play: Play; said: string[] } {
   const since = play.state.transcript.length;
@@ -139,6 +141,27 @@ describe('Act 9 — wiring', () => {
     expect(compose.match(/mem_limit: 512m/g)).toHaveLength(3);
   });
 
+  it('D218: the reworded preview', () => {
+    expect(act9.preview?.summary).toBe(
+      'Un contenedor sin límite de memoria se comió el servidor, y el kernel tuvo que matar a alguien. Leés el log del kernel, medís la memoria en el tiempo y le ponés techo a los servicios.',
+    );
+  });
+
+  it('D221: act-wide reactions and guards are said in «Devs»', () => {
+    const kernel = after(atM91(), ['dmesg']);
+    expect(
+      kernel.play.state.transcript.findLast(
+        (e) => e.kind === 'message' && e.text.startsWith('El log del kernel es de root.'),
+      ),
+    ).toMatchObject({ to: 'plataforma' });
+    const guarded = after(atM91(), ['sudo reboot']);
+    expect(guarded.play.output).toBe(STOPPED);
+    expect(guarded.play.state.transcript.filter((e) => e.kind === 'message').at(-1)).toMatchObject({
+      from: 'lucia',
+      to: 'plataforma',
+    });
+  });
+
   it("reads docker update's memory flags in every form", () => {
     expect(memoryUpdate(['docker', 'update', '-m', '512m', 'lumen-recos'])).toEqual({
       memory: 512 * MIB,
@@ -159,19 +182,45 @@ describe('M9.1 — Se arregló sola', () => {
     expect(missionId(play)).toBe(M92);
   });
 
-  it('jump variants: Lucía greets in an empty Charla; Caro does not introduce herself again', () => {
-    const said = saidSince(startAct9(), 0);
-    expect(said[0]).toBe(
-      '¡Hola! 👋 Hoy después del almuerzo la tienda anduvo lentísima, como media hora. Hubo compras que fallaron 😬',
-    );
-    expect(said).toContain(
-      '¡Buenas! Te cuento: estuve toda la tarde en una reunión con Ventas y no vi nada 😅 Nadie tocó prod: el deploy de Nico fue a la mañana y anduvo bien.',
+  it('D218, D221: Caro in «Tickets», answered there; Lucía’s private part in «Devs»', () => {
+    expect(linesSince(startAct9(), 0)).toEqual([
+      {
+        from: 'caro',
+        text: '¡Hola! 👋 Hoy después del almuerzo la tienda anduvo lentísima, como media hora. Hubo compras que fallaron 😬',
+        to: 'tickets',
+      },
+      {
+        from: 'caro',
+        text: 'Ahora anda bien, y nadie sabe por qué. ¿Lo pueden mirar?',
+        to: 'tickets',
+      },
+      {
+        from: 'lucia',
+        text: 'Caro, estuve en una reunión con Ventas y no vi nada 😅 Ya lo miramos.',
+        to: 'tickets',
+      },
+      {
+        from: 'lucia',
+        text: 'Nadie tocó prod: el deploy de Nico fue a la mañana y anduvo bien. Fijate en prod-01 qué pasó.',
+        to: 'plataforma',
+      },
+    ]);
+  });
+
+  it('Lucía’s statement, which is also the question, is sent on the listing (D218)', () => {
+    expect(pending(atM91())?.question.id).toBe('m91-why');
+    expect(pending(atM91())?.asked).toBe(false);
+    const listed = after(atM91(), ['docker ps']);
+    expect(listed.said).toEqual([STATEMENT]);
+    expect(linesSince(listed.play, atM91().state.transcript.length).at(-1)?.to).toBe('plataforma');
+    expect(pending(listed.play)?.disabledText).toBe(
+      'Vas a poder responder cuando hayas mirado sus logs y su ficha.',
     );
   });
 
-  it('question 1 waits for a listing with STATUS; question 2 for the logs and a limit sign', () => {
+  it('the question waits for the listing, the logs and a limit sign', () => {
     expect(open(atM91())).toBe(false);
-    let play = playAll(atM91(), ['docker ps', { answer: ['m91-found', 'policy'] }]);
+    let play = playAll(atM91(), ['docker ps']);
     expect(pending(play)?.question.id).toBe('m91-why');
     expect(open(play)).toBe(false);
     play = playAll(play, ['docker logs lumen-recos']);
@@ -187,7 +236,6 @@ describe('M9.1 — Se arregló sola', () => {
     const play = playAll(atM91(), [
       'cd /srv/lumen',
       'docker compose ps',
-      { answer: ['m91-found', 'policy'] },
       'docker compose logs recos',
       'docker inspect lumen-recos',
       { answer: ['m91-why', 'memory-forgotten'] },
@@ -195,11 +243,14 @@ describe('M9.1 — Se arregló sola', () => {
     expect(completed(play, M91)).toBe(true);
   });
 
-  it('wrong answers get their replies', () => {
-    const { said } = after(atM91(), ['docker ps', { answer: ['m91-found', 'by-hand'] }]);
-    expect(said).toContain(
-      'Un `docker restart` deja `RestartCount` en 0. Mirá cuánto dice su ficha.',
+  it('the right answer: the trimmed reply (D221)', () => {
+    const ready = playAll(atM91(), (EXPECTED9[M91] ?? []).slice(0, -1));
+    expect(after(ready, [{ answer: ['m91-why', 'memory-forgotten'] }]).said[0]).toBe(
+      'Eso. El log se corta en seco, como el del worker. Pero Docker borra `OOMKilled` al rearrancarlo, y recos ni tiene límite. Docker ya no se acuerda: hay que mirar más abajo.',
     );
+    expect(after(ready, [{ answer: ['m91-why', 'over-limit'] }]).said).toEqual([
+      '¿Qué límite? `HostConfig.Memory` en `0` quiere decir que no tiene.',
+    ]);
   });
 
   it("trap: OOMKilled false gets Lucía's warning", () => {
@@ -209,10 +260,13 @@ describe('M9.1 — Se arregló sola', () => {
     );
   });
 
-  it("the API's logs show the symptoms", () => {
+  it("the API's logs show the symptoms, only before Lucía's statement", () => {
+    const SYMPTOMS =
+      'Esos son los síntomas: la API esperando a la base. Pero la base no se cayó… ¿quién sí?';
     const { said } = after(atM91(), ['docker logs lumen-api --since 1h']);
-    expect(said).toContain(
-      'Esos son los síntomas: la API esperando a la base. Pero la base no se cayó… ¿quién sí?',
+    expect(said).toContain(SYMPTOMS);
+    expect(after(atM91(), ['docker ps', 'docker logs lumen-api --since 1h']).said).not.toContain(
+      SYMPTOMS,
     );
   });
 
@@ -281,6 +335,9 @@ describe('M9.2 — Lo que anotó el kernel', () => {
 
   it('question 1 waits for the kill line; question 2 for free', () => {
     expect(open(atM92())).toBe(false);
+    expect(pending(atM92())?.disabledText).toBe(
+      'Vas a poder responder cuando hayas leído lo que anotó el kernel a esa hora.',
+    );
     let play = playAll(atM92(), ['sudo dmesg -T | grep -i oom']);
     expect(open(play)).toBe(true);
     play = playAll(play, [{ answer: ['m92-kernel', 'biggest'] }]);
@@ -288,6 +345,30 @@ describe('M9.2 — Lo que anotó el kernel', () => {
     expect(open(play)).toBe(false);
     play = playAll(play, ['free -m', { answer: ['m92-slow', 'one-memory'] }]);
     expect(completed(play, M92)).toBe(true);
+  });
+
+  it('D218, D221: two-message replies; question 2 on the next command or 10 s', () => {
+    const SLOW =
+      '¿Y por qué se arrastró toda la tienda media hora antes, si el que crecía era recos?';
+    const read = playAll(atM92(), ['sudo journalctl -k | grep -i oom']);
+    const right = after(read, [{ answer: ['m92-kernel', 'biggest'] }]);
+    expect(right.said).toEqual([
+      'Eso: `Out of memory` a secas y `global_oom`: no se quedó sin memoria recos, sino todo el server. Sin límites, el kernel mata al que más usa: ese `node` de 6.4 GB era recos.',
+      'Hoy el más grande era el culpable. Si la base hubiera sido más grande, moría la base.',
+    ]);
+    expect(pending(right.play)?.asked).toBe(false);
+    expect(after(right.play, [{ wait: 8_000 }]).said).toEqual([]);
+    expect(after(right.play, [{ wait: 11_000 }]).said).toEqual([SLOW]);
+    const next = after(right.play, ['free -h']);
+    expect(next.said).toEqual([SLOW]);
+    expect(
+      next.play.state.transcript.findLast((e) => e.kind === 'message' && e.text === SLOW),
+    ).toMatchObject({ to: 'plataforma' });
+    // Then M9.3's opening, at once (its trigger is this answer).
+    expect(after(next.play, [{ answer: ['m92-slow', 'one-memory'] }]).said.slice(0, 2)).toEqual([
+      'Eso. `buff/cache` es memoria que Linux usa de caché del disco. Antes de matar, el kernel la tira, y todos tienen que ir al disco a buscar lo que tenían a mano: se arrastra todo.',
+      'Y `Swap` en `0B`: no hay de dónde más sacar. Cuando no queda caché para tirar, mata.',
+    ]);
   });
 
   it('alternative: kern.log with sudo', () => {
@@ -315,6 +396,45 @@ describe('M9.2 — Lo que anotó el kernel', () => {
 });
 
 describe('M9.3 — ¿Y a la noche?', () => {
+  it('D218: the opening is also the question; its disabled text', () => {
+    const before = playAll(atM92(), EXPECTED9[M92]?.slice(0, -1) ?? []);
+    const since = before.state.transcript.length;
+    const start = playAll(before, [{ answer: ['m92-slow', 'one-memory'] }]);
+    expect(missionId(start)).toBe(M93);
+    expect(saidSince(start, since).slice(-2)).toEqual([
+      'Lo de las 14:52 ya pasó. Lo que me preocupa es esta noche, que hay más tráfico.',
+      'Medí cómo viene recos ahora: ¿va a volver a pasar?',
+    ]);
+    expect(pending(start)?.disabledText).toBe(
+      'Vas a poder responder cuando sepas si recos crece o se queda quieto.',
+    );
+  });
+
+  it('after the right answer: one request, no «le aviso a Nico» (D218)', () => {
+    const measured = playAll(atM93(), EXPECTED9[M93]?.slice(0, 3) ?? []);
+    expect(after(measured, [{ answer: ['m93-again', 'growing'] }]).said).toEqual([
+      'Eso. Una foto engaña; dos, no. Unos 20 MB por minuto: a la noche, con el pico, llena el server de nuevo.',
+      'Ponele un techo ya, sin recrearlo: 512 MB, como el worker. Ojo: ya usa más, así que el kernel lo mata en el acto y Docker lo levanta vacío y con techo. Un segundo sin recomendaciones; prefiero eso a esta noche.',
+    ]);
+  });
+
+  it('one snapshot only: Lucía asks for the second after 60 s (D218)', () => {
+    const ONE = 'Esa es una foto: dice cuánto usa ahora. ¿Y dentro de un minuto?';
+    const one = playAll(atM93(), ['docker stats --no-stream']);
+    expect(after(one, [{ wait: 50_000 }]).said).not.toContain(ONE);
+    expect(after(one, [{ wait: 61_000 }]).said).toContain(ONE);
+    expect(
+      after(one, [{ wait: 30_000 }, 'docker stats --no-stream', { wait: 40_000 }]).said,
+    ).not.toContain(ONE);
+  });
+
+  it('M9.4 opens on the next command after the closing, or 45 s (D217)', () => {
+    const closed = playAll(atM93(), EXPECTED9[M93]?.slice(0, -1) ?? []);
+    expect(completed(closed, M93)).toBe(false);
+    expect(missionId(playAll(closed, ['docker ps']))).toBe(M94);
+    expect(missionId(playAll(closed, [{ wait: 46_000 }]))).toBe(M94);
+  });
+
   it('expected path, without hints: the update kills recos at once', () => {
     const { play, said } = after(atM93(), EXPECTED9[M93] ?? []);
     expect(completed(play, M93)).toBe(true);
@@ -362,9 +482,8 @@ describe('M9.3 — ¿Y a la noche?', () => {
       'docker stats --no-stream',
       { answer: ['m93-again', 'growing'] },
     ]);
-    expect(said).toContain(
-      'Y ya le pusiste techo: te adelantaste 😉 512 MB, en caliente. El archivo lo preparo yo, con calma. Y le aviso a Nico.',
-    );
+    expect(said).toContain('Y ya le pusiste techo: te adelantaste 😉 512 MB, en caliente.');
+    expect(said.some((l) => l.includes('Y le aviso a Nico'))).toBe(false);
   });
 
   it('emptied, then capped under its usage: no death, the other closing', () => {
@@ -375,10 +494,12 @@ describe('M9.3 — ¿Y a la noche?', () => {
       'docker stats --no-stream',
       { answer: ['m93-again', 'growing'] },
       'docker update --memory 512m --memory-swap 512m lumen-recos',
+      'docker ps',
     ]);
     expect(said).toContain(
       'Lo vaciaste: arranca de cero y ganamos unas horas. Pero sin techo, vuelve a crecer igual.',
     );
+    expect(said).toContain('Ponele un techo ya, sin recrearlo: 512 MB, como el worker.');
     expect(completed(play, M93)).toBe(true);
     expect(said.some((s) => s.startsWith('Listo. Cuando llegue a ese techo'))).toBe(true);
   });
@@ -423,9 +544,88 @@ describe('M9.4 — Un techo para cada uno', () => {
     expect(play.state.manual).toContain('node-memory');
   });
 
-  it("the question waits for the database's usage", () => {
-    expect(open(atM94())).toBe(false);
-    expect(open(playAll(atM94(), ['docker stats --no-stream lumen-db']))).toBe(true);
+  it("the question waits for the database's usage, seen at any point in the act (D218)", () => {
+    // The expected path's M9.3 snapshots include the database's row.
+    expect(open(atM94())).toBe(true);
+    const recosOnly = [
+      'docker stats --no-stream lumen-recos',
+      { wait: 60_000 },
+      'docker stats --no-stream lumen-recos',
+      { answer: ['m93-again', 'growing'] },
+      'docker update --memory 512m --memory-swap 512m lumen-recos',
+      { wait: 3_000 },
+      'cd /srv/lumen',
+    ] satisfies Action[];
+    const start = reach9(M94, { [M93]: recosOnly });
+    expect(missionId(start)).toBe(M94);
+    expect(open(start)).toBe(false);
+    expect(pending(start)?.disabledText).toBe(
+      'Vas a poder responder cuando hayas visto cuánto usa la base.',
+    );
+    expect(open(playAll(start, ['docker stats --no-stream lumen-db']))).toBe(true);
+  });
+
+  it('the right answer: the reply and two lines (D218)', () => {
+    const { said } = after(atM94(), [{ answer: ['m94-db', '1g'] }]);
+    expect(said).toEqual([
+      'Eso: más del doble de lo que usa, para los picos. Con los demás suma 3.1 GB: entra holgada en los 8 del server.',
+      'Listo, un `mem_limit` en cada servicio. Aplicalo ahora solo a los que no guardan datos: web, api, worker y recos. Si justo alguien carga una página, le falla, recarga y anda.',
+      'La base y redis, esta noche tarde, con backup antes: recrear la base corta las compras unos segundos, y hay una sola. Con recos encerrado, aguantan quietas hasta entonces.',
+    ]);
+  });
+
+  it('the closing: Lucía’s handover, Nico 20 s later, the challenge on the next command', () => {
+    const applied = playAll(edited(), [
+      'docker compose up -d --no-deps web api worker recos',
+      { wait: 6_000 },
+    ]);
+    const closed = after(applied, ['docker stats --no-stream']);
+    expect(closed.said).toEqual([
+      'Bien el `--no-deps`: sin él, Compose recreaba también la base y redis, porque la API y el worker dependen de ellas y a ellas también les cambió el archivo.',
+      'Contenido 👌 Si uno de estos se desboca, muere solo contra su techo y el resto ni se entera. Pero el techo no arregla la pérdida: la encierra. Nico, recos pierde memoria: ¿lo mirás?',
+    ]);
+    expect(after(closed.play, [{ wait: 15_000 }]).said).toEqual([]);
+    const nicoLines = after(closed.play, [{ wait: 21_000 }]);
+    expect(nicoLines.said).toEqual([
+      '🙈 Ya lo encontré: es mi caché. Cada entrada guarda una copia del catálogo entero, unos 300 KB, y nunca borro ninguna.',
+      'Lo que no entendía es por qué Node no se cayó antes, si el heap tiene tope. Las copias son Buffers, y los Buffers viven fuera del heap: el tope nunca saltó. Ya lo arreglo.',
+    ]);
+    for (const e of nicoLines.play.state.transcript.slice(closed.play.state.transcript.length)) {
+      if (e.kind === 'message') expect(e.to).toBe('plataforma');
+    }
+    expect(missionId(nicoLines.play)).toBe(M94);
+    expect(missionId(playAll(nicoLines.play, ['docker ps']))).toBe(CHALLENGE9);
+    expect(missionId(playAll(nicoLines.play, [{ wait: 46_000 }]))).toBe(CHALLENGE9);
+  });
+
+  it('D218, D221: a docker update matching the file is not a shortcut', () => {
+    const byHand = playAll(edited(), [
+      'docker update -m 128m --memory-swap 256m lumen-web',
+      'docker update -m 512m --memory-swap 1g lumen-api',
+      'docker update -m 512m --memory-swap 1g lumen-recos',
+      'docker stats --no-stream',
+      { wait: 25_000 },
+    ]);
+    expect(limitsApplied(world(byHand))).toBe(true);
+    expect(saidSince(byHand, 0).some((l) => l.startsWith('Contenido 👌'))).toBe(false);
+    // Recreated from the file, it closes.
+    const fixed = after(byHand, [
+      'docker compose up -d --no-deps --force-recreate web api recos',
+      { wait: 6_000 },
+      'docker stats --no-stream',
+    ]);
+    expect(fixed.said.some((l) => l.startsWith('Contenido 👌'))).toBe(true);
+  });
+
+  it('D221: a docker update on the worker after the file breaks it until recreated', () => {
+    const play = playAll(edited(), [
+      'docker update -m 512m --memory-swap 1g lumen-worker',
+      'docker compose up -d --no-deps web api worker recos',
+      { wait: 6_000 },
+      'docker stats --no-stream',
+      { wait: 25_000 },
+    ]);
+    expect(saidSince(play, 0).some((l) => l.startsWith('Contenido 👌'))).toBe(false);
   });
 
   it('wrong limits get their replies, and no edit', () => {
@@ -473,6 +673,8 @@ describe('M9.4 — Un techo para cada uno', () => {
       'docker compose up -d --no-deps web api worker recos',
       { wait: 6_000 },
       'docker stats --no-stream',
+      { wait: 21_000 },
+      'docker ps',
     ]);
     expect(completed(play, M94)).toBe(true);
     expect(said.some((s) => s.startsWith('Bien el `--no-deps`'))).toBe(false);
@@ -530,7 +732,16 @@ describe('Challenge — Que deje de crecer', () => {
     expect(lines.every((l) => l.to === 'plataforma')).toBe(true);
   });
 
-  it('the trigger: Nico pushed the fix and Lucía wrote its tag', () => {
+  it('the trigger: Nico pushed the fix and Lucía wrote its tag; her lines merged (D218)', () => {
+    const said = saidSince(atChallenge(), 0);
+    expect(said.slice(-2)).toEqual([
+      'Ya subí el arreglo 🙏 Con la v2.2 la API manda el carrito, así que casi cada pedido era una clave nueva. Ahora es una caché de 500 entradas, que borra las más viejas, y sin copias del catálogo.',
+      'Ya puse `f2d7a60` en el `compose.yaml`. Construila y deployala vos, y confirmame dos cosas: que ya no crece y que no se murió desde el deploy.',
+    ]);
+    expect(pending(atChallenge())?.asked).toBe(false);
+    expect(pending(atChallenge())?.disabledText).toBe(
+      'Vas a poder responder cuando recos corra el arreglo, lo hayas medido y sepas si se murió desde el deploy.',
+    );
     expect(effects(atChallenge())).toContain('compose.recos-f2d7a60');
     expect(file(atChallenge(), '/srv/lumen/compose.yaml')).toContain('lumen-recos:f2d7a60');
   });
@@ -554,8 +765,10 @@ describe('Challenge — Que deje de crecer', () => {
       'docker stats --no-stream',
     ]);
     expect(open(play)).toBe(false);
-    // Alternative: its RestartCount instead of the kernel log.
-    play = playAll(play, ["docker inspect -f '{{.RestartCount}}' lumen-recos"]);
+    // Alternative: its RestartCount instead of the kernel log. The question is sent then (D218).
+    const checked = after(play, ["docker inspect -f '{{.RestartCount}}' lumen-recos"]);
+    expect(checked.said).toEqual(['¿Cómo quedó recos?']);
+    play = checked.play;
     expect(open(play)).toBe(true);
     const killed = options(play).find((o) => o.id === 'killed');
     expect(killed?.text).toMatch(/^No crece, pero el kernel lo mató a las \d\d:\d\d$/);
@@ -569,6 +782,32 @@ describe('Challenge — Que deje de crecer', () => {
       'sudo journalctl -k --since "10 sec ago"',
     ]);
     expect(open(play)).toBe(false);
+  });
+
+  it('measured, not checked for a death: Lucía asks 30 s after the second snapshot (D221)', () => {
+    const NUDGE = 'Que no crece, ya lo vi. ¿Y cómo sabés que no se murió desde el deploy?';
+    const measured = playAll(built(), [
+      'docker stats --no-stream',
+      { wait: 30_000 },
+      'docker stats --no-stream',
+    ]);
+    expect(after(measured, [{ wait: 20_000 }]).said).not.toContain(NUDGE);
+    expect(after(measured, [{ wait: 31_000 }]).said).toContain(NUDGE);
+    expect(
+      after(measured, ['sudo journalctl -k | grep -i oom', { wait: 31_000 }]).said,
+    ).not.toContain(NUDGE);
+  });
+
+  it('the closing: Nico and Lucía in «Devs», then Caro answered in «Tickets» (D218)', () => {
+    const play = playAll(atChallenge(), EXPECTED9[CHALLENGE9] ?? []);
+    const caro = play.state.transcript.findLast(
+      (e) => e.kind === 'message' && e.text.startsWith('Caro, ya está'),
+    );
+    expect(caro).toMatchObject({
+      from: 'lucia',
+      to: 'tickets',
+      text: 'Caro, ya está: un servicio se comía la memoria del server. Lo encerramos y Nico lo arregló 🙏',
+    });
   });
 
   it('deploying before the image exists gets its line', () => {

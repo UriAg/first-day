@@ -10,6 +10,7 @@ import {
   anonymousName,
   composeServices,
   hexId,
+  networkConfigHash,
   parseDotenv,
   type Container,
   type Image,
@@ -38,6 +39,9 @@ export const BASE_UP = nov(17, 8, 5, 3, 118);
 export const FIRST_UP = Date.UTC(2025, 2, 4, 14, 22, 9);
 
 export const PROJECT = 'lumen';
+
+/** The Compose version that created `lumen_default` in March (world data, script D219). */
+export const NETWORK_CREATED_BY = '2.33.1';
 export const PROJECT_DIR = '/srv/lumen';
 const NETWORK = 'lumen_default';
 
@@ -484,10 +488,13 @@ export const lumenNetwork = (): Network => ({
   created: BASE_UP - 600,
   subnet: '172.18.0.0/16',
   gateway: '172.18.0.1',
+  // Created in March by the Compose prod-01 had then (script, Act 7 snapshot, D219): its version
+  // label stays, and the config hash is what M7.4's rename plan compares with the file.
   labels: {
+    'com.docker.compose.config-hash': networkConfigHash(NETWORK),
     'com.docker.compose.network': 'default',
     'com.docker.compose.project': PROJECT,
-    'com.docker.compose.version': COMPOSE_VERSION,
+    'com.docker.compose.version': NETWORK_CREATED_BY,
   },
 });
 

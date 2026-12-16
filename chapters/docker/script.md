@@ -4622,7 +4622,7 @@ Act 7's conventions apply (two hosts, redirections, project of a container), wit
      ERROR: failed to build: failed to solve: process "/bin/sh -c npm ci" did not complete successfully: exit code: 228
      ```
 
-  2. Lucía, one message that is also the question (D218): _"¡Buenas! Llegaste justo: no queda disco en prod-01. Medí antes de borrar nada: borrar a ciegas es como reiniciar a ciegas. ¿Qué lo llenó?"_ If Lucía already has a message in this act's Charla when the line is sent (the same check the code makes today), the greeting becomes _"Uh."_: _"Uh. No queda disco en prod-01. Medí antes de borrar nada: borrar a ciegas es como reiniciar a ciegas. ¿Qué lo llenó?"_
+  2. Lucía, one message that is also the question (D218): _"¡Buenas! Llegaste justo: no queda disco en prod-01. Medí antes de borrar nada: borrar a ciegas es como reiniciar a ciegas. ¿Qué lo llenó?"_ (No «Uh.» variant: the act opens with this line, so Lucía has never written before it; a question's ask is fixed text.)
 
   (The former line 3, _"Ah, y Infra te dio `sudo`…"_, is dropped: the permission-denied reaction says it when the user needs it, D218.)
 

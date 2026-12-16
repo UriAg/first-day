@@ -6,9 +6,19 @@
  * act close (W16–W17), the chapter's last.
  *
  * Two servers, as in Acts 6 to 8 (see `servers.ts`): the conditions read prod-01 unless they say
- * otherwise. Lucía speaks the guards.
+ * otherwise. Lucía speaks the guards. The whole act is said in «Devs» (D221): missions, act-wide
+ * reactions and guards; Caro, and the answers to her, in «Tickets». M9.4 and the challenge open on
+ * the next command or 45 s after the previous closing (D217).
  */
-import { type Act, type Guard, type Mission, type Option, type Reaction } from '../../../engine';
+import {
+  answered,
+  sayIn,
+  type Act,
+  type Guard,
+  type Mission,
+  type Option,
+  type Reaction,
+} from '../../../engine';
 import {
   MIB,
   composePlan,
@@ -21,10 +31,18 @@ import {
   type Image,
 } from '../../../simulators/docker';
 import { createShell } from '../../../simulators/shell';
-import { LUMEN } from '../../../companies/lumen';
 import { lumenBehaviors } from '../apps/lumen';
 import { lumenBuildHooks } from '../apps/build';
-import { caro, inTeam, lucia, nico, teamMission, type LumenEvent } from '../events';
+import {
+  TEAM,
+  caro,
+  inTeam,
+  inTickets,
+  lucia,
+  nico,
+  teamMission,
+  type LumenEvent,
+} from '../events';
 import { MANUAL } from '../manual';
 import { API_DIR, CLONE } from '../world/clone';
 import { MEM_LIMITS, PUSH_BOUNDED } from '../world/effects';
@@ -49,7 +67,7 @@ import {
   sudoDocker,
   theStoreOnProd,
 } from './act8';
-import { buildCall, normalizeRef, wrote } from './images';
+import { buildCall, normalizeRef } from './images';
 import {
   API,
   COMPOSE_FILE,
@@ -67,7 +85,7 @@ import { composeCall, dockerCall, dockerCalls } from './lines';
 import { PROJECT, flagValue, listingShows, look, names, showsField, type Look } from './look';
 import { lineLooks, printed } from './resources';
 import { hostAt, serverView, targetHost, terminalCwd } from './servers';
-import { dockerOnNotebook } from './shared';
+import { closingThenWait, dockerOnNotebook, nextCommandOr45s } from './shared';
 
 type LumenMission = Mission<DockerWorld, LumenEvent>;
 type LumenReaction = Reaction<DockerWorld, LumenEvent>;
@@ -81,8 +99,6 @@ export const M94 = 'M9.4';
 export const CHALLENGE9 = 'M9.challenge';
 /** Act 9's close: the Wiki update (W16–W17), the chapter's last. */
 export const WIKI9 = 'M9.wiki';
-
-const LUCIA = LUMEN.people.lucia.id;
 
 export const RECOS = 'lumen-recos';
 const PROD_DIR = '/srv/lumen';
@@ -763,13 +779,13 @@ const oomFalse: LumenReaction = {
   ],
 };
 
-/** The API's logs with the checkouts' timeouts, before question 1 is answered. */
+/** The API's logs with the checkouts' timeouts, before Lucía's statement (D218). */
 const apiSymptoms: LumenReaction = {
   id: 'api-symptoms',
   when: (e, ctx) =>
     e.type === 'terminal.output' &&
     e.line !== null &&
-    !('m91-found' in ctx.answers) &&
+    !sawRecosStatus(ctx) &&
     printed(e).includes('Query timeout after 10000ms') &&
     dockerCalls(e.line).some((w) => logsOf(w, ctx.world, API) || composeLogsOf(w, 'api')),
   say: [
@@ -781,68 +797,29 @@ const m91: LumenMission = {
   id: M91,
   title: 'Se arregló sola',
   type: 'answer',
-  trigger: (ctx) => [
+  trigger: [
     caro(
       '¡Hola! 👋 Hoy después del almuerzo la tienda anduvo lentísima, como media hora. Hubo compras que fallaron 😬',
     ),
     caro('Ahora anda bien, y nadie sabe por qué. ¿Lo pueden mirar?'),
-    // The jump variant (section 12, "The Act 9 snapshot") only changes how the line opens.
+    // Caro gets an answer where she asked (D218); the rest is said in «Devs» (D221).
+    inTickets(lucia('Caro, estuve en una reunión con Ventas y no vi nada 😅 Ya lo miramos.')),
     lucia(
-      wrote(ctx, LUCIA)
-        ? '¡Buenas! Estuve toda la tarde en una reunión con Ventas y no vi nada 😅 Nadie tocó prod: el deploy de Nico fue a la mañana y anduvo bien.'
-        : '¡Buenas! Te cuento: estuve toda la tarde en una reunión con Ventas y no vi nada 😅 Nadie tocó prod: el deploy de Nico fue a la mañana y anduvo bien.',
+      'Nadie tocó prod: el deploy de Nico fue a la mañana y anduvo bien. Fijate en prod-01 qué pasó.',
     ),
-    lucia('Fijate en prod-01 qué pasó.'),
   ],
   goal: 'Fijate en prod-01 qué contenedor tuvo algo a la tarde, y qué sabe Docker de eso.',
   questions: [
     {
-      id: 'm91-found',
-      ask: [lucia('¿Qué encontraste?')],
-      askWhenOpen: true,
-      gate: sawRecosStatus,
-      options: [
-        {
-          id: 'policy',
-          text: '`lumen-recos` se cayó a la tarde y Docker lo levantó',
-          correct: true,
-          reply: [
-            lucia(
-              'Eso: lo crearon a la mañana con el deploy, y está arriba desde poco antes de las tres. Algo lo tiró, y su `unless-stopped` lo volvió a arrancar. Justo cuando la tienda volvió.',
-            ),
-          ],
-        },
-        {
-          id: 'by-hand',
-          text: 'Alguien reinició `lumen-recos` a mano',
-          reply: [
-            lucia('Un `docker restart` deja `RestartCount` en 0. Mirá cuánto dice su ficha.'),
-          ],
-        },
-        {
-          id: 'all-up',
-          text: 'Nada: están todos `Up`',
-          reply: [
-            lucia(
-              '`Up` todos, sí. Pero mirá CREATED y STATUS juntos: ¿hay alguno que no coincida?',
-            ),
-          ],
-        },
-        {
-          id: 'api',
-          text: 'La API: es la que se deployó hoy',
-          reply: [
-            lucia(
-              'La API y el worker están arriba desde el deploy de la mañana, que anduvo. Buscá algo de la tarde.',
-            ),
-          ],
-        },
-      ],
-    },
-    {
       id: 'm91-why',
-      ask: [lucia('¿Y qué lo tiró?')],
-      gate: (ctx) => sawRecosCut(ctx) && sawLimitSign(ctx),
+      // Lucía's statement, which is also the question (D218): sent once the listing was seen.
+      ask: [
+        lucia(
+          'Ahí está: a recos lo crearon a la mañana con el deploy, y está arriba desde poco antes de las tres. Algo lo tiró y Docker lo volvió a arrancar. ¿Qué lo tiró?',
+        ),
+      ],
+      askWhen: sawRecosStatus,
+      gate: (ctx) => sawRecosStatus(ctx) && sawRecosCut(ctx) && sawLimitSign(ctx),
       disabledText: 'Vas a poder responder cuando hayas mirado sus logs y su ficha.',
       options: [
         {
@@ -851,7 +828,7 @@ const m91: LumenMission = {
           correct: true,
           reply: [
             lucia(
-              'Eso. El log se corta en seco, como el del worker la semana pasada. Pero `OOMKilled` y el código de salida se borran cuando Docker lo vuelve a arrancar, y recos ni siquiera tiene límite. Docker ya no se acuerda: hay que mirar más abajo.',
+              'Eso. El log se corta en seco, como el del worker. Pero Docker borra `OOMKilled` al rearrancarlo, y recos ni tiene límite. Docker ya no se acuerda: hay que mirar más abajo.',
             ),
           ],
         },
@@ -884,7 +861,7 @@ const m91: LumenMission = {
   hints: [
     'Algo pasó a la tarde y la tienda volvió sola. Buscá en prod-01 un contenedor con una historia distinta a la de los demás, y después mirá qué guarda Docker de lo que le pasó.',
     "`docker ps`: compará CREATED y STATUS. Del que no coincida, sus logs (`docker logs lumen-recos --since 1h`) y su ficha: `docker inspect -f '{{.RestartCount}} {{.State.OOMKilled}} {{.HostConfig.Memory}}' lumen-recos`.",
-    '`lumen-recos` se creó a la mañana y está `Up 27 minutes`: `RestartCount` 1, así que lo levantó Docker. Su log se corta sin error y vuelve a arrancar (`listening on 4000`), como un OOM. Pero `OOMKilled` dice `false`, porque Docker lo limpia al rearrancar, y `HostConfig.Memory` es `0`: no tiene límite. Respuestas: «`lumen-recos` se cayó a la tarde y Docker lo levantó» y «Huele a memoria, pero Docker ya no lo sabe».',
+    '`lumen-recos` se creó a la mañana y está `Up 27 minutes`: `RestartCount` 1, así que lo levantó Docker. Su log se corta sin error y vuelve a arrancar (`listening on 4000`), como un OOM. Pero `OOMKilled` dice `false`, porque Docker lo limpia al rearrancar, y `HostConfig.Memory` es `0`: no tiene límite. Respuesta: «Huele a memoria, pero Docker ya no lo sabe».',
   ],
   reactions: [oomFalse, apiSymptoms],
   closing: [],
@@ -931,6 +908,9 @@ const whichNode: LumenReaction = {
   ],
 };
 
+/** Question 2 waits for the next command after question 1's reply, or 10 s (D221). */
+const afterM92Kernel = nextCommandOr45s('m92-kernel', answered('m92-kernel'), 10_000);
+
 const m92: LumenMission = {
   id: M92,
   title: 'Lo que anotó el kernel',
@@ -951,7 +931,7 @@ const m92: LumenMission = {
         ),
       ],
       gate: (ctx) => firstKillSeen(ctx) >= 0,
-      // script gap: no disabled text is given; the interface's default shows.
+      disabledText: 'Vas a poder responder cuando hayas leído lo que anotó el kernel a esa hora.',
       options: [
         {
           id: 'biggest',
@@ -959,7 +939,10 @@ const m92: LumenMission = {
           correct: true,
           reply: [
             lucia(
-              'Eso: `Out of memory` a secas y `global_oom`: no se quedó sin memoria recos, se quedó sin memoria **todo el server**. Sin límites, el kernel no sabe quién tiene la culpa: mata al que más usa. Ese `node` de 6.4 GB era recos: murió a las 14:52:31, justo cuando Docker lo volvió a arrancar. Hoy el más grande era el culpable. Si la base hubiera sido más grande, moría la base.',
+              'Eso: `Out of memory` a secas y `global_oom`: no se quedó sin memoria recos, sino todo el server. Sin límites, el kernel mata al que más usa: ese `node` de 6.4 GB era recos.',
+            ),
+            lucia(
+              'Hoy el más grande era el culpable. Si la base hubiera sido más grande, moría la base.',
             ),
           ],
         },
@@ -999,6 +982,8 @@ const m92: LumenMission = {
           '¿Y por qué se arrastró toda la tienda media hora antes, si el que crecía era recos?',
         ),
       ],
+      // Sent on the next command after question 1's reply, or 10 s after it (D221).
+      askWhen: afterM92Kernel.done,
       gate: memorySeen,
       disabledText: 'Vas a poder responder cuando hayas mirado la memoria del server.',
       options: [
@@ -1008,7 +993,10 @@ const m92: LumenMission = {
           correct: true,
           reply: [
             lucia(
-              'Eso. Mirá `free`: `buff/cache` es memoria que Linux usa de caché del disco, y `Swap` dice `0B`. Antes de matar, el kernel exprime lo que puede: tira esa caché, y la base, la API y hasta el `ssh` tienen que ir al disco a buscar lo que antes tenían a mano. Todo se arrastra. Y sin swap, cuando ya no queda caché para tirar, mata.',
+              'Eso. `buff/cache` es memoria que Linux usa de caché del disco. Antes de matar, el kernel la tira, y todos tienen que ir al disco a buscar lo que tenían a mano: se arrastra todo.',
+            ),
+            lucia(
+              'Y `Swap` en `0B`: no hay de dónde más sacar. Cuando no queda caché para tirar, mata.',
             ),
           ],
         },
@@ -1043,7 +1031,7 @@ const m92: LumenMission = {
     '`sudo journalctl -k | grep -i -A1 oom` (o `sudo dmesg -T | grep -i oom`). Buscá la línea `Killed process`: a quién mató y cuánta memoria tenía. Para la segunda pregunta, mirá la memoria del server: `free -h`.',
     '`sudo journalctl -k | grep -i oom` muestra, a las 14:52:31, `connection invoked oom-killer` (un hilo de la base que pidió memoria cuando no quedaba), `oom-kill:constraint=CONSTRAINT_NONE,…,global_oom` (sin memoria el server entero) y `Out of memory: Killed process … (node) … anon-rss:6747180kB`: mató al proceso más grande, el `node` de recos, con 6.4 GB, a la hora en que Docker lo volvió a arrancar. `free -h` muestra `buff/cache` (la caché del disco) y `Swap 0B`: antes de matar, el kernel tiró esa caché y todo se arrastraba. Respuestas: «Se quedó sin memoria el server, y el kernel mató al más grande: recos» y «Porque la memoria del server es una sola para todos».',
   ],
-  reactions: [matchedScope, whichNode],
+  reactions: [matchedScope, whichNode, ...afterM92Kernel.reactions],
   closing: [],
   manual: ['kernel-log', 'global-oom'],
   mapReveal: ['act9-replay'],
@@ -1088,9 +1076,7 @@ function afterRightAnswer(ctx: LumenCtx) {
       lucia(
         'Eso. Una foto engaña; dos, no. Sigue creciendo: con el techo que ya tiene, se va a morir contra él cada tanto, pero no se lleva el server.',
       ),
-      lucia(
-        `Y ya le pusiste techo: te adelantaste 😉 ${recosLimit(ctx)} MB, en caliente. El archivo lo preparo yo, con calma. Y le aviso a Nico.`,
-      ),
+      lucia(`Y ya le pusiste techo: te adelantaste 😉 ${recosLimit(ctx)} MB, en caliente.`),
     ];
   }
   const recos = byName(world, RECOS);
@@ -1099,13 +1085,11 @@ function afterRightAnswer(ctx: LumenCtx) {
     lucia(
       'Eso. Una foto engaña; dos, no. Unos 20 MB por minuto: a la noche, con el pico, llena el server de nuevo.',
     ),
+    // D218: the former «El archivo lo preparo yo… Y le aviso a Nico.» is dropped in every branch.
     lucia(
       using > 512 * MIB
-        ? 'Ponele uno ya, sin recrearlo: 512 MB, como el worker. Ojo: ya usa más que eso, así que el kernel lo va a matar en el acto y Docker lo levanta vacío y con techo. Un segundo sin recomendaciones; prefiero eso a esta noche.'
-        : 'Ponele uno ya, sin recrearlo: 512 MB, como el worker.',
-    ),
-    lucia(
-      'El archivo lo preparo yo, con un techo para cada servicio, con calma. Y le aviso a Nico.',
+        ? 'Ponele un techo ya, sin recrearlo: 512 MB, como el worker. Ojo: ya usa más, así que el kernel lo mata en el acto y Docker lo levanta vacío y con techo. Un segundo sin recomendaciones; prefiero eso a esta noche.'
+        : 'Ponele un techo ya, sin recrearlo: 512 MB, como el worker.',
     ),
   ];
 }
@@ -1177,21 +1161,46 @@ const recreatedInstead: LumenReaction = {
   ],
 };
 
+/** One snapshot only: 60 s after the only `docker stats` with recos since the trigger (D218). */
+const oneSnapshot: LumenReaction = {
+  id: 'one-snapshot',
+  holds: (ctx) =>
+    !('m93-again' in ctx.answers) && recosSnapshots(ctx, missionStart(ctx)).length === 1,
+  for: 60_000,
+  say: [lucia('Esa es una foto: dice cuánto usa ahora. ¿Y dentro de un minuto?')],
+};
+
+/** M9.3's closing once recos is capped after the answer; M9.4 on the next command or 45 s (D217). */
+const closeM93 = closingThenWait(
+  'm93',
+  (ctx) => 'm93-again' in ctx.answers && recosCapped(prodWorld(ctx)),
+  (ctx) => [
+    lucia(
+      diedAtOnce(ctx)
+        ? `¿Viste? Murió en el acto, como dijimos, contra su techo (\`Memory cgroup out of memory\` en el log del kernel), y nadie más se enteró. Docker ya lo levantó, vacío y con los ${recosLimit(ctx)}.`
+        : 'Listo. Cuando llegue a ese techo, el kernel lo mata a él solo y Docker lo levanta. Si le hubiéramos puesto menos de lo que ya usaba, lo mataba en el acto: el techo se aplica en el momento.',
+    ),
+    lucia(
+      'Y ojo: ese techo vive en este contenedor. En el próximo `up -d` que lo recree, chau techo 😉 Ahora va al archivo.',
+    ),
+  ],
+);
+
 const m93: LumenMission = {
   id: M93,
   title: '¿Y a la noche?',
   type: 'intervene',
   trigger: [
     lucia('Lo de las 14:52 ya pasó. Lo que me preocupa es esta noche, que hay más tráfico.'),
-    lucia('Medí cómo viene recos ahora.'),
   ],
   goal: 'Medí cómo viene recos, y ponele un techo de memoria sin recrearlo.',
   questions: [
     {
       id: 'm93-again',
-      ask: [lucia('¿Va a volver a pasar?')],
+      // The task and the question in one line (D218).
+      ask: [lucia('Medí cómo viene recos ahora: ¿va a volver a pasar?')],
       gate: (ctx) => twoSnapshots(ctx, missionStart(ctx)) !== undefined,
-      // script gap: no disabled text is given; the interface's default shows.
+      disabledText: 'Vas a poder responder cuando sepas si recos crece o se queda quieto.',
       options: (ctx) => [
         {
           id: 'growing',
@@ -1223,37 +1232,32 @@ const m93: LumenMission = {
       ],
     },
   ],
-  complete: (ctx) => recosCapped(prodWorld(ctx)),
+  complete: closeM93.complete,
   hints: [
     'Una foto de cuánto usa cada contenedor dice cuánto, no hacia dónde va. Sacá más de una, separadas un rato. Y para el techo: hay un comando que cambia la memoria de un contenedor sin recrearlo.',
     '`docker stats --no-stream`, esperá un minuto y otra vez: compará la memoria de recos. El techo: `docker update --memory 512m --memory-swap 512m lumen-recos`.',
     'Entre dos `docker stats --no-stream` separados por un minuto, recos sube unos 22 MB, y su LIMIT (`7.765GiB`) es el total del server: sigue creciendo hasta llenarlo, como a la tarde. Respuesta: «Sí: recos sigue creciendo, y no para». Después, `docker update --memory 512m --memory-swap 512m lumen-recos`: como ya usa más de 512, el kernel lo mata en el acto y Docker lo levanta con el techo puesto, como avisó Lucía.',
   ],
-  reactions: [emptiedIt, tooLowStart, tooLow, tooHigh, recreatedInstead],
-  closing: (ctx) => [
-    lucia(
-      diedAtOnce(ctx)
-        ? `¿Viste? Murió en el acto, como dijimos, contra su techo (\`Memory cgroup out of memory\` en el log del kernel), y nadie más se enteró. Docker ya lo levantó, vacío y con los ${recosLimit(ctx)}.`
-        : 'Listo. Cuando llegue a ese techo, el kernel lo mata a él solo y Docker lo levanta. Si le hubiéramos puesto menos de lo que ya usaba, lo mataba en el acto: el techo se aplica en el momento.',
-    ),
-    lucia(
-      'Y ojo: ese techo vive en este contenedor. En el próximo `up -d` que lo recree, chau techo 😉 Ahora va al archivo.',
-    ),
+  reactions: [
+    emptiedIt,
+    tooLowStart,
+    tooLow,
+    tooHigh,
+    recreatedInstead,
+    oneSnapshot,
+    ...closeM93.reactions,
   ],
+  closing: [],
   manual: ['memory-over-time', 'live-limit'],
   mapReveal: ['act9-live-limit'],
 };
 
 // --- M9.4 -----------------------------------------------------------------------------------------
 
-/** After the trigger, a `docker stats` (any form) with the database's row. */
+/** At any point in the act, a `docker stats` (any form) with the database's row (D218). */
 const sawDbUsage = (ctx: LumenCtx): boolean =>
   ctx.events.some(
-    (e, i) =>
-      i >= missionStart(ctx) &&
-      e.type === 'memory.stats' &&
-      onProd(ctx, i) &&
-      e.rows.some((r) => r.name === DB),
+    (e, i) => e.type === 'memory.stats' && onProd(ctx, i) && e.rows.some((r) => r.name === DB),
   );
 
 /** The service's container runs with the file's limit and Compose's labels for it. */
@@ -1269,6 +1273,42 @@ function hasFileLimit(world: DockerWorld, service: string): boolean {
 /** "Limits applied" (D191): the four stateless services run with their file limits. */
 export const limitsApplied = (world: DockerWorld): boolean =>
   STATELESS.every((service) => hasFileLimit(world, service));
+
+/** The services Lucía's edit changed, so Compose recreates them (the worker's line did not). */
+const RECREATED = ['web', 'api', 'recos'];
+
+/** Where the container was last created in the act (-1: before it). */
+const creationOf = (ctx: LumenCtx, c: Container): number =>
+  ctx.events.findIndex((e) => e.type === 'container.created' && e.id === c.id);
+
+/** A successful `docker update` of the container's memory after `from`. */
+function updatedSince(ctx: LumenCtx, c: Container, from: number): boolean {
+  const world = prodWorld(ctx);
+  return ctx.events.some((e, i) => {
+    if (i <= from || e.type !== 'command.executed' || e.exitCode !== 0 || !onProd(ctx, i)) {
+      return false;
+    }
+    const update = memoryUpdate(e.argv);
+    return update?.containers.some((ref) => resolveRef(world, ref)?.id === c.id) ?? false;
+  });
+}
+
+/**
+ * M9.4's state (D218, D221): `web`, `api` and `recos` created in this mission (after Lucía's
+ * edit: before it the file had no limit for them), all four with the file's limit, and none
+ * changed by a `docker update` since its last creation by Compose.
+ */
+function limitsFromFile(ctx: LumenCtx): boolean {
+  const world = prodWorld(ctx);
+  if (!limitsApplied(world)) return false;
+  return STATELESS.every((service) => {
+    const c = byName(world, `lumen-${service}`);
+    if (!c) return false;
+    const created = creationOf(ctx, c);
+    if (RECREATED.includes(service) && created < missionStart(ctx)) return false;
+    return !updatedSince(ctx, c, created);
+  });
+}
 
 /**
  * Each of the four's limit seen on the current container: a `docker stats` row with it, or an
@@ -1366,6 +1406,51 @@ const changedByHand: LumenReaction = {
 /** `cat`/`grep`… of recos's `server.js` (the leak read before Nico's line). */
 const readLeak = (ctx: LumenCtx): boolean => ctx.events.some((e) => readsFile(e, RECOS_SERVER));
 
+const M94_HANDOVER = 'm94-handover';
+const M94_NICO = 'm94-nico';
+
+/** The state and the limits seen, with the question answered. */
+const m94Done = (ctx: LumenCtx): boolean => edited(ctx) && limitsFromFile(ctx) && limitsSeen(ctx);
+
+/**
+ * M9.4's closing in «Devs» (D195, D218): Lucía's line hands the leak to Nico; Nico answers about
+ * 20 s later; the challenge opens on the next command or 45 s after his lines (D217).
+ */
+const afterM94 = nextCommandOr45s('m94', (ctx) => ctx.fired.includes(M94_NICO));
+const m94Closing: LumenReaction[] = [
+  {
+    id: M94_HANDOVER,
+    holds: m94Done,
+    say: (ctx) => [
+      ...(guard8Fired(ctx)
+        ? []
+        : [
+            lucia(
+              'Bien el `--no-deps`: sin él, Compose recreaba también la base y redis, porque la API y el worker dependen de ellas y a ellas también les cambió el archivo.',
+            ),
+          ]),
+      lucia(
+        'Contenido 👌 Si uno de estos se desboca, muere solo contra su techo y el resto ni se entera. Pero el techo no arregla la pérdida: la encierra. Nico, recos pierde memoria: ¿lo mirás?',
+      ),
+    ],
+  },
+  {
+    id: M94_NICO,
+    holds: (ctx) => ctx.fired.includes(M94_HANDOVER),
+    for: 20_000,
+    say: (ctx) => [
+      nicoSays(
+        ctx,
+        `🙈 Ya lo encontré: es mi caché. Cada entrada guarda una copia del catálogo entero, unos 300 KB, y nunca borro ninguna.${readLeak(ctx) ? ' Y veo que ya lo leíste 🙈' : ''}`,
+      ),
+      nico(
+        'Lo que no entendía es por qué Node no se cayó antes, si el heap tiene tope. Las copias son Buffers, y los Buffers viven fuera del heap: el tope nunca saltó. Ya lo arreglo.',
+      ),
+    ],
+  },
+  ...afterM94.reactions,
+];
+
 const m94: LumenMission = {
   id: M94,
   title: 'Un techo para cada uno',
@@ -1400,16 +1485,13 @@ const m94: LumenMission = {
           effects: [MEM_LIMITS_EFFECT],
           reply: [
             lucia(
-              'Eso: más del doble de lo que usa, para los picos de la noche, y arriba de lo que MySQL se permite solo. Sumada a los demás da 3.1 GB: entra holgada en los 8 del server. Ya lo pongo en el archivo.',
+              'Eso: más del doble de lo que usa, para los picos. Con los demás suma 3.1 GB: entra holgada en los 8 del server.',
             ),
             lucia(
-              'Listo el `compose.yaml`: un `mem_limit` en cada servicio. La suma da 3.1 GB, lejos de los 8 del server.',
+              'Listo, un `mem_limit` en cada servicio. Aplicalo ahora solo a los que no guardan datos: web, api, worker y recos. Si justo alguien carga una página, le falla, recarga y anda.',
             ),
             lucia(
-              'Ahora aplicalo solo a los que no guardan datos: web, api, worker y recos. Se recrean en un par de segundos; si alguien justo carga una página, le falla, recarga y anda.',
-            ),
-            lucia(
-              'La base y redis, esta noche, tarde, con la tienda vacía y backup antes. Recrear la base corta las compras unos segundos, y como hay una sola, no hay otra que atienda mientras. Con recos encerrado, aguantan sin techo unas horas más: están quietas, usan lo mismo que la semana pasada. Hasta entonces, el archivo dice una cosa y ellas otra.',
+              'La base y redis, esta noche tarde, con backup antes: recrear la base corta las compras unos segundos, y hay una sola. Con recos encerrado, aguantan quietas hasta entonces.',
             ),
           ],
         },
@@ -1434,34 +1516,15 @@ const m94: LumenMission = {
       ],
     },
   ],
-  complete: (ctx) => limitsApplied(prodWorld(ctx)) && limitsSeen(ctx),
+  complete: afterM94.done,
   hints: [
     'Para decidir un techo, primero mirá cuánto usa. Después, Lucía cambia el `compose.yaml`: ¿cómo se aplica un cambio del archivo solo a algunos servicios, y qué pasa con los que ellos necesitan?',
     '`docker stats --no-stream`: la base usa unos 385 MB. Un techo con margen, y que la suma entre en el server. Después, desde `/srv/lumen`, un `up -d` que nombre web, api, worker y recos y no toque sus dependencias; y otra vez `docker stats --no-stream`: la columna LIMIT.',
     'Respuesta: «`1g`» (más del doble de sus 385 MB, y la suma da 3.1 GB en 8). Después, desde `/srv/lumen`: `docker compose up -d --no-deps web api worker recos`. Sin `--no-deps`, Compose recrearía también la base y redis, porque la API y el worker dependen de ellas y a ellas también les cambió el archivo. En `docker stats --no-stream`, esos cuatro tienen su techo en LIMIT; la base y redis siguen en `7.765GiB` hasta esta noche.',
   ],
-  reactions: [leftOneOut, restartedInstead, changedByHand],
-  // In the team channel: Lucía hands the leak to Nico and he answers her there (D195).
-  closing: (ctx) =>
-    [
-      ...(guard8Fired(ctx)
-        ? []
-        : [
-            lucia(
-              'Bien el `--no-deps`: sin él, Compose recreaba también la base y redis, porque la API y el worker dependen de ellas y a ellas también les cambió el archivo.',
-            ),
-          ]),
-      lucia(
-        'Contenido 👌 Ahora, si uno de estos se desboca, se queda sin memoria él, contra su techo: muere solo, Docker lo levanta y el resto ni se entera. Esta noche, lo mismo para la base y redis. El techo no arregla la pérdida de memoria: la encierra. Lo que falta es de Nico.',
-      ),
-      nicoSays(
-        ctx,
-        `🙈 Ya lo encontré: es mi caché. Cada entrada guarda una copia del catálogo entero, unos 300 KB, y nunca borro ninguna.${readLeak(ctx) ? ' Y veo que ya lo leíste 🙈' : ''}`,
-      ),
-      nico(
-        'Lo que no entendía es por qué Node no se cayó antes, si el heap tiene tope. Las copias son Buffers, y los Buffers viven fuera del heap: el tope nunca saltó. Ya lo arreglo.',
-      ),
-    ].map(inTeam),
+  reactions: [leftOneOut, restartedInstead, changedByHand, ...m94Closing],
+  // Said by its reactions: Lucía's handover at once, Nico about 20 s later (D218).
+  closing: [],
   // `node-memory` comes with Nico's line 3, which is part of the closing (D181).
   manual: ['limits-for-all', 'node-memory'],
   mapReveal: ['act9-ceilings'],
@@ -1706,6 +1769,17 @@ const recosCommitTag: LumenGuard = {
   notice: STOPPED,
 };
 
+/** Measured, not checked for a death: 30 s after the second snapshot (D221). */
+const notCheckedForDeath: LumenReaction = {
+  id: 'not-checked-for-death',
+  holds: (ctx) =>
+    fixedRecos(prodWorld(ctx)) !== undefined &&
+    fixedSnapshots(ctx) !== undefined &&
+    !noDeathSeen(ctx),
+  for: 30_000,
+  say: [lucia('Que no crece, ya lo vi. ¿Y cómo sabés que no se murió desde el deploy?')],
+};
+
 const challenge: LumenMission = {
   id: CHALLENGE9,
   title: 'Que deje de crecer',
@@ -1718,9 +1792,8 @@ const challenge: LumenMission = {
       'Ya subí el arreglo 🙏 Con la v2.2 la API manda el carrito, así que casi cada pedido era una clave nueva. Ahora es una caché de 500 entradas, que borra las más viejas, y sin copias del catálogo.',
     ),
     lucia(
-      'Ya puse `f2d7a60` en el `compose.yaml`. Construila y deployala vos, y confirmame que ya no crece.',
+      'Ya puse `f2d7a60` en el `compose.yaml`. Construila y deployala vos, y confirmame dos cosas: que ya no crece y que no se murió desde el deploy.',
     ),
-    lucia('Y confirmame que no se murió desde el deploy.'),
   ],
   goal: 'Que recos corra el arreglo de Nico, y comprobá que ya no crece.',
   questions: [
@@ -1731,11 +1804,12 @@ const challenge: LumenMission = {
         fixedRecos(prodWorld(ctx)) !== undefined &&
         fixedSnapshots(ctx) !== undefined &&
         noDeathSeen(ctx),
-      // script gap: the script gives this question a conceptual hint for wrong answers; the
-      // engine has no per-question hints, so it is the reply area's text while it waits (as
-      // Act 8's challenge).
+      // Sent once answerable (D218); the disabled text stays only as the engine's field.
+      // script gap: the script also gives this question a conceptual hint for wrong answers
+      // ("Dos fotos, un rato entre una y otra…"); the engine has no per-question hints.
+      askWhenOpen: true,
       disabledText:
-        'Dos fotos, un rato entre una y otra: ¿cambió la memoria de recos? ¿Y cuándo arrancó el recos de ahora?',
+        'Vas a poder responder cuando recos corra el arreglo, lo hayas medido y sepas si se murió desde el deploy.',
       options: recosNowOptions,
     },
     {
@@ -1795,11 +1869,18 @@ const challenge: LumenMission = {
     builtWithoutTag,
     builtLatest,
     tookLimitOff,
+    notCheckedForDeath,
   ],
   guards: [recosCommitTag],
   closing: [
     nico('¡Gracias! 🙏 Y perdón por la tarde.'),
     lucia('Nada que perdonar: lo encontramos, lo encerramos y lo arreglaste. En ese orden.'),
+    // Caro's ticket gets its answer where she asked (D218).
+    inTickets(
+      lucia(
+        'Caro, ya está: un servicio se comía la memoria del server. Lo encerramos y Nico lo arregló 🙏',
+      ),
+    ),
   ],
 };
 
@@ -1861,7 +1942,7 @@ export const act9: Act<DockerWorld, LumenEvent> = {
   // What the catalog shows before jumping here (script, "Act previews").
   preview: {
     summary:
-      'Un contenedor sin límite de memoria se comió el servidor y el kernel mató a otro. Leés el log del kernel, medís la memoria en el tiempo y le ponés techo a cada servicio.',
+      'Un contenedor sin límite de memoria se comió el servidor, y el kernel tuvo que matar a alguien. Leés el log del kernel, medís la memoria en el tiempo y le ponés techo a los servicios.',
     topics: [
       'Un contenedor sin límite',
       'El log del kernel',
@@ -1916,13 +1997,12 @@ export const act9: Act<DockerWorld, LumenEvent> = {
     literalPlaceholder,
     kernelWithoutSudo,
     localOomSeen,
-  ],
-  guards: GUARDS,
-  // The challenge is a talk between Nico and Lucía (she answers his question and his thanks): it
-  // happens in the team's channel (D195). The rest are each person's lines to the user.
-  missions: [m91, m92, m93, m94],
+  ].map((r) => ({ ...r, say: sayIn(TEAM, r.say) })),
+  guards: GUARDS.map((g) => ({ ...g, say: g.say.map((m) => ({ to: TEAM, ...m })) })),
+  // Everything in «Devs» (D221), Caro and the answers to her in «Tickets».
+  missions: [teamMission(m91), teamMission(m92), teamMission(m93), teamMission(m94)],
   challenge: teamMission(challenge),
-  epilogue: wikiClose,
+  epilogue: teamMission(wikiClose),
   closing: [
     lucia(
       'Hace diez días mirabas `docker ps` por primera vez. Hoy bajaste hasta el kernel para entender por qué se cayó un contenedor 🙌',
@@ -1930,6 +2010,6 @@ export const act9: Act<DockerWorld, LumenEvent> = {
     lucia(
       'Esta noche les pongo el techo a la base y a redis, y prod-01 ya no depende de que nadie se desboque. Por hoy, listo: andá a descansar 😄',
     ),
-  ],
+  ].map(inTeam),
   estimatedMinutes: 27,
 };
