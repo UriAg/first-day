@@ -1,23 +1,28 @@
 $ docker compose up -d --force-recreate
-time="2026-12-16T09:02:53-03:00" level=warning msg="Found orphan containers (lumen-recos-1) for this project. If you removed or renamed this service in your compose file, you can run this command with the --remove-orphans flag to clean it up."
- Container lumen-migrations Stopping 
- Container lumen-worker Stopping 
+time="2026-12-16T10:19:10-03:00" level=warning msg="Found orphan containers (lumen-recos-1) for this project. If you removed or renamed this service in your compose file, you can run this command with the --remove-orphans flag to clean it up."
  Container lumen-api Stopping 
- Container lumen-web Stopping 
- Network lumen Creating 
- Container lumen-redis Stopping 
  Container lumen-db Stopping 
+ Container lumen-redis Stopping 
+ Container lumen-web Stopping 
+ Container lumen-worker Stopping 
+ Container lumen-migrations Stopping 
+ Network lumen Creating 
  Container lumen-migrations Stopped 
  Network lumen Created 
- Container lumen-redis Recreate 
  Container lumen-db Recreate 
+ Container lumen-redis Recreate 
  Container lumen-web Stopped 
+ Container lumen-db Stopped 
+ Container lumen-db Recreated 
+ Container lumen-migrations Recreate 
  Container lumen-api Stopped 
+ Container lumen-migrations Recreated 
  Container lumen-redis Stopped 
  Container lumen-redis Recreated 
+ Container lumen-worker Recreate 
+ Container lumen-api Recreate 
  Container lumen-worker Stopped 
- Container lumen-db Stopped 
  Network lumen_default Removing 
- Network lumen_default Error response from daemon: error while removing network: network lumen_default has active endpoints (name:"lumen-recos-1" id:"0fd786282f2e") 
-Error response from daemon: error while removing network: network lumen_default has active endpoints (name:"lumen-recos-1" id:"0fd786282f2e")
+ Network lumen_default Error response from daemon: error while removing network: network lumen_default has active endpoints (name:"lumen-recos-1" id:"0b4e8bf1eba5") 
+Error response from daemon: error while removing network: network lumen_default has active endpoints (name:"lumen-recos-1" id:"0b4e8bf1eba5")
 [exit 1]

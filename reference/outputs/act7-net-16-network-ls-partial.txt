@@ -1,8 +1,8 @@
 $ docker network ls
 NETWORK ID     NAME            DRIVER    SCOPE
-07bbd84cb95d   bridge          bridge    local
-a18f3838320a   host            host      local
-026440bc3a65   lumen           bridge    local
-c0258354d78e   lumen_default   bridge    local
-9c265274536d   none            null      local
+d9610f972c11   bridge          bridge    local
+e68d73604083   host            host      local
+5b8b97607895   lumen           bridge    local
+0424b6e923e2   lumen_default   bridge    local
+f81415795d1c   none            null      local
 [exit 0]

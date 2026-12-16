@@ -113,5 +113,13 @@ lumen_default` and `up` exits 1, again with everything stopped (`act7-net-14`, `
 - A partial `up -d api worker` stops the plan, fails on the removal (web is still attached) and
   exits 1; the next plain `up` warns, recreates `web` and `migrations` and starts everything
   (`act7-net-15`, `-19`).
-- nginx's error-log line for an unresolvable `api` was not captured (the inline config did not
-  load; `act7-net-17`, `-18`).
+- After a failed move with the stray attached, a second plain `up` warns that `lumen_default` "carries
+  the compose label" and is left untouched, and starts everything (exit 0), but the containers are
+  on `lumen` without aliases: from the API neither `db` nor `lumen-db` resolves (`act7-net-28` to
+  `-31`). The same after removing the stray (`act7-net-35`, `-36`). `--force-recreate` instead
+  recreates everything on `lumen` with its aliases and leaves the empty `lumen_default` for a manual
+  `network rm` (`act7-net-32` to `-34`).
+- Removing the stray first and then `up -d --force-recreate` is the clean path (`act7-net-37`,
+  `-38`).
+- nginx's error-log line for an unresolvable `api` was not captured (`wget` from inside `lumen-web`
+  was refused on port 80; `act7-net-17`, `-18`).

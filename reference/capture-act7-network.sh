@@ -30,13 +30,10 @@ services:
   web:
     image: nginx:1.27-alpine
     container_name: lumen-web
-    # The config inline: a bind mount from a Windows CLI to a Linux daemon fails.
-    command:
-      - sh
-      - -c
-      - |
-        printf 'server {\n listen 80;\n resolver 127.0.0.11 valid=10s;\n location /api/ { set $$api api; proxy_pass http://$$api:3000; }\n location / { return 200 "store\\n"; }\n}\n' >/etc/nginx/conf.d/default.conf
-        exec nginx -g 'daemon off;'
+    # The config inline (configs.content): a bind mount from a Windows CLI to a Linux daemon fails.
+    configs:
+      - source: nginx
+        target: /etc/nginx/conf.d/default.conf
     depends_on: [api]
   api:
     image: alpine:3.20
@@ -61,6 +58,15 @@ services:
     image: alpine:3.20
     container_name: lumen-redis
     command: sleep 36000
+configs:
+  nginx:
+    content: |
+      server {
+        listen 80;
+        resolver 127.0.0.11 valid=10s;
+        location /api/ { set $$api api; proxy_pass http://$$api:3000; }
+        location / { return 200 "store"; }
+      }
 EOF
   cat >"$W/build/lumen/compose.yaml" <<'EOF'
 services:
@@ -156,6 +162,44 @@ cap ps-a-after-clean-move 'docker ps -a --format "{{.Names}} {{.Status}}"'
 cap inspect-db-network-mode 'docker inspect lumen-db --format "{{.HostConfig.NetworkMode}} / {{range \$k, \$v := .NetworkSettings.Networks}}{{\$k}} {{\$v.Aliases}}{{end}}"'
 cap up-again-after-clean-move 'docker compose up -d'
 cap up-force-recreate-recovers 'docker compose up -d --force-recreate'
+
+# 8. After the failed move with the stray attached: a second plain up, then DNS from the API
+reset
+name_it
+cd "$W/lumen"
+docker compose up -d >/dev/null 2>&1
+cap up-second-after-failed-move 'docker compose up -d'
+cap inspect-api-after-second-up 'docker inspect lumen-api --format "{{.HostConfig.NetworkMode}} / {{range \$k, \$v := .NetworkSettings.Networks}}{{\$k}} {{\$v.Aliases}} {{end}}"'
+cap getent-db-from-api 'docker exec lumen-api getent hosts db lumen-db'
+cap network-inspect-old-after-second-up 'docker network inspect lumen_default --format "{{range .Containers}}{{.Name}} {{end}}"'
+
+# 9. After the failed move with the stray attached: remove the stray, then --force-recreate
+reset
+name_it
+cd "$W/lumen"
+docker compose up -d >/dev/null 2>&1
+docker rm -f lumen-recos-1 >/dev/null
+cap up-force-recreate-after-failed-stray-removed 'docker compose up -d --force-recreate'
+cap network-ls-after-recovery 'docker network ls --format "{{.Name}}"'
+cap getent-db-after-recovery 'docker exec lumen-api getent hosts db'
+
+# 10. The same, with a plain up instead of --force-recreate
+reset
+name_it
+cd "$W/lumen"
+docker compose up -d >/dev/null 2>&1
+docker rm -f lumen-recos-1 >/dev/null
+cap up-plain-after-failed-stray-removed 'docker compose up -d'
+cap getent-db-after-plain 'docker exec lumen-api getent hosts db'
+
+# 11. --force-recreate with the stray removed first, then DNS
+reset
+docker rm -f lumen-recos-1 >/dev/null
+name_it
+cd "$W/lumen"
+docker compose up -d --force-recreate >/dev/null 2>&1
+cap getent-db-after-force-recreate 'docker exec lumen-api getent hosts db'
+cap ps-after-force-recreate 'docker ps -a --format "{{.Names}} {{.Status}}"'
 
 cd /
 docker rm -f $(docker ps -aq) >/dev/null 2>&1

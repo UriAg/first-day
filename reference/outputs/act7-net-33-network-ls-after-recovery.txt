@@ -1,0 +1,7 @@
+$ docker network ls --format "{{.Name}}"
+bridge
+host
+lumen
+lumen_default
+none
+[exit 0]
