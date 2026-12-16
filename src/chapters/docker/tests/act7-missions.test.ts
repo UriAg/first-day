@@ -1246,6 +1246,20 @@ describe('M7.4 — La red de prod, con nombre', () => {
     expect(devs(said)).toEqual([C_LINE]);
   });
 
+  it('the web cut from the API: nginx answers 502 and logs that api does not resolve (act7-nginx-03)', () => {
+    const { play } = after(reach7(M74), [
+      'docker compose up -d --wait api worker',
+      { wait: 11_000 },
+      { product: 1042 },
+      'docker logs lumen-web 2>&1 | grep "GET /api" -B1 | tail -2',
+    ]);
+    const [error = '', access = ''] = out(play).trim().split('\n');
+    expect(error).toMatch(
+      /^\d{4}\/\d\d\/\d\d \d\d:\d\d:\d\d \[error\] (\d+)#\1: \*\d+ api could not be resolved \(3: Host not found\), client: [\d.]+, server: , request: "GET \/api\/[^"]+ HTTP\/1\.1", host: "[^"]+"$/,
+    );
+    expect(access).toMatch(/"GET \/api\/[^"]+ HTTP\/1\.1" 502 157 /);
+  });
+
   it('a named up that stops the web: «Quedó parte de prod frenada»', () => {
     const { play, said } = after(reach7(M74), ['docker compose up -d web']);
     expect(play.exitCode).toBe(1);

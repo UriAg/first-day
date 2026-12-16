@@ -98,8 +98,8 @@ const errorPage = (status: string, version: string) =>
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
-/** The error log's timestamp: `2026/12/05 16:43:16`. */
-function errorStamp(time: number): string {
+/** The error log's timestamp (UTC): `2026/12/05 16:43:16`. */
+export function errorStamp(time: number): string {
   const d = new Date(time);
   return `${d.getUTCFullYear()}/${pad(d.getUTCMonth() + 1)}/${pad(d.getUTCDate())} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}`;
 }

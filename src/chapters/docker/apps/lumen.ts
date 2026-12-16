@@ -21,7 +21,7 @@ import {
   type RedisClient,
 } from '../../../simulators/docker';
 import { accessLine, nestLine } from './format';
-import { nginxBehaviors } from './nginx';
+import { errorStamp, nginxBehaviors } from './nginx';
 import {
   API_LOGS_AFTER,
   API_READY_AFTER,
@@ -459,14 +459,25 @@ const INDEX_HTML =
 const NOT_FOUND_HTML =
   '<html>\r\n<head><title>404 Not Found</title></head>\r\n<body>\r\n<center><h1>404 Not Found</h1></center>\r\n<hr><center>nginx/1.27.3</center>\r\n</body>\r\n</html>\r\n';
 
+/** The store's public name: the Host header of the customers' visits. */
+const STORE_HOST = 'lumen.example';
+
 const BAD_GATEWAY_HTML =
   '<html>\r\n<head><title>502 Bad Gateway</title></head>\r\n<body>\r\n<center><h1>502 Bad Gateway</h1></center>\r\n<hr><center>nginx/1.27.3</center>\r\n</body>\r\n</html>\r\n';
 
 function webHandle(
   ctx: AppContext,
-  req: { method: string; path: string; client: string; agent: string; time: number },
+  req: {
+    method: string;
+    path: string;
+    client: string;
+    agent: string;
+    time: number;
+    host: string;
+  },
 ): HttpResponse {
   let response: HttpResponse;
+  let error: string | undefined;
   if (req.path.startsWith('/api/')) {
     // `location /api/`: nginx strips the /api prefix and resolves `api` with Docker's DNS on each
     // request (default.conf's `resolver`), so a recreated API is found at its new address.
@@ -474,11 +485,23 @@ function webHandle(
       status: 502,
       body: BAD_GATEWAY_HTML,
     };
+    // A name Docker's DNS does not answer: nginx logs it on stderr, from the worker that took
+    // the connection (reference/outputs/act7-nginx-03, -07). Each request is a new connection.
+    if (response.status === 502 && ctx.lookup('api') === null) {
+      const connection = Number(ctx.memo('connections') ?? 0) + 1;
+      ctx.setMemo('connections', connection);
+      const worker = 29 + ((connection - 1) % cpusOf(ctx));
+      error =
+        `${errorStamp(req.time)} [error] ${worker}#${worker}: *${connection} api could not be resolved (3: Host not found), ` +
+        `client: ${req.client}, server: , request: "${req.method} ${req.path} HTTP/1.1", host: "${req.host}"`;
+    }
   } else if (req.path === '/' || req.path === '/index.html') {
     response = { status: 200, headers: { 'Content-Type': 'text/html' }, body: INDEX_HTML };
   } else {
     response = { status: 404, headers: { 'Content-Type': 'text/html' }, body: NOT_FOUND_HTML };
   }
+  // The error log is written when the upstream fails, before the request's access line.
+  if (error) ctx.log(error, 'stderr', req.time);
   const bytes = new TextEncoder().encode(response.body).length;
   ctx.log(
     accessLine(
@@ -524,11 +547,13 @@ const web: AppBehavior = {
       client,
       agent: req.client?.agent ?? 'curl/8.11.1',
       time: ctx.world.now,
+      host: req.host,
     });
   },
   onTick(ctx, from, to) {
     // The store's customers keep browsing while the user plays.
-    for (const visit of visits(from, to)) webHandle(ctx, { ...visit, time: visit.time });
+    for (const visit of visits(from, to))
+      webHandle(ctx, { ...visit, time: visit.time, host: STORE_HOST });
   },
 };
 

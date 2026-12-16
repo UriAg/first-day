@@ -1,0 +1,3 @@
+$ docker exec lumen-web wget -qO- http://127.0.0.1/api/products
+wget: server returned error: HTTP/1.1 502 Bad Gateway
+[exit 1]
