@@ -718,3 +718,44 @@ D197–D207 in the script (section 9, end of Act 6). The main ones:
 - C6-18: capture the `sh: line 1: … No such file or directory` wording on bash 5.1.
 - The Caro and Nico intro prefixes of Acts 5–9 fire on every run (Charla starts empty): to decide.
 - E4: Act 6's length, after the playtest.
+
+## Iteration 12 — v0.12 → v0.13 (2026-12-16)
+
+### Inputs
+
+- Uri's retro request (2026-12-15): check that Acts 1–7 keep the project's essence (a place to practice, not a course). The retro found Acts 5–7 drifting toward course: longer lines (24 words on average in Acts 6–7 against 17–18 before), explanation before action, M7.3 with too many concepts, and an Act 7 challenge that stated its rule and steps. Uri approved iterating it, and asked for an in-depth review of Acts 8 and 9, which he had not played.
+- Uri's accumulated rules from Acts 1–7: a concrete doubt instead of the answer when stuck (D208/D212); the why after the user acts; about 20 words per line, none over ~45; one thing at a time; cross-talk only in «Devs»/«Tickets»; Caro without technical knowledge; questions only when answerable; no re-introductions; recall-only challenges.
+
+### Decisions
+
+D213–D221 in the script. The main ones:
+
+- **D213** M7.3 keeps two concepts (folder → project name; the labels as evidence); the precedence goes to the Manual; its question is sent on the evidence.
+- **D214/D219** The named network gets its own mission, M7.4, where the user moves prod and removes `lumen_default`; the why comes after. It follows Compose 5.8.1, the world's version: renaming the network stops, moves and restarts every container of the plan without recreating it, and Compose leaves the old network with a warning while Nico's orphan is attached. The v5.0.0 lessons (a stopped `migrations` left behind, a failed start after removal) are gone: they do not happen on 5.8.1.
+- **D215** The Act 7 challenge is recall only: one opening line, the runbook deploy.
+- **D216/D218** Chat budget: lines over ~45 words trimmed, theory to the Manual, repeated lines removed.
+- **D217** No bursts: a mission after a closing opens on the next command or after 45 s (Acts 8 and 9); follow-up questions are sent when answerable; Acts 8 and 9 talk in «Devs».
+- **D218/D221** No silent dead ends: nudges for M8.1 (only `df`), M8.2 (partial apply), M8.3 (untagged images, build cache, extra tags), M9.3 (one snapshot), the Act 7 and Act 9 challenges. Disabled texts no longer give the answer. Caro is answered in «Tickets» in Act 9. Act 9's preview no longer says the kernel killed another container.
+- **D219/D221** Act 8's Tuesday snapshot recreates `migrations`; M9.4's validation fits the worker that is not recreated.
+
+### Rubric (only ⚠️ and ❌)
+
+| Criterion     | Status | Detail                                                                                                                                          |
+| ------------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| C1 Realism    | ✅     | Was ❌: M7.4 and `compose-network-name` taught Compose v5.0.0's network rule in a world on 5.8.1. Rewritten on 5.8.1's reconcile engine (D219). |
+| B2 Continuity | ✅     | Was ❌: Act 8's Tuesday `up` "started" a `migrations` whose image had changed. Now recreated.                                                   |
+| E1 Dead ends  | ✅     | Was ❌: M8.2's partial apply, M8.3's hidden untagged images and M9.3's single snapshot were silent. Each has a nudge.                           |
+| D Feasibility | ✅     | Was ❌: M9.4's validation required a recreated worker that the expected path does not recreate.                                                 |
+| E4 Length     | ⚠️     | Act 7 estimated at 24.5 min with no slack; Act 9 at 25–28. Needs a playtest with someone new.                                                   |
+| C1 Captures   | ⚠️     | C7-17/C7-18 on Compose 5.8.x: the rename plan's progress lines, the left-in-place warning, the later-`up` warning, nginx's 502 log line.        |
+
+### Review
+
+- **Teaching reviewer:** audit of Acts 8–9 (11 ❌), then a review of the iteration (2 ❌ and 13 ⚠️). All ❌ and the cheap ⚠️ applied in round 2.
+- **Technical verifier:** 3 ❌ (the Compose version of M7.4's rule, Act 8's Tuesday snapshot, M9.4's validation), settled from Compose v5.8.1's source.
+
+### Pending
+
+- C7-17/C7-18 captures on Compose 5.8.x (see above).
+- A playtest of Acts 7–9 with someone who does not know the content (E4, and Uri's course-vs-practice question).
+- A simple file editor, so the user writes the fixes Lucía writes today (retro, future).
