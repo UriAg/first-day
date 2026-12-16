@@ -865,16 +865,23 @@ export const EXPECTED7: Record<string, Action[]> = {
     { answer: ['m72-url', 'by-name'] },
     'docker exec lumen-api curl -s http://recos:4000/health',
   ],
+  // The challenge opens on the user's next command after M7.3's last message (D211).
   'M7.3': [
     'docker network inspect lumen_default',
     'docker inspect lumen-recos-1',
     { answer: ['m73-why', 'same-project'] },
+    'docker ps',
   ],
+  // Hint 3's order: the stray out, a plain `up -d` (every running container moves to `lumen`),
+  // the stopped `migrations` recreated once it gave up on `lumen_default`, the old network out.
   'M7.challenge': [
-    'docker inspect lumen-recos-1',
     'docker rm -f lumen-recos-1',
-    'docker compose up -d --wait api worker',
-    { wait: 40_000 },
+    'docker compose up -d',
+    { wait: 65_000 },
+    'docker ps -a',
+    'docker compose up -d --force-recreate migrations',
+    { wait: 5_000 },
+    'docker network rm lumen_default',
     { product: 1042 },
     { answer: ['ch7-caro', 'seen'] },
     { answer: ['ch7-nico', 'own-network'] },

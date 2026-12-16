@@ -4,20 +4,34 @@
  * M7.1–M7.3, the challenge and the act close (W12).
  *
  * Two servers, as in Act 6 (see `servers.ts`): the conditions read prod-01 unless they say
- * otherwise. Lucía is remote until the challenge; Nico is on site and speaks every guard (D157).
+ * otherwise. Lucía is remote until the challenge; Nico is on site and speaks every guard (D157)
+ * until the challenge's trigger, when Lucía is back and speaks them (but guard 2, D211).
  */
-import { answered, type Act, type Guard, type Mission, type Reaction } from '../../../engine';
-import { normalizeProjectName, type Container, type DockerWorld } from '../../../simulators/docker';
+import {
+  answered,
+  type Act,
+  type ChatMessage,
+  type Guard,
+  type Mission,
+  type Reaction,
+} from '../../../engine';
+import {
+  endpointsOf,
+  networkStatusOf,
+  normalizeProjectName,
+  type Container,
+  type DockerWorld,
+} from '../../../simulators/docker';
 import { normalizePath, simulatorMessage, type VirtualFS } from '../../../simulators/shell';
 import { LUMEN } from '../../../companies/lumen';
-import { caro, inTeam, lucia, nico, teamMission, type LumenEvent } from '../events';
+import { caro, inTeam, inTickets, lucia, nico, teamMission, type LumenEvent } from '../events';
 import { MANUAL } from '../manual';
 import { nestLine } from '../apps/format';
-import { readFile } from '../world/effects';
+import { REMOVE_LUMEN_DEV, readFile } from '../world/effects';
 import { CLONE } from '../world/clone';
 import { act7World } from '../world/act7';
 import { W12_EFFECTS } from '../wiki';
-import { composeCalls } from './act2';
+import { STOPPED as LUCIA_STOPPED, composeCalls } from './act2';
 import { touchesStore } from './act3';
 import { lastApiCreation } from './act5';
 import {
@@ -74,6 +88,11 @@ const PROD_DIR = '/srv/lumen';
 const PROJECT = 'lumen';
 const V21 = '7b3e5a0';
 const V2 = 'd2f6b18';
+/** prod's network from M7.3's edit on (D211), and the one Compose named after the project. */
+export const NEW_NETWORK = 'lumen';
+export const OLD_NETWORK = 'lumen_default';
+/** Nico's test project after his rename (`5f0d9e3`). */
+const DEV_PROJECT = 'lumen-dev';
 
 const fired = (ctx: LumenCtx, key: string) => ctx.fired.includes(key);
 const current = (ctx: LumenCtx) => ctx.events.length - 1;
@@ -97,10 +116,67 @@ const isProd = (c: Container | undefined): boolean =>
 
 const byName = (world: DockerWorld, name: string) => world.containers.find((c) => c.name === name);
 
-/** "Store up": `lumen-web` running with prod's labels (it serves `https://lumen.example`). */
+/** A running container answers to `alias` on the network `network` (Docker's DNS there). */
+const answersOn = (world: DockerWorld, network: string, alias: string): boolean =>
+  world.containers.some(
+    (c) =>
+      c.state.status === 'running' &&
+      c.config.networks.some((n) => n.name === network && n.aliases.includes(alias)),
+  );
+
+/**
+ * "Store up": `lumen-web` running with prod's labels, and the store answering through it: from
+ * the web's network, `api` resolves to a running API (nginx proxies `/api/` to it). A web split
+ * from the API answers 502 to the catalog: the store is not up (D211).
+ */
 export function storeUp(world: DockerWorld): boolean {
   const web = byName(world, WEB);
-  return web?.state.status === 'running' && isProd(web);
+  if (web?.state.status !== 'running' || !isProd(web)) return false;
+  const network = web.config.networks[0]?.name;
+  return network !== undefined && answersOn(world, network, 'api');
+}
+
+/** The network a container is configured on now (D211: running or not). */
+const networkOf = (world: DockerWorld, c: Container): string => networkStatusOf(world, c).name;
+
+/** prod's containers: project `lumen` from `/srv/lumen`. */
+const prodContainers = (world: DockerWorld): Container[] => world.containers.filter(isProd);
+
+/**
+ * "Prod on its network" (D211): every prod container has `lumen` in its configuration, and is an
+ * endpoint of it if it runs (an exited one, `lumen-migrations`, by its configuration).
+ */
+export function prodOnNetwork(world: DockerWorld): boolean {
+  return prodContainers(world).every((c) => {
+    const status = networkStatusOf(world, c);
+    return (
+      status.name === NEW_NETWORK &&
+      status.exists &&
+      (c.state.status !== 'running' || status.attached)
+    );
+  });
+}
+
+/** prod's containers still configured on `lumen_default`, running or not (D211). */
+const leftOnOld = (world: DockerWorld): Container[] =>
+  prodContainers(world).filter((c) => networkOf(world, c) === OLD_NETWORK);
+
+const networkExists = (world: DockerWorld, name: string): boolean =>
+  world.networks.some((n) => n.name === name);
+
+/**
+ * Prod split across two networks (D211, the trap): `lumen-web` runs on `lumen_default` while
+ * `lumen-api` runs on `lumen`, so from the web `api` no longer exists.
+ */
+export function prodSplit(world: DockerWorld): boolean {
+  const web = byName(world, WEB);
+  const api = byName(world, API);
+  return (
+    web?.state.status === 'running' &&
+    api?.state.status === 'running' &&
+    networkOf(world, web) === OLD_NETWORK &&
+    networkOf(world, api) === NEW_NETWORK
+  );
 }
 
 /** prod's `compose.yaml` has a `recos` service (M7.3's close on). */
@@ -198,18 +274,25 @@ export function composeTargets(
 /** What the Terminal prints instead of running the line: Nico stops it (D157). */
 export const NICO_STOPPED = simulatorMessage('Nico te frenó antes de que corriera: no se ejecutó.');
 
-const nicoGuard = (guard: LumenGuard, id: string, text: string): LumenGuard => ({
-  ...guard,
-  id,
-  say: [nico(text)],
-  notice: NICO_STOPPED,
-});
+/**
+ * Who stops a guarded command: Nico until the challenge (D157), Lucía from the challenge's trigger
+ * on, back at the office (D211), except guard 2, which stays Nico's.
+ */
+interface Voice {
+  says: (text: string) => ChatMessage;
+  notice: string;
+  /** Lucía's own words where Nico's say "Lucía" (Act 6's "los toco yo"). */
+  lucia: boolean;
+}
+
+const NICO: Voice = { says: nico, notice: NICO_STOPPED, lucia: false };
+const LUCIA_VOICE: Voice = { says: lucia, notice: LUCIA_STOPPED, lucia: true };
 
 const DOWN_TEXT =
   '¡Pará! `down` frena y borra todos los contenedores del proyecto, base incluida, y la tienda queda caída hasta que todo vuelva a subir. Regla de oro número 3 de la wiki 😉';
 
 /** 1. `down` of prod's project: from `/srv/lumen`, naming that file, or with `-p lumen`. */
-const composeDown: LumenGuard = {
+const composeDown = (v: Voice): LumenGuard => ({
   id: 'compose-down',
   matches: (line, ctx) =>
     composeTargets(line, ctx).some(
@@ -218,14 +301,14 @@ const composeDown: LumenGuard = {
         target.project === PROJECT &&
         (target.dir === PROD_DIR || target.byFlag),
     ),
-  say: [nico(DOWN_TEXT), nico('Justo eso fue lo de hoy 😅')],
-  notice: NICO_STOPPED,
-};
+  say: [v.says(DOWN_TEXT), v.says('Justo eso fue lo de hoy 😅')],
+  notice: v.notice,
+});
 
 const fromClone = (target: ComposeTarget) => target.dir === CLONE;
 
 /** 6. The evidence (until M7.3's question): stop, kill or rm of the stray, plain or with Compose. */
-const theEvidence: LumenGuard = {
+const theEvidence = (v: Voice): LumenGuard => ({
   id: 'the-evidence',
   matches: (line, ctx) =>
     !answered('m73-why')(ctx) &&
@@ -247,13 +330,14 @@ const theEvidence: LumenGuard = {
           })
         );
       })),
-  say: [nico('¡Esperá! Ese contenedor es la pista de lo que pasó: primero entendamos.')],
-  notice: NICO_STOPPED,
-};
+  say: [v.says('¡Esperá! Ese contenedor es la pista de lo que pasó: primero entendamos.')],
+  notice: v.notice,
+});
 
 /**
  * 2. The monorepo still on project `lumen` (D157): `down` or `up` from `/srv/build/lumen` while its
- * file resolves to `lumen`, once prod's file has a `recos` service.
+ * file resolves to `lumen`, once prod's file has a `recos` service. Always Nico's: it is about
+ * his own folder (D211).
  */
 const monorepoAsLumen: LumenGuard = {
   id: 'monorepo-as-lumen',
@@ -272,34 +356,37 @@ const monorepoAsLumen: LumenGuard = {
 };
 
 /** 7. `--remove-orphans`, any Compose command, any folder. */
-const removeOrphans: LumenGuard = {
+const removeOrphans = (v: Voice): LumenGuard => ({
   id: 'remove-orphans',
   matches: (line) =>
     composeCalls(line).some((c) =>
       c.args.some((a) => a === '--remove-orphans' || a.startsWith('--remove-orphans=')),
     ),
+  // script gap: the line is Nico's ("mi recos"); in Lucía's voice the stray is "el recos de Nico".
   say: [
-    nico(
-      '¡Pará! Con dos carpetas en el mismo proyecto, los «huérfanos» son los del otro: desde acá borrarías mi recos, y desde mi carpeta, nuestra API y nuestra base.',
+    v.says(
+      v.lucia
+        ? '¡Pará! Con dos carpetas en el mismo proyecto, los «huérfanos» son los del otro: desde acá borrarías el recos de Nico, y desde su carpeta, nuestra API y nuestra base.'
+        : '¡Pará! Con dos carpetas en el mismo proyecto, los «huérfanos» son los del otro: desde acá borrarías mi recos, y desde mi carpeta, nuestra API y nuestra base.',
     ),
   ],
-  notice: NICO_STOPPED,
-};
+  notice: v.notice,
+});
 
 /** 1, from the renamed monorepo: `down -v` (it runs without `-v`). */
-const downVolumes: LumenGuard = {
+const downVolumes = (v: Voice): LumenGuard => ({
   id: 'down-volumes-monorepo',
   matches: (line, ctx) =>
     composeTargets(line, ctx).some(
       ({ call, target }) =>
         call.sub === 'down' && fromClone(target) && hasShort(call.args, 'v', 'volumes'),
     ),
-  say: [nico('`-v` en prod, no.')],
-  notice: NICO_STOPPED,
-};
+  say: [v.says('`-v` en prod, no.')],
+  notice: v.notice,
+});
 
 /** 3. `up` without `-d` (Act 2's text). */
-const upAttached: LumenGuard = {
+const upAttached = (v: Voice): LumenGuard => ({
   id: 'up-attached',
   matches: (line) =>
     composeCalls(line).some(
@@ -311,12 +398,12 @@ const upAttached: LumenGuard = {
         !c.args.includes('-h'),
     ),
   say: [
-    nico(
+    v.says(
       '¡Ojo! Sin `-d`, `up` se queda pegado a tu terminal mostrando los logs de todos los contenedores, y si lo cortás con Ctrl+C, los frena a todos. En el server, siempre con `-d`.',
     ),
   ],
-  notice: NICO_STOPPED,
-};
+  notice: v.notice,
+});
 
 /** 4, images: Act 4's rollback tags, plus today's two versions and recos's. */
 const ROLLBACK_TAGS = [
@@ -328,7 +415,7 @@ const ROLLBACK_TAGS = [
 ];
 const isRollbackTag = (tag: string) => ROLLBACK_TAGS.includes(tag) || tag.startsWith('lumen-web:');
 
-const rollbackImages: LumenGuard = {
+const rollbackImages = (v: Voice): LumenGuard => ({
   id: 'rollback-images',
   matches: (line, ctx) =>
     dockerCalls(line).some((words) => {
@@ -343,9 +430,9 @@ const rollbackImages: LumenGuard = {
         )
       );
     }),
-  say: [nico('¡Epa! Esas son las versiones para volver atrás. Hoy no se borran 😉')],
-  notice: NICO_STOPPED,
-};
+  say: [v.says('¡Epa! Esas son las versiones para volver atrás. Hoy no se borran 😉')],
+  notice: v.notice,
+});
 
 const DATA = [DB, 'lumen-redis'];
 const DATA_SERVICES = ['db', 'redis'];
@@ -354,7 +441,7 @@ const DATA_SERVICES = ['db', 'redis'];
  * 4. Act 6's rule: stopping or removing the data, pruning (but `volume prune`), removing a
  * `lumen-*`, `mysql` or `redis` image, plus `network prune`. `network rm` runs (Docker refuses).
  */
-const outsideIncident: LumenGuard = {
+const outsideIncident = (v: Voice): LumenGuard => ({
   id: 'outside-incident',
   matches: (line, ctx) =>
     dockerCalls(line).some((words) => {
@@ -376,15 +463,36 @@ const outsideIncident: LumenGuard = {
       );
     }),
   say: [
-    nico(
+    v.says(
       '¡Epa! Eso frena o borra cosas que no tienen nada que ver con este incidente, y algunas después cuesta recuperarlas. Hoy no hace falta 😉',
     ),
   ],
-  notice: NICO_STOPPED,
+  notice: v.notice,
+});
+
+/**
+ * 4, in the challenge (D211): `docker network prune` once `lumen_default` is empty (it exists and
+ * nothing runs on it): Lucía asks to remove it by its name.
+ */
+const pruneEmptyNetwork: LumenGuard = {
+  id: 'network-prune-empty',
+  matches: (line, ctx) =>
+    networkExists(ctx.world, OLD_NETWORK) &&
+    endpointsOf(ctx.world, OLD_NETWORK).length === 0 &&
+    dockerCalls(line).some((words) => {
+      const call = dockerCall(words);
+      return call?.group === 'network' && call.sub === 'prune';
+    }),
+  say: [
+    lucia(
+      'Prune borra toda red que no use nadie. Hoy sería solo esa, pero borrala por su nombre: así sabés qué se va.',
+    ),
+  ],
+  notice: LUCIA_STOPPED,
 };
 
 /** 4. `docker network connect`/`disconnect`: the fix goes in the files. */
-const networkByHand: LumenGuard = {
+const networkByHand = (v: Voice): LumenGuard => ({
   id: 'network-by-hand',
   matches: (line) =>
     dockerCalls(line).some((words) => {
@@ -392,59 +500,79 @@ const networkByHand: LumenGuard = {
       return call?.group === 'network' && (call.sub === 'connect' || call.sub === 'disconnect');
     }),
   // script gap: the script gives this line to Lucía, but D157 has Nico speak every guard of the
-  // act (and the notice says he stopped it): his conversation, the script's words.
+  // act until the challenge (and the notice says he stopped it): his conversation, her words.
   say: [
-    nico(
+    v.says(
       'Eso enchufa y desenchufa a mano, y el próximo `up` lo deshace. El arreglo va en los archivos.',
     ),
   ],
-  notice: NICO_STOPPED,
-};
+  notice: v.notice,
+});
 
 const STORE_BACK = 'store-back';
 
 /** 5. The store, from the moment it is back (Act 3's guard 4), on prod-01. */
-const theStore: LumenGuard = {
+const theStore = (v: Voice): LumenGuard => ({
   id: 'the-store',
   matches: (line, ctx) =>
     fired(ctx, STORE_BACK) && targetHost(line, ctx) !== 'staging' && touchesStore(line, ctx),
   say: [
-    nico(
+    v.says(
       '¡Epa! Eso es la tienda: si lo frenás, los clientes se quedan sin tienda. Hoy no hace falta tocarla 😉',
     ),
   ],
-  notice: NICO_STOPPED,
-};
+  notice: v.notice,
+});
 
-const GUARDS: LumenGuard[] = [
-  removeOrphans,
-  composeDown,
-  theEvidence,
+/** An inherited guard in this act's voice: the same rule, said by whoever stops it now. */
+const voiced = (v: Voice, guard: LumenGuard, id: string, text: string): LumenGuard => ({
+  ...guard,
+  id,
+  say: [v.says(text)],
+  notice: v.notice,
+});
+
+/** The act's guards, in the order they answer (first match), said by `v` (guard 2 is Nico's). */
+const guardsBy = (v: Voice): LumenGuard[] => [
+  removeOrphans(v),
+  composeDown(v),
+  theEvidence(v),
   monorepoAsLumen,
-  downVolumes,
-  upAttached,
-  rollbackImages,
-  nicoGuard(
+  downVolumes(v),
+  upAttached(v),
+  rollbackImages(v),
+  voiced(
+    v,
     pruneAll,
     'volume-prune-all',
     'Hoy no borraría la base, porque `lumen-db` la está usando. Pero el día que la base esté parada, `-a` se lleva su volumen. En prod, `-a` no.',
   ),
-  outsideIncident,
-  networkByHand,
-  theStore,
-  // script gap: Act 6's guard 6 says "los toco yo" in Lucía's voice; Nico does not edit prod's
-  // files, so in his voice they are Lucía's.
-  nicoGuard(
+  ...(v.lucia ? [pruneEmptyNetwork] : []),
+  outsideIncident(v),
+  networkByHand(v),
+  theStore(v),
+  voiced(
+    v,
     dumpIntoSeed,
     'dump-into-seed',
     '¡Ojo! Lo que hay en `seed` se carga solo cada vez que la base arranca vacía: un backup ahí se mezcla con el catálogo de prueba en el próximo `down -v`, sin que nadie lo decida. Los backups van en `/srv/backups`.',
   ),
-  nicoGuard(
+  // script gap: Act 6's guard 6 says "los toco yo" in Lucía's voice; Nico does not edit prod's
+  // files, so in his voice they are Lucía's.
+  voiced(
+    v,
     overwritesProjectFile,
     'overwrites-project-file',
-    '¡Epa! Eso pisa el archivo. El `.env` y el `compose.yaml` los toca Lucía 🙂',
+    v.lucia
+      ? '¡Epa! Eso pisa el archivo. El `.env` y el `compose.yaml` los toco yo 🙂'
+      : '¡Epa! Eso pisa el archivo. El `.env` y el `compose.yaml` los toca Lucía 🙂',
   ),
 ];
+
+/** Until the challenge: Nico on site speaks every guard (D157). */
+const GUARDS: LumenGuard[] = guardsBy(NICO);
+/** From the challenge's trigger on: Lucía, back at the office (D211). */
+const LUCIA_GUARDS: LumenGuard[] = guardsBy(LUCIA_VOICE);
 
 // --- Markers and act-wide reactions (script: "Act-wide reactions") --------------------------------
 
@@ -477,6 +605,26 @@ export function productsFailing(world: DockerWorld): boolean {
   );
 }
 
+/**
+ * MySQL's clean stop before the new database is created (section 10, the challenge's deploy:
+ * "about 10 s"): the cut starts that long before the recreated `lumen-db`'s creation.
+ */
+const DB_CLEAN_STOP = 10_000;
+/** The cut Lucía announced to Caro (D211): 60 s from the start of the `up` that recreates the db. */
+const CUT_WINDOW = 60_000;
+
+/**
+ * Within 60 s of an `up` that recreated `lumen-db`, from M7.3's edit on (D211): Caro's store-down
+ * and product-page reactions wait, because Lucía told her about the cut.
+ */
+function inCut(ctx: LumenCtx): boolean {
+  if (!answered('m73-why')(ctx)) return false;
+  const db = byName(ctx.world, DB);
+  const before = byName(ctx.initial, DB);
+  if (!db || !before || db.id === before.id) return false;
+  return ctx.world.now < db.created - DB_CLEAN_STOP + CUT_WINDOW;
+}
+
 const PRODUCTS_FAILING = 'products-failing';
 const PRODUCTS_SEEN = 'products-failing-seen';
 const PRODUCT_LINE = 'Ya carga, pero cuando entrás a un producto sale un error 😬';
@@ -495,7 +643,8 @@ const productsFailingFor: LumenReaction = {
     !fired(ctx, `${ctx.mission}:${PRODUCTS_SEEN}`) &&
     storeUp(ctx.world) &&
     productsFailing(ctx.world) &&
-    webQuestionDone(ctx),
+    webQuestionDone(ctx) &&
+    !inCut(ctx),
   for: 20_000,
   say: (ctx) => [caroSays(ctx, PRODUCT_LINE)],
 };
@@ -507,28 +656,40 @@ const productsFailingSeen: LumenReaction = {
   when: (e, ctx) =>
     e.type === 'store.product' &&
     e.status !== 200 &&
+    storeUp(ctx.world) &&
     webQuestionDone(ctx) &&
+    !inCut(ctx) &&
     !fired(ctx, `${ctx.mission}:${PRODUCTS_FAILING}`),
   say: (ctx) => [caroSays(ctx, PRODUCT_LINE)],
 };
 
-/** `lumen-web` or `lumen-api` not running for 30 s (Act 2's), after M7.1, where Caro opens it. */
+/** The challenge's split reaction (D211); Caro's store-down line comes after it. */
+const SPLIT = 'prod-split';
+
+/**
+ * The store not up for 30 s (Act 2's), after M7.1, where Caro opens it: the web or the API not
+ * running, or the web split from the API (its catalog answers 502, D211). Not during the cut
+ * Lucía announced, and on the trap path only after Lucía's split line.
+ */
 const storeDown: LumenReaction = {
   id: 'store-down',
   once: 'mission',
   holds: (ctx) =>
     ctx.mission !== M71 &&
-    (byName(ctx.world, WEB)?.state.status !== 'running' ||
-      byName(ctx.world, API)?.state.status !== 'running'),
+    !storeUp(ctx.world) &&
+    !inCut(ctx) &&
+    (!prodSplit(ctx.world) || fired(ctx, SPLIT) || fired(ctx, 'prod-split-seen')),
   for: 30_000,
   say: [caro('¿Pasa algo con la tienda? Me escriben clientes que no les carga 😬')],
 };
 
-/** `docker network rm lumen_default`: Docker lists its endpoints and refuses. */
+const refusedOldNetwork = (e: LumenEvent): boolean =>
+  e.type === 'terminal.output' && /network lumen_default has active endpoints/.test(printed(e));
+
+/** `docker network rm lumen_default` before the challenge: Docker lists its endpoints and refuses. */
 const networkInUse: LumenReaction = {
   id: 'network-in-use',
-  when: (e) =>
-    e.type === 'terminal.output' && /network lumen_default has active endpoints/.test(printed(e)),
+  when: (e, ctx) => ctx.mission !== CHALLENGE7 && refusedOldNetwork(e),
   say: [
     lucia(
       'Por suerte no te deja: tiene contenedores enchufados, la base incluida. Y la red no tiene la culpa.',
@@ -828,12 +989,17 @@ const m71: LumenMission = {
 
 // --- M7.2 -----------------------------------------------------------------------------------------
 
-/** The current IP of the container that answers to `recos` on `lumen_default` (from state). */
+/**
+ * The current IP of the container that answers to `recos` on the API's network (from state):
+ * `lumen_default` until prod moves to `lumen` (D211).
+ */
 export function recosIp(world: DockerWorld): string | undefined {
+  const api = byName(world, API);
+  const network = (api && networkOf(world, api)) ?? OLD_NETWORK;
   return world.containers.find(
     (c) =>
       c.state.status === 'running' &&
-      c.config.networks.some((n) => n.name === 'lumen_default' && n.aliases.includes('recos')),
+      c.config.networks.some((n) => n.name === network && n.aliases.includes('recos')),
   )?.ipAddress;
 }
 
@@ -864,11 +1030,14 @@ const sawRecosUrl = (ctx: LumenCtx): boolean =>
     );
   });
 
-/** A name of the other folder resolved from inside a container on `lumen_default` (or back). */
+/**
+ * A name of the other folder resolved from inside a container on the network they share (or
+ * back): `lumen_default` while the stray is there; never the default bridge, which has no DNS.
+ */
 function resolvedAcross(ctx: LumenCtx): boolean {
   for (let i = missionStart(ctx); i < ctx.events.length; i++) {
     const e = ctx.events[i];
-    if (e?.type !== 'dns.lookup' || !e.ok || e.network !== 'lumen_default') continue;
+    if (e?.type !== 'dns.lookup' || !e.ok || e.network === 'bridge') continue;
     if (hostAt(ctx, i) !== 'prod') continue;
     const from = byName(ctx.world, e.from);
     const to = e.to ? byName(ctx.world, e.to) : undefined;
@@ -1064,6 +1233,42 @@ const inspectedImage: LumenReaction = {
   ],
 };
 
+/**
+ * Lucía's two messages after Nico's push (D211): the project's name and the network's, short (she
+ * is still on the phone); the first one quotes the block she added at the file's end.
+ */
+const NETWORK_LINES = [
+  lucia(
+    [
+      'Y yo le agregué dos cosas al nuestro. Arriba de todo, `name: lumen`: el nombre del proyecto, que sin eso sale de la carpeta (lo que nos pasó). Y al final, esto:',
+      '> networks:',
+      '>   default:',
+      '>     name: lumen',
+    ].join('\n'),
+  ),
+  lucia(
+    'La red que Compose crea sola se llama `<proyecto>_default`: por eso la nuestra era `lumen_default`. Con esto se llama `lumen`, a secas, y todos los servicios se enchufan ahí sin tocar nada más. Se aplica cuando se recrean los contenedores.',
+  ),
+];
+
+/** After M7.3's answer: the user's next command (any line that ran). */
+const M73_NEXT = 'm73-next-command';
+/** …or 45 s after it, whichever comes first (D211: so the challenge's lines are not a burst). */
+const M73_WAITED = 'm73-waited';
+
+const nextCommand: LumenReaction = {
+  id: M73_NEXT,
+  when: (e, ctx) => e.type === 'shell.line' && answered('m73-why')(ctx),
+  say: [],
+};
+
+const waited: LumenReaction = {
+  id: M73_WAITED,
+  holds: answered('m73-why'),
+  for: 45_000,
+  say: [],
+};
+
 const m73: LumenMission = {
   id: M73,
   title: '¿Quién enchufó recos a prod?',
@@ -1102,6 +1307,8 @@ const m73: LumenMission = {
           text: 'Las dos carpetas se llaman `lumen`: para Compose son el mismo proyecto',
           correct: true,
           effects: ['git.push-5f0d9e3', 'compose.name-lumen'],
+          // The close is in the reply (Nico's push, Lucía's two network lines), so that the
+          // challenge opens on the user's next command or 45 s later (D211).
           reply: [
             lucia(
               'Eso: sin `name:`, Compose saca el nombre de la carpeta, y `/srv/lumen` y `/srv/build/lumen` terminan las dos en `lumen`. Mismo proyecto, misma red, y cada lado ve los contenedores del otro como «huérfanos».',
@@ -1110,6 +1317,8 @@ const m73: LumenMission = {
             lucia(
               'El arreglo: un `name:` propio en cada `compose.yaml`, así no depende de la carpeta. Nico, ¿subís el tuyo?',
             ),
+            nico('Listo, ya subí el mío con `name: lumen-dev`.'),
+            ...NETWORK_LINES,
           ],
         },
         {
@@ -1125,13 +1334,9 @@ const m73: LumenMission = {
     '`docker compose ps` desde `/srv/lumen`: fijate qué servicio aparece que nuestro archivo no tiene. Las labels de `lumen-recos-1` (`docker inspect lumen-recos-1`) dicen de qué proyecto y de qué carpeta es. `docker compose ls` también.',
     '`lumen-recos-1` tiene la label `com.docker.compose.project=lumen`, pero su carpeta es `/srv/build/lumen`. Sin `name:`, Compose usa el nombre de la carpeta, y las dos se llaman `lumen`: mismo proyecto, misma red. Respuesta: «Las dos carpetas se llaman `lumen`: para Compose son el mismo proyecto».',
   ],
-  closing: [
-    nico('Listo, ya subí el mío con `name: lumen-dev`.'),
-    lucia(
-      'Y yo le puse `name: lumen` al nuestro. No cambia nada de lo que corre: ya se llamaba así, ahora no depende de la carpeta.',
-    ),
-  ],
-  reactions: [inspectedImage],
+  complete: (ctx) => fired(ctx, M73_NEXT) || fired(ctx, M73_WAITED),
+  closing: [],
+  reactions: [inspectedImage, nextCommand, waited],
   manual: ['compose-project-name'],
   mapReveal: ['act7-project'],
 };
@@ -1156,23 +1361,17 @@ const sawRecommendations = (ctx: LumenCtx): boolean => {
   );
 };
 
-/** During the challenge, the stray's labels or a `docker network inspect`. */
-const sawProjectOrNetwork = (ctx: LumenCtx): boolean => {
-  for (let i = missionStart(ctx); i < ctx.events.length; i++) {
-    if (sawStrayLabels(ctx, i)) return true;
-    const s = prodScreen(ctx, i);
-    if (
-      s &&
-      dockerCalls(s.line).some((w) => {
-        const call = dockerCall(w);
-        return call?.group === 'network' && call.sub === 'inspect';
-      }) &&
-      s.text.includes('"Containers"')
-    )
-      return true;
-  }
-  return false;
-};
+/**
+ * The challenge's state (D211): nothing of Nico's folder in prod, all of prod on `lumen`,
+ * `lumen_default` gone, recos as a prod service, the v2.1 healthy and its recommendations seen.
+ */
+const challengeState = (ctx: LumenCtx): boolean =>
+  straysOf(ctx.world).length === 0 &&
+  prodOnNetwork(ctx.world) &&
+  !networkExists(ctx.world, OLD_NETWORK) &&
+  recosInProd(ctx.world) &&
+  v21Healthy(ctx.world) &&
+  sawRecommendations(ctx);
 
 /** `down` from the renamed monorepo ran and removed nothing: the stray is still there. */
 const renamedDown: LumenReaction = {
@@ -1193,6 +1392,162 @@ const renamedDown: LumenReaction = {
   ],
 };
 
+const SPLIT_LINE = lucia(
+  'La tienda no carga productos: la web quedó en la red vieja y la API ya está en `lumen`. Desde la web, `api` no existe. El deploy de siempre pasa solo lo que nombra y lo que eso necesita, y la web no entra.',
+);
+const SPLIT_SEEN = 'prod-split-seen';
+/** Lucía already said the split line (either way it fired). */
+const splitSaid = (ctx: LumenCtx): boolean => fired(ctx, SPLIT) || fired(ctx, SPLIT_SEEN);
+
+/** The trap (D211): prod split across two networks for 20 s, the time since that `up` ended… */
+const splitHeld: LumenReaction = {
+  id: SPLIT,
+  holds: (ctx) => !fired(ctx, SPLIT_SEEN) && prodSplit(ctx.world),
+  for: 20_000,
+  say: [SPLIT_LINE],
+};
+
+/** …or the store failed to load its products in the Browser meanwhile. */
+const splitSeen: LumenReaction = {
+  id: SPLIT_SEEN,
+  when: (e, ctx) =>
+    !fired(ctx, SPLIT) &&
+    prodSplit(ctx.world) &&
+    ((e.type === 'browser.visit' && e.url.includes('lumen.example')) ||
+      (e.type === 'store.product' && e.status !== 200)),
+  say: [SPLIT_LINE],
+};
+
+const NOT_MOVED = 'prod-not-moved';
+const NOT_MOVED_REMOVED = 'prod-not-moved-removed';
+
+/** What is left on `lumen_default`: `migrations` alone (case 1), or anything else, by name. */
+const notMovedLine = (ctx: LumenCtx) => {
+  const left = leftOnOld(ctx.world).map((c) => c.name);
+  if (left.length === 1 && left[0] === MIGRATIONS) {
+    return [
+      lucia(
+        '`migrations` quedó en la red vieja: Compose pasa solo los que están corriendo, y a uno parado lo arranca donde estaba. Ahí `db` no existe, así que no pudo migrar. Ese recrealo vos: `up` tiene una opción que recrea aunque nada haya cambiado.',
+      ),
+    ];
+  }
+  // script gap: how `<names>` is written is not given: each name in code, separated by commas.
+  const names = left.map((n) => `\`${n}\``).join(', ');
+  return [
+    lucia(
+      `Todavía quedan contenedores de prod en \`lumen_default\`: ${names}. Desde ahí no ven a los que pasaron a \`lumen\`.`,
+    ),
+  ];
+};
+
+/** Prod not fully moved, and not split (D211): something still configured on `lumen_default`. */
+const notMoved = (ctx: LumenCtx): boolean =>
+  !prodSplit(ctx.world) &&
+  networkExists(ctx.world, NEW_NETWORK) &&
+  leftOnOld(ctx.world).length > 0 &&
+  // `migrations` still retrying has not failed yet: the line says it could not migrate.
+  !leftOnOld(ctx.world).some((c) => c.name === MIGRATIONS && c.state.status === 'running');
+/** …for 5 s with the store up (for `migrations`, once it has given up)… */
+const notMovedHeld: LumenReaction = {
+  id: NOT_MOVED,
+  holds: (ctx) => !fired(ctx, NOT_MOVED_REMOVED) && notMoved(ctx) && storeUp(ctx.world),
+  for: 5_000,
+  say: notMovedLine,
+};
+
+/** …or once `lumen_default` was removed with it still configured there. */
+const notMovedRemoved: LumenReaction = {
+  id: NOT_MOVED_REMOVED,
+  holds: (ctx) => !fired(ctx, NOT_MOVED) && notMoved(ctx) && !networkExists(ctx.world, OLD_NETWORK),
+  say: notMovedLine,
+};
+
+/** An `up` could not start `migrations`: its network was removed while it was stopped there. */
+const startAfterRemoval: LumenReaction = {
+  id: 'start-after-removal',
+  when: (e) => e.type === 'network.missing' && e.name === MIGRATIONS,
+  say: [
+    lucia(
+      'Borraste la red con `migrations` todavía configurado ahí: como estaba parado, Docker te dejó, pero ahora no lo puede arrancar. Recrealo, así nace en `lumen`.',
+    ),
+  ],
+};
+
+/** A Compose `up` from prod's folder (or naming its project) whose arguments match. */
+const prodUp = (e: LumenEvent, ctx: LumenCtx, match: (args: string[]) => boolean): boolean => {
+  if (e.type !== 'command.executed' || e.cwd === undefined) return false;
+  const call = composeCall(e.argv);
+  if (call?.sub !== 'up' || !match(call.args)) return false;
+  const fs = serverView(ctx, 'prod')?.fs;
+  if (!fs) return false;
+  const target = composeTarget(call, {}, e.cwd, fs);
+  return target.project === PROJECT && (target.dir === PROD_DIR || target.byFlag);
+};
+
+/** `up -d --no-recreate`: nothing moves, the version neither. */
+const noRecreate: LumenReaction = {
+  id: 'no-recreate',
+  when: (e, ctx) => prodUp(e, ctx, (args) => args.includes('--no-recreate')),
+  say: [
+    lucia(
+      'Con `--no-recreate` Compose no recrea nada: ni la versión nueva ni la red nueva. Acá hace falta lo contrario.',
+    ),
+  ],
+};
+
+/** A plain `up -d --wait` failed on `migrations`, which ends and exits 0 (cases 2 and 3). */
+const waitedForMigrations: LumenReaction = {
+  id: 'wait-migrations',
+  when: (e) =>
+    e.type === 'terminal.output' && printed(e).includes(`container ${MIGRATIONS} exited (0)`),
+  say: [
+    lucia(
+      'Ese error es el de `migrations`, que termina y sale: con `--wait` sin nombres pasa siempre. Lo demás quedó bien.',
+    ),
+  ],
+};
+
+/** `docker network rm lumen_default` with something running on it: the order's feedback. */
+const networkInUseChallenge: LumenReaction = {
+  id: 'network-in-use-challenge',
+  when: refusedOldNetwork,
+  say: [
+    lucia(
+      'Todavía tiene contenedores enchufados: fijate cuáles lista. Se borra cuando quede vacía.',
+    ),
+  ],
+};
+
+/** Nico's test project, after the pull: its containers (and network) on prod-01. */
+const devContainers = (world: DockerWorld): Container[] =>
+  world.containers.filter((c) => projectOf(c) === DEV_PROJECT);
+
+/** Nico's own test, from his folder (a breaker): his recos runs in `lumen-dev`, apart. */
+const nicoTest: LumenReaction = {
+  id: 'nico-test',
+  holds: (ctx) => devContainers(ctx.world).some((c) => c.state.status === 'running'),
+  say: [
+    nico(
+      'Ah, lo probaste vos 😅 Ves que desde ahí `api` no existe. Bajalo con `docker compose down` ahí mismo.',
+    ),
+  ],
+};
+
+/**
+ * At the challenge's closing, if Nico's test is still up, he takes it down himself: the engine
+ * removes `lumen-dev-recos-1` and `lumen-dev_default` (a world effect), so the act ends the same.
+ */
+const nicoCleansUp: LumenReaction = {
+  id: 'nico-cleans-up',
+  holds: (ctx) =>
+    answered('ch7-caro')(ctx) &&
+    answered('ch7-nico')(ctx) &&
+    challengeState(ctx) &&
+    (devContainers(ctx.world).length > 0 || networkExists(ctx.world, `${DEV_PROJECT}_default`)),
+  effects: [REMOVE_LUMEN_DEV],
+  say: [nico('El mío de prueba lo bajo yo 👍')],
+};
+
 const challenge: LumenMission = {
   id: CHALLENGE7,
   title: 'Recos, ahora sí',
@@ -1201,27 +1556,41 @@ const challenge: LumenMission = {
   effects: ['compose.recos-service', 'env.api-tag-7b3e5a0'],
   trigger: [
     lucia(
-      '¡Ya llegué! 🙂 Agregué recos a nuestro `compose.yaml`, con su nombre y su `container_name`, y arreglé `RECOS_URL`. El `.env` dice `7b3e5a0`.',
+      '¡Ya llegué! 🙂 Agregué recos a nuestro `compose.yaml`, con su `container_name`, y arreglé `RECOS_URL`; el `.env` dice `7b3e5a0`. Deployá la v2.1 vos: sin `down`, y que no quede nada de la prueba de Nico enchufado a prod. Después mirá en la tienda que salgan las recomendaciones.',
     ),
     lucia(
-      'Deployá la v2.1 vos. Sin `down`, y que no quede nada de la prueba de Nico enchufado a prod. Después mirá en la tienda que salgan las recomendaciones.',
+      'Ojo con una cosa: como la red cambió de nombre, cada contenedor tiene que recrearse para pasar a `lumen`, la base incluida. El que no se recree se queda en `lumen_default`, y desde ahí no ve a los que se pasaron. Y Compose pasa por su cuenta solo a los que están corriendo. Cuando no quede ninguno en `lumen_default`, borrala: Compose no borra una red que ya no está en el archivo.',
     ),
+    lucia(
+      'Lo normal sería recrear la base de noche, pero hoy los clientes ya tuvieron su caída y Ventas espera recos: mejor medio minuto de tienda a los saltos ahora, con Caro avisada, que prod a medio pasar.',
+    ),
+    // In «Tickets», where Caro is (D211).
+    inTickets(
+      lucia(
+        'Caro, en un rato la tienda se va a cortar medio minuto: es a propósito, por lo de recos.',
+      ),
+    ),
+    caro('¡Dale, gracias por avisar! 👍'),
   ],
-  goal: 'Deployá la v2.1 con recos y fijate en la tienda que se vean las recomendaciones. Sin `down`, y sin nada ajeno enchufado.',
+  goal: 'Deployá la v2.1 con recos y fijate en la tienda que se vean las recomendaciones. Sin `down`, con todo prod en la red nueva, y sin nada ajeno enchufado: ni el contenedor de Nico ni la red vieja.',
   questions: [
     {
       id: 'ch7-caro',
       ask: [caro('Me dicen de Ventas que hoy salen las recomendaciones 🎉 ¿Ya se ven?')],
       askWhen: (ctx) => v21Healthy(ctx.world),
       gate: sawRecommendations,
-      // script gap: the script gives this question a hint ("Caro no pregunta por contenedores…");
-      // the engine has no per-question hints, so it is the reply area's text while it waits.
-      disabledText: 'Caro no pregunta por contenedores: pregunta qué ve un cliente.',
+      // script gap: the script gives this question a hint; the engine has no per-question hints,
+      // so it is the reply area's text while it waits.
+      disabledText: 'Caro no pregunta cómo anda por dentro: pregunta qué ve un cliente.',
+      // In Caro's terms (D211, as D209); the technical side is Lucía's, in «Devs».
       options: [
         {
-          id: 'up',
-          text: 'Sí: `lumen-recos` está `Up`',
-          reply: [caro('No sé qué es eso 😅 ¿Pero se ven?')],
+          id: 'running',
+          text: 'Sí: el servicio de recomendaciones está andando',
+          reply: [
+            caro('¿Y eso quiere decir que se ven? 😅'),
+            lucia('Que recos ande no dice que la tienda lo muestre. Entrá a un producto y fijate.'),
+          ],
         },
         {
           id: 'seen',
@@ -1230,9 +1599,14 @@ const challenge: LumenMission = {
           reply: [caro('¡Les aviso! 🙌')],
         },
         {
-          id: 'resolves',
-          text: 'Sí: la API ya resuelve `recos`',
-          reply: [caro('🤔 ¿Eso es que sí?')],
+          id: 'reaches',
+          text: 'Sí: la tienda ya encuentra al sistema de recomendaciones',
+          reply: [
+            caro('🤔 ¿Eso es que sí?'),
+            lucia(
+              'Que la API llegue a recos es la mitad. Caro pregunta si un cliente las ve: entrá a un producto.',
+            ),
+          ],
         },
       ],
     },
@@ -1243,15 +1617,17 @@ const challenge: LumenMission = {
           'Una duda antes de volver a probar: si levanto mi compose de prueba ahora, con `name: lumen-dev` y `API_URL: http://api:3000`, ¿le habla a la API de prod?',
         ),
       ],
+      // Once the stray is gone, by either route; options at once (D211: no gate).
       askWhen: (ctx) => straysOf(ctx.world).length === 0,
-      gate: sawProjectOrNetwork,
-      disabledText:
-        'Vas a poder responder cuando hayas mirado de qué proyecto y de qué red era ese contenedor.',
       options: [
         {
           id: 'everywhere',
           text: 'Sí: `api` es un nombre de servicio, y Docker lo resuelve en todo el server',
-          reply: [lucia('Solo adentro de cada red. Tu recos va a estar en otra.')],
+          reply: [
+            lucia(
+              'No: `api` sí es un nombre de servicio, pero Docker lo resuelve solo adentro de su red. La nuestra ahora es `lumen`, la que nombramos en el `compose.yaml`; tu recos va a estar en la de tu proyecto, `lumen-dev_default`, y desde ahí `api` no existe.',
+            ),
+          ],
         },
         {
           id: 'own-network',
@@ -1259,35 +1635,66 @@ const challenge: LumenMission = {
           correct: true,
           reply: [
             nico(
-              'Ah, claro: mi `api` ni siquiera está levantada 😅 Mejor así, que pruebe contra lo mío.',
+              'Ah, claro: en mi proyecto no hay ninguna `api` 😅 Mejor así: si quiero una, la levanto en el mío.',
+            ),
+            lucia(
+              'Eso. Tu archivo no nombra ninguna red, así que Compose le crea la de siempre, `<proyecto>_default`. A la nuestra entraría solo si tu archivo también declarara una red llamada `lumen`: un nombre de red fijo lo comparte cualquier proyecto que lo use.',
             ),
           ],
         },
         {
           id: 'joins',
-          text: 'Sí: la red `lumen_default` ya existe y se engancha a esa',
-          reply: [lucia('Se engancha a la de su proyecto. Con `lumen-dev`, la suya es otra.')],
+          text: 'Sí: la red `lumen` ya existe y se engancha a esa',
+          reply: [
+            lucia(
+              'No: que una red exista no hace que nadie se enganche. Con `name: lumen-dev`, Compose crea la red de ese proyecto, `lumen-dev_default`, y los servicios que declara solo se ven desde ahí. Tu recos entraría a `lumen` solo si tu archivo declarara una red con ese nombre.',
+            ),
+          ],
         },
         {
           id: 'one-project',
           text: 'No: Compose no deja levantar dos proyectos en el mismo server',
-          reply: [lucia('Deja, y tranquilo: cada uno con su red y sus contenedores.')],
+          reply: [
+            lucia(
+              'Es cierto que no le habla, pero no por eso: Compose te deja levantar todos los proyectos que quieras en un server, cada uno con su nombre, sus contenedores y su red. Lo que los separa es justamente eso, que cada uno está en su red.',
+            ),
+          ],
         },
       ],
     },
   ],
-  complete: (ctx) =>
-    straysOf(ctx.world).length === 0 &&
-    recosInProd(ctx.world) &&
-    v21Healthy(ctx.world) &&
-    sawRecommendations(ctx),
+  complete: challengeState,
   hints: [
-    'Tres cosas: que no quede nada de la carpeta de Nico enchufado a prod, deployar con `up -d` desde `/srv/lumen`, y mirar la tienda como la mira un cliente.',
-    'El contenedor de Nico se puede sacar por su nombre, o dejar que el deploy lo reemplace: es del mismo proyecto y del mismo servicio. El deploy es el de siempre, desde `/srv/lumen`.',
-    '`docker rm -f lumen-recos-1` (o directamente el deploy), después `docker compose up -d --wait api worker` desde `/srv/lumen`, y entrá a un producto en el Browser. Para Nico: `docker inspect` de su contenedor muestra su proyecto; con `name: lumen-dev`, su red es `lumen-dev_default`.',
+    'Cuatro cosas: que no quede nada de la carpeta de Nico, deployar desde `/srv/lumen` de forma que **todo** prod pase a la red `lumen`, borrar la red vieja, y mirar la tienda como la mira un cliente.',
+    'El contenedor de Nico se puede sacar por su nombre, o dejar que el deploy lo reemplace: es del mismo proyecto y del mismo servicio. El deploy de siempre nombra solo `api` y `worker`, y Compose recrea esos y lo que necesitan: la web no entra. Esta vez, sin nombres. Y fijate con `docker ps -a` y `docker network inspect lumen_default` si quedó alguno parado en la red vieja: a esos Compose no los pasa solo.',
+    '`docker rm -f lumen-recos-1` (o directamente el deploy), después `docker compose up -d` desde `/srv/lumen`, y `docker compose up -d --force-recreate migrations` para el que estaba parado. Cuando ninguno quede en la red vieja, `docker network rm lumen_default`. Y entrá a un producto en el Browser. Para Nico: con `name: lumen-dev`, su red es `lumen-dev_default`, y la nuestra, `lumen`.',
   ],
-  reactions: [renamedDown],
-  closing: [lucia('Ahora sí 👌 v2.1 con recomendaciones, y cada proyecto en lo suyo.')],
+  reactions: [
+    renamedDown,
+    splitHeld,
+    splitSeen,
+    notMovedHeld,
+    notMovedRemoved,
+    startAfterRemoval,
+    noRecreate,
+    waitedForMigrations,
+    networkInUseChallenge,
+    nicoTest,
+    nicoCleansUp,
+  ],
+  // From the trigger on Lucía is back and stops guarded commands (D211; guard 2 stays Nico's).
+  guards: LUCIA_GUARDS,
+  closing: (ctx) => [
+    lucia('Ahora sí 👌 v2.1 con recomendaciones, prod en su red, y cada proyecto en lo suyo.'),
+    // Whoever avoided the trap still hears why (D211).
+    ...(splitSaid(ctx)
+      ? []
+      : [
+          lucia(
+            'Y bien que fue sin nombres: el deploy de siempre pasa solo `api`, `worker` y lo que necesitan; la web se habría quedado en `lumen_default`, sin ver a la API.',
+          ),
+        ]),
+  ],
 };
 
 // --- Act close: the Wiki's rule 3 (W12) -----------------------------------------------------------
@@ -1318,10 +1725,10 @@ const wikiClose: LumenMission = {
         },
         {
           id: 'network',
-          text: 'Borrar `lumen_default` y que Compose la cree de nuevo',
+          text: 'Con la red con nombre fijo ya alcanza',
           reply: [
             lucia(
-              'La red no tiene la culpa: el próximo `up` de otra carpeta `lumen` se engancha de nuevo.',
+              'Ayuda, pero no alcanza: sin `name:`, otra carpeta `lumen` sigue siendo nuestro proyecto, y para ella nuestros contenedores son sus «huérfanos».',
             ),
           ],
         },
@@ -1345,6 +1752,7 @@ const wikiClose: LumenMission = {
     },
   ],
   hints: [],
+  guards: LUCIA_GUARDS,
   closing: [],
 };
 
@@ -1421,5 +1829,5 @@ export const act7: Act<DockerWorld, LumenEvent> = {
     inTeam(lucia('Buen trabajo hoy. Y Nico invita las medialunas 🥐')),
     inTeam(nico('Merecido 😅')),
   ],
-  estimatedMinutes: 23,
+  estimatedMinutes: 25,
 };

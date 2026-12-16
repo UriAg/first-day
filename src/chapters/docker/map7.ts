@@ -15,7 +15,12 @@
  * - The orphan cylinder: an anonymous volume no container mounts, on `docker volume ls`.
  *
  * The network itself is the `red lumen_default` frame around the boxes attached to it (Act 1's),
- * which the stray joins: its members are the "plugs".
+ * which the stray joins: its members are the "plugs". The challenge's second band (D211) is the
+ * same frame for the network `lumen`, drawn by `map.ts` for every network of the world: a
+ * recreated box leaves the old frame for the new one, a box left on `lumen_default` (running or
+ * exited, by its configuration) keeps the old frame, and the old frame goes with `docker network
+ * rm`. Not drawn (the Map's contract has no tone for a frame nor a per-member plug): the dashed,
+ * unlit plug of an exited box and the old band dimming when nothing runs on it.
  */
 import type { DockerWorld } from '../../simulators/docker';
 import { readFile } from './world/effects';

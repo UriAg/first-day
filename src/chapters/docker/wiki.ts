@@ -125,7 +125,7 @@ export const WIKI_EDITS: Record<string, WikiEditDef> = {
   // "Dónde corre", a new bullet after the path (W2's line, or the original TODO).
   'wiki.w12-project': {
     anchor: '- Ruta del proyecto en el servidor:',
-    line: '- Proyecto de Compose: `lumen`, fijado con `name: lumen` en el `compose.yaml`. Todo `compose.yaml` del server lleva su propio `name:` (el de prueba del repo es `lumen-dev`).',
+    line: '- Proyecto de Compose: `lumen`, fijado con `name: lumen` en el `compose.yaml`, y su red se llama `lumen` (`networks: default: name: lumen`). Todo `compose.yaml` del server lleva su propio `name:` (el de prueba del repo es `lumen-dev`), y ninguno más declara la red `lumen`.',
     mode: 'after',
   },
   // "Cómo está armado", a new row after `worker` (the diagram is not changed).

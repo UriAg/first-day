@@ -29,6 +29,7 @@ import {
   MIGRATIONS_RETRY_EVERY,
   MIGRATIONS_TRIES,
   apiStartLogs,
+  giveUpLine,
   migrationLogs,
   nginxStartLogs,
   redisStartLogs,
@@ -780,10 +781,23 @@ function dbReadyAt(ctx: AppContext): number | undefined {
 /**
  * The migrations job: it connects to `db`; while MySQL is not ready (a database initializing, as
  * on staging after a `down -v`) it says so every 2 s, up to 30 times (section 9), and then runs.
+ * If no container answers to `db` on its network, all 30 tries fail and it exits 1 (D211).
  */
 const migrations: AppBehavior = {
   onStart(ctx) {
     const now = ctx.world.now;
+    if (!resolves(ctx, 'db')) {
+      // No `db` on its network (started on a network the database left, D211): every try fails,
+      // and after the last one it gives up.
+      for (let n = 1; n <= MIGRATIONS_TRIES; n++) {
+        const t = now + 410 + (n - 1) * MIGRATIONS_RETRY_EVERY;
+        ctx.log(waitingLine(t, n).text, 'stdout', t);
+      }
+      const end = now + 410 + MIGRATIONS_TRIES * MIGRATIONS_RETRY_EVERY;
+      const line = giveUpLine(end);
+      ctx.log(line.text, line.stream, end);
+      return { exit: { after: end - now + 40, code: 1 } };
+    }
     const ready = dbReadyAt(ctx);
     let start = now;
     if (ready !== undefined && ready > now + 410) {

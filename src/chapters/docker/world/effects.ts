@@ -55,7 +55,7 @@ export const WORLD_EFFECTS: Record<string, FileEdit> = {
   'env.api-tag-d2f6b18': { path: ENV_PATH, edit: (c) => setVar(c, 'API_TAG', 'd2f6b18') },
   /** Act 7: the challenge's tag (M7.1's rollback reuses `env.api-tag-d2f6b18`). */
   'env.api-tag-7b3e5a0': { path: ENV_PATH, edit: (c) => setVar(c, 'API_TAG', '7b3e5a0') },
-  /** M7.3: Lucía's `name: lumen` as the file's first line (section 10). */
+  /** M7.3: Lucía's `name: lumen` as the file's first line and the network's name at its end. */
   'compose.name-lumen': { path: COMPOSE_PATH, edit: nameLumen },
   /** The challenge's trigger: recos in prod's `compose.yaml`, and `RECOS_URL` by its name. */
   'compose.recos-service': { path: COMPOSE_PATH, edit: (c) => addRecosService(nameLumen(c)) },
@@ -153,9 +153,17 @@ function addLogging(content: string): string {
   return next;
 }
 
-/** `name: lumen` and a blank line on top (once). */
+/** M7.3's network block (D211): the project's default network gets the fixed name `lumen`. */
+export const NETWORK_BLOCK = 'networks:\n  default:\n    name: lumen\n';
+
+/**
+ * M7.3 (D211): `name: lumen` and a blank line on top, and at the file's end the top-level block
+ * that names the default network (once each).
+ */
 function nameLumen(content: string): string {
-  return content.startsWith('name: lumen\n') ? content : `name: lumen\n\n${content}`;
+  let next = content.startsWith('name: lumen\n') ? content : `name: lumen\n\n${content}`;
+  if (!/^networks:$/m.test(next)) next = `${next.replace(/\n*$/, '\n')}\n${NETWORK_BLOCK}`;
+  return next;
 }
 
 /** Lucía's recos service (section 10, the challenge's `compose.yaml`), after the last service. */
@@ -214,8 +222,25 @@ export const PUSH_RENAME = 'git.push-5f0d9e3';
 /** Act 9's challenge: Nico pushes `f2d7a60` (the bounded cache), dated 2 minutes before. */
 export const PUSH_BOUNDED = 'git.push-f2d7a60';
 
+/**
+ * Act 7's challenge closing (D211): Nico takes his own test down if it is still up, so the act
+ * ends the same way: `lumen-dev`'s containers and its network `lumen-dev_default` go.
+ */
+export const REMOVE_LUMEN_DEV = 'docker.remove-lumen-dev';
+
+function removeLumenDev(world: DockerWorld): DockerWorld {
+  const gone = (labels: Record<string, string>) =>
+    labels['com.docker.compose.project'] === 'lumen-dev';
+  return {
+    ...world,
+    containers: world.containers.filter((c) => !gone(c.config.labels)),
+    networks: world.networks.filter((n) => n.name !== 'lumen-dev_default'),
+  };
+}
+
 /** Applies a world effect to the Docker world (Nico's pushes); others leave it unchanged. */
 export function applyWorldEffect(world: DockerWorld, effect: string): DockerWorld {
+  if (effect === REMOVE_LUMEN_DEV) return removeLumenDev(world);
   const dated =
     effect === PUSH_RENAME
       ? renameCommit

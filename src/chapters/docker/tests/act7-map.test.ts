@@ -76,6 +76,28 @@ volumes:
     expect(map(play).edges.some((e) => e.id.startsWith('dns:'))).toBe(false);
   });
 
+  it('D211: a second band for `lumen`; the old one keeps who is left, and goes with rm', () => {
+    let play = playAll(reach7('M7.challenge'), [
+      'docker rm -f lumen-recos-1',
+      'docker compose up -d',
+      { wait: 65_000 },
+      'docker network ls',
+    ]);
+    const frame = (id: string) => map(play).frames.find((f) => f.id === id);
+    expect(frame('network:lumen')?.label).toBe('red lumen');
+    expect(frame('network:lumen')?.nodes).toEqual(
+      expect.arrayContaining(['lumen-db', 'lumen-api', 'lumen-web', 'lumen-recos']),
+    );
+    expect(frame('network:lumen_default')?.nodes).toEqual(['lumen-migrations']);
+    play = playAll(play, [
+      'docker compose up -d --force-recreate migrations',
+      { wait: 5_000 },
+      'docker network rm lumen_default',
+    ]);
+    expect(frame('network:lumen_default')).toBeUndefined();
+    expect(frame('network:lumen')?.nodes).toContain('lumen-migrations');
+  });
+
   it("the orphan cylinder: redis's old volume, on `docker volume ls`", () => {
     let play = playAll(startAct7(), ['ssh prod-01']);
     const orphan = () => map(play).nodes.find((n) => n.label === 'anónimo · sin contenedor');

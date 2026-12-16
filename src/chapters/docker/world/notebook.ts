@@ -9,7 +9,7 @@ import type { SshServer } from '../../../simulators/ssh';
 
 export const NOTEBOOK_HOST = 'lumen-nb';
 
-const sshConfig = `# Configurado por Sistemas para el equipo Plataforma.
+const sshConfig = `# Configurado por Infra para el equipo Plataforma.
 Host prod-01
     HostName prod-01.lumen.example
     User dev
