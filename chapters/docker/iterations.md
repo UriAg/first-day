@@ -796,5 +796,9 @@ D223 in the script (section 10, end of Act 7). It replaces D222 entirely (the fi
 ### Pending
 
 - C7-19 captures (see the capture plan).
-- The simulator: per-container `NetworkMode` and per-endpoint aliases, the four rename rules of section 7 (races fixed to the quoted captures), the state reactions A–D and "created, not started".
+- The simulator: per-container `NetworkMode` and per-endpoint aliases, the four rename rules of section 7 (races fixed to the quoted captures), the state reactions A–D, "created, not started" and "temporary name".
 - A playtest of M7.4 with someone new, on both paths (E4).
+
+### Round 3
+
+- A plain `up` straight after the half-recreated state, captured (act7-net-61…65, a second run where the temporary name fell on `db`; the world's `api` adapted by symmetry). The state table, state D's section, section 7 rule 2 and the technical note now describe it: the old container removed, the temporary-named one `Created`, the next `up` runs the API **under its temporary name**. Decision: _prod on its network_ requires the usual `container_name`s (the runbook, the Map and Acts 8–9 use them), with a new "temporary name" reaction (a doubt pointing to recreation). C7-19 swaps that item for the uncaptured `web` recreate in that path.
