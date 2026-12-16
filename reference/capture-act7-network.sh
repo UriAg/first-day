@@ -1,0 +1,162 @@
+#!/bin/sh
+# Act 7, M7.4 captures (chapters/docker/script.md, D211/D219, C7-17/C7-18): moving a running
+# project to a named default network with Compose v5.8.1 (progress lines, the old network left in
+# place while a stray is attached, the warning of later `up`s, a partial move, --force-recreate,
+# nginx's error-log line when `api` is on another network).
+# Runs with the host's Compose v5.8.1 CLI against an isolated Docker-in-Docker daemon, so nothing
+# touches the host's Docker:
+#   docker run -d --privileged --name pd-net581 -p 127.0.0.1:23750:2375 -e DOCKER_TLS_CERTDIR= docker:29-dind
+#   DOCKER_HOST= docker save alpine:3.20 nginx:1.27-alpine | DOCKER_HOST=tcp://127.0.0.1:23750 docker load
+#   DOCKER_HOST=tcp://127.0.0.1:23750 sh capture-act7-network.sh <work-dir>
+# The work dir's path is replaced by /srv in the outputs (the repo is public).
+set -u
+W=$1
+OUT=$(cd "$(dirname "$0")" && pwd)/outputs
+n=0
+cap() { # cap <name> <command>
+  n=$((n + 1))
+  f=$(printf '%s/act7-net-%02d-%s.txt' "$OUT" "$n" "$1")
+  { echo "\$ $2"; sh -c "$2" 2>&1; echo "[exit $?]"; } | sed -e "s#$W#/srv#g" -e 's#[A-Z]:\\[^ :]*#<path>#g' >"$f"
+  echo "captured $f"
+}
+
+reset() { # a clean daemon and the two `lumen` folders, prod up without a name
+  docker rm -f $(docker ps -aq) >/dev/null 2>&1
+  docker network prune -f >/dev/null 2>&1
+  rm -rf "$W/lumen" "$W/build"
+  mkdir -p "$W/lumen" "$W/build/lumen"
+  cat >"$W/lumen/compose.yaml" <<'EOF'
+services:
+  web:
+    image: nginx:1.27-alpine
+    container_name: lumen-web
+    # The config inline: a bind mount from a Windows CLI to a Linux daemon fails.
+    command:
+      - sh
+      - -c
+      - |
+        printf 'server {\n listen 80;\n resolver 127.0.0.11 valid=10s;\n location /api/ { set $$api api; proxy_pass http://$$api:3000; }\n location / { return 200 "store\\n"; }\n}\n' >/etc/nginx/conf.d/default.conf
+        exec nginx -g 'daemon off;'
+    depends_on: [api]
+  api:
+    image: alpine:3.20
+    container_name: lumen-api
+    command: sleep 36000
+    depends_on: [db, redis]
+  worker:
+    image: alpine:3.20
+    container_name: lumen-worker
+    command: sleep 36000
+    depends_on: [db, redis]
+  migrations:
+    image: alpine:3.20
+    container_name: lumen-migrations
+    command: "true"
+    depends_on: [db]
+  db:
+    image: alpine:3.20
+    container_name: lumen-db
+    command: sleep 36000
+  redis:
+    image: alpine:3.20
+    container_name: lumen-redis
+    command: sleep 36000
+EOF
+  cat >"$W/build/lumen/compose.yaml" <<'EOF'
+services:
+  recos:
+    image: alpine:3.20
+    command: sleep 36000
+EOF
+  (cd "$W/lumen" && docker compose up -d >/dev/null 2>&1)
+  (cd "$W/build/lumen" && docker compose up -d >/dev/null 2>&1)
+  sleep 2
+}
+
+name_it() { # Lucía's edit: name: lumen and the named default network
+  cat >"$W/lumen/compose.yaml.new" <<'EOF'
+name: lumen
+EOF
+  cat "$W/lumen/compose.yaml" >>"$W/lumen/compose.yaml.new"
+  cat >>"$W/lumen/compose.yaml.new" <<'EOF'
+
+networks:
+  default:
+    name: lumen
+EOF
+  mv "$W/lumen/compose.yaml.new" "$W/lumen/compose.yaml"
+}
+
+# 1. The expected path: the stray still attached
+reset
+name_it
+cd "$W/lumen"
+cap ps-a-before 'docker ps -a --format "{{.Names}} {{.Status}}"'
+cap up-move-stray-attached 'docker compose up -d'
+cap network-ls-after-move 'docker network ls'
+cap ps-a-after-move 'docker ps -a --format "{{.Names}} {{.Status}}"'
+cap inspect-api-networks 'docker inspect lumen-api --format "{{range \$k, \$v := .NetworkSettings.Networks}}{{\$k}} {{\$v.Aliases}}{{println}}{{end}}"'
+cap inspect-migrations-networks 'docker inspect lumen-migrations --format "{{range \$k, \$v := .NetworkSettings.Networks}}{{\$k}} {{\$v.Aliases}}{{println}}{{end}}"'
+cap getent-from-web 'docker exec lumen-web getent hosts api'
+cap up-again-old-network-left 'docker compose up -d'
+cap network-rm-stray-attached 'docker network rm lumen_default'
+cap rm-stray 'docker rm -f lumen-recos-1'
+cap network-rm-old 'docker network rm lumen_default'
+cap up-after-old-removed 'docker compose up -d'
+cap network-rm-not-found 'docker network rm lumen_default'
+
+# 2. The stray removed first
+reset
+docker rm -f lumen-recos-1 >/dev/null
+name_it
+cd "$W/lumen"
+cap up-move-clean 'docker compose up -d'
+
+# 3. A partial move (named services), then the plain up that fixes it
+reset
+docker rm -f lumen-recos-1 >/dev/null
+name_it
+cd "$W/lumen"
+cap up-move-partial 'docker compose up -d api worker'
+cap network-ls-partial 'docker network ls'
+docker exec lumen-web wget -qO- http://localhost/api/ >/dev/null 2>&1
+sleep 1
+cap web-wget-api 'docker exec lumen-web wget -qO- http://localhost/api/products'
+cap web-logs-502 'docker logs lumen-web 2>&1 | tail -3'
+cap up-after-partial 'docker compose up -d'
+
+# 4. --force-recreate
+reset
+docker rm -f lumen-recos-1 >/dev/null
+name_it
+cd "$W/lumen"
+cap up-move-force-recreate 'docker compose up -d --force-recreate'
+
+# 5. --no-recreate
+reset
+docker rm -f lumen-recos-1 >/dev/null
+name_it
+cd "$W/lumen"
+cap up-move-no-recreate 'docker compose up -d --no-recreate'
+
+# 6. --force-recreate with the stray still attached
+reset
+name_it
+cd "$W/lumen"
+cap up-move-force-recreate-stray 'docker compose up -d --force-recreate'
+cap ps-a-after-force-recreate-stray 'docker ps -a --format "{{.Names}} {{.Status}}"'
+
+# 7. The clean move's aftermath: what a second plain up does, and what recovers it
+reset
+docker rm -f lumen-recos-1 >/dev/null
+name_it
+cd "$W/lumen"
+docker compose up -d >/dev/null 2>&1
+cap ps-a-after-clean-move 'docker ps -a --format "{{.Names}} {{.Status}}"'
+cap inspect-db-network-mode 'docker inspect lumen-db --format "{{.HostConfig.NetworkMode}} / {{range \$k, \$v := .NetworkSettings.Networks}}{{\$k}} {{\$v.Aliases}}{{end}}"'
+cap up-again-after-clean-move 'docker compose up -d'
+cap up-force-recreate-recovers 'docker compose up -d --force-recreate'
+
+cd /
+docker rm -f $(docker ps -aq) >/dev/null 2>&1
+docker network prune -f >/dev/null 2>&1

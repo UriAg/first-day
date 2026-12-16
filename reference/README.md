@@ -90,3 +90,28 @@ worker gets `--memory-swap 256m` (equal to its limit) and dies about 8 s after e
 - `act4-43`: plain `up -d --wait` while it recreates: `container lumen-migrations exited (0)` about
   5 s in, exit 1, with `lumen-api` still `health: starting` (the deploy is done).
 - `act4-37`: the path in the error was the capture machine's folder; it was replaced with `/srv/lumen/nope.env`.
+
+## Act 7: the named default network on Compose v5.8.1
+
+`capture-act7-network.sh` writes `outputs/act7-net-*.txt`. It runs the host's Compose v5.8.1 CLI
+against an isolated Docker-in-Docker daemon (Engine 29.10.1); the header says how. What it shows,
+against the v5.8.1 source that M7.4 was modelled on (D219):
+
+- The rename plan runs as the source says: every container of the project stops (exited ones
+  too), `lumen` is created, the containers are reconnected without their aliases (`[]`, upstream
+  issue #14584), and `lumen_default` is removed.
+- The best-effort removal never applies with Engine 29.10: its "has active endpoints" error is not
+  a conflict, so with a stray attached the removal fails, `up` exits 1 and **all of prod stays
+  stopped** (`act7-net-02`, `-04`). The "left in place" warning is never printed.
+- Without a stray, the removal works, but the containers keep `HostConfig.NetworkMode:
+  lumen_default`, so the first start fails with `could not find a network matching network mode
+  lumen_default` and `up` exits 1, again with everything stopped (`act7-net-14`, `-21`, `-26`).
+  `--no-recreate` is the same.
+- `up -d --force-recreate` without a stray moves everything and exits 0 (`act7-net-20`); it also
+  recovers a broken move (`act7-net-27`). With the stray attached it fails halfway and leaves a
+  renamed `<id>_lumen-db` behind (`act7-net-22`, `-23`).
+- A partial `up -d api worker` stops the plan, fails on the removal (web is still attached) and
+  exits 1; the next plain `up` warns, recreates `web` and `migrations` and starts everything
+  (`act7-net-15`, `-19`).
+- nginx's error-log line for an unresolvable `api` was not captured (the inline config did not
+  load; `act7-net-17`, `-18`).
