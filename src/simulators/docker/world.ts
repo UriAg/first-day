@@ -65,9 +65,14 @@ export function resolveHost(
         c.config.networks.some((n) => mine.has(n.name)),
     );
   }
-  // The default bridge network has no DNS: only user-defined networks resolve names.
+  // The default bridge network has no DNS: only user-defined networks resolve names. Nor does a
+  // network the asking container was moved onto without its names (Compose 5.8.1's move): from
+  // there nothing resolves, even names that exist (reference/outputs/act7-net-30, -78).
   const shared = new Set(
-    from.config.networks.map((n) => n.name).filter((n) => !['bridge', 'host', 'none'].includes(n)),
+    from.config.networks
+      .filter((n) => n.dnsNames?.length !== 0)
+      .map((n) => n.name)
+      .filter((n) => !['bridge', 'host', 'none'].includes(n)),
   );
   return world.containers.find(
     (c) =>

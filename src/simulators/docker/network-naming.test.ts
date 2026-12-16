@@ -600,9 +600,10 @@ describe('--force-recreate as the first up', () => {
       );
       expect(must(next.machine, temporary).state.status).toBe('running');
       const ready = later(next.machine, 2000);
-      expect(lookupName(ready.world, must(ready, 'lumen-web'), 'api').kind).toBe('found');
+      // The old web was moved without its names: from it nothing resolves (act7-net-78).
+      expect(lookupName(ready.world, must(ready, 'lumen-web'), 'api').kind).toBe('missing');
 
-      // Only a --force-recreate gives it its name back (act7-net-82 to -84).
+      // A --force-recreate gives it its name back (act7-net-82 to -84).
       const force = plain(ready, 'docker compose up -d --force-recreate');
       expect(force.exitCode).toBe(0);
       expect(text(force)).toContain(` Container ${temporary} Recreate \n`);
