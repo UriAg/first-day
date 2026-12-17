@@ -2028,7 +2028,7 @@ const challenge: LumenMission = {
           text: 'A cualquiera: se reconstruyen en un minuto',
           reply: [
             lucia(
-              'Las nuevas, casi. Pero la `4f2a91c` no usaba el lockfile: reconstruida hoy traería la 2.4.0 de `dbpool-lite`, la que nos rompió todo el jueves pasado. Y en un incidente, el minuto pesa.',
+              'Las nuevas, casi. Pero la `4f2a91c` no usaba el lockfile: la imagen guardada tiene el `dbpool-lite` que andaba, y reconstruida hoy traería la 2.4.0, la que nos rompió todo el jueves. Por eso se guarda ya construida.',
             ),
           ],
         },
