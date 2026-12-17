@@ -893,11 +893,31 @@ export type SimEvent =
    * A `du` or `ls -l` line showed the size of a container's log (its file or its folder in
    * `/var/lib/docker/containers`).
    */
-  | { type: 'disk.log-measured'; id: string; name: string; bytes: number }
+  | {
+      type: 'disk.log-measured';
+      id: string;
+      name: string;
+      bytes: number;
+      /** What the line on screen was of: the container's folder or its `-json.log` file. */
+      seen: 'folder' | 'log';
+    }
   /** Someone removed (`rm`) or emptied (`truncate`) a container's log file by hand. */
   | { type: 'log.removed' | 'log.truncated'; id: string; name: string }
   /** Images left the server (`rmi`, a prune): their IDs and the references they had. */
   | { type: 'image.removed'; id: string; tags: string[] }
+  /**
+   * `docker rmi` refused to remove an image: a container uses it (`container`: its name), or it
+   * has more than one tag and was named by ID (`tags`). `ref` as typed; `tags` the image's.
+   */
+  | {
+      type: 'image.remove-refused';
+      ref: string;
+      id: string;
+      tags: string[];
+      reason: 'container' | 'tags';
+      container?: string;
+      forced: boolean;
+    }
   /** `docker builder prune` (or `system prune`) removed build cache. */
   | { type: 'build-cache.pruned'; all: boolean; records: number; bytes: number }
   /** MySQL found the disk full and waits (`started`), or a retry found space (`resumed`). */

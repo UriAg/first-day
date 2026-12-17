@@ -6,6 +6,7 @@ import {
   lookup,
   modeBits,
   mtimeOf,
+  normalizePath,
   ownerOf,
   sizeOf,
   type FsError,
@@ -250,7 +251,7 @@ export const ls: Builtin = (args, ctx, io) => {
   const operands = p.operands.length > 0 ? p.operands : ['.'];
 
   let exitCode = 0;
-  const files: Entry[] = [];
+  const files: (Entry & { path: string })[] = [];
   const dirs: (Entry & { path: string })[] = [];
   for (const operand of operands) {
     const found = lookup(state.fs, state.cwd, operand, state.user);
@@ -262,13 +263,28 @@ export const ls: Builtin = (args, ctx, io) => {
     if (found.node.kind === 'dir' && !opts.directory) {
       dirs.push({ name: operand, path: found.path, node: found.node });
     } else {
-      files.push({ name: operand, node: found.node });
+      files.push({ name: operand, path: found.path, node: found.node });
     }
   }
 
+  // A `-l` line of a file names what it measured by its absolute path too (see `MeasuredLine`).
+  // A folder's line is not a measure: its size is the folder's own block, not what it holds.
+  const out = (entries: (Entry & { path: string })[]) => {
+    const text = formatEntries(entries, opts, fmt);
+    io.out(text);
+    if (!opts.long) return;
+    text
+      .split('\n')
+      .slice(0, entries.length)
+      .forEach((line, i) => {
+        const entry = entries[i];
+        if (entry && entry.node.kind !== 'dir') ctx.measured?.push({ path: entry.path, line });
+      });
+  };
+
   let printed = false;
   if (files.length > 0) {
-    io.out(formatEntries(sortEntries(files, opts), opts, fmt));
+    out(sortEntries(files, opts));
     printed = true;
   }
 
@@ -283,12 +299,15 @@ export const ls: Builtin = (args, ctx, io) => {
       io.out(`${printed ? '\n' : ''}${dir.name}:\n`);
     }
     printed = true;
-    const entries = sortEntries(dirEntries(state, dir.path, dir.node, opts), opts);
+    const entries = sortEntries(dirEntries(state, dir.path, dir.node, opts), opts).map((e) => ({
+      ...e,
+      path: normalizePath(e.name, dir.path),
+    }));
     if (opts.long) {
       const total = entries.reduce((sum, e) => sum + blocksOf(e.node), 0);
       io.out(`total ${opts.human && total > 0 ? humanSize(total * 1024) : total}\n`);
     }
-    io.out(formatEntries(entries, opts, fmt));
+    out(entries);
   }
   return { exitCode };
 };

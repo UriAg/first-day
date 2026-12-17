@@ -4,6 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { run, testShell } from './fixture';
+import { execute } from './shell';
 import { putNode } from './fs';
 import type { DirNode, ShellState } from './types';
 
@@ -146,6 +147,46 @@ describe('truncate', () => {
       "truncate: cannot open '/srv/lumen/compose.yaml' for writing: Permission denied\n",
     );
     expect(r.code).toBe(1);
+  });
+});
+
+describe('what du and ls -l measured', () => {
+  const root = { ...sudoer, user: 'root', cwd: '/var/lib' };
+  const measured = (line: string, state: ShellState = root) =>
+    (execute(line, state).measured ?? []).map((m) => [m.path, m.line]);
+
+  it('every du line names the absolute path it measured, however the operand was written', () => {
+    expect(measured('du -s logs/aaa/')).toEqual([['/var/lib/logs/aaa', '8807444\tlogs/aaa']]);
+    expect(measured('du -h -d 1 ./logs')).toEqual([
+      ['/var/lib/logs/aaa', '8.4G\t./logs/aaa'],
+      ['/var/lib/logs/bbb', '16K\t./logs/bbb'],
+      ['/var/lib/logs', '8.4G\t./logs'],
+    ]);
+    expect(measured('du -sh .', { ...root, cwd: '/var/lib/logs/aaa' })).toEqual([
+      ['/var/lib/logs/aaa', '8.4G\t.'],
+    ]);
+  });
+
+  it('du -a lists the files too, each with its path', () => {
+    expect(measured('du -ah logs/bbb')).toEqual([
+      ['/var/lib/logs/bbb/bbb-json.log', '12K\tlogs/bbb/bbb-json.log'],
+      ['/var/lib/logs/bbb', '16K\tlogs/bbb'],
+    ]);
+  });
+
+  it('ls -l names each file it lists; a folder’s line is its own block, not a measure', () => {
+    expect(measured('ls -l logs/bbb').map(([path]) => path)).toEqual([
+      '/var/lib/logs/bbb/bbb-json.log',
+    ]);
+    expect(measured('ls -l logs')).toEqual([]);
+    expect(measured('ls logs/bbb')).toEqual([]);
+  });
+
+  it('through sudo and sh -c the lines are still noted', () => {
+    const user = { ...sudoer, cwd: '/var/lib' };
+    expect(measured("sudo sh -c 'du -s logs/bbb'", user)).toEqual([
+      ['/var/lib/logs/bbb', '16\tlogs/bbb'],
+    ]);
   });
 });
 

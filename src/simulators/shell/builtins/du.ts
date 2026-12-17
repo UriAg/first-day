@@ -116,10 +116,19 @@ export const du: Builtin = (args, ctx, io) => {
   let exitCode = 0;
   let grand = 0;
 
-  const visit = (node: FsNode, path: string, depth: number): number => {
+  // Every line names what it measured by its absolute path too (see `MeasuredLine`).
+  const print = (bytes: number, path: string, absolute: string) => {
+    const line = `${format(bytes)}\t${path}`;
+    io.out(`${line}\n`);
+    ctx.measured?.push({ path: absolute, line });
+  };
+  const child = (parent: string, name: string) =>
+    parent === '/' ? `/${name}` : `${parent}/${name}`;
+
+  const visit = (node: FsNode, path: string, absolute: string, depth: number): number => {
     if (node.kind === 'file') {
       const bytes = ownBytes(node);
-      if (all && depth <= maxDepth && depth > 0) io.out(`${format(bytes)}\t${path}\n`);
+      if (all && depth <= maxDepth && depth > 0) print(bytes, path, absolute);
       return bytes;
     }
     let total = ownBytes(node);
@@ -128,12 +137,12 @@ export const du: Builtin = (args, ctx, io) => {
       exitCode = 1;
     } else {
       for (const name of Object.keys(node.children).sort()) {
-        const child = (node as DirNode).children[name] as FsNode;
-        if (oneFs && child.kind === 'dir' && child.mount !== undefined) continue;
-        total += visit(child, path === '/' ? `/${name}` : `${path}/${name}`, depth + 1);
+        const below = (node as DirNode).children[name] as FsNode;
+        if (oneFs && below.kind === 'dir' && below.mount !== undefined) continue;
+        total += visit(below, child(path, name), child(absolute, name), depth + 1);
       }
     }
-    if (depth <= maxDepth) io.out(`${format(total)}\t${path}\n`);
+    if (depth <= maxDepth) print(total, path, absolute);
     return total;
   };
 
@@ -154,11 +163,11 @@ export const du: Builtin = (args, ctx, io) => {
     const shown = operand.length > 1 ? operand.replace(/\/+$/, '') || '/' : operand;
     if (found.node.kind === 'file') {
       const bytes = ownBytes(found.node);
-      io.out(`${format(bytes)}\t${operand}\n`);
+      print(bytes, operand, found.path);
       grand += bytes;
       continue;
     }
-    grand += visit(found.node, shown, 0);
+    grand += visit(found.node, shown, found.path, 0);
   }
   if (flag('c')) io.out(`${format(grand)}\ttotal\n`);
   return { exitCode };

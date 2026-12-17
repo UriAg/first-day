@@ -294,8 +294,14 @@ const RMI_SPEC: CommandSpec = {
 };
 
 /**
- * Removes images by reference or ID. A tag that other tags share is only untagged; the last tag
- * of an image that a container uses (in any state, even `Created`) is refused without `-f`.
+ * Removes images by reference or ID, as Engine 29's containerd image store does
+ * (daemon/containerd/image_delete.go):
+ * - By reference: a tag that other tags share is only untagged. The last tag of an image a
+ *   container uses (in any state, even `Created`) is refused without `-f`; with `-f` only the
+ *   tag goes and the image stays, untagged, for its containers.
+ * - By ID: a running container using it refuses even `-f` ("cannot be forced"); a stopped one,
+ *   or more than one tag, refuses without `-f`. Otherwise every tag goes and the image too.
+ * Each refusal is an `image.remove-refused` event.
  */
 export function rmiCommand(path = 'docker rmi'): DockerCommand {
   return (args, _env, out) => {
@@ -316,7 +322,31 @@ export function rmiCommand(path = 'docker rmi'): DockerCommand {
         continue;
       }
       const byTag = image.tags.includes(withTag(ref));
-      const users = world.containers.filter((c) => c.imageId === image.id);
+      // The daemon names whichever container its map gives first (Go map order: arbitrary); the
+      // simulator names a running one first, then by name, so the same world always says the same.
+      const users = world.containers
+        .filter((c) => c.imageId === image.id)
+        .sort(
+          (a, b) =>
+            Number(b.state.status === 'running') - Number(a.state.status === 'running') ||
+            (a.name < b.name ? -1 : a.name > b.name ? 1 : 0),
+        );
+      const refuse = (
+        message: string,
+        reason: 'container' | 'tags',
+        container?: (typeof users)[number],
+      ) => {
+        errors.push(`Error response from daemon: ${message}`);
+        out.events.push({
+          type: 'image.remove-refused',
+          ref,
+          id: image.id,
+          tags: image.tags,
+          reason,
+          ...(container ? { container: container.name } : {}),
+          forced: force,
+        });
+      };
       const untag = (tags: string[]) => {
         out.world = {
           ...out.world,
@@ -327,7 +357,13 @@ export function rmiCommand(path = 'docker rmi'): DockerCommand {
         for (const t of tags) out.out(`Untagged: ${t}\n`);
       };
       const remove = () => {
-        out.world = { ...out.world, images: out.world.images.filter((i) => i.id !== image.id) };
+        // A stopped container keeps the content it was created from (`-f` by ID).
+        const kept = users.length ? [{ ...image, tags: [] }] : [];
+        out.world = {
+          ...out.world,
+          images: out.world.images.filter((i) => i.id !== image.id),
+          ...(kept.length ? { retiredImages: [...(out.world.retiredImages ?? []), ...kept] } : {}),
+        };
         out.out(`Deleted: sha256:${image.id}\n`);
         out.events.push({ type: 'image.removed', id: image.id, tags: image.tags });
       };
@@ -337,32 +373,49 @@ export function rmiCommand(path = 'docker rmi'): DockerCommand {
           untag([tag]);
           continue;
         }
-        if (users.length && !force) {
-          errors.push(
-            `Error response from daemon: conflict: unable to delete ${tag} (must be forced) - container ${shortId(users[0]?.id ?? '')} is using its referenced image ${shortId(image.id)}`,
+        const user = users[0];
+        if (user && !force) {
+          refuse(
+            `conflict: unable to delete ${tag} (must be forced) - container ${shortId(user.id)} is using its referenced image ${shortId(image.id)}`,
+            'container',
+            user,
           );
           continue;
         }
         untag([tag]);
-        // With -f an image in use only loses its name (it stays as <none>).
-        if (!users.length) remove();
+        // With -f an image in use only loses its name and stays as <untagged> for its containers
+        // (softImageDelete). ⚠️ Not captured: from the v29.10.1 source.
+        if (!user) remove();
+        continue;
+      }
+      const running = users.find((c) => c.state.status === 'running');
+      const stopped = users.find((c) => c.state.status !== 'running');
+      // ⚠️ Not captured: the by-ID texts come from the v29.10.1 source (checkImageDeleteConflict).
+      if (running) {
+        refuse(
+          `conflict: unable to delete ${shortId(image.id)} (cannot be forced) - image is being used by running container ${shortId(running.id)}`,
+          'container',
+          running,
+        );
+        continue;
+      }
+      if (stopped && !force) {
+        refuse(
+          `conflict: unable to delete ${shortId(image.id)} (must be forced) - image is being used by stopped container ${shortId(stopped.id)}`,
+          'container',
+          stopped,
+        );
         continue;
       }
       if (image.tags.length > 1 && !force) {
-        errors.push(
-          `Error response from daemon: conflict: unable to delete ${shortId(image.id)} (must be forced) - image is referenced in multiple repositories`,
+        refuse(
+          `conflict: unable to delete ${shortId(image.id)} (must be forced) - image is referenced in multiple repositories`,
+          'tags',
         );
         continue;
       }
-      if (users.length) {
-        // TODO(reference): the texts for an image used by a container, removed by ID.
-        out.err(
-          simulatorMessage(
-            `borrar por ID una imagen que usa un contenedor todavía no está disponible: probá con ${image.tags[0] ?? 'su nombre'}`,
-          ),
-        );
-        return 1;
-      }
+      // TODO(reference): removing by ID, with -f, an image a stopped container uses (the
+      // container keeps its image ID; `docker ps -a` then shows it in IMAGE as the short ID).
       untag(image.tags);
       remove();
     }

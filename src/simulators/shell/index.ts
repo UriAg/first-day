@@ -10,6 +10,7 @@ export type {
   ExternalContext,
   FileNode,
   FsNode,
+  MeasuredLine,
   NodeMeta,
   OutputChunk,
   PendingInput,

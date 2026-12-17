@@ -2,7 +2,7 @@
  * Pieces shared by the builtins: interleaved output, execution context and GNU getopt-style
  * option parsing.
  */
-import type { ExternalCommand, OutputChunk, ShellState } from './types';
+import type { ExternalCommand, MeasuredLine, OutputChunk, ShellState } from './types';
 
 /** Collects stdout and stderr in the order they are written. */
 export class Io {
@@ -59,6 +59,8 @@ export interface CommandContext {
   noTerminal?: boolean;
   /** The answer typed to a question the command asked before (see `ExternalContext.answer`). */
   answer?: string;
+  /** Where `du` and `ls -l` note the sizes they print (see `MeasuredLine`). */
+  measured?: MeasuredLine[];
 }
 
 export interface CommandOutcome {

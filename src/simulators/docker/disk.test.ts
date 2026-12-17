@@ -132,6 +132,84 @@ describe('Docker’s folders are root’s', () => {
       id: byName(m, 'lumen-api').id,
       name: 'lumen-api',
       bytes: 3_600_000 + logFilesOf(byName(diskMachine(), 'lumen-api')).current.size,
+      seen: 'log',
+    });
+  });
+
+  describe('a log is measured however the path was written', () => {
+    const measured = (r: Result) =>
+      r.events.flatMap((e) =>
+        e.type === 'disk.log-measured' && e.name === 'lumen-api' ? [e.seen] : [],
+      );
+    const api = (m: Machine) => byName(m, 'lumen-api').id;
+
+    it('a du line for the API container’s folder is the folder measured, with any form of du', () => {
+      const m = diskMachine();
+      const id = api(m);
+      for (const line of [
+        'sudo du /var/lib/docker/',
+        'sudo du -h -d 1 /var/lib/docker/containers',
+        'sudo du -sh /var/lib/docker/containers/' + id,
+        `sudo du -sh /var/lib/docker/containers/${id}/`,
+        'sudo du -xh -d 2 /var/lib/docker',
+        "sudo sh -c 'du -h -d 1 /var/lib/docker/containers'",
+        'cd /var/lib && sudo du',
+        'cd /var/lib && sudo du -h -d 3 .',
+        // `dev` cannot cd into Docker's folders; a root shell can.
+        `sudo sh -c 'cd /var/lib/docker && du -s containers/${id}'`,
+        "sudo sh -c 'cd /var/lib/docker/containers && du -h -d 1'",
+        `sudo sh -c 'cd /var/lib/docker/containers/${id} && du -sh .'`,
+        `cd /tmp && sudo du -sh ../var/lib/docker/containers/${id}`,
+      ]) {
+        expect(measured(sh(m, line)), line).toEqual(['folder']);
+      }
+    });
+
+    it('du -a (GNU: files too) and ls -l show the log file itself', () => {
+      const m = diskMachine();
+      const id = api(m);
+      const all = sh(m, 'cd /var/lib && sudo du -ah docker/containers');
+      expect(text(all)).toContain(`\tdocker/containers/${id}/${id}-json.log\n`);
+      expect(text(all)).toContain(`\tdocker/containers/${id}\n`);
+      expect(measured(all)).toEqual(['log', 'folder']);
+      for (const line of [
+        `sudo du -h /var/lib/docker/containers/${id}/${id}-json.log`,
+        `sudo ls -lh /var/lib/docker/containers/${id}`,
+        `sudo ls -l /var/lib/docker/containers/${id}/${id}-json.log`,
+        `sudo sh -c 'cd /var/lib/docker/containers/${id} && ls -l'`,
+        `sudo sh -c 'cd /var/lib/docker/containers/${id} && du -a'`,
+      ]) {
+        expect(measured(sh(m, line)), line).toContain('log');
+      }
+    });
+
+    it('a du that does not print the folder’s own line has not measured it', () => {
+      const m = diskMachine();
+      for (const line of [
+        'sudo du -sh /var/lib/docker',
+        'sudo du -h -d 1 /var/lib/docker',
+        'sudo ls -l /var/lib/docker/containers',
+        'sudo du -h /var/lib/docker/containers > /tmp/du.txt',
+      ]) {
+        expect(measured(sh(m, line)), line).toEqual([]);
+      }
+    });
+
+    it('dev cannot cd into /var/lib/docker: it is root’s', () => {
+      const r = sh(diskMachine(), 'cd /var/lib/docker');
+      // TODO(reference): a login shell over ssh names itself `-bash` in its errors.
+      expect(text(r, 'stderr')).toMatch(/cd: \/var\/lib\/docker: Permission denied\n$/);
+      expect(r.exitCode).toBe(1);
+    });
+
+    it('docker ps prints the first 12 hex digits of the ID the folder is named after', () => {
+      const m = diskMachine();
+      const id = api(m);
+      expect(id).toMatch(/^[0-9a-f]{64}$/);
+      expect(text(sh(m, 'docker ps'))).toMatch(
+        new RegExp(`^${id.slice(0, 12)} .* lumen-api$`, 'm'),
+      );
+      expect(text(sh(m, 'sudo ls /var/lib/docker/containers'))).toContain(id);
     });
   });
 
@@ -279,7 +357,9 @@ describe('docker system df', () => {
     const r = sh(builtMachine(), 'docker system df');
     expect(text(r)).toBe(
       'TYPE            TOTAL     ACTIVE    SIZE      RECLAIMABLE\n' +
-        'Images          2         0         150.3MB   150.3MB (100%)\n' +
+        // Engine 29.10 counts as reclaimable what only unused images hold: these two share every
+        // layer, so only their own blobs (index, manifest, config) are counted.
+        'Images          2         0         150.3MB   15.95kB (0%)\n' +
         'Containers      0         0         0B        0B\n' +
         'Local Volumes   0         0         0B        0B\n' +
         'Build Cache     6         0         5.665MB   0B\n',
@@ -290,7 +370,19 @@ describe('docker system df', () => {
   it('running containers make their images active (nothing reclaimable)', () => {
     const out = text(sh(diskMachine(), 'docker system df'));
     expect(out).toContain('Images          4         4         400MB     0B (0%)\n');
-    expect(out).toContain('Containers      6         5         0B        0B\n');
+    // Each writable layer is at least its empty upper folder, one 4 KiB block (act8-01); the
+    // stopped one's is reclaimable.
+    expect(out).toContain('Containers      6         5         24.58kB   4.096kB (16%)\n');
+  });
+
+  it('the images row’s reclaimable is the unique bytes of the images no container uses', () => {
+    const m = builtMachine();
+    const unused = text(sh(m, 'docker system df -v'))
+      .split('\n')
+      .filter((l) => / 0$/.test(l) && /^(demo-api|<none>) /.test(l));
+    expect(unused).toHaveLength(2);
+    // Each row's SIZE is its SHARED SIZE plus its UNIQUE SIZE.
+    for (const row of unused) expect(row).toMatch(/ 150MB +150\.3MB +7\.976kB +0$/);
   });
 
   it('-v: images with shared and unique bytes, containers, volumes and cache records (act8-02)', () => {
@@ -299,7 +391,7 @@ describe('docker system df', () => {
       'Images space usage:\n\nREPOSITORY   TAG       IMAGE ID       CREATED                  SIZE      SHARED SIZE   UNIQUE SIZE   CONTAINERS\n',
     );
     expect(out).toMatch(
-      /\ndemo-api {5}a {9}[0-9a-f]{12} {3}Less than a second ago {3}150MB {5}150\.3MB {7}0B {12}0\n/,
+      /\ndemo-api {5}a {9}[0-9a-f]{12} {3}Less than a second ago {3}150MB {5}150\.3MB {7}7\.976kB {7}0\n/,
     );
     expect(out).toContain('\nBuild cache usage: 5.665MB\n\nCACHE ID       CACHE TYPE   SIZE ');
     expect(out).toMatch(/\n[0-9a-z]{12} {3}regular {6}5\.37MB {4}/);
@@ -355,13 +447,15 @@ describe('prunes', () => {
     expect([text(r), r.exitCode]).toEqual(['Total reclaimed space: 0B\n', 0]);
   });
 
-  it('image prune removes the untagged image; its layers stay with the tagged one', () => {
+  it('image prune removes the untagged image; its layers stay with the tagged one, so only its own blobs are reclaimed (act8-23)', () => {
     const m = builtMachine();
     const r = sh(m, 'docker image prune -f');
     // TODO(reference): act8-23 is hand-written for these lines.
     expect(text(r)).toMatch(
-      /^Deleted Images:\nuntagged: sha256:[0-9a-f]{64}\ndeleted: sha256:[0-9a-f]{64}\ndeleted: sha256:[0-9a-f]{64}\n\nTotal reclaimed space: 0B\n$/,
+      /^Deleted Images:\nuntagged: sha256:[0-9a-f]{64}\ndeleted: sha256:[0-9a-f]{64}\ndeleted: sha256:[0-9a-f]{64}\n\nTotal reclaimed space: 7\.976kB\n$/,
     );
+    // The disk gets them back in whole 4 KiB blocks.
+    expect(freeBytes(r.machine.world) - freeBytes(m.world)).toBe(8_192);
     expect(r.machine.world.images.map((i) => i.tags)).toEqual([['demo-api:a']]);
     expect(otherEvents(r)).toEqual([{ type: 'image.removed', id: expect.any(String), tags: [] }]);
   });
@@ -393,7 +487,7 @@ describe('prunes', () => {
     const r = sh(m, 'docker system prune -a -f');
     expect(text(r)).toMatch(/^Deleted Images:\nuntagged: /);
     expect(text(r)).toContain('\nDeleted build cache objects:\n');
-    expect(text(r)).toMatch(/\nTotal reclaimed space: 15\d\.\dMB\n$/);
+    expect(text(r)).toMatch(/\nTotal reclaimed space: 15\d(\.\d)?MB\n$/);
     expect(r.machine.world.images).toEqual([]);
     expect(r.machine.world.buildCache?.layers ?? []).toEqual([]);
     expect(freeBytes(r.machine.world) - freeBytes(m.world)).toBeGreaterThan(150_000_000);
@@ -403,7 +497,7 @@ describe('prunes', () => {
     const m = diskMachine();
     const r = sh(m, 'docker container prune -f');
     expect(text(r)).toBe(
-      `Deleted Containers:\n${byName(m, 'lumen-migrations').id}\n\nTotal reclaimed space: 0B\n`,
+      `Deleted Containers:\n${byName(m, 'lumen-migrations').id}\n\nTotal reclaimed space: 4.096kB\n`,
     );
     expect(r.machine.world.containers).toHaveLength(5);
   });
@@ -416,6 +510,107 @@ describe('prunes', () => {
       `Error response from daemon: conflict: unable to delete redis:7.2 (must be forced) - container ${redis.id.slice(0, 12)} is using its referenced image ${redis.imageId.slice(0, 12)}\n`,
     );
     expect(r.exitCode).toBe(1);
+    expect(otherEvents(r)).toEqual([
+      {
+        type: 'image.remove-refused',
+        ref: 'redis:7.2',
+        id: redis.imageId,
+        tags: ['redis:7.2'],
+        reason: 'container',
+        container: 'lumen-redis',
+        forced: false,
+      },
+    ]);
+    expect(r.machine.world.images).toEqual(m.world.images);
+  });
+});
+
+describe('docker rmi on the containerd store (daemon/containerd/image_delete.go, Engine 29.10)', () => {
+  const short = (id: string) => id.slice(0, 12);
+
+  it('the conflict names a running container first, then by name, and the event carries it', () => {
+    const m = diskMachine();
+    const api = byName(m, 'lumen-api');
+    const users = m.world.containers.filter((c) => c.imageId === api.imageId);
+    expect(users.length).toBeGreaterThan(1);
+    const ref = m.world.images.find((i) => i.id === api.imageId)?.tags[0] ?? '';
+    const r = sh(m, `docker rmi ${ref}`);
+    const first = [...users]
+      .filter((c) => c.state.status === 'running')
+      .sort((a, b) => (a.name < b.name ? -1 : 1))[0];
+    expect(text(r, 'stderr')).toContain(`- container ${short(first?.id ?? '')} is using`);
+    expect(otherEvents(r)).toContainEqual(
+      expect.objectContaining({ type: 'image.remove-refused', container: first?.name }),
+    );
+  });
+
+  it('rmi -f of the last tag of an image in use only untags it: the image stays, untagged, for its container', () => {
+    const m = diskMachine();
+    const redis = byName(m, 'lumen-redis');
+    const r = sh(m, 'docker rmi -f redis:7.2');
+    expect([text(r), r.exitCode]).toEqual(['Untagged: redis:7.2\n', 0]);
+    expect(r.machine.world.images.find((i) => i.id === redis.imageId)?.tags).toEqual([]);
+    expect(byName(r.machine, 'lumen-redis').state.status).toBe('running');
+    expect(text(sh(r.machine, 'docker images -a'))).toMatch(/^<untagged> +[0-9a-f]{12} .* U {4}$/m);
+    // In use, it is not dangling for image prune.
+    expect(text(sh(r.machine, 'docker image prune -f'))).toBe('Total reclaimed space: 0B\n');
+  });
+
+  it('rmi by ID of an image a running container uses cannot be forced', () => {
+    const m = diskMachine();
+    const redis = byName(m, 'lumen-redis');
+    for (const line of [
+      `docker rmi ${short(redis.imageId)}`,
+      `docker rmi -f ${short(redis.imageId)}`,
+    ]) {
+      const r = sh(m, line);
+      expect(text(r, 'stderr'), line).toBe(
+        `Error response from daemon: conflict: unable to delete ${short(redis.imageId)} (cannot be forced) - image is being used by running container ${short(redis.id)}\n`,
+      );
+      expect(r.exitCode).toBe(1);
+      expect(r.machine.world.images).toEqual(m.world.images);
+    }
+  });
+
+  it('rmi by ID of an image only a stopped container uses must be forced; -f removes it', () => {
+    const stopped = sh(diskMachine(), 'docker stop lumen-redis').machine;
+    const redis = byName(stopped, 'lumen-redis');
+    const r = sh(stopped, `docker rmi ${short(redis.imageId)}`);
+    expect(text(r, 'stderr')).toBe(
+      `Error response from daemon: conflict: unable to delete ${short(redis.imageId)} (must be forced) - image is being used by stopped container ${short(redis.id)}\n`,
+    );
+    expect(otherEvents(r)).toContainEqual(
+      expect.objectContaining({ type: 'image.remove-refused', reason: 'container', forced: false }),
+    );
+    const forced = sh(stopped, `docker rmi -f ${short(redis.imageId)}`);
+    expect(text(forced)).toBe(`Untagged: redis:7.2\nDeleted: sha256:${redis.imageId}\n`);
+    expect(forced.machine.world.images.some((i) => i.id === redis.imageId)).toBe(false);
+  });
+
+  it('rmi by ID of an image with two tags must be forced; -f untags both and deletes it', () => {
+    const tagged = sh(builtMachine(), 'docker tag demo-api:a demo-api:b').machine;
+    const image = tagged.world.images.find((i) => i.tags.includes('demo-api:a'));
+    if (!image) throw new Error('demo-api:a');
+    const r = sh(tagged, `docker rmi ${short(image.id)}`);
+    expect(text(r, 'stderr')).toBe(
+      `Error response from daemon: conflict: unable to delete ${short(image.id)} (must be forced) - image is referenced in multiple repositories\n`,
+    );
+    expect(otherEvents(r)).toContainEqual(
+      expect.objectContaining({ type: 'image.remove-refused', reason: 'tags', forced: false }),
+    );
+    const forced = sh(tagged, `docker rmi -f ${short(image.id)}`);
+    expect(text(forced)).toBe(
+      `Untagged: demo-api:a\nUntagged: demo-api:b\nDeleted: sha256:${image.id}\n`,
+    );
+  });
+
+  it('a tag that another tag shares is only untagged, even while a container uses the image', () => {
+    const m = diskMachine();
+    const redis = byName(m, 'lumen-redis');
+    const twice = sh(m, 'docker tag redis:7.2 cache:1').machine;
+    const r = sh(twice, 'docker rmi redis:7.2');
+    expect([text(r), r.exitCode]).toEqual(['Untagged: redis:7.2\n', 0]);
+    expect(r.machine.world.images.find((i) => i.id === redis.imageId)?.tags).toEqual(['cache:1']);
   });
 });
 
