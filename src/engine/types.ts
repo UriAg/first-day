@@ -112,8 +112,17 @@ export interface Option<W = unknown, E extends EngineEvent = EngineEvent> {
 /** A question answered with options (never free text). */
 export interface Question<W, E extends EngineEvent> {
   id: string;
-  /** The message that asks it. */
+  /**
+   * The message that asks it: where its answers go, what the reply area refers to, and what is
+   * said again when a buried question opens.
+   */
   ask: ChatMessage[];
+  /**
+   * What is actually said when it is asked, when that depends on the moment (the end of the
+   * previous reply and the question in one message: «Eso. ¿Qué llenó el disco?»). Missing: `ask`.
+   * Its last line should end with `ask`'s last line, so a buried question is found again.
+   */
+  asking?: (ctx: Ctx<W, E>) => ChatMessage[];
   /**
    * Its options. A function builds them from the moment (an option that names whatever container
    * is failing now); ids must stay stable.
@@ -209,6 +218,11 @@ export interface Mission<W, E extends EngineEvent> {
   /** Visible checklist; the mission also needs every step done. */
   steps?: Step<W, E>[];
   hints: Hints<W, E>;
+  /**
+   * The mission's stage, for hints given by stage: when it changes, the hint ladder starts over
+   * (the hints, functions of the moment, then give the new stage's). Missing: one ladder.
+   */
+  hintStage?: (ctx: Ctx<W, E>) => string;
   reactions?: Reaction<W, E>[];
   guards?: Guard<W, E>[];
   /** What the character says when the mission closes. */

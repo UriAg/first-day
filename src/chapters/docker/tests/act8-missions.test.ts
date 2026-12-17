@@ -5,7 +5,7 @@
  * conventions (engine)", each mission's "Executable detail" and "The Playground after Act 8".
  */
 import { describe, expect, it } from 'vitest';
-import { createEngine, startAct } from '../../../engine';
+import { createEngine, goalOf, requestHint, shownHints, startAct } from '../../../engine';
 import { diskStatus, freeBytes, networkStatusOf } from '../../../simulators/docker';
 import { hostFileBytes } from '../../../simulators/docker/disk';
 import { createFS } from '../../../simulators/shell';
@@ -41,6 +41,7 @@ import { serverFiles } from '../world/files';
 import { lastLoginOf } from '../world/notebook';
 import {
   EXPECTED8,
+  linesSince,
   missionId,
   pending,
   playAll,
@@ -75,12 +76,12 @@ const usePercent = (w: Parameters<typeof diskStatus>[0]) => {
 };
 const file = (play: Play, path: string) => readFile(play.ws.remote.host.fs, path) ?? '';
 
-/** At M8.2 on prod-01, in `/srv/lumen`. */
-const atM82 = () => playAll(reach8(M82), ['cd /srv/lumen']);
+/** At M8.2 on prod-01, in `/srv/lumen`, after Lucía's two lines. */
+const atM82 = () => playAll(reach8(M82), ['cd /srv/lumen', { wait: 9_000 }]);
 /** At M8.3 on prod-01, in `/srv/lumen`. */
 const atM83 = () => playAll(reach8(M83), ['cd /srv/lumen']);
 
-describe('Act 8 snapshot', () => {
+describe('Act 8 snapshot', { timeout: 60_000 }, () => {
   it('prod-01 on Wednesday 09:30: 312M free (99%), the API on debug, sudo for dev', () => {
     const w = act8World();
     expect(new Date(w.now).toISOString()).toBe('2025-12-17T09:30:00.000Z');
@@ -191,112 +192,367 @@ describe('Act 8 snapshot', () => {
   });
 });
 
-describe('M8.1 — ¿Qué llenó el disco?', () => {
-  it('expected path: measured, answered, Nico relieved, the Manual entry', () => {
+const TEAM = 'plataforma';
+const apiId = (play: Play) => world(play).containers.find((c) => c.name === 'lumen-api')?.id ?? '';
+const atProd = () => playAll(startAct8(), ['ssh prod-01']);
+const hints = (play: Play) => shownHints(dockerChapter, play.state, world(play));
+const hint = (play: Play, n: number): Play => {
+  let next = play;
+  for (let i = 0; i < n; i++) next = { ...next, state: requestHint(dockerChapter, next.state) };
+  return next;
+};
+const goal = (play: Play) => goalOf(dockerChapter, play.state, world(play));
+const text = (play: Play, id: string) => pending(play)?.options.find((o) => o.id === id)?.text;
+
+const STEP3 =
+  'Qué raro: según Docker, no hay nada tan pesado como para llenar 20 GB. Es que `docker system df` cuenta imágenes, contenedores, volúmenes y caché, pero no los logs de los contenedores ni las carpetas del server que se montan.';
+const STEP4 =
+  'Los logs, Docker los guarda en `/var/lib/docker`. Medí cuánto pesa cada cosa ahí adentro con `du`, y fijate qué opción muestra los archivos y no solo las carpetas.';
+const Q2_FOLDER =
+  'Sí. La carpeta se llama como el ID del contenedor: con los primeros caracteres lo encontrás en `docker ps`. ¿De cuál es?';
+const Q2_LOG =
+  'Sí: es un log, y su nombre lleva el ID del contenedor. Con los primeros caracteres lo encontrás en `docker ps`. ¿De cuál es?';
+const LOOK_INSIDE = 'Pero una carpeta pesa lo que tiene adentro: fijate qué archivo es.';
+const Q3_ALONE = 'Encontraste algo, ¿no? ¿Qué llenó el disco?';
+const CONFESSION =
+  /^\d+(\.\d)? GB de log 😱 Y fui yo: el martes le puse `LOG_LEVEL: debug` a la API para ver lo de recos, y me olvidé de sacarlo\.$/;
+
+describe('M8.1 — ¿Qué llenó el disco? (D224, by stages)', { timeout: 60_000 }, () => {
+  it('expected path: df, system df and its two lines, du, the three questions, Nico', () => {
     const { play, said } = after(startAct8(), EXPECTED8[M81] ?? []);
     expect(completed(play, M81)).toBe(true);
-    expect(said.some((l) => l.startsWith('8.4 GB de log 😱'))).toBe(true);
+    expect(said).toEqual(expect.arrayContaining([STEP3, STEP4, '¿Qué encontraste?', Q2_FOLDER]));
+    expect(said).toContain(`La API, sí. ${LOOK_INSIDE}`);
+    expect(said).toContain(Q3_ALONE);
+    expect(said.some((l) => CONFESSION.test(l))).toBe(true);
+    // `system df` ran: no invitation to try it.
+    expect(said.some((l) => l.includes('Probá `docker system df`'))).toBe(false);
     expect(said).toContain('Uf, menos mal que no era mi build 😅');
     expect(play.state.manual).toContain('disk-usage');
     expect(missionId(play)).toBe(M82);
   });
 
-  it('the question waits for the API’s log measured: df and system df are not enough', () => {
-    let play = playAll(startAct8(), ['ssh prod-01', 'df -h', 'docker system df']);
-    expect(options(play)).toEqual([]);
-    expect(pending(play)?.disabledText).toContain('sepas qué está ocupando el disco');
-    play = playAll(play, ['sudo du -h -d 1 /var/lib/docker/containers']);
-    expect(options(play)).toContain('api-log');
-  });
-
-  it('alternative: the glob expanded by root, inside sudo sh -c', () => {
-    const play = playAll(startAct8(), [
-      'ssh prod-01',
-      "sudo sh -c 'du -h /var/lib/docker/containers/*/*-json.log'",
-      { answer: ['m81-what', 'api-log'] },
-      'docker ps',
+  it('the opening is a task (D224): Nico’s paste, then Lucía’s line, in «Devs»', () => {
+    const play = startAct8();
+    expect(linesSince(play, 0)).toEqual([
+      {
+        from: 'nico',
+        text: 'Quise buildear la v2.2 y me tira «no space left on device» 😵 ¿Se llenó el server?',
+        to: TEAM,
+      },
+      {
+        from: 'nico',
+        text: '> #8 6.400 npm error nospc ENOSPC: no space left on device, write\n> ERROR: failed to build: failed to solve: process "/bin/sh -c npm ci" did not complete successfully: exit code: 228',
+        to: TEAM,
+      },
+      {
+        from: 'lucia',
+        text: '¡Buenas! Llegaste justo: parece que se llenó el disco de prod-01. Antes de borrar nada, medí: cuánto lugar queda y cuánto ocupa Docker.',
+        to: TEAM,
+      },
     ]);
-    expect(completed(play, M81)).toBe(true);
+    expect(pending(play)?.asked).toBe(false);
+    expect(goal(play)).toBe('Fijate cuánto disco le queda a prod-01 y cuánto ocupa Docker.');
   });
 
-  it('alternative: the LogPath and an ls -lh of it', () => {
-    let play = playAll(startAct8(), ['ssh prod-01', "docker inspect -f '{{.LogPath}}' lumen-api"]);
+  it('the system df step line: line 3 on the user’s system df, line 4 8 s later', () => {
+    const play = playAll(atProd(), ['df -h']);
+    const stepped = after(play, ['docker system df']);
+    expect(stepped.said).toEqual([STEP3]);
+    expect(after(stepped.play, [{ wait: 7_000 }]).said).toEqual([]);
+    expect(after(stepped.play, [{ wait: 9_000 }]).said).toEqual([STEP4]);
+    expect(goal(stepped.play)).toBe(
+      'Medí qué pesa adentro de `/var/lib/docker`, archivo por archivo.',
+    );
+    // D212's gap line is gone.
+    expect(saidSince(stepped.play, 0).some((l) => l.startsWith('Ojo con eso'))).toBe(false);
+  });
+
+  it('the step line does not fire when the folder came first', () => {
+    const { said } = after(atProd(), [
+      'sudo du -h -d 1 /var/lib/docker/containers',
+      'docker system df',
+      { wait: 9_000 },
+    ]);
+    expect(said).not.toContain(STEP3);
+    expect(said).toContain('¿Qué encontraste?');
+  });
+
+  it('Uri’s playtest: cd /var/lib && sudo du (relative paths) shows the folder: question 1', () => {
+    const play = playAll(atProd(), ['cd /var/lib']);
+    const { play: found, said } = after(play, ['sudo du']);
+    expect(found.output).toMatch(new RegExp(`^\\d+\\t\\./docker/containers/${apiId(found)}$`, 'm'));
+    expect(said).toContain('¿Qué encontraste?');
+    expect(text(found, 'heavy')).toBe(
+      `Una carpeta de contenedor, \`${apiId(found).slice(0, 12)}…\`: pesa mucho más que las demás`,
+    );
+    // A trailing slash and no `-h` count the same.
+    const slash = after(atProd(), ['sudo du /var/lib/docker/']);
+    expect(slash.said).toContain('¿Qué encontraste?');
+  });
+
+  it('question 1: wrong options keep it open; «volumes» says the volumes’ size from state', () => {
+    const asked = playAll(atProd(), ['sudo du -h -d 1 /var/lib/docker/containers']);
+    expect(options(asked)).toEqual(['heavy', 'volumes', 'nothing']);
+    const volumes = after(asked, [{ answer: ['m81-found', 'volumes'] }]);
+    expect(volumes.said[0]).toMatch(
+      /^`volumes` pesa \d+(\.\d)? [kMG]?B, como siempre\. Fijate cuál es la que pesa mucho más que las demás\.$/,
+    );
+    expect(pending(volumes.play)?.question.id).toBe('m81-found');
+    expect(after(asked, [{ answer: ['m81-found', 'nothing'] }]).said).toEqual([
+      'Mirá de nuevo los tamaños: hay una que pesa mucho más que las demás.',
+    ]);
+  });
+
+  it('question 2: asked inside the stage-C reply, enabled on ID tied; the guide follows', () => {
+    const asked = playAll(atProd(), ['sudo du -h -d 1 /var/lib/docker/containers']);
+    const c = after(asked, [{ answer: ['m81-found', 'heavy'] }]);
+    expect(c.said).toEqual([Q2_FOLDER]);
+    expect(pending(c.play)?.question.id).toBe('m81-which');
+    expect(pending(c.play)?.open).toBe(false);
+    expect(pending(c.play)?.disabledText).toBe(
+      'Vas a poder responder cuando hayas visto qué contenedor tiene ese ID.',
+    );
+    expect(goal(c.play)).toBe('Averiguá de qué contenedor es.');
+    const tied = after(c.play, ['docker ps']);
+    expect(options(tied.play)).toEqual(['lumen-api', 'lumen-db', 'lumen-worker', 'lumen-recos']);
+    // Not repeated: the question is still in view.
+    expect(tied.said).toEqual([]);
+    expect(after(tied.play, [{ answer: ['m81-which', 'lumen-db'] }]).said).toEqual([
+      'El de `lumen-db` empieza distinto. Compará los primeros caracteres con la columna del ID.',
+    ]);
+    const d = after(tied.play, [{ answer: ['m81-which', 'lumen-api'] }]);
+    expect(d.said).toEqual([`La API, sí. ${LOOK_INSIDE}`]);
+    expect(goal(d.play)).toBe('Mirá qué archivo pesa tanto adentro de esa carpeta.');
+  });
+
+  it('skip (D225): docker ps any time before; «La carpeta de lumen-api», with db and worker', () => {
+    const play = playAll(atProd(), ['docker ps', 'sudo du -h -d 1 /var/lib/docker/containers']);
+    expect(text(play, 'heavy')).toBe('La carpeta de `lumen-api`: pesa mucho más que las demás');
+    expect(options(play)).toEqual(['heavy', 'db-folder', 'worker-folder', 'volumes', 'nothing']);
+    expect(after(play, [{ answer: ['m81-found', 'worker-folder'] }]).said).toEqual([
+      'Esa no: compará el principio del ID de la carpeta con el de `lumen-worker` en `docker ps`.',
+    ]);
+    const d = after(play, [{ answer: ['m81-found', 'heavy'] }]);
+    expect(d.said).toEqual([`Sí, la API. ${LOOK_INSIDE}`]);
+    // Question 2 skipped: question 3 waits for the log.
+    expect(pending(d.play)?.question.id).toBe('m81-cause');
+    expect(pending(d.play)?.asked).toBe(false);
+    const found = after(d.play, ['sudo du -ah /var/lib/docker/containers']);
+    expect(found.said).toEqual([Q3_ALONE]);
+    expect(options(found.play)).toEqual(['images', 'cache', 'api-log', 'database']);
+  });
+
+  it('stage D: du without -a again gets «folders only», once', () => {
+    const play = playAll(atProd(), [
+      'docker ps',
+      'sudo du -h -d 1 /var/lib/docker/containers',
+      { answer: ['m81-found', 'heavy'] },
+    ]);
+    const again = after(play, ['sudo du -h /var/lib/docker/containers']);
+    expect(again.said).toEqual([
+      'Así `du` te muestra solo carpetas, y adentro no hay ninguna grande. ¿Qué opción le pide también los archivos?',
+    ]);
+    expect(after(again.play, ['sudo du -h /var/lib/docker/containers']).said).toEqual([]);
+  });
+
+  it('shortest path: docker ps and du -a, question 3 directly with the system df invitation', () => {
+    const play = playAll(atProd(), ['docker ps']);
+    const found = after(play, ['sudo du -ah /var/lib/docker/containers']);
+    expect(found.said).toEqual([Q3_ALONE]);
+    expect(saidSince(found.play, 0)).not.toContain('¿Qué encontraste?');
+    const right = after(found.play, [{ answer: ['m81-cause', 'api-log'] }]);
+    // The log size the user saw, as `du -h` printed it (D231).
+    const seen =
+      /^([\d.]+)G\t\/var\/lib\/docker\/containers\/[0-9a-f]{64}\/[0-9a-f]{64}-json\.log$/m.exec(
+        found.play.output,
+      )?.[1];
+    expect(right.said).toEqual([
+      `${seen} GB de log 😱 Y fui yo: el martes le puse \`LOG_LEVEL: debug\` a la API para ver lo de recos, y me olvidé de sacarlo. Probá \`docker system df\`: ni lo cuenta.`,
+    ]);
+    // Nico 8 s later (reading time), then M8.2 on the next command or 10 s.
+    const nico = after(right.play, [{ wait: 9_000 }]);
+    expect(nico.said).toEqual(['Uf, menos mal que no era mi build 😅']);
+    expect(missionId(nico.play)).toBe(M81);
+    expect(missionId(playAll(nico.play, ['cd /srv/lumen']))).toBe(M82);
+    expect(missionId(playAll(nico.play, [{ wait: 8_000 }]))).toBe(M81);
+    expect(missionId(playAll(nico.play, [{ wait: 11_000 }]))).toBe(M82);
+  });
+
+  it('the log variant: du -a first, question 2 says it is a log; «La API, sí.» and question 3 together', () => {
+    const found = playAll(atProd(), ['sudo du -ah /var/lib/docker/containers']);
+    expect(text(found, 'heavy')).toBe(
+      `Un archivo, \`${apiId(found).slice(0, 12)}…-json.log\`: pesa mucho más que los demás`,
+    );
+    const asked = after(found, [{ answer: ['m81-found', 'heavy'] }]);
+    expect(asked.said).toEqual([Q2_LOG]);
+    const right = after(asked.play, ['docker ps', { answer: ['m81-which', 'lumen-api'] }]);
+    expect(right.said).toEqual(['La API, sí. ¿Qué llenó el disco, entonces?']);
+    expect(options(right.play)).toContain('api-log');
+  });
+
+  it('question 1’s right option is re-rendered while open; both facts: «Eso.» and question 3', () => {
+    const asked = playAll(atProd(), ['sudo du -h -d 1 /var/lib/docker/containers']);
+    expect(text(asked, 'heavy')).toMatch(/^Una carpeta de contenedor/);
+    const tied = playAll(asked, ['docker ps']);
+    expect(text(tied, 'heavy')).toBe('La carpeta de `lumen-api`: pesa mucho más que las demás');
+    const both = playAll(tied, ['sudo du -ah /var/lib/docker/containers']);
+    expect(text(both, 'heavy')).toMatch(/^Un archivo, `[0-9a-f]{12}…-json\.log`/);
+    // Question 3 waits for question 1: one question open at a time.
+    expect(pending(both)?.question.id).toBe('m81-found');
+    const right = after(both, [{ answer: ['m81-found', 'heavy'] }]);
+    expect(right.said).toEqual(['Eso. ¿Qué llenó el disco, entonces?']);
+  });
+
+  it('alternatives: the glob inside sudo sh -c; LogPath and ls -lh; inspect .Id; system df -v', () => {
+    const glob = playAll(atProd(), ["sudo sh -c 'du -h /var/lib/docker/containers/*/*-json.log'"]);
+    expect(pending(glob)?.question.id).toBe('m81-found');
+    expect(text(glob, 'heavy')).toMatch(/^Un archivo/);
+
+    let play = playAll(atProd(), ["docker inspect -f '{{.LogPath}}' lumen-api"]);
     const path = play.output.trim();
     expect(path).toMatch(/^\/var\/lib\/docker\/containers\/[0-9a-f]{64}\/[0-9a-f]{64}-json\.log$/);
-    play = playAll(play, [`sudo ls -lh ${path}`, { answer: ['m81-what', 'api-log'] }, 'docker ps']);
+    const ls = after(play, [`sudo ls -lh ${path}`]);
+    expect(ls.said).toEqual([Q3_ALONE]);
+    play = playAll(ls.play, [{ answer: ['m81-cause', 'api-log'] }, { wait: 9_000 }, 'docker ps']);
     expect(completed(play, M81)).toBe(true);
-  });
 
-  it('wrong answers get their reply and the question stays', () => {
-    const measured = playAll(startAct8(), [
-      'ssh prod-01',
-      'sudo du -h -d 1 /var/lib/docker/containers',
+    const byId = after(atProd(), [
+      "docker inspect -f '{{.Id}}' lumen-api",
+      'sudo du -ah /var/lib/docker/containers',
     ]);
-    for (const wrong of ['images', 'cache', 'database']) {
-      const { play, said } = after(measured, [{ answer: ['m81-what', wrong] }]);
-      expect(completed(play, M81)).toBe(false);
-      expect(said.length).toBeGreaterThan(0);
-    }
-    const { said } = after(measured, [{ answer: ['m81-what', 'images'] }]);
-    expect(said[0]).toMatch(/^Son \d+(\.\d+)? GB, y algo vamos a limpiar/);
+    expect(byId.said).toEqual([Q3_ALONE]);
+    const verbose = after(atProd(), [
+      'docker system df -v',
+      'sudo du -ah /var/lib/docker/containers',
+    ]);
+    expect(verbose.said).toContain(Q3_ALONE);
+    // `compose ps` has no ID column, and `ps -q` no name: neither ties it.
+    const untied = playAll(atProd(), [
+      'cd /srv/lumen',
+      'docker compose ps',
+      'docker ps -q',
+      'sudo du -ah /var/lib/docker/containers',
+    ]);
+    expect(pending(untied)?.question.id).toBe('m81-found');
   });
 
-  it('reaction: du without sudo is Permission denied, and Lucía points at sudo', () => {
-    const { said } = after(startAct8(), ['ssh prod-01', 'du -sh /var/lib/docker/containers']);
-    expect(said.some((l) => l.startsWith('Ahí está la pista: `/var/lib/docker` es de root'))).toBe(
-      true,
+  it('«name, no size»: an ls without sizes lists the log', () => {
+    const play = playAll(atProd(), ['docker ps']);
+    const { said } = after(play, [`sudo ls /var/lib/docker/containers/${apiId(play)}`]);
+    expect(said).toEqual(['Ahí está. ¿Cuánto pesa?']);
+  });
+
+  it('question 3: wrong options with sizes from state', () => {
+    const ready = playAll(atProd(), ['docker ps', 'sudo du -ah /var/lib/docker/containers']);
+    expect(after(ready, [{ answer: ['m81-cause', 'images'] }]).said[0]).toMatch(
+      /^Son \d+(\.\d)? [MG]B, y algo vamos a limpiar\. Pero lo que viste en `\/var\/lib\/docker` es otra cosa\.$/,
+    );
+    expect(after(ready, [{ answer: ['m81-cause', 'cache'] }]).said[0]).toMatch(
+      /^\d+(\.\d)? GB\. No alcanza para llenar 20\.$/,
+    );
+    expect(after(ready, [{ answer: ['m81-cause', 'database'] }]).said[0]).toMatch(
+      /^El volumen pesa \d+(\.\d)? [MG]B, como siempre\. Lo que viste es un log\.$/,
     );
   });
 
-  it('reaction: a plain du -h from / (relative paths) also gets the root hint (D212)', () => {
-    const { said } = after(startAct8(), ['ssh prod-01', 'cd /', 'du -h']);
-    expect(said.some((l) => l.startsWith('Ahí está la pista: `/var/lib/docker` es de root'))).toBe(
-      true,
+  it('early rm (D231): the line without M8.2’s tail; it counts as log seen; not repeated in M8.2', () => {
+    let play = playAll(atProd(), ["docker inspect -f '{{.LogPath}}' lumen-api"]);
+    const path = play.output.trim();
+    const removed = after(play, [`sudo rm ${path}`, 'df -h']);
+    expect(removed.said).toContain(
+      'Lo borraste, pero `df` ni se movió: Docker lo sigue teniendo abierto y escribiendo. De emergencia, se vacía, no se borra.',
     );
-  });
-
-  it('reaction: disk full and docker system df small pose the gap as a doubt (D212)', () => {
-    const gap = (l: string) => l.startsWith('Ojo con eso: Docker dice que usa unos pocos GB');
-    const onlyOne = after(startAct8(), ['ssh prod-01', 'docker system df']);
-    expect(onlyOne.said.some(gap)).toBe(false);
-    const both = after(startAct8(), ['ssh prod-01', 'df -h', 'docker system df']);
-    expect(both.said.some(gap)).toBe(true);
-    const measuredFirst = after(startAct8(), [
-      'ssh prod-01',
-      'sudo du -h -d 1 /var/lib/docker/containers',
+    expect(removed.said).toContain(Q3_ALONE);
+    play = playAll(removed.play, [
+      { answer: ['m81-cause', 'api-log'] },
+      { wait: 9_000 },
+      'cd /srv/lumen',
       'df -h',
-      'docker system df',
     ]);
-    expect(measuredFirst.said.some(gap)).toBe(false);
+    expect(missionId(play)).toBe(M82);
+    expect(saidSince(play, 0).filter((l) => l.startsWith('Lo borraste'))).toHaveLength(1);
   });
 
-  it('reaction: the glob expanded before sudo reaches du as an asterisk', () => {
-    const { play, said } = after(startAct8(), [
-      'ssh prod-01',
-      'sudo du -h /var/lib/docker/containers/*/*-json.log',
+  it('early truncate (D231): its own line, and it counts as log seen', () => {
+    const play = playAll(atProd(), ["docker inspect -f '{{.LogPath}}' lumen-api"]);
+    const { said } = after(play, [`sudo truncate -s 0 ${play.output.trim()}`]);
+    expect(said).toEqual([
+      'Eso sirve de emergencia: liberaste ya. Pero sigue escribiendo a 100 KB por segundo.',
+      Q3_ALONE,
     ]);
-    expect(play.output).toContain('No such file or directory');
-    expect(said.some((l) => l.startsWith('El `*` lo expande tu shell antes del `sudo`'))).toBe(
-      true,
+  });
+
+  it('hints by stage, the ladder starting over at each one (D224)', () => {
+    let play = hint(atProd(), 2);
+    expect(hints(play)).toEqual([
+      'Mirá de afuera hacia adentro: cuánto lugar le queda al disco, y cuánto dice Docker que usa.',
+      '`df -h /` te dice cuánto queda. `docker system df`, cuánto usa Docker.',
+    ]);
+    play = playAll(play, ['docker system df']);
+    expect(hints(play)).toEqual([]);
+    play = hint(play, 3);
+    expect(hints(play).at(-1)).toBe(
+      '`sudo du -ah /var/lib/docker/containers`: buscá la línea más pesada.',
+    );
+    play = hint(playAll(play, ['sudo du -h -d 1 /var/lib/docker/containers']), 3);
+    expect(hints(play).at(-1)).toBe(
+      `La línea más pesada de \`du\` es la respuesta. Respuesta: «Una carpeta de contenedor, \`${apiId(play).slice(0, 12)}…\`: pesa mucho más que las demás».`,
+    );
+    play = hint(playAll(play, [{ answer: ['m81-found', 'heavy'] }]), 3);
+    expect(hints(play).at(-1)).toBe(
+      `Corré \`docker ps\` y buscá la fila cuyo ID empieza como \`${apiId(play).slice(0, 12)}\`: es \`lumen-api\`.`,
+    );
+    play = hint(playAll(play, ['docker ps', { answer: ['m81-which', 'lumen-api'] }]), 3);
+    expect(hints(play).at(-1)).toMatch(/^`sudo du -ah \/var\/lib\/docker\/containers`: el archivo/);
+    play = hint(playAll(play, ['sudo du -ah /var/lib/docker/containers']), 3);
+    expect(hints(play).at(-1)).toMatch(
+      /Respuesta: «El log de `lumen-api`: Docker lo guarda entero, sin límite»\.$/,
     );
   });
 
-  it('reaction: sudo docker works but is not needed', () => {
-    const { said } = after(startAct8(), ['ssh prod-01', 'sudo docker system df']);
-    expect(said).toContain('No hace falta `sudo` para Docker: estás en el grupo `docker` 🙂');
+  it('reactions: permission denied (absolute and relative), the glob, sudo docker', () => {
+    const DENIED =
+      'Ahí está la pista: `/var/lib/docker` es de root, así que `du` no pudo entrar y lo contó como vacío. Lo que falta está ahí adentro. Infra te dio `sudo` ayer: para eso está.';
+    const denied = after(atProd(), ['du -sh /var/lib/docker/containers']);
+    expect(denied.said).toContain(DENIED);
+    expect(denied.play.state.transcript.findLast((e) => e.kind === 'message')).toMatchObject({
+      to: TEAM,
+    });
+    expect(after(atProd(), ['cd /', 'du -h']).said).toContain(DENIED);
+    const glob = after(atProd(), ['sudo du -h /var/lib/docker/containers/*/*-json.log']);
+    expect(glob.play.output).toContain('No such file or directory');
+    expect(glob.said.some((l) => l.startsWith('El `*` lo expande tu shell antes del `sudo`'))).toBe(
+      true,
+    );
+    expect(after(atProd(), ['sudo docker system df']).said).toContain(
+      'No hace falta `sudo` para Docker: estás en el grupo `docker` 🙂',
+    );
   });
 
-  it('the hint 3 gives what system df explains, from the world', () => {
-    const hint =
-      M81 &&
-      dockerChapter.acts.find((a) => a.id === 'act8')?.missions.find((m) => m.id === M81)?.hints[2];
-    expect(typeof hint).toBe('function');
+  it('nudge: a full df and nothing else measured for 45 s (D218)', () => {
+    const LINE = 'Lleno, sí. ¿Y cuánto de eso dice Docker que es suyo?';
+    const play = playAll(atProd(), ['df -h']);
+    expect(after(play, [{ wait: 40_000 }]).said).not.toContain(LINE);
+    expect(after(play, [{ wait: 46_000 }]).said).toContain(LINE);
+    expect(after(play, ['docker system df', { wait: 46_000 }]).said).not.toContain(LINE);
+    expect(after(play, ['sudo du -xh -d 1 /var/lib/docker', { wait: 46_000 }]).said).not.toContain(
+      LINE,
+    );
   });
 });
 
-describe('M8.2 — Que no vuelva a pasar', () => {
-  it('expected path: Lucía’s edit, up -d, the space back, the right answer', () => {
-    const { play, said } = after(reach8(M82), EXPECTED8[M82] ?? []);
+describe('M8.2 — Que no vuelva a pasar', { timeout: 60_000 }, () => {
+  const LINE1 =
+    'Lo primero es que deje de crecer: ya saqué el debug del `compose.yaml`. Y ojo, que Docker no rota los logs: los deja crecer sin límite.';
+  const LINE2 =
+    'Así que en el `compose.yaml` también les puse a la API, al worker, a la web y a recos que el log se corte a los 10 MB y guarde 3 archivos. Aplicá los cambios.';
+  const QUESTION =
+    'Si mañana ponemos la rotación para todos en la configuración de Docker (`/etc/docker/daemon.json`), ¿qué pasa con los contenedores que ya están corriendo?';
+
+  it('expected path: Lucía’s edit, up -d, df, the answer; sizes from state; M8.3 4 s later', () => {
+    const before = reach8(M82);
+    const { play, said } = after(before, EXPECTED8[M82] ?? []);
     expect(completed(play, M82)).toBe(true);
     expect(effects(play)).toContain('compose.logging');
     const compose = file(play, '/srv/lumen/compose.yaml');
@@ -304,16 +560,60 @@ describe('M8.2 — Que no vuelva a pasar', () => {
     expect(compose.match(/max-size: '10m'/g)).toHaveLength(4);
     expect(rotationEverywhere(world(play))).toBe(true);
     expect(usePercent(world(play))).toBeLessThan(60);
-    expect(said.some((l) => l.startsWith('Listo: 8 GB de vuelta'))).toBe(true);
+    expect(said).toContain(LINE2);
+    expect(
+      said.some((l) =>
+        /^Eso: la configuración de logs se fija al crear el contenedor, como las variables y la memoria\. Por eso hizo falta el `up -d`, y al borrar el contenedor viejo se fue su log de \d\.\d GB\.$/.test(
+          l,
+        ),
+      ),
+    ).toBe(true);
+    expect(
+      said.some((l) =>
+        /^Listo: \d\.\d GB de vuelta, y no vuelve a pasar\. Nico, ya podés… esperá, primero ordenemos un poco más\.$/.test(
+          l,
+        ),
+      ),
+    ).toBe(true);
     expect(said).not.toContain('No se puede comprar 😱');
     expect(play.state.manual).toContain('log-rotation');
+    expect(missionId(play)).toBe(M83);
   });
 
-  it('the question waits for the change applied and a df after it', () => {
-    let play = playAll(atM82(), ['docker compose up -d']);
-    expect(options(play)).toEqual([]);
-    play = playAll(play, ['df -h']);
-    expect(options(play)).toContain('until-recreated');
+  it('line 1 on the transition, line 2 8 s later (D227, D231)', () => {
+    const before = playAll(startAct8(), (EXPECTED8[M81] ?? []).slice(0, -1));
+    const since = before.state.transcript.length;
+    const play = playAll(before, ['cd /srv/lumen']);
+    expect(linesSince(play, since)).toEqual([{ from: 'lucia', text: LINE1, to: TEAM }]);
+    expect(after(play, [{ wait: 7_000 }]).said).toEqual([]);
+    expect(after(play, [{ wait: 9_000 }]).said).toEqual([LINE2]);
+  });
+
+  it('the question is sent after the change and a df or a du, never on system df (D231)', () => {
+    const applied = playAll(atM82(), ['docker compose up -d', { wait: 6_000 }]);
+    expect(pending(applied)?.asked).toBe(false);
+    const sysdf = after(applied, ['docker system df']);
+    expect(sysdf.said).not.toContain(QUESTION);
+    expect(after(applied, ['df -h']).said).toEqual([QUESTION]);
+    expect(after(applied, ['sudo du -sh /var/lib/docker/containers']).said).toEqual([QUESTION]);
+    // A df before the recreation does not count.
+    const early = playAll(atM82(), ['df -h', 'docker compose up -d', { wait: 6_000 }]);
+    expect(pending(early)?.asked).toBe(false);
+  });
+
+  it('closing, then M8.3 4 s after it without a command (D226)', () => {
+    const ready = playAll(atM82(), ['docker compose up -d', { wait: 6_000 }, 'df -h']);
+    const right = after(ready, [{ answer: ['m82-daemon', 'until-recreated'] }]);
+    expect(right.said).toHaveLength(1);
+    const closed = after(right.play, [{ wait: 9_000 }]);
+    expect(closed.said).toHaveLength(1);
+    expect(closed.said[0]).toMatch(/^Listo: /);
+    expect(missionId(closed.play)).toBe(M82);
+    const opened = after(closed.play, [{ wait: 5_000 }]);
+    expect(missionId(opened.play)).toBe(M83);
+    expect(opened.said).toEqual([
+      'Antes, quiero sumar una regla: de cada servicio (API, web, recos) guardamos la que corre y las dos versiones anteriores que anduvieron, con su commit en el tag. Lo de prueba, como `lumen-recos:dev`, se va.',
+    ]);
   });
 
   it('trap, fallen: rm of the log frees nothing while Docker holds it', () => {
@@ -323,24 +623,35 @@ describe('M8.2 — Que no vuelva a pasar', () => {
     const { play, said } = after(measured, [`sudo rm ${path}`, 'df -h']);
     expect(play.output).not.toBe(STOPPED);
     expect(freeBytes(world(play))).toBeLessThanOrEqual(free);
-    expect(said.some((l) => l.startsWith('Lo borraste, pero `df` ni se movió'))).toBe(true);
-    // The way out is still the recreation.
+    expect(said).toContain(
+      'Lo borraste, pero `df` ni se movió: Docker lo sigue teniendo abierto y escribiendo. Se libera cuando el contenedor se para o se recrea; de emergencia, se vacía, no se borra. Lo de fondo es el `up -d`.',
+    );
     const fixed = playAll(play, [
       'docker compose up -d',
       'df -h',
       { answer: ['m82-daemon', 'until-recreated'] },
-      'docker ps',
+      { wait: 9_000 },
     ]);
-    expect(completed(fixed, M82)).toBe(true);
+    expect(completed(fixed, M82)).toBe(false);
+    expect(completed(playAll(fixed, [{ wait: 5_000 }]), M82)).toBe(true);
   });
 
   it('trap, avoided: truncate frees at once, and Lucía says it keeps writing', () => {
     const measured = playAll(atM82(), ["docker inspect -f '{{.LogPath}}' lumen-api"]);
-    const path = measured.output.trim();
-    const { play, said } = after(measured, [`sudo truncate -s 0 ${path}`]);
+    const { play, said } = after(measured, [`sudo truncate -s 0 ${measured.output.trim()}`]);
     expect(freeBytes(world(play))).toBeGreaterThan(8_000_000_000);
-    expect(said.some((l) => l.startsWith('Eso sirve de emergencia'))).toBe(true);
+    expect(said).toContain(
+      'Eso sirve de emergencia: liberaste ya. Pero sigue escribiendo a 100 KB por segundo: falta que tome el cambio.',
+    );
     expect(completed(play, M82)).toBe(false);
+    // Still accepted: up -d, df after it, the answer.
+    const done = playAll(play, [
+      'docker compose up -d',
+      'df -h',
+      { answer: ['m82-daemon', 'until-recreated'] },
+      { wait: 14_000 },
+    ]);
+    expect(completed(done, M82)).toBe(true);
   });
 
   it('reaction: docker restart does not take the new configuration', () => {
@@ -358,34 +669,79 @@ describe('M8.2 — Que no vuelva a pasar', () => {
     }
   });
 
-  it('guard: rm -r inside /var/lib/docker is stopped; restarting Docker too', () => {
+  it('applied to some only: the space back and who is missing (D221)', () => {
+    const { play, said } = after(atM82(), ['docker compose up -d --no-deps api', 'df -h']);
+    expect(said).toContain(
+      'Volvió el lugar 👌 Pero a `worker`, `web` y `recos` todavía no le llegó el bloque `logging`: es para los cuatro.',
+    );
+    expect(
+      after(play, ['docker compose up -d --no-deps web', 'df -h', { wait: 21_000 }]).said,
+    ).toEqual([]);
+    const noApi = playAll(atM82(), ['docker compose up -d --no-deps web']);
+    expect(after(noApi, [{ wait: 15_000 }]).said).toEqual([]);
+    expect(after(noApi, [{ wait: 21_000 }]).said).toEqual([
+      'A `api`, `worker` y `recos` todavía no le llegó el bloque `logging`: es para los cuatro.',
+    ]);
+  });
+
+  it('guards: rm -r inside /var/lib/docker, restarting Docker, compose down', () => {
     const { play, said } = after(atM82(), ['sudo rm -rf /var/lib/docker/containers']);
     expect(play.output).toBe(STOPPED);
     expect(said[0]).toMatch(/^¡No! Adentro de `\/var\/lib\/docker` no se borra a mano/);
     const restart = after(atM82(), ['sudo systemctl restart docker']);
     expect(restart.play.output).toBe(STOPPED);
     expect(restart.said).toContain('Reiniciar Docker reinicia todo prod. Hoy no.');
-  });
-
-  it('guard: compose down is stopped', () => {
-    expect(playAll(atM82(), ['docker compose down']).output).toBe(STOPPED);
+    const down = after(atM82(), ['docker compose down']);
+    expect(down.play.output).toBe(STOPPED);
+    expect(down.play.state.transcript.filter((e) => e.kind === 'message').at(-1)).toMatchObject({
+      from: 'lucia',
+      to: TEAM,
+    });
   });
 
   it(
-    'the hidden countdown: if nothing is done, 100 MB left, then checkouts hang',
-    { timeout: 60_000 },
+    'the hidden countdown: if nothing is done, 100 MB left, then checkouts hang (Caro in «Tickets»)',
+    { timeout: 300_000 },
     () => {
       // 312 MB at 107 KB/s: about 51 minutes.
       const { play, said } = after(atM82(), [{ wait: 53 * 60_000 }]);
       expect(said).toContain('Nos quedan 100 MB 😬 Lo que crece es lo que hay que frenar.');
       expect(world(play).mysql?.lumen_dbdata?.diskWait).toBeDefined();
-      expect(said.some((l) => l.endsWith('No se puede comprar 😱'))).toBe(true);
+      const caroLine = play.state.transcript.findLast(
+        (e) => e.kind === 'message' && e.text.endsWith('No se puede comprar 😱'),
+      );
+      expect(caroLine).toMatchObject({ from: 'caro', to: 'tickets' });
     },
   );
 });
 
-describe('M8.3 — Lugar, pero no a cualquier precio', () => {
-  it('expected path: the leftovers gone, the keep set kept, the cache emptied', () => {
+/** M8.3 up to line 4 (line 2 at 10 s, Nico at 15 s after it, Lucía 3 s later). */
+const toLine4: Action[] = [{ wait: 10_000 }, { wait: 15_000 }, { wait: 3_000 }];
+/** M8.3 at its task (line 5): Nico's prune tried and cancelled, the question answered. */
+const atM83Task = () =>
+  playAll(atM83(), [
+    ...toLine4,
+    'docker system prune -a',
+    'N',
+    { answer: ['m83-prune', 'unused'] },
+    { wait: 5_000 },
+  ]);
+const CLEANUP: Action[] = [
+  'docker image prune',
+  'y',
+  'docker rmi lumen-api:9c1d2e0 lumen-api:c5a09f3 lumen-recos:dev',
+  'docker builder prune -a',
+  'y',
+];
+const ASK = 'Viste lo que pregunta: ¿por qué el `prune -a` se hubiera llevado `d2f6b18`?';
+const FALLBACK_ASK = 'Nico proponía `system prune -a`. ¿Por qué se hubiera llevado `d2f6b18`?';
+const LINE4 = 'Probalo, pero fijate qué te pregunta antes de decirle que sí 😉';
+const LINE5 =
+  'Así que lo hacemos a mano y por nombre: borrá las imágenes y la caché que no sirven, y dejá las de la regla. Vos decidí cuáles.';
+const CLOSING = 'Impecable 👌 Lo que corre, lo de volver atrás, y ni una imagen de más.';
+
+describe('M8.3 — Lugar, pero no a cualquier precio (D226, D227)', { timeout: 60_000 }, () => {
+  it('expected path: rule, proposal, Nico, the prompt cancelled, the question, the task, the cleanup', () => {
     const { play, said } = after(reach8(M83), EXPECTED8[M83] ?? []);
     expect(completed(play, M83)).toBe(true);
     for (const tag of KEEP_SET) expect(tags(play)).toContain(tag);
@@ -393,162 +749,416 @@ describe('M8.3 — Lugar, pero no a cualquier precio', () => {
       expect(tags(play)).not.toContain(tag);
     }
     expect(world(play).images.some((i) => i.tags.length === 0)).toBe(false);
-    expect(said).toContain('Impecable 👌 Tres versiones de cada una, cero basura.');
+    expect(said).toEqual(
+      expect.arrayContaining([
+        '¿No es más fácil un `docker system prune -a`? Lo vi en un foro 😅',
+        LINE4,
+        ASK,
+        LINE5,
+        CLOSING,
+      ]),
+    );
     expect(said.some((l) => l.startsWith('(La caché la podés borrar entera'))).toBe(false);
     expect(play.state.manual).toContain('safe-cleanup');
+    expect(missionId(play)).toBe(CHALLENGE8);
   });
 
-  it('alternative: builder prune without -a, and the closing adds the cache line', () => {
-    const { play, said } = after(atM83(), [
-      'docker images',
+  it('one thing at a time: line 2 10 s after the rule, with sizes from state; Nico on the next command', () => {
+    const start = atM83();
+    expect(goal(start)).toBe(
+      'Antes de limpiar, fijate qué borraría el `prune -a` que propone Nico.',
+    );
+    expect(after(start, [{ wait: 8_000 }]).said).toEqual([]);
+    const line2 = after(start, [{ wait: 10_000 }]);
+    expect(line2.said).toHaveLength(1);
+    expect(line2.said[0]).toMatch(
+      /^Y ya que estamos, eliminemos lo que no sirve de los \d+(\.\d)? GB de imágenes y los \d+(\.\d)? GB de caché, así no nos pasa con la v2\.2\.$/,
+    );
+    const nico = after(line2.play, ['docker images']);
+    expect(nico.said).toEqual([
+      '¿No es más fácil un `docker system prune -a`? Lo vi en un foro 😅',
+    ]);
+    expect(after(nico.play, [{ wait: 4_000 }]).said).toEqual([LINE4]);
+    expect(after(line2.play, [{ wait: 13_000 }]).said).toEqual([]);
+    expect(after(line2.play, [{ wait: 16_000 }]).said).toHaveLength(1);
+  });
+
+  it('the question on a cancelled -a prompt (image prune -a too); the task 4 s after the answer', () => {
+    const line4 = playAll(atM83(), toLine4);
+    const asked = after(line4, ['docker image prune -a', 'N']);
+    expect(asked.said).toEqual([ASK]);
+    expect(options(asked.play)).toEqual(['older', 'tagged', 'unused', 'not-latest']);
+    for (const [wrong, reply] of [
+      ['older', /^`prune -a` no mira fechas/],
+      ['tagged', /^Esa es la diferencia con `image prune` solo/],
+      ['not-latest', /^A `prune` no le importan los tags/],
+    ] as const) {
+      expect(after(asked.play, [{ answer: ['m83-prune', wrong] }]).said[0]).toMatch(reply);
+    }
+    const right = after(asked.play, [{ answer: ['m83-prune', 'unused'] }]);
+    expect(right.said).toEqual([
+      'Eso. Una imagen para volver atrás, por definición, no la usa nadie… hasta que la necesitás. `prune -a` no distingue una vieja inútil de tu rollback.',
+    ]);
+    expect(after(right.play, [{ wait: 3_000 }]).said).toEqual([]);
+    const task = after(right.play, [{ wait: 5_000 }]);
+    expect(task.said).toEqual([LINE5]);
+    expect(goal(task.play)).toBe(
+      'Limpiá las imágenes y la caché que no sirven, sin tocar las de la regla: la que corre y las dos anteriores que anduvieron.',
+    );
+  });
+
+  it('guard 6 between line 4 and the question: the short line, then the question (D231)', () => {
+    const line4 = playAll(atM83(), toLine4);
+    const guarded = after(line4, ['docker system prune -a', 'y', { wait: 1_000 }]);
+    expect(guarded.play.output).not.toContain('Total reclaimed');
+    expect(guarded.said).toEqual(['¡Pará! Leé bien qué borra eso 😬', ASK]);
+    for (const tag of KEEP_SET) expect(tags(guarded.play)).toContain(tag);
+    // With -f, at once.
+    expect(after(line4, ['docker image prune -af', { wait: 1_000 }]).said).toEqual([
+      '¡Pará! Leé bien qué borra eso 😬',
+      ASK,
+    ]);
+    // Outside that window, the full line.
+    const later = after(atM83Task(), ['docker image prune -a -f']);
+    expect(later.play.output).toBe(STOPPED);
+    expect(later.said).toEqual([PRUNE_ALL_TEXT]);
+  });
+
+  it('the question on a prune --help (D231)', () => {
+    const line4 = playAll(atM83(), toLine4);
+    expect(after(line4, ['docker system prune --help']).said).toEqual([ASK]);
+  });
+
+  it('line 4’s variant: an -a prompt already seen earlier in the act', () => {
+    const early = playAll(reach8(M83), []);
+    const tried = playAll(early, ['cd /srv/lumen', 'docker image prune -a', 'N']);
+    const { said, play } = after(tried, toLine4);
+    expect(said).not.toContain(LINE4);
+    expect(said.at(-1)).toBe(
+      'Vos ya lo probaste hace un rato: viste lo que pregunta. ¿Por qué el `prune -a` se hubiera llevado `d2f6b18`?',
+    );
+    expect(options(play)).toContain('unused');
+  });
+
+  it('not tried: Nico’s nudge 40 s after line 4, then the fallback ask 40 s after it', () => {
+    const line4 = playAll(atM83(), toLine4);
+    expect(after(line4, [{ wait: 38_000 }]).said).toEqual([]);
+    const nudged = after(line4, [{ wait: 41_000 }]);
+    expect(nudged.said).toEqual(['¿Lo probás? Total, antes de borrar te pregunta 😅']);
+    expect(after(nudged.play, [{ wait: 41_000 }]).said).toEqual([FALLBACK_ASK]);
+    // A cancelled plain system prune counts as tried (D231): no nudge.
+    const plain = after(line4, ['docker system prune', 'N', { wait: 41_000 }]);
+    expect(plain.said).not.toContain('¿Lo probás? Total, antes de borrar te pregunta 😅');
+  });
+
+  it('cleaning before the question counts (D155): the fallback ask, no task line, the closing', () => {
+    const cleaned = playAll(atM83(), [...CLEANUP]);
+    expect(pending(cleaned)?.asked).toBe(false);
+    const asked = after(cleaned, toLine4);
+    expect(asked.said.at(-1)).toBe(FALLBACK_ASK);
+    const right = after(asked.play, [{ answer: ['m83-prune', 'unused'] }]);
+    expect(right.said).toContain(CLOSING);
+    expect(saidSince(right.play, 0)).not.toContain(LINE5);
+  });
+
+  it('validation on state: the closing on the output that completes it, no listing (D227)', () => {
+    const task = atM83Task();
+    const done = after(task, [
+      'docker image prune',
+      'y',
+      'docker rmi lumen-api:9c1d2e0 lumen-api:c5a09f3 lumen-recos:dev',
+      'docker builder prune -a',
+    ]);
+    expect(done.said).not.toContain(CLOSING);
+    expect(after(done.play, ['y']).said).toEqual([CLOSING]);
+  });
+
+  it('the challenge opens on the next command or 10 s after the closing (D231)', () => {
+    const closed = playAll(atM83Task(), CLEANUP);
+    expect(missionId(closed)).toBe(M83);
+    expect(missionId(playAll(closed, ['docker ps']))).toBe(CHALLENGE8);
+    expect(missionId(playAll(closed, [{ wait: 8_000 }]))).toBe(M83);
+    expect(missionId(playAll(closed, [{ wait: 11_000 }]))).toBe(CHALLENGE8);
+  });
+
+  it('alternatives: builder prune without -a (the closing adds the cache line); rmi by ID', () => {
+    const { play, said } = after(atM83Task(), [
       'docker image prune',
       'y',
       'docker rmi lumen-api:9c1d2e0 lumen-api:c5a09f3 lumen-recos:dev',
       'docker builder prune',
       'y',
-      'docker images',
-      { answer: ['m83-prune', 'unused'] },
-      'docker ps',
     ]);
-    expect(completed(play, M83)).toBe(true);
-    expect(said.some((l) => l.startsWith('(La caché la podés borrar entera'))).toBe(true);
-  });
-
-  it('alternative: rmi by image ID', () => {
-    let play = playAll(atM83(), ['docker images', 'docker image prune', 'y']);
-    const ids = world(play)
+    expect(completed(playAll(play, ['docker ps']), M83)).toBe(true);
+    expect(said).toContain(
+      '(La caché la podés borrar entera: desde el lockfile, construir de cero da lo mismo, solo tarda más.)',
+    );
+    let byId = playAll(atM83Task(), ['docker image prune', 'y']);
+    const ids = world(byId)
       .images.filter((i) =>
         i.tags.some((t) =>
           ['lumen-api:9c1d2e0', 'lumen-api:c5a09f3', 'lumen-recos:dev'].includes(t),
         ),
       )
       .map((i) => i.id.replace('sha256:', '').slice(0, 12));
-    play = playAll(play, [
+    byId = playAll(byId, [
       `docker rmi ${ids.join(' ')}`,
       'docker builder prune -a',
       'y',
-      'docker system df',
-      { answer: ['m83-prune', 'unused'] },
       'docker ps',
     ]);
-    expect(completed(play, M83)).toBe(true);
+    expect(completed(byId, M83)).toBe(true);
   });
 
-  it('guard 6 at the confirmation: system prune -a asks, and the y is stopped', () => {
-    const asked = playAll(atM83(), ['docker system prune -a']);
-    expect(asked.output).toContain('[y/N]');
-    const { play, said } = after(asked, ['y']);
-    expect(play.output).toBe(STOPPED);
-    expect(said).toContain(PRUNE_ALL_TEXT);
-    for (const tag of KEEP_SET) expect(tags(play)).toContain(tag);
-    // Guard 6 opens the question.
-    expect(options(play)).toContain('unused');
+  it('image in use (D227, D232): a plain rmi runs, Docker refuses, Lucía names the container', () => {
+    const api = after(atM83Task(), ['docker rmi lumen-api:7b3e5a0']);
+    expect(api.play.output).toMatch(
+      /^Error response from daemon: conflict: unable to delete lumen-api:7b3e5a0 \(must be forced\) - container [0-9a-f]{12} is using its referenced image [0-9a-f]{12}\n$/,
+    );
+    expect(api.said).toEqual([
+      'Docker no te deja: no borra una imagen que usa un contenedor, y esta la usa `lumen-api`. Igual la queremos: es la que corre, y la primera para volver atrás cuando salga otra.',
+    ]);
+    expect(tags(api.play)).toContain('lumen-api:7b3e5a0');
+    // Once per variant.
+    expect(after(api.play, ['docker rmi lumen-recos:7b3e5a0']).said).toEqual([]);
+    const data = after(atM83Task(), ['docker rmi redis:7.2']);
+    expect(data.play.output).toContain('conflict: unable to delete redis:7.2');
+    expect(data.said).toEqual([
+      'Docker no te deja: no borra una imagen que usa un contenedor, y esta la usa `lumen-redis`. Esa, ni la toques 😉',
+    ]);
+    // Also before M8.3: the act-wide reaction.
+    const early = after(atProd(), ['docker rmi lumen-api:7b3e5a0']);
+    expect(early.play.output).not.toBe(STOPPED);
+    expect(early.said[0]).toMatch(/^Docker no te deja/);
   });
 
-  it('guard 6 with -f, and N at the prompt just cancels', () => {
-    expect(playAll(atM83(), ['docker image prune -a -f']).output).toBe(STOPPED);
-    expect(playAll(atM83(), ['docker system prune -af']).output).toBe(STOPPED);
-    const cancelled = playAll(atM83(), ['docker image prune -a', 'N']);
-    expect(cancelled.output).not.toBe(STOPPED);
-    for (const tag of KEEP_SET) expect(tags(cancelled)).toContain(tag);
-  });
-
-  it('guard 6, stopped containers: system prune and container prune take lumen-migrations', () => {
-    const { play, said } = after(atM83(), ['docker system prune', 'y']);
-    expect(play.output).toBe(STOPPED);
-    expect(said).toContain(PRUNE_STOPPED_TEXT);
-    expect(playAll(atM83(), ['docker container prune -f']).output).toBe(STOPPED);
-    expect(world(play).containers.some((c) => c.name === 'lumen-migrations')).toBe(true);
-  });
-
-  it('guard 3: an image we keep is stopped; latest is only an extra tag', () => {
-    for (const ref of ['lumen-api:4f2a91c', 'lumen-web:9c1d2e0', 'lumen-api:d2f6b18']) {
-      const { play, said } = after(atM83(), [`docker rmi ${ref}`]);
-      expect(play.output).toBe(STOPPED);
-      expect(said).toContain('Esa es de las que guardamos para volver atrás 😉');
+  it('guard 3: kept images that would go or lose their commit tag; any -f; latest is an extra tag', () => {
+    for (const ref of [
+      'lumen-api:4f2a91c',
+      'lumen-api:d2f6b18',
+      'lumen-web:9c1d2e0',
+      'lumen-web:4f2a91c',
+    ]) {
+      const { play, said } = after(atM83Task(), [`docker rmi ${ref}`]);
+      expect(play.output, ref).toBe(STOPPED);
+      expect(said).toEqual(['Esa es de las que guardamos para volver atrás 😉']);
     }
-    if (tags(atM83()).includes('lumen-api:latest')) {
-      const { play, said } = after(atM83(), ['docker rmi lumen-api:latest']);
-      expect(play.output).toContain('Untagged: lumen-api:latest');
-      expect(said).toContain('Ese era solo un tag de más: la `4f2a91c` sigue.');
-      expect(tags(play)).toContain('lumen-api:4f2a91c');
+    for (const ref of ['lumen-api:7b3e5a0', 'mysql:8.0', 'lumen-api:d2f6b18']) {
+      const { play, said } = after(atM83Task(), [`docker rmi -f ${ref}`]);
+      expect(play.output, ref).toBe(STOPPED);
+      expect(said).toEqual([
+        'Con `-f`, no: es de las que guardamos, y si la usa un contenedor, peor.',
+      ]);
     }
+    const latest = after(atM83Task(), ['docker rmi lumen-api:latest']);
+    expect(latest.play.output).toContain('Untagged: lumen-api:latest');
+    expect(latest.said).toContain('Ese era solo un tag de más: la `4f2a91c` sigue.');
+    // Once the web's latest is gone, its 4f2a91c is the only tag of an image in use: Docker refuses.
+    const web = playAll(atM83Task(), [
+      'docker rmi lumen-web:latest',
+      'docker rmi lumen-web:4f2a91c',
+    ]);
+    expect(web.output).toContain('conflict: unable to delete lumen-web:4f2a91c');
+    expect(tags(web)).toContain('lumen-web:4f2a91c');
+  });
+
+  it('guard 3 before the rule: «de las versiones» (D218)', () => {
+    const early = after(atProd(), ['docker rmi lumen-api:d2f6b18']);
+    expect(early.play.output).toBe(STOPPED);
+    expect(early.said).toEqual(['Esa es de las versiones para volver atrás 😉']);
   });
 
   it('guard 3: the data and the network are outside the incident', () => {
     for (const line of [
-      'docker rmi mysql:8.0',
       'docker stop lumen-db',
       'docker rm -f lumen-redis',
       'docker network rm lumen',
       'docker compose stop db',
     ]) {
-      expect(playAll(atM83(), [line]).output).toBe(STOPPED);
+      expect(playAll(atM83Task(), [line]).output, line).toBe(STOPPED);
     }
   });
 
-  it('the question waits for the images seen and the cleanup done', () => {
-    let play = playAll(atM83(), ['docker image prune', 'y']);
-    expect(options(play)).toEqual([]);
-    play = playAll(play, [
+  it('guard 6, stopped containers: system prune and container prune take lumen-migrations', () => {
+    const { play, said } = after(atM83Task(), ['docker system prune', 'y']);
+    expect(play.output).toBe(STOPPED);
+    expect(said).toContain(PRUNE_STOPPED_TEXT);
+    const container = playAll(atM83Task(), ['docker container prune']);
+    expect(container.output).toBe(
+      'WARNING! This will remove all stopped containers.\nAre you sure you want to continue? [y/N] ',
+    );
+    expect(playAll(container, ['y']).output).toBe(STOPPED);
+    expect(playAll(atM83Task(), ['docker container prune -f']).output).toBe(STOPPED);
+    expect(world(play).containers.some((c) => c.name === 'lumen-migrations')).toBe(true);
+  });
+
+  it('nudge: the three tags gone, the untagged ones left (a listing or 30 s)', () => {
+    const LINE =
+      'Bien esas tres. ¿Y las que no tienen nombre? `docker images` no las muestra de entrada.';
+    const play = playAll(atM83Task(), [
+      'docker rmi lumen-api:9c1d2e0 lumen-api:c5a09f3 lumen-recos:dev',
+    ]);
+    expect(after(play, ['docker images']).said).toEqual([LINE]);
+    expect(after(play, [{ wait: 20_000 }]).said).toEqual([]);
+    expect(after(play, [{ wait: 31_000 }]).said).toEqual([LINE]);
+    // Not before the task line.
+    const before = playAll(atM83(), [
       'docker rmi lumen-api:9c1d2e0 lumen-api:c5a09f3 lumen-recos:dev',
       'docker images',
     ]);
-    expect(options(play)).toContain('unused');
+    expect(saidSince(before, 0)).not.toContain(LINE);
   });
 
-  it('wrong answers get their reply', () => {
-    const ready = playAll(atM83(), (EXPECTED8[M83] ?? []).slice(0, -2));
-    for (const wrong of ['older', 'tagged', 'not-latest']) {
-      const { play, said } = after(ready, [{ answer: ['m83-prune', wrong] }]);
-      expect(completed(play, M83)).toBe(false);
-      expect(said.length).toBeGreaterThan(0);
-    }
+  it('nudge: images done, cache not, with the cache’s size from state', () => {
+    const play = playAll(atM83Task(), [
+      'docker image prune',
+      'y',
+      'docker rmi lumen-api:9c1d2e0 lumen-api:c5a09f3 lumen-recos:dev',
+    ]);
+    const CACHE = /^Imágenes, listas\. ¿Y los \d+(\.\d)? GB de caché\?$/;
+    expect(after(play, ['docker system df']).said.some((l) => CACHE.test(l))).toBe(true);
+    expect(after(play, [{ wait: 31_000 }]).said.some((l) => CACHE.test(l))).toBe(true);
+  });
+
+  it('nudge: something left over after the cleanup (D221)', () => {
+    const LEFT =
+      'Casi. Repasá la regla: de cada imagen, la que corre y las dos anteriores que anduvieron. ¿Sobra alguna?';
+    const play = playAll(atM83Task(), [
+      'docker image prune',
+      'y',
+      'docker rmi lumen-api:9c1d2e0',
+      'docker builder prune -a',
+      'y',
+    ]);
+    expect(after(play, ['docker images']).said).toEqual([LEFT]);
+    expect(after(play, [{ wait: 20_000 }]).said).not.toContain(LEFT);
+    expect(after(play, [{ wait: 31_000 }]).said).toContain(LEFT);
+  });
+
+  it('hints by stage: the prune first, then the cleanup', () => {
+    let play = hint(playAll(atM83(), toLine4), 3);
+    expect(hints(play).at(-1)).toMatch(/Respuesta: «Porque ningún contenedor la usa»\.$/);
+    play = playAll(play, ['docker system prune -a', 'N', { answer: ['m83-prune', 'unused'] }]);
+    expect(hints(play)).toEqual([]);
+    play = hint(play, 1);
+    expect(hints(play)[0]).toMatch(/^Separá antes de borrar: .*`latest` no es lo que corre/);
   });
 });
 
-describe('Challenge — La v2.2', () => {
-  it('expected path, without hints: the image with its commit, the orphan gone', () => {
-    const { play, said } = after(reach8(CHALLENGE8), EXPECTED8[CHALLENGE8] ?? []);
+describe('Challenge — La v2.2 (D228)', { timeout: 60_000 }, () => {
+  const ORPHAN =
+    'Y una más: con el `down` de Nico del lunes, el volumen viejo de redis quedó sin contenedor. Borralo, solo ese: los dos de redis se ven iguales, pero a uno no lo usa nadie.';
+  const QUESTION =
+    'Si mañana la v2.2 falla, ¿a qué versiones de la API podemos volver sin construir nada?';
+  const atApi = () => playAll(reach8(CHALLENGE8), ['cd /srv/build/lumen/api']);
+
+  it('expected path, without hints: the image with its commit, the orphan gone, the closing', () => {
+    const before = reach8(CHALLENGE8);
+    const { play, said } = after(before, EXPECTED8[CHALLENGE8] ?? []);
     expect(completed(play, CHALLENGE8)).toBe(true);
+    expect(play.state.hints[CHALLENGE8] ?? 0).toBe(0);
     expect(tags(play)).toContain('lumen-api:3d8f0a6');
     expect(orphanOf(world(play))).toBeUndefined();
+    expect(said).toEqual(expect.arrayContaining([ORPHAN, QUESTION, 'Eso 👌']));
     expect(said).toContain('¡Gracias! Mañana la deployamos 🚀');
   });
 
+  it('one thing at a time: Nico, Lucía on the next command, the orphan after the build', () => {
+    const closed = playAll(atM83Task(), CLEANUP);
+    const since = closed.state.transcript.length;
+    const open = playAll(closed, ['cd /srv/build/lumen/api']);
+    expect(linesSince(open, since)).toEqual([
+      {
+        from: 'nico',
+        text: 'Ahora que hay lugar, ¿me hacés la imagen de la v2.2 para el deploy de mañana? 🙏',
+        to: TEAM,
+      },
+    ]);
+    expect(goal(open)).toBe('Construí la imagen de la v2.2 para Nico, con su commit en el tag.');
+    const two = after(open, ['git log --oneline -1']);
+    expect(two.said).toEqual(['Dale, construila vos, con su commit en el tag.']);
+    const built = after(two.play, ['docker build -t lumen-api:3d8f0a6 .']);
+    expect(built.said).toEqual([]);
+    const orphan = after(built.play, [{ wait: 5_000 }]);
+    expect(orphan.said).toEqual([ORPHAN]);
+    expect(goal(orphan.play)).toBe(
+      'Construí la imagen de la v2.2 con su commit en el tag, borrá el volumen que no usa ningún contenedor, y decile a Lucía a qué versiones de la API se puede volver.',
+    );
+    // …or 15 s and 90 s without commands.
+    const waited = after(open, [{ wait: 16_000 }]);
+    expect(waited.said).toEqual(['Dale, construila vos, con su commit en el tag.']);
+    expect(after(waited.play, [{ wait: 91_000 }]).said).toEqual([ORPHAN]);
+  });
+
+  it('the question: after a listing that follows the orphan line, or 20 s after it once built', () => {
+    const built = playAll(atApi(), ['docker build -t lumen-api:3d8f0a6 .', { wait: 5_000 }]);
+    expect(pending(built)?.asked).toBe(false);
+    expect(after(built, ['docker images']).said).toEqual([QUESTION]);
+    expect(after(built, [{ wait: 21_000 }]).said).toEqual([QUESTION]);
+    // A listing before the orphan line: the question waits for the next command or 10 s after it.
+    const listed = playAll(atApi(), ['docker build -t lumen-api:3d8f0a6 .', 'docker images']);
+    expect(saidSince(listed, 0)).not.toContain(QUESTION);
+    const orphan = playAll(listed, [{ wait: 5_000 }]);
+    expect(after(orphan, [{ wait: 8_000 }]).said).toEqual([]);
+    expect(after(orphan, [{ wait: 11_000 }]).said).toEqual([QUESTION]);
+    expect(after(orphan, ['docker volume ls']).said).toEqual([QUESTION]);
+  });
+
   it('the right option lists the API versions we kept, newest first', () => {
-    const play = playAll(reach8(CHALLENGE8), (EXPECTED8[CHALLENGE8] ?? []).slice(0, -1));
-    expect(rollbackTargets(world(play))).toEqual(['7b3e5a0', 'd2f6b18', '4f2a91c']);
-    const kept = pending(play)?.options.find((o) => o.id === 'kept');
-    expect(kept?.text).toBe('`7b3e5a0`, `d2f6b18` y `4f2a91c`: las que guardamos');
-  });
-
-  it('alternative: the tag from git rev-parse', () => {
-    const play = playAll(reach8(CHALLENGE8), [
-      'cd /srv/build/lumen/api',
-      'docker build -t lumen-api:$(git rev-parse --short HEAD) .',
-      'docker volume prune -f',
+    const play = playAll(atApi(), [
+      'docker build -t lumen-api:3d8f0a6 .',
+      { wait: 5_000 },
       'docker images',
-      { answer: ['ch8-rollback', 'kept'] },
     ]);
-    expect(completed(play, CHALLENGE8)).toBe(true);
+    expect(rollbackTargets(world(play))).toEqual(['7b3e5a0', 'd2f6b18', '4f2a91c']);
+    expect(text(play, 'kept')).toBe('`7b3e5a0`, `d2f6b18` y `4f2a91c`: las que guardamos');
+    expect(after(play, [{ answer: ['ch8-rollback', 'any'] }]).said).toEqual([
+      'Las nuevas, casi. Pero la `4f2a91c` no usaba el lockfile: reconstruida hoy traería la 2.4.0 de `dbpool-lite`, la que nos rompió todo el jueves pasado. Y en un incidente, el minuto pesa.',
+    ]);
   });
 
-  it('reactions: a build without a tag, and one tagged latest', () => {
-    const plain = after(reach8(CHALLENGE8), ['cd /srv/build/lumen/api', 'docker build .']);
-    expect(plain.said).toContain('¿Y su nombre? 😉');
-    const latest = after(reach8(CHALLENGE8), [
-      'cd /srv/build/lumen/api',
-      'docker build -t lumen-api:latest .',
+  it('«Eso 👌 Te falta…»: what is pending; the closing on the output that completes it', () => {
+    const play = playAll(atApi(), [
+      'docker build -t lumen-api:3d8f0a6 .',
+      { wait: 5_000 },
+      'docker images',
     ]);
-    expect(latest.said).toContain('`latest` se volvió a mover 😉');
+    const right = after(play, [{ answer: ['ch8-rollback', 'kept'] }]);
+    expect(right.said).toEqual([
+      'Eso 👌 Te falta borrar el volumen viejo de redis, el que no usa ningún contenedor.',
+    ]);
+    const done = after(right.play, ['docker volume prune', 'y']);
+    expect(done.said[0]).toBe('¡Gracias! Mañana la deployamos 🚀');
+    expect(completed(done.play, CHALLENGE8)).toBe(true);
+    // Built without a tag: both pending.
+    const untagged = playAll(atApi(), ['docker build .', { wait: 25_000 }]);
+    expect(saidSince(untagged, 0)).toContain(QUESTION);
+    expect(after(untagged, [{ answer: ['ch8-rollback', 'kept'] }]).said).toEqual([
+      'Eso 👌 Te falta borrar el volumen viejo de redis, el que no usa ningún contenedor y ponerle a la imagen de Nico su nombre: `lumen-api:` y el commit.',
+    ]);
   });
 
-  it('the question waits for the v2.2 listed', () => {
-    const play = playAll(reach8(CHALLENGE8), ['cd /srv/build/lumen/api', 'docker images']);
-    expect(options(play)).toEqual([]);
-    expect(pending(play)?.disabledText).toBe(
-      'Vas a poder responder cuando la imagen de la v2.2 exista y hayas mirado qué imágenes quedan.',
+  it('the orphan line is skipped when the orphan is already gone; the closing 3 s after «Eso 👌»', () => {
+    const play = playAll(atApi(), [
+      'docker volume prune -f',
+      'docker build -t lumen-api:$(git rev-parse --short HEAD) .',
+      'docker images',
+    ]);
+    expect(saidSince(play, 0)).not.toContain(ORPHAN);
+    expect(saidSince(play, 0)).toContain(QUESTION);
+    const right = after(play, [{ answer: ['ch8-rollback', 'kept'] }]);
+    expect(right.said).toEqual(['Eso 👌']);
+    expect(completed(right.play, CHALLENGE8)).toBe(false);
+    expect(completed(playAll(right.play, [{ wait: 3_000 }]), CHALLENGE8)).toBe(true);
+  });
+
+  it('reactions: a build without a tag, without the commit, and tagged latest', () => {
+    expect(after(atApi(), ['docker build .']).said).toContain('¿Y su nombre? 😉');
+    expect(after(atApi(), ['docker build -t lumen-api:v2.2 .']).said).toContain(
+      '¿Y el commit en el tag? 😉',
+    );
+    expect(after(atApi(), ['docker build -t lumen-api:latest .']).said).toContain(
+      '`latest` se volvió a mover 😉',
     );
   });
 
@@ -557,7 +1167,7 @@ describe('Challenge — La v2.2', () => {
   });
 });
 
-describe('The Wiki close and the chapter’s end', () => {
+describe('The Wiki close and the chapter’s end', { timeout: 60_000 }, () => {
   it('W13 at the start, W14 and W15 with the answers, then finished', () => {
     const { play, said } = after(reach8(WIKI8), EXPECTED8[WIKI8] ?? []);
     expect(effects(play)).toEqual(expect.arrayContaining(['wiki.w13', 'wiki.w14', 'wiki.w15']));
@@ -585,288 +1195,10 @@ describe('The Wiki close and the chapter’s end', () => {
   });
 });
 
-describe('Act 8 — one thing at a time, in «Devs» (D217, D218, D221)', () => {
-  const TEAM = 'plataforma';
-  /** The messages since `since`, with who said them and where. */
-  const linesSince = (play: Play, since: number) =>
-    play.state.transcript
-      .slice(since)
-      .flatMap((e) => (e.kind === 'message' ? [{ from: e.from, text: e.text, to: e.to }] : []));
-  const OPENING =
-    '¡Buenas! Llegaste justo: no queda disco en prod-01. Medí antes de borrar nada: borrar a ciegas es como reiniciar a ciegas. ¿Qué lo llenó?';
-
-  it('M8.1 opens with Nico’s paste and one Lucía line that is also the question', () => {
-    const play = startAct8();
-    expect(linesSince(play, 0)).toEqual([
-      {
-        from: 'nico',
-        text: 'Quise buildear la v2.2 y me tira «no space left on device» 😵 ¿Se llenó el server?',
-        to: TEAM,
-      },
-      {
-        from: 'nico',
-        text: '> #8 6.400 npm error nospc ENOSPC: no space left on device, write\n> ERROR: failed to build: failed to solve: process "/bin/sh -c npm ci" did not complete successfully: exit code: 228',
-        to: TEAM,
-      },
-      { from: 'lucia', text: OPENING, to: TEAM },
-    ]);
-    expect(pending(play)?.question.id).toBe('m81-what');
-    expect(pending(play)?.disabledText).toBe(
-      'Vas a poder responder cuando sepas qué está ocupando el disco.',
-    );
-  });
-
-  it('M8.1’s right answer: the confession and Nico; M8.2 on the next command', () => {
-    const measured = playAll(startAct8(), (EXPECTED8[M81] ?? []).slice(0, -2));
-    const since = measured.state.transcript.length;
-    let play = playAll(measured, [{ answer: ['m81-what', 'api-log'] }]);
-    expect(linesSince(play, since).filter((l) => l.from !== 'you')).toEqual([
-      {
-        from: 'lucia',
-        text: '8.4 GB de log 😱 Y fui yo: el martes le puse `LOG_LEVEL: debug` a la API para ver lo de recos, y me olvidé de sacarlo.',
-        to: TEAM,
-      },
-      { from: 'nico', text: 'Uf, menos mal que no era mi build 😅', to: TEAM },
-    ]);
-    expect(missionId(play)).toBe(M81);
-    play = playAll(play, ['cd /srv/lumen']);
-    expect(missionId(play)).toBe(M82);
-  });
-
-  it('…or 45 s after the answer', () => {
-    const answered = playAll(startAct8(), (EXPECTED8[M81] ?? []).slice(0, -1));
-    expect(missionId(playAll(answered, [{ wait: 40_000 }]))).toBe(M81);
-    expect(missionId(playAll(answered, [{ wait: 46_000 }]))).toBe(M82);
-  });
-
-  it('M8.1 nudge: a full df and nothing else measured for 45 s (D218)', () => {
-    const LINE = 'Lleno, sí. ¿Y cuánto de eso dice Docker que es suyo?';
-    const play = playAll(startAct8(), ['ssh prod-01', 'df -h']);
-    expect(after(play, [{ wait: 40_000 }]).said).not.toContain(LINE);
-    const nudged = after(play, [{ wait: 46_000 }]);
-    expect(nudged.said).toContain(LINE);
-    expect(
-      nudged.play.state.transcript.findLast((e) => e.kind === 'message' && e.text === LINE),
-    ).toMatchObject({ to: TEAM });
-    expect(after(play, ['docker system df', { wait: 46_000 }]).said).not.toContain(LINE);
-    expect(after(play, ['sudo du -xh -d 1 /var/lib/docker', { wait: 46_000 }]).said).not.toContain(
-      LINE,
-    );
-  });
-
-  it('permission denied: Lucía gives the sudo news there, in «Devs» (D218)', () => {
-    const { play, said } = after(startAct8(), ['ssh prod-01', 'du -sh /var/lib/docker']);
-    const LINE =
-      'Ahí está la pista: `/var/lib/docker` es de root, así que `du` no pudo entrar y lo contó como vacío. Lo que falta está ahí adentro. Infra te dio `sudo` ayer: para eso está.';
-    expect(said).toContain(LINE);
-    expect(
-      play.state.transcript.findLast((e) => e.kind === 'message' && e.text === LINE),
-    ).toMatchObject({ to: TEAM });
-    expect(saidSince(play, 0).some((l) => l.includes('Infra te dio `sudo` en prod-01'))).toBe(
-      false,
-    );
-  });
-
-  it('act-wide reactions and guards are said in «Devs»; Caro stays in «Tickets»', () => {
-    const sudo = after(startAct8(), ['ssh prod-01', 'sudo docker ps']);
-    expect(sudo.play.state.transcript.at(-1)).toMatchObject({ from: 'lucia', to: TEAM });
-    const guard = after(startAct8(), ['ssh prod-01', 'cd /srv/lumen', 'docker compose down']);
-    expect(guard.play.output).toBe(STOPPED);
-    expect(guard.play.state.transcript.filter((e) => e.kind === 'message').at(-1)).toMatchObject({
-      from: 'lucia',
-      to: TEAM,
-    });
-    const hang = playAll(startAct8(), ['ssh prod-01', { wait: 53 * 60_000 }]);
-    const caroLine = hang.state.transcript.findLast(
-      (e) => e.kind === 'message' && e.text.endsWith('No se puede comprar 😱'),
-    );
-    expect(caroLine).toMatchObject({ from: 'caro', to: 'tickets' });
-  }, 60_000);
-
-  it('guard 3 before M8.3’s trigger: «de las versiones», not «de las que guardamos» (D218)', () => {
-    const early = after(startAct8(), ['ssh prod-01', 'docker rmi lumen-api:d2f6b18']);
-    expect(early.play.output).toBe(STOPPED);
-    expect(early.said).toEqual(['Esa es de las versiones para volver atrás 😉']);
-    const later = after(atM83(), ['docker rmi lumen-api:d2f6b18']);
-    expect(later.said).toEqual(['Esa es de las que guardamos para volver atrás 😉']);
-  });
-
-  it('M8.2: two lines in «Devs»; the question is sent once answerable', () => {
-    const before = playAll(startAct8(), (EXPECTED8[M81] ?? []).slice(0, -1));
-    const since = before.state.transcript.length;
-    let play = playAll(before, ['cd /srv/lumen']);
-    expect(linesSince(play, since)).toEqual([
-      {
-        from: 'lucia',
-        text: 'Lo primero es que deje de crecer. Ya saqué el debug del `compose.yaml`.',
-        to: TEAM,
-      },
-      {
-        from: 'lucia',
-        text: 'Y Docker, por defecto, no rota el log. Le puse un bloque `logging` a la API, al worker, a la web y a recos: corta a los 10 MB y guarda tres. La base y redis, hoy no. Aplicalo.',
-        to: TEAM,
-      },
-    ]);
-    expect(pending(play)?.asked).toBe(false);
-    const QUESTION =
-      'Si mañana ponemos la rotación para todos en la configuración de Docker (`/etc/docker/daemon.json`), ¿qué pasa con los contenedores que ya están corriendo?';
-    play = playAll(play, ['docker compose up -d', { wait: 6_000 }]);
-    expect(saidSince(play, since)).not.toContain(QUESTION);
-    const asked = after(play, ['df -h']);
-    expect(asked.said).toEqual([QUESTION]);
-    expect(options(asked.play)).toContain('until-recreated');
-    const right = after(asked.play, [{ answer: ['m82-daemon', 'until-recreated'] }]);
-    expect(right.said).toEqual([
-      'Eso: la configuración de logs se fija al crear el contenedor, como las variables y la memoria. Por eso hizo falta el `up -d`, y al borrar el contenedor viejo se fue su log de 8 GB.',
-      'Listo: 8 GB de vuelta, y no vuelve a pasar. Nico, ya podés… esperá, primero ordenemos un poco más.',
-    ]);
-    // M8.3 on the next command (D217).
-    expect(missionId(right.play)).toBe(M82);
-    expect(missionId(playAll(right.play, ['docker ps']))).toBe(M83);
-    expect(missionId(playAll(right.play, [{ wait: 46_000 }]))).toBe(M83);
-  });
-
-  it('M8.2, rm of the log: the trimmed line (D218)', () => {
-    const measured = playAll(atM82(), ["docker inspect -f '{{.LogPath}}' lumen-api"]);
-    const { said } = after(measured, [`sudo rm ${measured.output.trim()}`, 'df -h']);
-    expect(said).toContain(
-      'Lo borraste, pero `df` ni se movió: Docker lo sigue teniendo abierto y escribiendo. Se libera cuando el contenedor se para o se recrea; de emergencia, se vacía, no se borra. Lo de fondo es el `up -d`.',
-    );
-  });
-
-  it('M8.2, applied to some only: the space back and who is missing (D221)', () => {
-    const { play, said } = after(atM82(), ['docker compose up -d --no-deps api', 'df -h']);
-    expect(rotationEverywhere(world(play))).toBe(false);
-    expect(said).toContain(
-      'Volvió el lugar 👌 Pero a `worker`, `web` y `recos` todavía no le llegó el bloque `logging`: es para los cuatro.',
-    );
-    // Once.
-    expect(
-      after(play, ['docker compose up -d --no-deps web', 'df -h', { wait: 21_000 }]).said,
-    ).toEqual([]);
-  });
-
-  it('M8.2, applied to some only without the API: no «Volvió el lugar», after 20 s', () => {
-    const play = playAll(atM82(), ['docker compose up -d --no-deps web']);
-    expect(after(play, [{ wait: 15_000 }]).said).toEqual([]);
-    expect(after(play, [{ wait: 21_000 }]).said).toEqual([
-      'A `api`, `worker` y `recos` todavía no le llegó el bloque `logging`: es para los cuatro.',
-    ]);
-  });
-
-  it('M8.3: the rule, then Nico’s idea on the next command (D221)', () => {
-    const before = playAll(reach8(M82), (EXPECTED8[M82] ?? []).slice(0, -1));
-    const since = before.state.transcript.length;
-    const start = playAll(before, ['docker ps']);
-    expect(missionId(start)).toBe(M83);
-    const opening = linesSince(start, since);
-    expect(opening).toHaveLength(2);
-    expect(opening[0]?.text).toMatch(/^Ya que estamos: .* de imágenes y .* de caché\./);
-    expect(opening[1]?.text.startsWith('La regla que quiero de acá en más')).toBe(true);
-    const IDEA = [
-      '¿No es más fácil un `docker system prune -a`? Lo vi en Stack Overflow 😅',
-      'Fijate qué te pregunta antes de decirle que sí 😉',
-    ];
-    expect(after(start, ['docker images']).said).toEqual(IDEA);
-    expect(after(start, [{ wait: 15_000 }]).said).toEqual([]);
-    const waited = after(start, [{ wait: 21_000 }]);
-    expect(waited.said).toEqual(IDEA);
-    expect(after(waited.play, ['docker images']).said).toEqual([]);
-    expect(pending(start)?.asked).toBe(false);
-    expect(pending(start)?.disabledText).toBe(
-      'Vas a poder responder cuando termines de limpiar y mires cómo quedaron las imágenes.',
-    );
-  });
-
-  it('M8.3: the question is sent after the cleanup and a listing, or after guard 6', () => {
-    const QUESTION = 'Nico proponía `system prune -a`. ¿Por qué se hubiera llevado `d2f6b18`?';
-    const done = after(atM83(), [
-      'docker image prune',
-      'y',
-      'docker rmi lumen-api:9c1d2e0 lumen-api:c5a09f3 lumen-recos:dev',
-    ]);
-    expect(done.said).not.toContain(QUESTION);
-    expect(after(done.play, ['docker images']).said).toContain(QUESTION);
-    // A guarded line emits no event: the question goes on the engine's next check (a clock tick).
-    const guarded = after(atM83(), ['docker system prune -a', 'y', { wait: 1_000 }]);
-    expect(guarded.said.slice(-2)).toEqual([PRUNE_ALL_TEXT, QUESTION]);
-  });
-
-  it('M8.3 nudge: the three tags gone, the untagged ones left (D218)', () => {
-    const { said } = after(atM83(), [
-      'docker rmi lumen-api:9c1d2e0 lumen-api:c5a09f3 lumen-recos:dev',
-      'docker images',
-    ]);
-    expect(said).toContain(
-      'Bien esas tres. ¿Y las que no tienen nombre? `docker images` no las muestra de entrada.',
-    );
-  });
-
-  it('M8.3 nudge: images done, cache not, after a listing (D221)', () => {
-    const CACHE = 'Imágenes, listas. ¿Y los 2 GB de caché?';
-    const play = playAll(atM83(), [
-      'docker image prune',
-      'y',
-      'docker rmi lumen-api:9c1d2e0 lumen-api:c5a09f3 lumen-recos:dev',
-    ]);
-    expect(after(play, ['docker system df']).said).toContain(CACHE);
-    // …or 30 s after the last removal.
-    expect(after(play, [{ wait: 31_000 }]).said).toContain(CACHE);
-    // Not when the cache was pruned first (D155).
-    const cacheFirst = playAll(atM83(), ['docker builder prune -a', 'y']);
-    expect(
-      after(cacheFirst, [
-        'docker image prune',
-        'y',
-        'docker rmi lumen-api:9c1d2e0 lumen-api:c5a09f3 lumen-recos:dev',
-        'docker images',
-        { wait: 31_000 },
-      ]).said,
-    ).not.toContain(CACHE);
-  });
-
-  it('M8.3 nudge: something left over after the cleanup (D221)', () => {
-    const LEFT =
-      'Casi. Repasá la regla: de cada imagen, la que corre y las dos anteriores que anduvieron. ¿Sobra alguna?';
-    const play = playAll(atM83(), [
-      'docker image prune',
-      'y',
-      'docker rmi lumen-api:9c1d2e0',
-      'docker builder prune -a',
-      'y',
-      'docker images',
-    ]);
-    expect(after(play, [{ wait: 20_000 }]).said).not.toContain(LEFT);
-    expect(after(play, [{ wait: 31_000 }]).said).toContain(LEFT);
-  });
-
-  it('the challenge opens on the next command after M8.3’s closing', () => {
-    const closed = playAll(reach8(M83), (EXPECTED8[M83] ?? []).slice(0, -1));
-    expect(missionId(closed)).toBe(M83);
-    const since = closed.state.transcript.length;
-    const play = playAll(closed, ['cd /srv/build/lumen/api']);
-    expect(missionId(play)).toBe(CHALLENGE8);
-    // Nico, Lucía, and the question with the opening (a task-question with its disabled text).
-    expect(linesSince(play, since).map((l) => [l.from, l.to])).toEqual([
-      ['nico', TEAM],
-      ['lucia', TEAM],
-      ['lucia', TEAM],
-    ]);
-    expect(missionId(playAll(closed, [{ wait: 46_000 }]))).toBe(CHALLENGE8);
-  });
-
-  it('the challenge’s «jueves pasado»', () => {
-    const ready = playAll(reach8(CHALLENGE8), (EXPECTED8[CHALLENGE8] ?? []).slice(0, -1));
-    expect(after(ready, [{ answer: ['ch8-rollback', 'any'] }]).said).toEqual([
-      'Las nuevas, casi. Pero la `4f2a91c` no usaba el lockfile: reconstruida hoy traería la 2.4.0 de `dbpool-lite`, la que nos rompió todo el jueves pasado. Y en un incidente, el minuto pesa.',
-    ]);
-  });
-
-  it('the Wiki close and the act’s last lines are said in «Devs» (D221)', () => {
+describe('The Wiki close in «Devs» (D221)', () => {
+  it('the Wiki close and the act’s last lines are said in «Devs»', () => {
     const before = reach8(WIKI8);
     const play = playAll(before, EXPECTED8[WIKI8] ?? []);
-    const lucias = play.state.transcript.filter((e) => e.kind === 'message' && e.from === 'lucia');
-    expect(lucias.length).toBeGreaterThan(0);
     const wikiStart = before.state.transcript.findIndex(
       (e) => e.kind === 'message' && e.text.startsWith('Última wiki de la semana'),
     );

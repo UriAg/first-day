@@ -941,22 +941,38 @@ export const EXPECTED8: Record<string, Action[]> = {
     'ssh prod-01',
     'df -h',
     'docker system df',
-    'sudo du -xh -d 1 /var/lib/docker',
+    // Lucía's step line, then «Medí cuánto pesa cada cosa…» 8 s later (D231).
+    { wait: 9_000 },
     'sudo du -h -d 1 /var/lib/docker/containers',
-    "docker inspect -f '{{.Id}}' lumen-api",
-    { answer: ['m81-what', 'api-log'] },
-    // M8.2 opens on the next command (D217).
+    // Question 1 on the folder seen; its stage-C reply asks question 2.
+    { answer: ['m81-found', 'heavy'] },
+    'docker ps',
+    { answer: ['m81-which', 'lumen-api'] },
+    'sudo du -ah /var/lib/docker/containers',
+    { answer: ['m81-cause', 'api-log'] },
+    // Nico, 8 s later; M8.2 opens on the next command (D231).
+    { wait: 9_000 },
     'cd /srv/lumen',
   ],
   'M8.2': [
+    { wait: 9_000 },
     'docker compose up -d',
     { wait: 6_000 },
     'df -h',
     { answer: ['m82-daemon', 'until-recreated'] },
-    // M8.3 opens on the next command (D217).
-    'docker ps',
+    // The closing 8 s after the reply; M8.3 4 s after it, without a command (D226).
+    { wait: 9_000 },
+    { wait: 5_000 },
   ],
   'M8.3': [
+    // Line 2 (10 s), Nico (15 s), Lucía's «Probalo…» (3 s).
+    { wait: 10_000 },
+    { wait: 15_000 },
+    { wait: 3_000 },
+    'docker system prune -a',
+    'N',
+    { answer: ['m83-prune', 'unused'] },
+    { wait: 5_000 },
     'docker images',
     'docker images -a',
     'docker image prune',
@@ -964,18 +980,19 @@ export const EXPECTED8: Record<string, Action[]> = {
     'docker rmi lumen-api:9c1d2e0 lumen-api:c5a09f3 lumen-recos:dev',
     'docker builder prune -a',
     'y',
-    'docker system df',
-    { answer: ['m83-prune', 'unused'] },
-    // The challenge opens on the next command (D217).
+    // The challenge opens on the next command (D231).
     'cd /srv/build/lumen/api',
   ],
   'M8.challenge': [
     'docker build -t lumen-api:3d8f0a6 .',
-    'docker volume ls',
+    // Lucía's orphan line, after the build.
+    { wait: 5_000 },
+    'docker volume ls -f dangling=true',
     'docker volume prune',
     'y',
     'docker images lumen-api',
     { answer: ['ch8-rollback', 'kept'] },
+    { wait: 3_000 },
   ],
   'M8.wiki': [{ answer: ['w14-disk', 'measure'] }, { answer: ['w15-logging', 'logging'] }],
 };

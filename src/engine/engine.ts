@@ -63,6 +63,8 @@ export interface EngineState<W, E extends EngineEvent> {
   gated?: string[];
   /** Hint level shown per mission (0 = none). */
   hints: Record<string, number>;
+  /** The stage each mission's hints were given for (`Mission.hintStage`; missing in old saves). */
+  hintStages?: Record<string, string>;
   /** Missions closed, in every act. */
   completed: string[];
   /** Manual entries unlocked, in every act. */
@@ -268,12 +270,20 @@ function unlock<W, E extends EngineEvent>(
   return fresh.length === 0 ? state : { ...state, manual: [...state.manual, ...fresh] };
 }
 
+/** What a question says when it is asked now: its `asking`, or its `ask`. */
+const askLines = <W, E extends EngineEvent>(
+  question: Question<W, E>,
+  state: EngineState<W, E>,
+  world: W,
+): ChatMessage[] => (question.asking ? question.asking(context(state, world)) : question.ask);
+
 /** Sends a question's `ask` when it comes up, unless it waits for its gate or its moment. */
 function sayAsk<W, E extends EngineEvent>(
   state: EngineState<W, E>,
   question: Question<W, E> | undefined,
+  world: W,
 ): EngineState<W, E> {
-  return question && !waitsToAsk(question) ? say(state, question.ask) : state;
+  return question && !waitsToAsk(question) ? say(state, askLines(question, state, world)) : state;
 }
 
 /** Moves past the current questions that are moot now (`skip`); they are never asked. */
@@ -299,7 +309,7 @@ function enterQuestion<W, E extends EngineEvent>(
   let next = state;
   for (;;) {
     const question = currentMission(chapter, next)?.questions?.[next.question];
-    if (!question?.skip?.(context(next, world))) return sayAsk(next, question);
+    if (!question?.skip?.(context(next, world))) return sayAsk(next, question, world);
     next = { ...next, question: next.question + 1 };
   }
 }
@@ -315,7 +325,8 @@ function askOpened<W, E extends EngineEvent>(
   if (!question || !when) return state;
   const asked = state.asked ?? [];
   if (asked.includes(question.id) || !when(context(state, world))) return state;
-  return say({ ...state, asked: [...asked, question.id] }, question.ask);
+  const next = { ...state, asked: [...asked, question.id] };
+  return say(next, askLines(question, next, world));
 }
 
 /** The conversation a line belongs to: its channel, or the speaker's chat with the user. */
@@ -356,7 +367,10 @@ function reaskOpened<W, E extends EngineEvent>(
     (e): e is Extract<Entry, { kind: 'message' }> =>
       e.kind === 'message' && conversationOf(e) === where,
   );
-  const asked = conversation.findLastIndex((e) => e.text === last.text);
+  // Said alone, or at the end of a longer line (`Question.asking`).
+  const asked = conversation.findLastIndex(
+    (e) => e.text === last.text || e.text.endsWith(last.text),
+  );
   const after = asked === -1 ? REASK_AFTER : conversation.length - 1 - asked;
   return after < REASK_AFTER ? next : say(next, [last]);
 }
@@ -378,7 +392,7 @@ function openMission<W, E extends EngineEvent>(
   };
   opened = recordEffects(opened, mission.effects);
   opened = unlock(say(opened, lines(mission.trigger, opened, world)), mission.manualOnOpen);
-  return sayAsk(opened, mission.questions?.[0]);
+  return hintStageNow(chapter, sayAsk(opened, mission.questions?.[0], world), world);
 }
 
 /**
@@ -452,6 +466,25 @@ function isComplete<W, E extends EngineEvent>(
   return questionsDone && stepsDone && stateDone;
 }
 
+/** A mission whose hints go by stage starts its ladder over when the stage changes. */
+function hintStageNow<W, E extends EngineEvent>(
+  chapter: Chapter<W, E>,
+  state: EngineState<W, E>,
+  world: W,
+): EngineState<W, E> {
+  const mission = currentMission(chapter, state);
+  if (!mission?.hintStage) return state;
+  const stage = mission.hintStage(context(state, world));
+  const stages = state.hintStages ?? {};
+  const before = stages[mission.id];
+  if (before === stage) return state;
+  const recorded = { ...state, hintStages: { ...stages, [mission.id]: stage } };
+  // First seen (the mission just opened, or an old save): nothing to start over.
+  if (before === undefined) return recorded;
+  const hints = Object.fromEntries(Object.entries(state.hints).filter(([k]) => k !== mission.id));
+  return { ...state, hints, hintStages: { ...stages, [mission.id]: stage } };
+}
+
 /** Closes every mission that is complete, and the act if it was the last one. */
 function settle<W, E extends EngineEvent>(
   chapter: Chapter<W, E>,
@@ -461,6 +494,7 @@ function settle<W, E extends EngineEvent>(
   let next = state;
   for (;;) {
     next = reaskOpened(chapter, askOpened(chapter, skipMoot(chapter, next, world), world), world);
+    next = hintStageNow(chapter, next, world);
     const mission = currentMission(chapter, next);
     if (!mission || !isComplete(mission, next, world)) return next;
     next = unlock(say(next, lines(mission.closing, next, world)), mission.manual);
