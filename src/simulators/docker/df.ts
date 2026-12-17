@@ -1,7 +1,8 @@
 /**
  * `df` (GNU coreutils 9.4) on the server: the root filesystem from the disk model, the mounts an
  * Ubuntu 24.04 cloud VM has, and Docker's per-container mounts (one `overlay` with the running
- * container's root filesystem, one `shm`), which are views of the same disk or small tmpfs.
+ * container's root filesystem; no `shm`: with the default `private` IPC mode it is mounted only
+ * inside the container, act8b), which are views of the same disk.
  *
  * Sizes are counted in 4 KiB blocks; `-h` rounds up in powers of 1024 (one decimal under 10) and
  * `Use%` is used ÷ (used + available), rounded up. Column widths as GNU computes them.
@@ -70,13 +71,6 @@ function mounts(world: DockerWorld): Row[] {
     .sort((a, b) => a.state.startedAt - b.state.startedAt || (a.id < b.id ? -1 : 1));
   for (const c of running) {
     rows.push(rootRow('overlay', `/var/lib/docker/rootfs/overlayfs/${c.id}`));
-    rows.push({
-      source: 'shm',
-      size: 64 * MIB,
-      used: 0,
-      avail: 64 * MIB,
-      target: `/var/lib/docker/containers/${c.id}/mounts/shm`,
-    });
   }
   rows.push({
     source: 'tmpfs',

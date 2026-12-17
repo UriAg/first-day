@@ -1,0 +1,5 @@
+$ docker ps -s --format "{{.Names}} {{.Size}}"
+lumen-db 8.19kB (virtual 8.5MB)
+lumen-worker 4.1kB (virtual 8.5MB)
+lumen-api 4.1kB (virtual 8.5MB)
+[exit 0]

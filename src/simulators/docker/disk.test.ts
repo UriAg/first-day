@@ -45,11 +45,12 @@ describe('df', () => {
     expect(out.startsWith(DF_HEADER)).toBe(true);
     expect(out).toContain('\n/dev/vda1        20G   20G  312M  99% /\n');
     expect(out).toContain('\ntmpfs           5.0M     0  5.0M   0% /run/lock\n');
-    // Each running container adds its overlay (same numbers as /) and its 64M shm.
+    // Each running container adds its overlay (same numbers as /); no shm: with the default
+    // `private` IPC mode it is mounted only inside the container (act8b).
     expect(
       out.match(/^overlay {10}20G {3}20G {2}312M {2}99% \/var\/lib\/docker\/rootfs\//gm),
     ).toHaveLength(5);
-    expect(out.match(/^shm +64M +0 +64M +0% \/var\/lib\/docker\/containers\//gm)).toHaveLength(5);
+    expect(out).not.toMatch(/^shm /m);
     expect(r.exitCode).toBe(0);
     expect(otherEvents(r)).toEqual([
       {
@@ -181,6 +182,36 @@ describe('Docker’s folders are root’s', () => {
       ]) {
         expect(measured(sh(m, line)), line).toContain('log');
       }
+    });
+
+    it('a container’s folder holds what Engine 29 keeps there, and mounts/ is empty (act8b-04/05)', () => {
+      const m = diskMachine();
+      const id = api(m);
+      const names = text(sh(m, `sudo ls -la /var/lib/docker/containers/${id}`))
+        .trim()
+        .split('\n')
+        .slice(3)
+        .map((l) => l.split(/\s+/).slice(-1)[0]);
+      expect(names).toEqual([
+        `${id}-json.log`,
+        'checkpoints',
+        'config.v2.json',
+        'hostconfig.json',
+        'hostname',
+        'hosts',
+        'mounts',
+        'resolv.conf',
+        'resolv.conf.hash',
+      ]);
+      const long = text(sh(m, `sudo ls -l /var/lib/docker/containers/${id}`));
+      expect(long).toMatch(/^-rw------- 1 root root +\d+ .* config\.v2\.json$/m);
+      expect(long).toMatch(/^-rw------- 1 root root +\d+ .* hostconfig\.json$/m);
+      expect(text(sh(m, `sudo du -a /var/lib/docker/containers/${id}/mounts`))).toBe(
+        `4\t/var/lib/docker/containers/${id}/mounts\n`,
+      );
+      expect(text(sh(m, `sudo cat /var/lib/docker/containers/${id}/resolv.conf.hash`))).toMatch(
+        /^sha256:[0-9a-f]{64}$/,
+      );
     });
 
     it('a du that does not print the folder’s own line has not measured it', () => {

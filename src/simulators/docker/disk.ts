@@ -28,6 +28,7 @@ import {
 } from '../shell';
 import { treeBytes } from '../shell/builtins/du';
 import { hexId, rfc3339Nano, shortId } from './format';
+import { inspectContainer } from './inspect';
 import { heldLogBytes, logFilesOf, logPath, removeLog, truncateLog } from './logs';
 import { DEFAULT_HOST } from './memory';
 import { mysqlDataBytes, mysqlDatadirListing } from './mysql';
@@ -256,6 +257,10 @@ function logContent(c: Container, since: number): string {
 function containerFolder(world: DockerWorld, c: Container): DirNode {
   const files = logFilesOf(c);
   const created = { mtime: c.created };
+  const resolv = c.config.networks.some((n) => !['bridge', 'host', 'none'].includes(n.name))
+    ? 'nameserver 127.0.0.11\noptions ndots:0\n'
+    : `nameserver ${(world.host?.nameservers ?? ['8.8.8.8'])[0] ?? '8.8.8.8'}\n`;
+  const { HostConfig, ...record } = inspectContainer(world, c);
   const children: Record<string, FsNode> = {
     checkpoints: dir('700', {}, created),
     hostname: managedFile(`${shortId(c.id)}\n`, created),
@@ -263,19 +268,17 @@ function containerFolder(world: DockerWorld, c: Container): DirNode {
       `127.0.0.1\tlocalhost\n::1\tlocalhost ip6-localhost ip6-loopback\n${c.ipAddress ? `${c.ipAddress}\t${shortId(c.id)}\n` : ''}`,
       created,
     ),
-    mounts: dir(
-      '710',
-      c.state.status === 'running'
-        ? { shm: dir('1777', {}, { mount: 'shm', mtime: c.state.startedAt }) }
-        : {},
-      created,
-    ),
-    'resolv.conf': managedFile(
-      c.config.networks.some((n) => !['bridge', 'host', 'none'].includes(n.name))
-        ? 'nameserver 127.0.0.11\noptions ndots:0\n'
-        : `nameserver ${(world.host?.nameservers ?? ['8.8.8.8'])[0] ?? '8.8.8.8'}\n`,
-      created,
-    ),
+    // Empty: with the default `private` IPC mode the container's /dev/shm is mounted only inside
+    // its own namespace, never under `mounts/` (act8b-04/-05).
+    mounts: dir('710', {}, created),
+    'resolv.conf': managedFile(resolv, created),
+    // The daemon's own record of the container (act8b-05): what `docker inspect` reads.
+    'config.v2.json': managedFile(JSON.stringify({ StreamConfig: {}, ...record }), {
+      ...created,
+      mode: '600',
+    }),
+    'hostconfig.json': managedFile(JSON.stringify(HostConfig ?? {}), { ...created, mode: '600' }),
+    'resolv.conf.hash': managedFile(`sha256:${hexId(`resolv/${resolv}`)}`, created),
   };
   const logMeta = { mode: '640', ...ROOT_META };
   if (!files.removed) {
@@ -368,18 +371,19 @@ export function dockerTree(world: DockerWorld): { docker: DirNode; containerd: D
     'metadata.db': managedFile('', { mode: '600' }, 32_768),
     ...Object.fromEntries(world.volumes.map((v) => [v.name, volumeFolder(world, v.name)])),
   };
-  // TODO(reference): the folders Engine 29 keeps here with the containerd store (C8-04).
+  // The folders Engine 29.10 keeps here with the containerd store (act8b-28/29). Its content
+  // store and snapshots live under /var/lib/containerd, the system containerd's root.
   const docker = dir('710', {
     buildkit: dir('711'),
     containers: dir('710', containers),
     'engine-id': managedFile(
-      `${hexId('engine-id').slice(0, 8)}-${hexId('engine-id').slice(8, 12)}-4${hexId('engine-id').slice(13, 16)}-8${hexId('engine-id').slice(17, 20)}-${hexId('engine-id').slice(20, 32)}\n`,
+      `${hexId('engine-id').slice(0, 8)}-${hexId('engine-id').slice(8, 12)}-4${hexId('engine-id').slice(13, 16)}-8${hexId('engine-id').slice(17, 20)}-${hexId('engine-id').slice(20, 32)}`,
       { mode: '600' },
     ),
-    image: dir('700'),
+    image: dir('700', { 'identity-cache.db': managedFile('', { mode: '600' }, 32_768) }),
     network: dir('750'),
     plugins: dir('700'),
-    rootfs: dir('711', { overlayfs: dir('711', overlays) }),
+    rootfs: dir('710', { overlayfs: dir('710', overlays) }),
     runtimes: dir('700'),
     swarm: dir('700'),
     tmp: dir('700'),

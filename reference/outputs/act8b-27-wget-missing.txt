@@ -1,0 +1,3 @@
+$ docker run --rm --network pd-net alpine:3.20 wget -qO- http://db:3306/
+wget: bad address 'db:3306'
+[exit 1]

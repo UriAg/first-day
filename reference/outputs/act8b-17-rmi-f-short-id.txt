@@ -1,0 +1,3 @@
+$ docker rmi -f 96353a6880c0
+Error response from daemon: conflict: unable to delete 96353a6880c0 (cannot be forced) - image is being used by running container 284e29909ca8
+[exit 1]

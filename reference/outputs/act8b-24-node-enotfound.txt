@@ -1,0 +1,4 @@
+$ docker run --rm --network pd-net node:20-alpine node -e "require('net').connect(3306,'db').on('error',e=>{console.log(e.message);console.log(String(e))})"
+getaddrinfo ENOTFOUND db
+Error: getaddrinfo ENOTFOUND db
+[exit 0]
