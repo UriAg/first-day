@@ -138,7 +138,7 @@ export const WIKI_EDITS: Record<string, WikiEditDef> = {
   // line (W6's, W1's or the original one).
   'wiki.w13': {
     anchor: '- **Versión en producción:**',
-    line: '- **Imágenes guardadas:** de cada imagen, la que corre y las dos versiones anteriores que anduvieron, con su commit en el tag (para volver atrás). Lo de prueba (como `lumen-recos:dev`) y las demás se borran con `docker rmi`. Nunca `image prune -a` ni `system prune -a`: se llevan las de volver.',
+    line: '- **Imágenes guardadas:** de cada servicio nuestro (API, web, recos), la que corre y las dos versiones anteriores que anduvieron, con su commit en el tag (para volver atrás). Lo de prueba (como `lumen-recos:dev`) y las demás se borran con `docker rmi`. Nunca `image prune -a` ni `system prune -a`: se llevan las de volver.',
     mode: 'after',
   },
   // "A new runbook row" (D151: the table's last row).

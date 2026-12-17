@@ -2,6 +2,7 @@
  * Read-only docker commands: `ps`, `images`, `inspect`, `logs` and `compose ps`.
  * Output copies the Docker CLI (Engine 27, Compose v2). See technical design §2.3.
  */
+import { imageDiskBytes } from './disk';
 import { openLog, readableLogs, writtenBy } from './logs';
 import { lookup, normalizePath, simulatorMessage } from '../shell';
 import {
@@ -343,7 +344,7 @@ function imagesView(
       const id = noTrunc ? `sha256:${image.id}` : shortId(image.id);
       const content = image.contentSize ?? Math.round(image.size / 4);
       const extra = (used.has(image.id) ? 'U' : '').padEnd(5);
-      return `${name.padEnd(width)}${id.padEnd(idWidth)}${humanSize(image.size).padStart(10)}   ${humanSize(content).padStart(12)}   ${extra}`;
+      return `${name.padEnd(width)}${id.padEnd(idWidth)}${humanSize(imageDiskBytes(image)).padStart(10)}   ${humanSize(content).padStart(12)}   ${extra}`;
     }),
   ];
   return lines.map((l) => l + '\n').join('');
@@ -429,7 +430,7 @@ export const images: DockerCommand = (args, env, out) => {
     ID: id(image),
     CreatedSince: `${humanDuration(env.world.now - image.created)} ago`,
     CreatedAt: goTime(image.created),
-    Size: humanSize(image.size),
+    Size: humanSize(imageDiskBytes(image)),
     Digest: '<none>',
   }));
   if (!renderFormat(format, data, IMAGES_HEADERS, out)) return 1;

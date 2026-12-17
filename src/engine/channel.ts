@@ -4,7 +4,16 @@
  * speaker's chat with the user. Questions asked there are answered there. A line that already
  * names its channel (another one) stays there.
  */
-import type { ChatMessage, EngineEvent, Mission, Option, Question, Reaction, Say } from './types';
+import type {
+  ChatMessage,
+  Ctx,
+  EngineEvent,
+  Mission,
+  Option,
+  Question,
+  Reaction,
+  Say,
+} from './types';
 
 /** A line said in `to`, unless it already names where it is said. */
 const line =
@@ -23,9 +32,11 @@ const optionIn = <W, E extends EngineEvent>(to: string, o: Option<W, E>): Option
 
 const questionIn = <W, E extends EngineEvent>(to: string, q: Question<W, E>): Question<W, E> => {
   const options = q.options;
+  const asking = q.asking;
   return {
     ...q,
     ask: q.ask.map(line(to)),
+    ...(asking ? { asking: (ctx: Ctx<W, E>) => asking(ctx).map(line(to)) } : {}),
     options: Array.isArray(options)
       ? options.map((o) => optionIn(to, o))
       : (ctx) => options(ctx).map((o) => optionIn(to, o)),

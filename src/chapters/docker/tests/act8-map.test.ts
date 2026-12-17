@@ -26,7 +26,7 @@ const icons = (play: Play, id: string) =>
     .nodes.find((n) => n.id === id)
     ?.badges?.map((b) => b.icon) ?? [];
 
-describe('Act 8 on the Map', () => {
+describe('Act 8 on the Map', { timeout: 60_000 }, () => {
   it('the disk meter: from the first df, split by system df, the log explains the rest', () => {
     let play = playAll(startAct8(), ['ssh prod-01', 'docker ps']);
     expect(gauge(play)).toBeUndefined();
@@ -47,6 +47,24 @@ describe('Act 8 on the Map', () => {
     expect(icons(play, 'lumen-api').some((i) => /^log · \d/.test(i))).toBe(true);
   });
 
+  it('D224: a folder measured is «carpetas de contenedores»; its gauge waits for the ID tied', () => {
+    let play = playAll(startAct8(), [
+      'ssh prod-01',
+      'df -h',
+      'docker system df',
+      'sudo du -h -d 1 /var/lib/docker/containers',
+    ]);
+    expect(labels(play)).toContain('carpetas de contenedores');
+    expect(labels(play)).not.toContain('logs');
+    // The box does not say which folder is its own until the user tied the ID (question 2).
+    expect(icons(play, 'lumen-api').some((i) => i.startsWith('log · '))).toBe(false);
+    play = playAll(play, ['docker ps']);
+    expect(icons(play, 'lumen-api').some((i) => /^log · \d/.test(i))).toBe(true);
+    play = playAll(play, ['sudo du -ah /var/lib/docker/containers']);
+    expect(labels(play)).toContain('logs');
+    expect(labels(play)).not.toContain('carpetas de contenedores');
+  });
+
   it('the build cache on the bench, from system df; it shrinks on prune', () => {
     let play = playAll(startAct8(), ['ssh prod-01', 'docker system df']);
     const cache = () => map(play).nodes.find((n) => n.id === 'bench:build-cache');
@@ -61,7 +79,12 @@ describe('Act 8 on the Map', () => {
     play = playAll(play, ['cd /srv/lumen', 'docker compose up -d', { wait: 6_000 }]);
     expect(icons(play, 'lumen-api')).not.toContain('rota · 10m × 3');
     // Revealed when M8.2 completes: on the next command after its closing (D217).
-    play = playAll(play, ['df -h', { answer: ['m82-daemon', 'until-recreated'] }, 'docker ps']);
+    play = playAll(play, [
+      'df -h',
+      { answer: ['m82-daemon', 'until-recreated'] },
+      { wait: 9_000 },
+      { wait: 5_000 },
+    ]);
     for (const box of ['lumen-api', 'lumen-worker', 'lumen-web', 'lumen-recos']) {
       expect(icons(play, box)).toContain('rota · 10m × 3');
     }

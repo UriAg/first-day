@@ -42,15 +42,44 @@ export const DOCKER_MANAGED =
 
 // --- Images: layers shared between them ---
 
-/** The layers an image's content takes on disk (see `Image.diskLayers`). */
+/**
+ * Bytes of an image's own small blobs in containerd's content store: its index, its platform
+ * manifest and its config (the history is in the config), and, for an image BuildKit made, the
+ * provenance attestation it adds (reference README). Implementation data in the kilobytes, like
+ * the real ones; no other image has them, so removing an image always frees at least this much
+ * (act8-23: a pruned image whose layers another image keeps reclaims 2.661kB).
+ */
+export function metadataBytes(image: Image): number {
+  const history = image.history?.length ?? 1;
+  const layers = (image.history ?? []).filter((h) => !h.empty && h.size > 0).length || 1;
+  const config = 1_180 + 172 * history;
+  const manifest = 402 + 96 * layers;
+  const index = 856;
+  const attestation = image.origin ? 1_310 : 0;
+  return config + manifest + index + attestation;
+}
+
+/**
+ * The layers an image's content takes on disk (see `Image.diskLayers`), plus its own blobs
+ * (`metadataBytes`).
+ */
 export function layersOf(image: Image): { id: string; size: number }[] {
-  if (image.diskLayers) return image.diskLayers;
+  const meta = { id: `meta:${image.id}`, size: metadataBytes(image) };
+  if (image.diskLayers) return [...image.diskLayers, meta];
   const layers = (image.history ?? [])
     .filter((h) => !h.empty && h.size > 0)
     .map((h) => ({ id: `${h.created}|${h.createdBy}|${h.size}`, size: h.size }));
   const covered = layers.reduce((n, l) => n + l.size, 0);
   if (image.size > covered) layers.push({ id: `image:${image.id}`, size: image.size - covered });
-  return layers;
+  return [...layers, meta];
+}
+
+/**
+ * Bytes an image takes on disk, its layers counted whole (shared or not): `docker images`' DISK
+ * USAGE and `system df -v`'s SIZE, which is always its SHARED SIZE plus its UNIQUE SIZE.
+ */
+export function imageDiskBytes(image: Image): number {
+  return layersOf(image).reduce((n, l) => n + l.size, 0);
 }
 
 export interface ImageUsage {
@@ -167,12 +196,30 @@ function cacheBytes(world: DockerWorld): number {
     .reduce((n, r) => n + r.layer.size, 0);
 }
 
-/** Bytes of a container's writable layer (`docker system df`'s SIZE for it). */
+const BLOCK = 4096;
+
+/**
+ * Bytes of a container's writable layer (`docker system df`'s SIZE for it): what the snapshot's
+ * upper folder takes on disk, as containerd measures it (blocks, like `du`): the folder itself
+ * (an empty layer is 4.096kB, act8-01), each folder below it that holds what the container
+ * wrote, and each file in whole 4 KiB blocks.
+ */
 export function layerBytes(c: Container): number {
-  return Object.values(c.layer?.files ?? {}).reduce(
-    (n, f) => n + (f.size ?? new TextEncoder().encode(f.content).length),
-    0,
-  );
+  const layer = c.layer;
+  const dirs = new Set<string>(Object.keys(layer?.dirs ?? {}));
+  let bytes = 0;
+  for (const [path, f] of Object.entries(layer?.files ?? {})) {
+    const size = f.size ?? new TextEncoder().encode(f.content).length;
+    bytes += Math.ceil(size / BLOCK) * BLOCK;
+    const parts = path.split('/').filter(Boolean);
+    for (let i = 1; i < parts.length; i++) dirs.add(`/${parts.slice(0, i).join('/')}`);
+  }
+  // A removed path leaves a whiteout in its folder: no blocks, but the folder is there.
+  for (const path of layer?.removed ?? []) {
+    const parts = path.split('/').filter(Boolean);
+    for (let i = 1; i < parts.length; i++) dirs.add(`/${parts.slice(0, i).join('/')}`);
+  }
+  return BLOCK + dirs.size * BLOCK + bytes;
 }
 
 // --- Docker's folders, as the host's shell sees them ---

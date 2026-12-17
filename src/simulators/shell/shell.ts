@@ -30,6 +30,7 @@ import type {
   AskInfo,
   ExternalCommand,
   FsNode,
+  MeasuredLine,
   NodeMeta,
   PendingInput,
   ShellResult,
@@ -208,6 +209,7 @@ export function execute(
   let clearScreen = false;
   let exitCode = resuming ? (state.lastExit ?? 0) : 0;
   let pending: PendingInput | undefined;
+  const measured: MeasuredLine[] = [];
 
   const parsed = parse(line);
   if (!parsed.ok) {
@@ -222,6 +224,7 @@ export function execute(
       const outcome = runPipeline(item.pipeline, current, externals, io, {
         stdin: options.stdin ?? null,
         tty: options.tty ?? true,
+        measured,
         ...(resumed && options.resume ? { answer: options.resume.answer } : {}),
       });
       exitCode = outcome.exitCode;
@@ -247,6 +250,7 @@ export function execute(
   };
   if (clearScreen) result.clear = true;
   if (pending) result.pending = pending;
+  if (measured.length) result.measured = measured;
   return result;
 }
 
@@ -262,6 +266,7 @@ interface PipelineInput {
   stdin: string | null;
   tty: boolean;
   answer?: string;
+  measured?: MeasuredLine[];
 }
 
 function runPipeline(
@@ -286,6 +291,7 @@ function runPipeline(
       stdoutIsTTY: isLast,
       stderrIsTTY: true,
       externals,
+      ...(input.measured ? { measured: input.measured } : {}),
     };
     const defaults = {
       stdout: isLast ? ({ kind: 'tty', stream: 'stdout' } as const) : ({ kind: 'pipe' } as const),
@@ -752,6 +758,7 @@ function runShellC(name: string, args: string[], ctx: CommandContext, io: Io): P
   }
   for (const chunk of result.output ?? [])
     io.write(chunk.stream, chunk.text, chunk.at, chunk.bytes);
+  ctx.measured?.push(...(result.measured ?? []));
   return { state: { ...state, fs: result.state.fs }, exitCode: result.exitCode, clear: false };
 }
 

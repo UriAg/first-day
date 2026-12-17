@@ -151,6 +151,18 @@ export interface OutputChunk {
   at?: number;
 }
 
+/**
+ * A line a disk tool printed with a size (`du`, `ls -l`), and the absolute path that size is of,
+ * however the user wrote it (relative to the current folder, `.`, a trailing slash). The caller
+ * can tell what the user measured from the lines that reached the screen.
+ */
+export interface MeasuredLine {
+  /** Absolute, normalized path of what was measured. */
+  path: string;
+  /** The line as printed, without its newline. */
+  line: string;
+}
+
 export interface ShellResult {
   state: ShellState;
   /** Text with '\n'; the UI converts to '\r\n'. */
@@ -172,6 +184,8 @@ export interface ShellResult {
   pending?: PendingInput;
   /** Set by an external that asked (`ask`): what the question was about, for the caller. */
   asked?: AskInfo;
+  /** Lines `du` and `ls -l` printed with a size, wherever they went (see `MeasuredLine`). */
+  measured?: MeasuredLine[];
 }
 
 /** Where a line stopped to wait for an answer, to resume it there. */

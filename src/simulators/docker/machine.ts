@@ -9,6 +9,7 @@ import {
   simulatorMessage,
   type AskInfo,
   type ExternalCommand,
+  type MeasuredLine,
   type OutputChunk,
   type ShellState,
 } from '../shell';
@@ -24,13 +25,7 @@ import { dmesg, hostCurl, publishedRequest, type PublishedRequest } from './host
 import { stepWait } from './compose-wait';
 import { dfCommand } from './df';
 import { hostTools, UNAVAILABLE, UNMODELED_PATHS, withKernLog, withoutKernLog } from './hosttools';
-import {
-  containerOfPath,
-  syncLogs,
-  withDockerTree,
-  withHostFiles,
-  withoutDockerTree,
-} from './disk';
+import { syncLogs, withDockerTree, withHostFiles, withoutDockerTree } from './disk';
 import { logDiskBytes, writtenBy } from './logs';
 import { diskWaitStarted } from './mysql';
 import { Out, type ExecSession, type LogStream } from './output';
@@ -214,7 +209,7 @@ export function run(
   sync(result.state);
   const hostFs = withoutKernLog(withoutDockerTree(result.state.fs, world), world);
   world = withHostFiles(world, hostFs);
-  events.push(...measuredLogs(world, result.output ?? []));
+  events.push(...measuredLogs(world, result.output ?? [], result.measured));
   events.push(...diskWaitStarted(machine.world, world));
   const after: ShellState = { ...result.state, fs: hostFs, now: world.now };
   // The paths the simulator does not model are this line's: the shell's state does not keep them.
@@ -268,31 +263,44 @@ export function run(
 }
 
 /**
- * Lines of `du` or `ls -l` that showed the size of a container's log, or of its folder under
- * `/var/lib/docker/containers`: the log was measured (the Map's gauges).
+ * Lines of `du` or `ls -l` that reached the screen showing the size of a container's folder
+ * under `/var/lib/docker/containers` (`seen: 'folder'`) or of its `-json.log` (`seen: 'log'`):
+ * the log was measured (the Map's gauges). The tools say which path each line is of, so it
+ * does not matter how the user wrote it (relative to the current folder, `.`, through `sh -c`)
+ * or what unit or depth they asked for; a line sent to a file was not seen.
  */
-function measuredLogs(world: DockerWorld, output: OutputChunk[]): SimEvent[] {
+function measuredLogs(
+  world: DockerWorld,
+  output: OutputChunk[],
+  measured: MeasuredLine[] = [],
+): SimEvent[] {
+  const screen = new Set(
+    output
+      .filter((c) => c.stream === 'stdout')
+      .map((c) => c.text)
+      .join('')
+      .split('\n'),
+  );
   const events: SimEvent[] = [];
   const seen = new Set<string>();
-  const text = output
-    .filter((c) => c.stream === 'stdout')
-    .map((c) => c.text)
-    .join('');
-  for (const line of text.split('\n')) {
-    const du =
-      /^\S+\t(\/var\/lib\/docker\/containers\/[0-9a-f]{64}(?:\/[0-9a-f]{64}-json\.log)?)$/.exec(
-        line,
+  for (const note of measured) {
+    if (!screen.has(note.line)) continue;
+    const match =
+      /^\/var\/lib\/docker\/containers\/([0-9a-f]{64})(?:\/([0-9a-f]{64})-json\.log)?$/.exec(
+        note.path,
       );
-    // `ls -l` of the folder prints the file's name; of the file's path, the whole path.
-    const ls = /^-[rwx-]{9}\s.*\s(?:\S*\/)?([0-9a-f]{64})-json\.log$/.exec(line);
-    const c = du
-      ? containerOfPath(world, du[1] ?? '')
-      : ls
-        ? world.containers.find((x) => x.id === ls[1])
-        : undefined;
-    if (!c || seen.has(c.id)) continue;
-    seen.add(c.id);
-    events.push({ type: 'disk.log-measured', id: c.id, name: c.name, bytes: logDiskBytes(c) });
+    if (!match || (match[2] !== undefined && match[2] !== match[1])) continue;
+    const c = world.containers.find((x) => x.id === match[1]);
+    const part = match[2] === undefined ? 'folder' : 'log';
+    if (!c || seen.has(`${c.id}/${part}`)) continue;
+    seen.add(`${c.id}/${part}`);
+    events.push({
+      type: 'disk.log-measured',
+      id: c.id,
+      name: c.name,
+      bytes: logDiskBytes(c),
+      seen: part,
+    });
   }
   return events;
 }

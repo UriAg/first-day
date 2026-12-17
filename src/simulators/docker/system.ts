@@ -56,8 +56,11 @@ export const systemDf: DockerCommand = (args, env, out) => {
   const world = env.world;
   const images = imageUsage(world);
   const activeImages = images.images.filter((i) => i.containers > 0);
-  const usedByActive = activeImages.reduce((n, i) => n + i.image.size, 0);
-  const imageReclaim = Math.max(0, images.total - usedByActive);
+  // Engine 29.10's daemon (daemon/disk_usage.go): what only unused images hold, each its unique
+  // bytes. A layer two unused images share is in neither's unique bytes, so it is not counted.
+  const imageReclaim = images.images
+    .filter((i) => i.containers === 0)
+    .reduce((n, i) => n + i.unique, 0);
   const containers = world.containers;
   const containerSize = containers.reduce((n, c) => n + layerBytes(c), 0);
   const containerReclaim = containers
@@ -120,7 +123,7 @@ export const systemDf: DockerCommand = (args, env, out) => {
         tag,
         shortId(image.id),
         ago(world, image.created),
-        humanSize(image.size, 3),
+        humanSize(shared + unique, 3),
         humanSize(shared, 4),
         humanSize(unique, 4),
         String(n),

@@ -4,10 +4,12 @@
  *
  * - The disk meter on the host's frame, from the first `df`: one "usado" segment and the free
  *   part. `docker system df` splits out images, containers, volumes and the build cache; what is
- *   still not explained is hatched ("sin explicar"). A measured log adds "logs" (its visible
- *   files) and the system's share. A log removed by hand while Docker writes it stays hatched:
+ *   still not explained is hatched ("sin explicar"). A measured container folder adds "carpetas de
+ *   contenedores", renamed "logs" once a log file was measured (D224), and the system's share. A log removed by hand while Docker writes it stays hatched:
  *   `df` counts it, nobody can see it. The free part shrinks live.
- * - Log badges on each box whose log was measured, red while it is big; after M8.2
+ * - Log badges on each box whose log was measured and whose ID the user tied to its name (M8.1's
+ *   second question: before that the Map does not say which box a folder is, D224), red while it
+ *   is big; after M8.2
  *   (`act8-logs`), "rota · 10m × 3" on the boxes that rotate.
  * - The build-cache block on the bench, from `system df` or a `builder prune`; it shrinks.
  * - Rollback pins on the images the convention keeps, after M8.3 (`act8-pins`).
@@ -25,7 +27,7 @@ import {
   type DockerWorld,
 } from '../../simulators/docker';
 import type { MapFrame, MapGauge, MapGaugeSegment, MapNode } from '../../engine';
-import { KEEP_SET, gb, orphanOf, rotates } from './acts/act8';
+import { KEEP_SET, gb, orphanOf, rotates, tiedNames } from './acts/act8';
 import type { LumenEvent } from './events';
 import type { MapProgress } from './mapProgress';
 
@@ -83,7 +85,10 @@ export function diskGauge({
   const logged = world.containers.filter((c) => measured.has(c.name));
   if (logged.length) {
     const logs = logged.reduce((n, c) => n + visibleLog(c), 0);
-    add('logs', logs, { tone: logs > BIG_LOG ? 'error' : 'warn' });
+    const files = events.some((e) => e.type === 'disk.log-measured' && e.seen === 'log');
+    add(files ? 'logs' : 'carpetas de contenedores', logs, {
+      tone: logs > BIG_LOG ? 'error' : 'warn',
+    });
     add('sistema', disk.system + disk.files, { tone: 'muted' });
     explained += logs + disk.system + disk.files;
   }
@@ -110,11 +115,13 @@ export function act8Pieces(
 ): void {
   // --- Log badges: the measured logs, and rotation after M8.2 ---
   const measured = new Set(events.flatMap((e) => (e.type === 'disk.log-measured' ? [e.id] : [])));
+  const known = [...(progress?.initial.containers ?? []), ...world.containers];
+  const tied = tiedNames(events, known);
   for (const c of world.containers) {
     const node = nodes.find((n) => n.id === c.name);
     if (!node) continue;
     const badges = node.badges ?? [];
-    if (measured.has(c.id)) {
+    if (measured.has(c.id) && tied.has(c.name)) {
       const visible = visibleLogBytes(c);
       if (visible === undefined) {
         badges.push({
