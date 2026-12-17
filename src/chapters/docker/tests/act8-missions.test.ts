@@ -738,6 +738,10 @@ const FALLBACK_ASK = 'Nico proponía `system prune -a`. ¿Por qué se hubiera ll
 const LINE4 = 'Probalo, pero fijate qué te pregunta antes de decirle que sí 😉';
 const LINE5 =
   'Así que lo hacemos a mano y por nombre: borrá las imágenes y la caché que no sirven, y dejá las de la regla. Vos decidí cuáles.';
+const C5A_NOTE =
+  'Ah, y la `c5a09f3` de la API, la que no conectaba a la base, nos olvidamos de borrarla en su momento. Nunca anduvo, así que se va.';
+const GIT_LOG_NOTE =
+  'Ojo: el tag es el commit en el que estaba el repo cuando se construyó, no el último que tocó ese servicio. Y el worker usa la imagen de la API.';
 const CLOSING = 'Impecable 👌 Lo que corre, lo de volver atrás, y ni una imagen de más.';
 
 describe('M8.3 — Lugar, pero no a cualquier precio (D226, D227)', { timeout: 60_000 }, () => {
@@ -801,9 +805,19 @@ describe('M8.3 — Lugar, pero no a cualquier precio (D226, D227)', { timeout: 6
     ]);
     expect(after(right.play, [{ wait: 3_000 }]).said).toEqual([]);
     const task = after(right.play, [{ wait: 5_000 }]);
-    expect(task.said).toEqual([LINE5]);
+    expect(task.said).toEqual([LINE5, C5A_NOTE]);
     expect(goal(task.play)).toBe(
       'Limpiá las imágenes y la caché que no sirven, sin tocar las de la regla: la que corre y las dos anteriores que anduvieron.',
+    );
+  });
+
+  it('a `git log` during M8.3: the tag is the repo commit at build time, once (D234)', () => {
+    const line2 = after(atM83(), [{ wait: 10_000 }]);
+    const first = after(line2.play, ['cd /srv/build/lumen', 'git log --oneline']);
+    expect(first.said).toContain(GIT_LOG_NOTE);
+    expect(after(first.play, ['git log --oneline']).said).not.toContain(GIT_LOG_NOTE);
+    expect(after(atM83(), ['cd /srv/build/lumen', 'git log --oneline']).said).not.toContain(
+      GIT_LOG_NOTE,
     );
   });
 
