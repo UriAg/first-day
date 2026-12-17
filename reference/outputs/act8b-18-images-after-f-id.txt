@@ -1,0 +1,6 @@
+$ docker images
+IMAGE               ID             DISK USAGE   CONTENT SIZE   EXTRA
+alpine:3.20         d9e853e87e55       12.2MB         3.71MB   U    
+lumen-api:7b3e5a0   96353a6880c0       12.1MB         3.63MB   U    
+node:20-alpine      fb4cd12c85ee        194MB         48.8MB        
+[exit 0]

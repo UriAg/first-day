@@ -1,0 +1,15 @@
+$ du -h /var/lib/docker/containers
+4.0K	/var/lib/docker/containers/4af61d0f193f689fb384af5cace63b5618f76e110d28b6f05d98f07e34eea3de/checkpoints
+4.0K	/var/lib/docker/containers/4af61d0f193f689fb384af5cace63b5618f76e110d28b6f05d98f07e34eea3de/mounts
+36K	/var/lib/docker/containers/4af61d0f193f689fb384af5cace63b5618f76e110d28b6f05d98f07e34eea3de
+4.0K	/var/lib/docker/containers/284e29909ca89a8ee27246691f4828cb380e644b38c2e3e742df2d1307313a80/checkpoints
+4.0K	/var/lib/docker/containers/284e29909ca89a8ee27246691f4828cb380e644b38c2e3e742df2d1307313a80/mounts
+504K	/var/lib/docker/containers/284e29909ca89a8ee27246691f4828cb380e644b38c2e3e742df2d1307313a80
+4.0K	/var/lib/docker/containers/c60ed8e3799b777e96fcc21d2f9b519ea730f51613f5fb545708a1e38716712a/checkpoints
+4.0K	/var/lib/docker/containers/c60ed8e3799b777e96fcc21d2f9b519ea730f51613f5fb545708a1e38716712a/mounts
+36K	/var/lib/docker/containers/c60ed8e3799b777e96fcc21d2f9b519ea730f51613f5fb545708a1e38716712a
+4.0K	/var/lib/docker/containers/e596f483b4cc1a3e6bf98c1bbf48e93a7b8f6e38d8ad30b480a3e056e73cb781/checkpoints
+4.0K	/var/lib/docker/containers/e596f483b4cc1a3e6bf98c1bbf48e93a7b8f6e38d8ad30b480a3e056e73cb781/mounts
+36K	/var/lib/docker/containers/e596f483b4cc1a3e6bf98c1bbf48e93a7b8f6e38d8ad30b480a3e056e73cb781
+616K	/var/lib/docker/containers
+[exit 0]

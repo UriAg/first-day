@@ -1,0 +1,6 @@
+$ docker ps -a --format "{{.Names}} {{.Image}} {{.Status}}"
+lumen-db alpine:3.20 Up 10 seconds
+lumen-migrations 96353a6880c0 Exited (0) 10 seconds ago
+lumen-worker 96353a6880c0 Up 11 seconds
+lumen-api 96353a6880c0 Up 11 seconds
+[exit 0]

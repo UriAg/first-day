@@ -1,0 +1,5 @@
+$ docker images
+IMAGE            ID             DISK USAGE   CONTENT SIZE   EXTRA
+alpine:3.20      d9e853e87e55       12.2MB         3.71MB   U    
+node:20-alpine   fb4cd12c85ee        194MB         48.8MB        
+[exit 0]

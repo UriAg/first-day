@@ -1,0 +1,14 @@
+$ ls -la /var/lib/docker/containers/284e29909ca89a8ee27246691f4828cb380e644b38c2e3e742df2d1307313a80
+total 508
+drwx--x--- 4 root root   4096 Dec 17 18:19 .
+drwx--x--- 6 root root   4096 Dec 17 18:19 ..
+-rw-r----- 1 root root 474389 Dec 17 18:19 284e29909ca89a8ee27246691f4828cb380e644b38c2e3e742df2d1307313a80-json.log
+drwx------ 2 root root   4096 Dec 17 18:19 checkpoints
+-rw------- 1 root root   2939 Dec 17 18:19 config.v2.json
+-rw------- 1 root root   1479 Dec 17 18:19 hostconfig.json
+-rw-r--r-- 1 root root     13 Dec 17 18:19 hostname
+-rw-r--r-- 1 root root    172 Dec 17 18:19 hosts
+drwx--x--- 2 root root   4096 Dec 17 18:19 mounts
+-rw-r--r-- 1 root root    222 Dec 17 18:19 resolv.conf
+-rw-r--r-- 1 root root     71 Dec 17 18:19 resolv.conf.hash
+[exit 0]

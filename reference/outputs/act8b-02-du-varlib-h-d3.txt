@@ -1,0 +1,17 @@
+$ cd /var/lib && du -h -d 3 docker | sort -h | tail -15
+64K	docker/network
+144K	docker/buildkit
+424K	docker/containerd/daemon/io.containerd.metadata.v1.bolt
+504K	docker/containers/284e29909ca89a8ee27246691f4828cb380e644b38c2e3e742df2d1307313a80
+616K	docker/containers
+8.1M	docker/rootfs/overlayfs/284e29909ca89a8ee27246691f4828cb380e644b38c2e3e742df2d1307313a80
+8.1M	docker/rootfs/overlayfs/c60ed8e3799b777e96fcc21d2f9b519ea730f51613f5fb545708a1e38716712a
+8.1M	docker/rootfs/overlayfs/e596f483b4cc1a3e6bf98c1bbf48e93a7b8f6e38d8ad30b480a3e056e73cb781
+25M	docker/rootfs
+25M	docker/rootfs/overlayfs
+51M	docker/containerd/daemon/io.containerd.content.v1.content
+147M	docker/containerd/daemon/io.containerd.snapshotter.v1.overlayfs
+198M	docker/containerd
+198M	docker/containerd/daemon
+223M	docker
+[exit 0]

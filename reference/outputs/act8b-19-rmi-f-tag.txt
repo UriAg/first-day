@@ -1,0 +1,3 @@
+$ docker rmi -f lumen-api:7b3e5a0
+Untagged: lumen-api:7b3e5a0
+[exit 0]

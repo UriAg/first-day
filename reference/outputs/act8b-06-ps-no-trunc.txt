@@ -1,0 +1,5 @@
+$ docker ps --format "{{.ID}} {{.Names}}"
+e596f483b4cc lumen-db
+c60ed8e3799b lumen-worker
+284e29909ca8 lumen-api
+[exit 0]

@@ -1,0 +1,17 @@
+$ ls -la /var/lib/docker
+total 56
+drwx--x--- 13 root root 4096 Dec 17 18:19 .
+drwxr-xr-x  1 root root 4096 Dec 17 18:18 ..
+drwx--x--x  5 root root 4096 Dec 17 18:19 buildkit
+drwx------  3 root root 4096 Dec 17 18:19 containerd
+drwx--x---  4 root root 4096 Dec 17 18:27 containers
+-rw-------  1 root root   36 Dec 17 18:19 engine-id
+drwx------  2 root root 4096 Dec 17 18:19 image
+drwxr-x---  3 root root 4096 Dec 17 18:19 network
+drwx------  4 root root 4096 Dec 17 18:19 plugins
+drwx--x---  3 root root 4096 Dec 17 18:19 rootfs
+drwx------  2 root root 4096 Dec 17 18:19 runtimes
+drwx------  2 root root 4096 Dec 17 18:19 swarm
+drwx------  2 root root 4096 Dec 17 18:20 tmp
+drwx-----x  2 root root 4096 Dec 17 18:19 volumes
+[exit 0]

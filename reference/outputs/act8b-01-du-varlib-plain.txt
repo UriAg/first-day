@@ -1,0 +1,17 @@
+$ cd /var/lib && du | sort -n | tail -15
+24836	./docker/rootfs
+51464	./docker/containerd/daemon/io.containerd.content.v1.content/blobs/sha256
+51468	./docker/containerd/daemon/io.containerd.content.v1.content/blobs
+51476	./docker/containerd/daemon/io.containerd.content.v1.content
+99400	./docker/containerd/daemon/io.containerd.snapshotter.v1.overlayfs/snapshots/3/fs/usr/local/bin
+124156	./docker/containerd/daemon/io.containerd.snapshotter.v1.overlayfs/snapshots/3/fs/usr/local
+127076	./docker/containerd/daemon/io.containerd.snapshotter.v1.overlayfs/snapshots/3/fs/usr
+127172	./docker/containerd/daemon/io.containerd.snapshotter.v1.overlayfs/snapshots/3/fs
+127180	./docker/containerd/daemon/io.containerd.snapshotter.v1.overlayfs/snapshots/3
+150036	./docker/containerd/daemon/io.containerd.snapshotter.v1.overlayfs/snapshots
+150120	./docker/containerd/daemon/io.containerd.snapshotter.v1.overlayfs
+202060	./docker/containerd/daemon
+202064	./docker/containerd
+227804	./docker
+227820	.
+[exit 0]

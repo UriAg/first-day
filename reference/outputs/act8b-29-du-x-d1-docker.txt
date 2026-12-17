@@ -1,0 +1,14 @@
+$ du -xh -d 1 /var/lib/docker
+8.0K	/var/lib/docker/rootfs
+28K	/var/lib/docker/image
+245M	/var/lib/docker/containerd
+4.0K	/var/lib/docker/runtimes
+76K	/var/lib/docker/containers
+4.0K	/var/lib/docker/swarm
+4.0K	/var/lib/docker/tmp
+64K	/var/lib/docker/network
+28K	/var/lib/docker/volumes
+144K	/var/lib/docker/buildkit
+12K	/var/lib/docker/plugins
+246M	/var/lib/docker
+[exit 0]

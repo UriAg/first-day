@@ -169,3 +169,25 @@ lumen_default` and `up` exits 1, again with everything stopped (`act7-net-14`, `
   It happens after the usual deploy (web left on `lumen_default`), keeps happening after the next
   plain `up` (the moved API has no names, `-05`) and in state C (`-06`, `-07`). The earlier
   stand-in of `act7-net-17` refused port 80; its cause was not looked into.
+
+## Act 8, second batch (`capture-act8b.sh`, `outputs/act8b-*.txt`)
+
+Engine 29.10.1 with the containerd image store and GNU `du` 9.11, in an isolated Docker-in-Docker
+daemon (the daemon runs its own containerd there, so `/var/lib/docker/containerd` holds the content
+store and snapshots that a host with the system containerd keeps in `/var/lib/containerd`).
+
+- **A container's folder** (`-01` to `-06`, `-28` to `-30`): its `-json.log`, `config.v2.json` and
+  `hostconfig.json` (both `600`), `hostname`, `hosts`, `resolv.conf`, `resolv.conf.hash`, and two
+  folders, `checkpoints` and `mounts`. `mounts` is empty: with the default `private` IPC mode the
+  container's `/dev/shm` is mounted only inside it. Without `-x`, `du` also walks each running
+  container's root filesystem, mounted under `/var/lib/docker/rootfs/overlayfs/<id>`.
+- **A bind mount** (`-07` to `-13`): 100 MB written into one counts nowhere in `system df` or
+  `ps -s`; 50 MB written into the writable layer shows in both.
+- **`rmi` of an image in use** (`-14` to `-23`): by tag, `(must be forced) - container <12> is using
+its referenced image <12>`; by short or full ID, also with `-f`, `(cannot be forced) - image is
+being used by running container <12>`; `rmi -f` by tag only untags, and its containers then show
+  the image ID. With only a stopped user, by ID: `(must be forced) - image is being used by stopped
+container <12>`.
+- **A name nobody has** (`-24` to `-27`): Node prints `getaddrinfo ENOTFOUND db`; BusyBox
+  `nslookup` answers `NXDOMAIN` twice (exit 1), musl `getent hosts` prints nothing (exit 2) and
+  BusyBox `wget` says `bad address 'db:3306'`.

@@ -1,0 +1,3 @@
+$ docker rmi lumen-api:7b3e5a0
+Error response from daemon: conflict: unable to delete lumen-api:7b3e5a0 (must be forced) - container 4af61d0f193f is using its referenced image 96353a6880c0
+[exit 1]
