@@ -1655,7 +1655,7 @@ const M83_HINTS: readonly (readonly [string, string, string])[] = [
   ],
   [
     'Separá antes de borrar: lo que no tiene nombre, lo que corre (fijate en `docker ps`: `latest` no es lo que corre), lo que guarda la regla, y lo demás. ¿Cuáles son las dos versiones anteriores de la API que anduvieron?',
-    'El orden de las versiones lo da `git log --oneline` en `/srv/build/lumen`: cada tag es un commit. `docker images` (y `-a`) muestra qué hay. Las sin nombre: `docker image prune`. Las que no guardamos, por nombre: `docker rmi`. La caché: `docker builder prune -a`.',
+    'Fijate qué imágenes hay con `docker images` (y `-a`), no qué commits: solo tiene imagen lo que alguien construyó. Las sin nombre: `docker image prune`. Las que no guardamos, por nombre: `docker rmi`. La caché: `docker builder prune -a`.',
     'Se guardan `7b3e5a0` (la que corre), `d2f6b18` y `4f2a91c` de la API (la `c5a09f3` nunca anduvo), las dos de la web y `lumen-recos:7b3e5a0`. Se van las dos sin nombre (`docker image prune`), `lumen-api:9c1d2e0`, `lumen-api:c5a09f3` y `lumen-recos:dev` (`docker rmi`), y la caché (`docker builder prune -a`: con el lockfile, reconstruir da lo mismo).',
   ],
 ];
@@ -1762,6 +1762,21 @@ const m83: LumenMission = {
         ),
       ],
     },
+    {
+      // D234 (Uri's playtest): reading `git log` to map commits to images misleads; once.
+      id: 'm83-git-log',
+      when: (e, ctx) =>
+        e.type === 'shell.line' &&
+        e.place === 'server' &&
+        rawWords(e.line).some((w) => w[0] === 'git' && w[1] === 'log') &&
+        fired(ctx, LINE2) &&
+        !m83Done(ctx),
+      say: [
+        lucia(
+          'Ojo: el tag es el commit en el que estaba el repo cuando se construyó, no el último que tocó ese servicio. Y el worker usa la imagen de la API.',
+        ),
+      ],
+    },
     // Line 3, Nico: on the next command after line 2, or 15 s after it.
     {
       id: NICO_NEXT,
@@ -1819,6 +1834,10 @@ const m83: LumenMission = {
       say: [
         lucia(
           'Así que lo hacemos a mano y por nombre: borrá las imágenes y la caché que no sirven, y dejá las de la regla. Vos decidí cuáles.',
+        ),
+        // D234 (Uri's playtest): c5a09f3 is named, so the rule doesn't lean on remembering Act 5.
+        lucia(
+          'Ah, y la `c5a09f3` de la API, la que no conectaba a la base, nos olvidamos de borrarla en su momento. Nunca anduvo, así que se va.',
         ),
       ],
     },
