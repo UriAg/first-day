@@ -87,7 +87,7 @@ describe('Primer Día catalog', () => {
     expect(
       within(panel).queryByRole('button', { name: 'Abrir playground' }),
     ).not.toBeInTheDocument();
-    const syllabus = within(panel).getByRole('region', { name: /Temario · 9 actos/ });
+    const syllabus = within(panel).getByRole('region', { name: /Tu semana · 9 actos/ });
     expect(
       within(syllabus).getByRole('button', { name: /Acto 1.*Reconocimiento/ }),
     ).toHaveAttribute('aria-expanded', 'true');
@@ -111,7 +111,7 @@ describe('Primer Día catalog', () => {
     const panel = screen.getByRole('region', { name: 'Docker' });
     expect(panel).toHaveTextContent('Estás enActo 2 — Error en el checkout');
     expect(within(panel).getByRole('button', { name: 'Seguir en el Acto 2' })).toBeEnabled();
-    const syllabus = within(panel).getByRole('region', { name: /Temario/ });
+    const syllabus = within(panel).getByRole('region', { name: /Tu semana/ });
     expect(syllabus).toHaveTextContent('Estás acá');
     fireEvent.click(within(syllabus).getByRole('button', { name: /Acto 4/ }));
     fireEvent.click(within(syllabus).getByRole('button', { name: 'Empezar en el Acto 4' }));

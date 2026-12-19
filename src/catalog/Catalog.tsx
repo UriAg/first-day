@@ -102,7 +102,7 @@ export function Catalog({
             </span>
             Primer Día
           </span>
-          <h1>¿Qué querés aprender hoy?</h1>
+          <h1>¿Qué querés practicar hoy?</h1>
           <p>
             Cada simulación es tu primer día en una empresa ficticia: te dan una notebook, te
             escribe tu equipo y hay problemas reales para resolver.
@@ -375,6 +375,17 @@ function CoursePanel({
               />
             </svg>
           </button>
+          {/* Playtest 2026-12-19: Act 1 is too basic for someone who already uses Docker. */}
+          {!w.started && onJump && acts[1] && (
+            <button
+              type="button"
+              className="catalog__ghost"
+              title={acts[1].assumes ?? 'Para quien ya usa Docker en su máquina'}
+              onClick={() => onJump(course, acts[1]?.index ?? 0)}
+            >
+              Ya uso Docker: empezar en el {actShort(acts[1].title)}
+            </button>
+          )}
           {onPlayground && (
             <button
               type="button"
@@ -391,7 +402,7 @@ function CoursePanel({
       {acts.length > 1 && (
         <section className="catalog__syllabus" aria-labelledby="catalog-syllabus-title">
           <div className="catalog__syllabus-head">
-            <h3 id="catalog-syllabus-title">Temario · {acts.length} actos</h3>
+            <h3 id="catalog-syllabus-title">Tu semana · {acts.length} actos</h3>
             <span>Tocá un acto para ver de qué se trata</span>
           </div>
           <ol>

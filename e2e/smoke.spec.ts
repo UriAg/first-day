@@ -24,7 +24,7 @@ test.afterEach(({ page }) => {
 
 test('the catalog shows Docker and its acts', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: '¿Qué querés aprender hoy?' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '¿Qué querés practicar hoy?' })).toBeVisible();
   await page.getByRole('button', { name: 'Docker' }).click();
   const docker = page.getByRole('region', { name: 'Docker' });
   await expect(docker.getByRole('button', { name: 'Empezar', exact: true })).toBeVisible();
