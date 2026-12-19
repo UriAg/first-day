@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { cancelQuestion, createMachine, pendingQuestion } from '../simulators/docker';
-import { createFS, createShell, type NodeMeta } from '../simulators/shell';
+import { createFS, createShell, writeFile, type NodeMeta } from '../simulators/shell';
 import {
   complete as completeLine,
   createWorkstation,
@@ -95,6 +95,27 @@ export function withServers(
   return { ...ws, remote, ...(hosts.length > 0 ? { others: hosts } : {}) };
 }
 
+/**
+ * The workstation with an act's notebook files and `sudo` rights applied in place (a window left
+ * open across an act change): cwd, history and the SSH connection stay.
+ */
+export function withActSetup(
+  ws: Workstation,
+  local: MachineFiles,
+  remote: Pick<MachineFiles, 'sudoer'>,
+): Workstation {
+  let fs = ws.local.fs;
+  for (const [path, content] of Object.entries(local.files)) {
+    fs = writeFile(fs, path, content, local.meta?.[path] ?? {});
+  }
+  const sudo = (s: boolean | undefined) => (s === undefined ? {} : { sudoer: s });
+  return {
+    ...ws,
+    local: { ...ws.local, fs, ...sudo(local.sudoer) },
+    remote: { ...ws.remote, host: { ...ws.remote.host, ...sudo(remote.sudoer) } },
+  };
+}
+
 const USER = 'dev';
 const HOME = '/home/dev';
 
@@ -156,6 +177,17 @@ export function useShellSession({
     ssh.lastLogin,
     ssh.address,
   );
+
+  // A window left open across an act change keeps its shells: the new act's notebook files (the
+  // `staging-01` alias from Act 6) and `sudo` rights (from Act 8) are applied to them in place, so
+  // its cwd and SSH connection survive (playtest 2026-12-19: `sudo` and `ssh staging-01` failed
+  // until a new window was opened).
+  const setup = `${JSON.stringify(local.files)}|${String(local.sudoer)}|${String(remote.sudoer)}`;
+  const applied = useRef(setup);
+  if (applied.current !== setup && ref.current) {
+    applied.current = setup;
+    ref.current = withActSetup(ref.current, local, remote);
+  }
 
   /** The workstation with the server's current world and disk (shared by every Terminal). */
   const current = useCallback(
