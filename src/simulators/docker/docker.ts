@@ -201,6 +201,31 @@ const notSimulated = (out: Out, command: string): number => {
   return 1;
 };
 
+/**
+ * `docker image --help` (CLI 29). TODO(reference): capture it against Docker 29.10.1; the list
+ * is Docker CLI's `image` command group.
+ */
+const IMAGE_HELP = `Usage:  docker image COMMAND
+
+Manage images
+
+Commands:
+  build       Build an image from a Dockerfile
+  history     Show the history of an image
+  import      Import the contents from a tarball to create a filesystem image
+  inspect     Display detailed information on one or more images
+  load        Load an image from a tar archive or STDIN
+  ls          List images
+  prune       Remove unused images
+  pull        Download an image from a registry
+  push        Upload an image to a registry
+  rm          Remove one or more images
+  save        Save one or more images to a tar archive (streamed to STDOUT by default)
+  tag         Create a tag TARGET_IMAGE that refers to SOURCE_IMAGE
+
+Run 'docker image COMMAND --help' for more information on a command.
+`;
+
 /** `docker container …` and `docker image …` management commands. */
 const MANAGEMENT: Record<string, Record<string, DockerCommand>> = {
   container: {
@@ -356,6 +381,11 @@ export function docker(args: string[], env: CommandEnv, out: Out): number {
   const group = MANAGEMENT[sub];
   if (group) {
     const [action, ...actionArgs] = rest;
+    // `docker image`, `docker image --help` (playtest 2026-12-19, M8.3).
+    if (sub === 'image' && (action === undefined || action === '--help' || action === '-h')) {
+      out.out(IMAGE_HELP);
+      return 0;
+    }
     const groupCommand = action === undefined ? undefined : group[action];
     if (groupCommand) return groupCommand(actionArgs, env, out);
     if (sub === 'container' && action && NOT_SIMULATED.has(action))

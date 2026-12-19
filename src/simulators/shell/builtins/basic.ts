@@ -256,7 +256,7 @@ const HELP_LINES: [string, string][] = [
   ['grep [-ivncABC] patrón [archivo...]', 'buscar las líneas con un patrón'],
   ['head [-n N] [archivo...]', 'primeras líneas (10 por defecto)'],
   ['tail [-n N] [archivo...]', 'últimas líneas (10 por defecto)'],
-  ['du [-shxc] [-d N] [ruta...]', 'cuánto ocupa cada carpeta en el disco'],
+  ['du [-ashxc] [-d N] [ruta...]', 'cuánto ocupa (-a: también cada archivo)'],
   ['truncate -s TAMAÑO archivo...', 'cambiar el tamaño (-s 0 lo vacía)'],
   ['rm [-f] archivo...', 'borrar archivos'],
   ['sudo comando...', 'correr un comando como root'],

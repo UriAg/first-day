@@ -61,7 +61,35 @@ function shortOptions(args: string[]): string[] | string {
   return out;
 }
 
+/**
+ * `du --help` (GNU coreutils 9.4, Ubuntu 24.04), cut to the options the simulator runs: the real
+ * one lists about thirty (playtest 2026-12-19: `-a` was only findable by guessing).
+ * TODO(reference): the wording, against a real Ubuntu 24.04 `du --help`.
+ */
+const DU_HELP = `Usage: du [OPTION]... [FILE]...
+  or:  du [OPTION]... --files0-from=F
+Summarize device usage of the set of FILEs, recursively for directories.
+
+Mandatory arguments to long options are mandatory for short options too.
+  -a, --all             write counts for all files, not just directories
+  -c, --total           produce a grand total
+  -d, --max-depth=N     print the total for a directory (or file, with --all)
+                          only if it is N or fewer levels below the command
+                          line argument;  --max-depth=0 is the same as
+                          --summarize
+  -h, --human-readable  print sizes in human readable format (e.g., 1K 234M 2G)
+  -k                    like --block-size=1K
+  -s, --summarize       display only a total for each argument
+  -x, --one-file-system    skip directories on different file systems
+      --help        display this help and exit
+`;
+
 export const du: Builtin = (args, ctx, io) => {
+  if (args.includes('--help')) {
+    io.out(DU_HELP);
+    io.err(simulatorMessage('ayuda resumida: solo las opciones que hay en esta terminal'));
+    return { exitCode: 0 };
+  }
   const translated = shortOptions(args);
   if (typeof translated === 'string') {
     io.err(translated);

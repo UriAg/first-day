@@ -97,6 +97,7 @@ import { Terminal } from './terminal/Terminal';
 import type { AppContext, AppDefinition, DesktopNotification } from './types';
 import { useChatPlayback, useMissions, type PlayedMessage } from './useMissions';
 import { useShellSession, withServers, type OtherServer } from './useShellSession';
+import { plainText } from './apps/markdownText';
 import type { Workstation, WorkstationEvent } from '../simulators/ssh';
 
 /*
@@ -652,7 +653,7 @@ export function DockerDesktop({
           title: message.to
             ? `${personOf(message.from).name} · ${channelName(message.to)}`
             : personOf(message.from).name,
-          body: message.text,
+          body: plainText(message.text),
           onOpen: () => setActiveChat(conversation),
         },
       ]);

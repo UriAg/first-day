@@ -184,10 +184,13 @@ export function useShellSession({
   // until a new window was opened).
   const setup = `${JSON.stringify(local.files)}|${String(local.sudoer)}|${String(remote.sudoer)}`;
   const applied = useRef(setup);
-  if (applied.current !== setup && ref.current) {
+  useEffect(() => {
+    if (applied.current === setup || !ref.current) return;
     applied.current = setup;
     ref.current = withActSetup(ref.current, local, remote);
-  }
+    // `setup` stands for `local` and `remote`, which are new objects on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [setup]);
 
   /** The workstation with the server's current world and disk (shared by every Terminal). */
   const current = useCallback(

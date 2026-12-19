@@ -348,6 +348,28 @@ export function runInContainer(
         exitCode: result.exitCode,
       };
     },
+    // `redis-server --version`; a second server is not simulated (playtest 2026-12-19).
+    // TODO(reference): the build field, against a real `redis:7.2` (7.2.11).
+    'redis-server': (args, _stdin, shellState) => {
+      if (!binaries.has('redis-server')) return notFound('redis-server', shellState);
+      if (args[0] === '--version' || args[0] === '-v') {
+        return {
+          state: shellState,
+          stdout:
+            'Redis server v=7.2.11 sha=00000000:0 malloc=jemalloc-5.3.0 bits=64 build=5d1c8b7a2e0f4c19\n',
+          stderr: '',
+          exitCode: 0,
+        };
+      }
+      return {
+        state: shellState,
+        stdout: '',
+        stderr: simulatorMessage(
+          'otro redis-server adentro de un contenedor todavía no está disponible: probá con --version',
+        ),
+        exitCode: 1,
+      };
+    },
     'redis-cli': (args, _stdin, shellState, context) => {
       const self = current.containers.find((c) => c.id === session.containerId);
       if (!self || !binaries.has('redis-cli')) return notFound('redis-cli', shellState);

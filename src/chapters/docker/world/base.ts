@@ -266,7 +266,9 @@ export const IMAGES: Image[] = [
         '/tmp': { mode: '1777' },
       },
     },
-    [{ behavior: 'redis' }],
+    // Only its own command starts the server: `docker run --rm redis:7.2 ls /data` runs `ls`
+    // (playtest 2026-12-19: any command started redis).
+    [{ cmd: ['redis-server'], behavior: 'redis' }],
   ),
   image(
     ['mysql:8.0'],

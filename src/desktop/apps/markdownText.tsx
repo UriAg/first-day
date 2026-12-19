@@ -11,12 +11,17 @@ type Block =
   | { kind: 'table'; head: string[]; rows: string[][] }
   | { kind: 'rule' };
 
+/** A table row's cells; `\|` is a pipe inside a cell, as in GFM (playtest 2026-12-19). */
 const cells = (line: string) =>
   line
     .trim()
     .replace(/^\||\|$/g, '')
-    .split('|')
-    .map((c) => c.trim());
+    .split(/(?<!\\)\|/)
+    .map((c) => c.trim().replace(/\\\|/g, '|'));
+
+/** A message as plain text, for one-line previews (playtest 2026-12-19: backticks showed). */
+export const plainText = (text: string): string =>
+  text.replace(/\*\*(.+?)\*\*/g, '$1').replace(/`([^`]*)`/g, '$1');
 
 export function parse(source: string): Block[] {
   const lines = source.split('\n');

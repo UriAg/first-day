@@ -46,7 +46,7 @@ import {
   writtenPaths,
   type HostKey,
 } from './servers';
-import { dockerOnNotebook } from './shared';
+import { dockerOnNotebookAt } from './shared';
 
 type LumenMission = Mission<DockerWorld, LumenEvent>;
 type LumenReaction = Reaction<DockerWorld, LumenEvent>;
@@ -1247,7 +1247,8 @@ const NO_I_RAN = 'restore-without-i-ran';
 const noIRan: LumenReaction = {
   id: NO_I_RAN,
   when: (e) => {
-    if (e.type !== 'shell.line') return false;
+    // A failed run (`ERROR 2002` while MySQL starts) is not «sin errores» (playtest 2026-12-19).
+    if (e.type !== 'shell.line' || e.exitCode !== 0) return false;
     return simpleCommands(e.line, e.place === 'notebook' ? HOME : e.cwd).some((c) => {
       const call = dockerCall(c.words);
       return (
@@ -1784,7 +1785,9 @@ export const act6: Act<DockerWorld, LumenEvent> = {
   mapStart: ['all', 'env-file', 'resources', 'images', 'act5', 'deploy', 'storage'],
   mapReveal: ['act6'],
   reactions: [
-    dockerOnNotebook,
+    dockerOnNotebookAt((ctx) =>
+      ctx.mission === M61 || ctx.mission === M62 ? 'staging-01' : 'prod-01',
+    ),
     sshFromProd,
     literalPasswordElsewhere,
     rootPasswordOtherUser,
