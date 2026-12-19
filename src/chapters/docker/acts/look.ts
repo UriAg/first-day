@@ -291,7 +291,13 @@ export function showsField(l: Look, ...fields: string[]): boolean {
   if (format === undefined) return true;
   const f = format.trim();
   if (f === 'table' || f === 'json' || /\{\{\s*json\s+\.\s*\}\}/.test(f)) return true;
-  return fields.some((field) => f.includes(field));
+  // `{{json .State}}` shows every field under `.State` (playtest 2026-12-19: M3.2's `OOMKilled`).
+  const jsonPaths = [...f.matchAll(/\{\{\s*json\s+(\.[\w.]*)\s*\}\}/g)].map((m) => m[1] ?? '');
+  return fields.some(
+    (field) =>
+      f.includes(field) ||
+      jsonPaths.some((p) => p !== '.' && (field === p || field.startsWith(`${p}.`))),
+  );
 }
 
 /** A listing (`docker ps`, `docker compose ps` on lumen) whose output has that column. */

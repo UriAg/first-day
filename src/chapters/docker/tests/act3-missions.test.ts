@@ -206,6 +206,16 @@ describe('M3.2 — ¿Quién lo mata?', () => {
     expect(pending(play)?.open).toBe(false);
   });
 
+  it('`{{json .State}}` counts as seeing OOMKilled (playtest 2026-12-19)', () => {
+    const play = playAll(reach3('M3.2'), [
+      'docker logs lumen-worker --tail 30',
+      'docker stop lumen-worker',
+      "docker inspect -f '{{json .State}}' lumen-worker",
+    ]);
+    expect(pending(play)?.question.id).toBe('m32-cause');
+    expect(pending(play)?.open).toBe(true);
+  });
+
   it('stopping it while restarting keeps the proof: no fallback', () => {
     const play = playAll(reach3('M3.2'), [
       'docker logs lumen-worker --tail 30',

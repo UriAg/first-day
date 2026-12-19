@@ -1105,6 +1105,8 @@ const challenge: LumenMission = {
       ask: [caro('Me dijo Lucía que salió la v2 🎉 ¿Anda todo? ¿Ya puedo contarle a Ventas?')],
       askWhen: v2Live,
       gate: (ctx) => v2Live(ctx) && boughtAfterDeploy(ctx),
+      // Playtest 2026-12-19: the default «en el servidor» sent users to the wrong place.
+      disabledText: 'Vas a poder responder cuando lo hayas probado como un cliente.',
       options: [
         {
           id: 'tag',
@@ -1131,10 +1133,18 @@ const challenge: LumenMission = {
   ],
   complete: v2Live,
   // The conceptual hint of each question, in order.
+  // By stage (playtest 2026-12-19: hint 1 spoke of the tag after it was given).
   hints: [
-    'Los dos problemas de hoy: algo que no tenía que entrar, y una librería que no era la del lockfile. Mirá adentro de la imagen nueva.',
-    'Caro no pregunta por contenedores: pregunta si un cliente puede comprar.',
+    (ctx) =>
+      answered('ch5-tag')(ctx)
+        ? 'Caro no pregunta por contenedores: pregunta si un cliente puede comprar.'
+        : 'Los dos problemas de hoy: algo que no tenía que entrar, y una librería que no era la del lockfile. Mirá adentro de la imagen nueva.',
+    (ctx) =>
+      answered('ch5-tag')(ctx)
+        ? 'Probalo como un cliente: en el Navegador, entrá a la tienda y comprá algo.'
+        : 'Con `docker run --rm` sobre la imagen nueva podés mirar si trae el `.env` y qué versión de `dbpool-lite` tiene.',
   ],
+  hintStage: (ctx) => (answered('ch5-tag')(ctx) ? '1' : '0'),
   reactions: [
     builtWithoutPulling('built-without-pulling-5', B_SHA, '¿Trajiste el arreglo de Nico?'),
     unhealthyAgain,
