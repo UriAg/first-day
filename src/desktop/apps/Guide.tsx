@@ -1,5 +1,11 @@
 import { useState, type ReactNode } from 'react';
 import { Markdown } from './Markdown';
+
+/** `M4.challenge` reads «Desafío del Acto 4» (playtest 2026-12-19); `M4.2` stays as is. */
+const missionLabel = (id: string): string =>
+  id
+    .replace(/^M(\d+)\.challenge$/, 'Desafío del Acto $1')
+    .replace(/^M(\d+)\.wiki$/, 'Cierre del Acto $1');
 import { inline } from './markdownText';
 
 export interface GuideMission {
@@ -249,7 +255,7 @@ export function Guide({
             ) : mission ? (
               <>
                 {premise && <p className="guide__premise">{inline(premise)}</p>}
-                <p className="guide__mission-id">{mission.id}</p>
+                <p className="guide__mission-id">{missionLabel(mission.id)}</p>
                 <h2>{mission.title}</h2>
                 <p>{inline(mission.goal)}</p>
                 {mission.steps?.every((st) => st.done) && <p>¡Listo! Ya conocés tu escritorio.</p>}

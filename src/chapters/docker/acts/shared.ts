@@ -21,6 +21,21 @@ export const dockerOnNotebook: Reaction<DockerWorld, LumenEvent> = {
   ],
 };
 
+/**
+ * The same nudge, naming the server the mission happens on (playtest 2026-12-19: in Act 6's
+ * staging missions it sent the user to prod-01).
+ */
+export const dockerOnNotebookAt = (
+  host: (ctx: Ctx<DockerWorld, LumenEvent>) => string,
+): Reaction<DockerWorld, LumenEvent> => ({
+  ...dockerOnNotebook,
+  say: (ctx) => [
+    lucia(
+      `Ojo, esa terminal está en tu notebook 🙂 Docker está en ${host(ctx)}: entrá primero con \`ssh ${host(ctx)}\`.`,
+    ),
+  ],
+});
+
 /** The first connection to prod-01 unlocks the SSH entry of the Manual. */
 export const firstConnection: Reaction<DockerWorld, LumenEvent> = {
   id: 'first-connection',

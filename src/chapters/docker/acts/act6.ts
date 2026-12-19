@@ -46,7 +46,7 @@ import {
   writtenPaths,
   type HostKey,
 } from './servers';
-import { dockerOnNotebook } from './shared';
+import { dockerOnNotebookAt } from './shared';
 
 type LumenMission = Mission<DockerWorld, LumenEvent>;
 type LumenReaction = Reaction<DockerWorld, LumenEvent>;
@@ -348,7 +348,7 @@ export const volumeInUse: LumenReaction = {
   },
   say: [
     lucia(
-      'Por suerte no te deja: la base lo está usando 😅 Ojo que si `lumen-db` estuviera parado, sí te dejaba.',
+      'Por suerte no te deja: un contenedor lo está usando 😅 Aunque estuviera parado, tampoco: lo que lo libera es borrar el contenedor, como hizo el `down` de Nico.',
     ),
   ],
 };
@@ -1247,7 +1247,8 @@ const NO_I_RAN = 'restore-without-i-ran';
 const noIRan: LumenReaction = {
   id: NO_I_RAN,
   when: (e) => {
-    if (e.type !== 'shell.line') return false;
+    // A failed run (`ERROR 2002` while MySQL starts) is not «sin errores» (playtest 2026-12-19).
+    if (e.type !== 'shell.line' || e.exitCode !== 0) return false;
     return simpleCommands(e.line, e.place === 'notebook' ? HOME : e.cwd).some((c) => {
       const call = dockerCall(c.words);
       return (
@@ -1385,7 +1386,7 @@ const pruneKeptNamed: LumenReaction = {
   },
   say: [
     lucia(
-      '`volume prune` solo borra los anónimos: hace unos años borraba todos los que nadie usaba, y más de uno perdió una base parada así. Para uno con nombre, `docker volume rm`.',
+      '`volume prune` solo borra los anónimos: hace unos años borraba todos los que nadie usaba, y más de uno perdió así la base de un proyecto bajado con `down`. Para uno con nombre, `docker volume rm`.',
     ),
   ],
 };
@@ -1784,7 +1785,9 @@ export const act6: Act<DockerWorld, LumenEvent> = {
   mapStart: ['all', 'env-file', 'resources', 'images', 'act5', 'deploy', 'storage'],
   mapReveal: ['act6'],
   reactions: [
-    dockerOnNotebook,
+    dockerOnNotebookAt((ctx) =>
+      ctx.mission === M61 || ctx.mission === M62 ? 'staging-01' : 'prod-01',
+    ),
     sshFromProd,
     literalPasswordElsewhere,
     rootPasswordOtherUser,

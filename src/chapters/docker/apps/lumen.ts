@@ -408,9 +408,12 @@ const RECOS_REFRESH_OFFSET = 66_000;
 /** The catalog's size as recos logs it (section 10). */
 export const RECOS_CATALOG = 312;
 
-/** Four products for a product, always the same (section 10, "Simplifications"). */
+/**
+ * The products recommended for a product, always the same: the rest of the catalog the store
+ * shows (playtest 2026-12-19: IDs outside it read «Producto 230» in the store).
+ */
 export const recommendationsFor = (product: number): number[] =>
-  [1, 2, 3, 4].map((i) => 100 + ((product * 7 + i * 31) % 240));
+  PRODUCTS.map((p) => p.id).filter((id) => id !== product);
 
 function refreshCatalog(ctx: AppContext, t: number): void {
   let url: URL;

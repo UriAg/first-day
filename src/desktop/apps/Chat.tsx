@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
+import { plainText } from './markdownText';
 import { inline } from './markdownText';
 
 export interface ChatMessage {
@@ -148,8 +149,8 @@ export function Chat({ me, conversations, onOpenLink, ...props }: ChatProps) {
                         ? `${c.typingName ? `${c.typingName} está ` : ''}escribiendo…`
                         : last
                           ? c.channel
-                            ? `${last.author}: ${last.text}`
-                            : last.text
+                            ? `${last.author}: ${plainText(last.text)}`
+                            : plainText(last.text)
                           : c.subtitle}
                     </span>
                   </span>

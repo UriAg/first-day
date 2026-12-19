@@ -1010,7 +1010,7 @@ describe('Act 6 guards', () => {
       'docker volume rm lumen_dbdata',
     ]);
     expect(play.output).toMatch(/volume is in use - \[[0-9a-f]{64}\]\n$/);
-    expect(said[0]?.startsWith('Por suerte no te deja: la base lo está usando')).toBe(true);
+    expect(said[0]?.startsWith('Por suerte no te deja: un contenedor lo está usando')).toBe(true);
   });
 
   it('stopping the database, removing its image or pruning images is stopped', () => {

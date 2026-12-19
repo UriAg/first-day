@@ -81,8 +81,11 @@ export function Terminal({
     const term = new XTerm({
       cursorBlink: true,
       convertEol: false,
-      fontFamily: '"Cascadia Mono", "JetBrains Mono", Menlo, Consolas, monospace',
+      fontFamily:
+        '"Cascadia Mono", "JetBrains Mono", Menlo, Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace',
       fontSize: 14,
+      // At 1.0 the `_` falls below the cell with some Linux fonts (playtest 2026-12-19: API_TAG).
+      lineHeight: 1.15,
       theme: { background: '#0f1419', foreground: '#d6dde6', cursor: '#7fd1b9' },
     });
     const fit = new FitAddon();
