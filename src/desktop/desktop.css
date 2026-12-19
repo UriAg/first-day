@@ -1321,7 +1321,7 @@
 }
 .chat__answers {
   flex: none;
-  max-height: 45%;
+  max-height: 55%;
   overflow-y: auto;
   display: flex;
   flex-wrap: wrap;

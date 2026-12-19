@@ -75,14 +75,18 @@ export function Chat({ me, conversations, onOpenLink, ...props }: ChatProps) {
   // it keeps its place and a notice counts what arrived below, like a real chat.
   const atBottom = useRef(true);
   const [unseen, setUnseen] = useState(0);
+  // While a smooth scroll runs, its own scroll events read as «not at the bottom» and the next
+  // messages piled up behind the notice (playtest 2026-12-19: «N mensajes nuevos» hid the ask).
+  const autoScrollUntil = useRef(0);
   const toBottom = (smooth = false) => {
     const list = listRef.current;
     if (!list) return;
     atBottom.current = true;
     setUnseen(0);
-    if (smooth && typeof list.scrollTo === 'function')
+    if (smooth && typeof list.scrollTo === 'function') {
+      autoScrollUntil.current = Date.now() + 800;
       list.scrollTo({ top: list.scrollHeight, behavior: 'smooth' });
-    else list.scrollTop = list.scrollHeight;
+    } else list.scrollTop = list.scrollHeight;
   };
   // Another conversation opens at its latest message.
   useEffect(() => {
@@ -100,7 +104,9 @@ export function Chat({ me, conversations, onOpenLink, ...props }: ChatProps) {
     const list = listRef.current;
     if (!list || typeof ResizeObserver === 'undefined') return;
     const onScroll = () => {
-      atBottom.current = list.scrollHeight - list.scrollTop - list.clientHeight < 8;
+      if (Date.now() < autoScrollUntil.current) return;
+      // A few pixels off still counts as reading the latest (a line's worth).
+      atBottom.current = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
       if (atBottom.current) setUnseen(0);
     };
     const resize = new ResizeObserver(() => {
