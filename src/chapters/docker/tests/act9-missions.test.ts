@@ -5,11 +5,10 @@
  * (engine)" and each mission's "Executable detail".
  */
 import { describe, expect, it } from 'vitest';
+import { requestHint, shownHints } from '../../../engine';
 import { MIB } from '../../../simulators/docker';
 import {
   CHALLENGE9,
-  GUARD8_DEPS_TEXT,
-  GUARD8_DIRECT_TEXT,
   M91,
   M92,
   M93,
@@ -24,7 +23,13 @@ import { dockerChapter, isLastAct } from '../index';
 import { MANUAL } from '../manual';
 import { wikiEditsFor, wikiSource } from '../wiki';
 import { act9World } from '../world/act9';
-import { MEM_LIMITS_COMMENT, applyEffect, readFile } from '../world/effects';
+import {
+  COMPOSE_PATH,
+  MEM_LIMITS_COMMENT,
+  addDbMemLimit,
+  applyEffect,
+  readFile,
+} from '../world/effects';
 import { serverFiles } from '../world/files';
 import { createFS } from '../../../simulators/shell';
 import {
@@ -75,7 +80,17 @@ const atM94 = memo(() => reach9(M94));
 const edited = memo(() =>
   playAll(atM94(), ['docker stats --no-stream', { answer: ['m94-db', '1g'] }, 'cd /srv/lumen']),
 );
+/** The user's `db` line (D247), as the hints give it. */
+const DB_LINE: Action = { edit: [COMPOSE_PATH, addDbMemLimit] };
+/** M9.4 with the user's `db` line saved and Lucía's two lines said. */
+const written = memo(() => playAll(edited(), [DB_LINE, { wait: 9_000 }]));
 const atChallenge = memo(() => reach9(CHALLENGE9));
+const hintsFor = (play: Play) => shownHints(dockerChapter, play.state, world(play));
+const hint = (play: Play, n: number): Play => {
+  let next = play;
+  for (let i = 0; i < n; i++) next = { ...next, state: requestHint(dockerChapter, next.state) };
+  return next;
+};
 const atWiki = memo(() => reach9(WIKI9));
 
 describe('Act 9 — wiring', () => {
@@ -136,9 +151,14 @@ describe('Act 9 — wiring', () => {
     expect(compose.indexOf(MEM_LIMITS_COMMENT.trimEnd())).toBeLessThan(
       compose.indexOf('services:'),
     );
-    for (const limit of ['128m', '256m', '1g']) expect(compose).toContain(`mem_limit: ${limit}`);
-    expect(compose.match(/mem_limit: /g)).toHaveLength(7);
+    for (const limit of ['128m', '256m']) expect(compose).toContain(`mem_limit: ${limit}`);
+    // D242, D247: the database's line is the user's.
+    expect(compose).not.toContain('mem_limit: 1g');
+    expect(compose.match(/mem_limit: /g)).toHaveLength(6);
     expect(compose.match(/mem_limit: 512m/g)).toHaveLength(3);
+    const both = readFile(applyEffect(fs, 'compose.db-mem-limit', act9World().now), COMPOSE_PATH);
+    expect(both?.match(/mem_limit: /g)).toHaveLength(7);
+    expect(both).toMatch(/ {2}db:\n(?: {4}.*\n)*? {4}mem_limit: 1g\n/);
   });
 
   it('D236: the preview names the symptom, not the cause', () => {
@@ -343,7 +363,7 @@ describe('M9.2 — Lo que anotó el kernel', () => {
     play = playAll(play, [{ answer: ['m92-kernel', 'biggest'] }]);
     expect(pending(play)?.question.id).toBe('m92-slow');
     expect(open(play)).toBe(false);
-    play = playAll(play, ['free -m', { answer: ['m92-slow', 'one-memory'] }]);
+    play = playAll(play, ['free -m', { answer: ['m92-slow', 'one-memory'] }, { wait: 11_000 }]);
     expect(completed(play, M92)).toBe(true);
   });
 
@@ -364,11 +384,15 @@ describe('M9.2 — Lo que anotó el kernel', () => {
     expect(
       next.play.state.transcript.findLast((e) => e.kind === 'message' && e.text === SLOW),
     ).toMatchObject({ to: 'plataforma' });
-    // Then M9.3's opening, at once (its trigger is this answer).
-    expect(after(next.play, [{ answer: ['m92-slow', 'one-memory'] }]).said.slice(0, 2)).toEqual([
+    // The reply's two messages; M9.3 on the next command or 10 s after them (D238).
+    const answered = after(next.play, [{ answer: ['m92-slow', 'one-memory'] }]);
+    expect(answered.said).toEqual([
       'Eso. `buff/cache` es memoria que Linux usa de caché del disco. Antes de matar, el kernel la tira, y todos tienen que ir al disco a buscar lo que tenían a mano: se arrastra todo.',
       'Y `Swap` en `0B`: no hay de dónde más sacar. Cuando no queda caché para tirar, mata.',
     ]);
+    expect(missionId(answered.play)).toBe(M92);
+    expect(missionId(playAll(answered.play, [{ wait: 11_000 }]))).toBe(M93);
+    expect(missionId(playAll(answered.play, ['docker ps']))).toBe(M93);
   });
 
   it('alternative: kern.log with sudo', () => {
@@ -397,9 +421,9 @@ describe('M9.2 — Lo que anotó el kernel', () => {
 
 describe('M9.3 — ¿Y a la noche?', () => {
   it('D218: the opening is also the question; its disabled text', () => {
-    const before = playAll(atM92(), EXPECTED9[M92]?.slice(0, -1) ?? []);
+    const before = playAll(atM92(), EXPECTED9[M92]?.slice(0, -2) ?? []);
     const since = before.state.transcript.length;
-    const start = playAll(before, [{ answer: ['m92-slow', 'one-memory'] }]);
+    const start = playAll(before, [{ answer: ['m92-slow', 'one-memory'] }, { wait: 11_000 }]);
     expect(missionId(start)).toBe(M93);
     expect(saidSince(start, since).slice(-2)).toEqual([
       'Lo de las 14:52 ya pasó. Lo que me preocupa es esta noche, que hay más tráfico.',
@@ -418,21 +442,61 @@ describe('M9.3 — ¿Y a la noche?', () => {
     ]);
   });
 
-  it('one snapshot only: Lucía asks for the second after 60 s (D218)', () => {
-    const ONE = 'Esa es una foto: dice cuánto usa ahora. ¿Y dentro de un minuto?';
+  it('measuring, said (D239): «Esa es una foto» 10 s after the first snapshot, once', () => {
+    const ONE = 'Esa es una foto. Medí de nuevo en un rato y compará.';
     const one = playAll(atM93(), ['docker stats --no-stream']);
-    expect(after(one, [{ wait: 50_000 }]).said).not.toContain(ONE);
-    expect(after(one, [{ wait: 61_000 }]).said).toContain(ONE);
-    expect(
-      after(one, [{ wait: 30_000 }, 'docker stats --no-stream', { wait: 40_000 }]).said,
-    ).not.toContain(ONE);
+    expect(after(one, [{ wait: 8_000 }]).said).not.toContain(ONE);
+    expect(after(one, [{ wait: 11_000 }]).said).toEqual([ONE]);
+    // Once: a second look 25 s later opens the question, and the line is not repeated.
+    const grown = after(one, [{ wait: 11_000 }, { wait: 14_000 }, 'docker stats --no-stream']);
+    expect(open(grown.play)).toBe(true);
+    expect(grown.said.filter((l) => l === ONE)).toHaveLength(1);
+    // Seen growing before 10 s passed since the trigger's snapshot: never said.
+    const before: Action[] = [
+      ...(EXPECTED9[M92]?.slice(0, -2) ?? []),
+      'docker stats --no-stream',
+      { wait: 25_000 },
+      'docker stats --no-stream',
+      { answer: ['m92-slow', 'one-memory'] },
+      { wait: 11_000 },
+      { wait: 15_000 },
+    ];
+    expect(saidSince(playAll(atM92(), before), 0)).not.toContain(ONE);
   });
 
-  it('M9.4 opens on the next command after the closing, or 45 s (D217)', () => {
+  it('too soon (D239): a second look under 20 s; a third later opens it', () => {
+    const SOON = 'Dale un poco más de tiempo entre una y otra.';
+    const soon = after(atM93(), [
+      'docker stats --no-stream lumen-recos',
+      { wait: 5_000 },
+      'docker stats --no-stream lumen-recos',
+    ]);
+    expect(soon.said).toEqual([SOON]);
+    expect(open(soon.play)).toBe(false);
+    // The earliest snapshot of the run counts as the first: 16 s more is enough.
+    const later = playAll(soon.play, [{ wait: 16_000 }, 'docker stats --no-stream']);
+    expect(open(later)).toBe(true);
+  });
+
+  it('seen recos grow at any point in the act (D239): snapshots before M9.3 count', () => {
+    const early: Action[] = [
+      ...(EXPECTED9[M92]?.slice(0, -2) ?? []),
+      'docker stats --no-stream',
+      { wait: 25_000 },
+      'docker stats --no-stream',
+      { answer: ['m92-slow', 'one-memory'] },
+      { wait: 11_000 },
+    ];
+    const start = playAll(atM92(), early);
+    expect(missionId(start)).toBe(M93);
+    expect(open(start)).toBe(true);
+  });
+
+  it('M9.4 opens on the next command after the closing, or 10 s (D238)', () => {
     const closed = playAll(atM93(), EXPECTED9[M93]?.slice(0, -1) ?? []);
     expect(completed(closed, M93)).toBe(false);
     expect(missionId(playAll(closed, ['docker ps']))).toBe(M94);
-    expect(missionId(playAll(closed, [{ wait: 46_000 }]))).toBe(M94);
+    expect(missionId(playAll(closed, [{ wait: 11_000 }]))).toBe(M94);
   });
 
   it('expected path, without hints: the update kills recos at once', () => {
@@ -540,7 +604,9 @@ describe('M9.4 — Un techo para cada uno', () => {
     expect(limitsApplied(world(play))).toBe(true);
     expect(container(play, 'lumen-db')?.config.memoryLimit).toBe(0);
     expect(effects(play)).toContain('compose.mem-limits');
+    expect(file(play, '/srv/lumen/compose.yaml').match(/mem_limit: /g)).toHaveLength(7);
     expect(said.some((s) => s.startsWith('Bien el `--no-deps`'))).toBe(true);
+    expect(said).toContain('Dame un minuto que miro el código 👀');
     expect(play.state.manual).toContain('node-memory');
   });
 
@@ -565,17 +631,130 @@ describe('M9.4 — Un techo para cada uno', () => {
     expect(open(playAll(start, ['docker stats --no-stream lumen-db']))).toBe(true);
   });
 
-  it('the right answer: the reply and two lines (D218)', () => {
-    const { said } = after(atM94(), [{ answer: ['m94-db', '1g'] }]);
+  it('the right answer: the reply and the user’s line; the two lines after the db line (D247)', () => {
+    const { play, said } = after(atM94(), [{ answer: ['m94-db', '1g'] }]);
     expect(said).toEqual([
       'Eso: más del doble de lo que usa, para los picos. Con los demás suma 3.1 GB: entra holgada en los 8 del server.',
+      'Los demás ya están en el archivo. El de la base, ponelo vos: un `mem_limit` abajo de `db`, con lo que dijimos.',
+    ]);
+    const saved = after(play, [DB_LINE]);
+    expect(saved.play.output).toBe('');
+    // The editor on compose.yaml here is not Lucía's file (D247).
+    expect(saved.said).toEqual([
       'Listo, un `mem_limit` en cada servicio. Aplicalo ahora solo a los que no guardan datos: web, api, worker y recos. Si justo alguien carga una página, le falla, recarga y anda.',
+    ]);
+    expect(after(saved.play, [{ wait: 9_000 }]).said).toEqual([
       'La base y redis, esta noche tarde, con backup antes: recrear la base corta las compras unos segundos, y hay una sola. Con recos encerrado, aguantan quietas hasta entonces.',
     ]);
   });
 
+  it('the db line in every form Compose reads as 1 GiB; deploy’s string with its remark', () => {
+    for (const value of ['1G', '1gb', '1024m', '1073741824', "'1g'"]) {
+      const { said } = after(edited(), [
+        {
+          edit: [
+            COMPOSE_PATH,
+            (c) => addDbMemLimit(c).replace('mem_limit: 1g', `mem_limit: ${value}`),
+          ],
+        },
+      ]);
+      expect(said[0], value).toMatch(/^Listo, un `mem_limit` en cada servicio/);
+    }
+    const deploy = after(edited(), [
+      {
+        edit: [
+          COMPOSE_PATH,
+          (c) =>
+            c.replace(
+              /^( {2}db:\n)/m,
+              '$1    deploy:\n      resources:\n        limits:\n          memory: 1g\n',
+            ),
+        ],
+      },
+    ]);
+    expect(deploy.said).toEqual([
+      'También vale. En este archivo usamos `mem_limit`, como los demás: dejalo igual, así se lee parejo.',
+      'Listo, un `mem_limit` en cada servicio. Aplicalo ahora solo a los que no guardan datos: web, api, worker y recos. Si justo alguien carga una página, le falla, recarga y anda.',
+    ]);
+  });
+
+  it('the db line’s mistakes (D247): another value, the wrong service, inside environment', () => {
+    const other = after(edited(), [
+      { edit: [COMPOSE_PATH, (c) => addDbMemLimit(c).replace('mem_limit: 1g', 'mem_limit: 2g')] },
+    ]);
+    expect(other.said).toEqual(['Quedamos en 1g 😉']);
+    const redis = after(edited(), [
+      {
+        edit: [
+          COMPOSE_PATH,
+          (c) => c.replace(/^( {2}redis:\n(?: {4}.*\n)*? {4}mem_limit: )256m$/m, '$11g'),
+        ],
+      },
+    ]);
+    expect(redis.said).toEqual([
+      'Ese quedó en `redis`, no en la base. Fijate abajo de qué servicio lo pusiste.',
+    ]);
+    const env = after(edited(), [
+      {
+        edit: [
+          COMPOSE_PATH,
+          (c) => c.replace(/^( {6}MYSQL_ROOT_PASSWORD: .*\n)/m, '$1      mem_limit: 1g\n'),
+        ],
+      },
+    ]);
+    expect(env.said).toEqual([
+      'Ojo: quedó adentro de `environment`. Así es una variable de entorno más, no un límite. ¿A qué altura va?',
+    ]);
+    // Not validated: 60 s of silence after a save.
+    expect(after(env.play, [{ wait: 61_000 }]).said).toContain(
+      '¿Pudiste? Es una línea, abajo de `db`, a la altura de su `image:`.',
+    );
+  });
+
+  it('the db line at the wrong level: Compose’s schema errors and Lucía’s lines', () => {
+    const top = after(edited(), [
+      { edit: [COMPOSE_PATH, (c) => `${c}\nmem_limit: 1g\n`] },
+      'docker compose config',
+    ]);
+    expect(top.play.exitCode).toBe(1);
+    expect(top.said).toContain(
+      'Quedó afuera de los servicios, y Compose no sabe de quién es. ¿A qué nivel van `image` y `environment`?',
+    );
+    const number = after(edited(), [
+      {
+        edit: [
+          COMPOSE_PATH,
+          (c) =>
+            c.replace(
+              /^( {2}db:\n)/m,
+              '$1    deploy:\n      resources:\n        limits:\n          memory: 1073741824\n',
+            ),
+        ],
+      },
+      'docker compose config',
+    ]);
+    expect(number.play.output).toContain(
+      'validating /srv/lumen/compose.yaml: services.db.deploy.resources.limits.memory must be a string',
+    );
+    expect(number.said).toContain(
+      'Ahí Compose quiere el valor como texto, con unidad. ¿Cómo escribiste los demás techos?',
+    );
+  });
+
+  it('hints before the db line (D247), then the mission’s', () => {
+    const before = hintsFor(hint(edited(), 3));
+    expect(before).toEqual([
+      'Es una línea en el servicio de la base, a la misma altura que su `image:`.',
+      '`nano /srv/lumen/compose.yaml`; abajo de `db:`, con la sangría de `image:`, agregá `mem_limit: 1g`. Guardá.',
+      'Quedaría `db:`, después `image: mysql:8.0`, …, y `mem_limit: 1g` alineado con `image`. Guardá y cerrá.',
+    ]);
+    expect(hintsFor(hint(atM94(), 1))[0]).toBe(
+      'Para decidir un techo, primero mirá cuánto usa. Después, el `compose.yaml`: ¿cómo se aplica un cambio del archivo solo a algunos servicios, y qué pasa con los que ellos necesitan?',
+    );
+  });
+
   it('the closing: Lucía’s handover, Nico 20 s later, the challenge on the next command', () => {
-    const applied = playAll(edited(), [
+    const applied = playAll(written(), [
       'docker compose up -d --no-deps web api worker recos',
       { wait: 6_000 },
     ]);
@@ -583,6 +762,8 @@ describe('M9.4 — Un techo para cada uno', () => {
     expect(closed.said).toEqual([
       'Bien el `--no-deps`: sin él, Compose recreaba también la base y redis, porque la API y el worker dependen de ellas y a ellas también les cambió el archivo.',
       'Contenido 👌 Si uno de estos se desboca, muere solo contra su techo y el resto ni se entera. Pero el techo no arregla la pérdida: la encierra. Nico, recos pierde memoria: ¿lo mirás?',
+      // The wait, said (D239).
+      'Dame un minuto que miro el código 👀',
     ]);
     expect(after(closed.play, [{ wait: 15_000 }]).said).toEqual([]);
     const nicoLines = after(closed.play, [{ wait: 21_000 }]);
@@ -599,7 +780,7 @@ describe('M9.4 — Un techo para cada uno', () => {
   });
 
   it('D218, D221: a docker update matching the file is not a shortcut', () => {
-    const byHand = playAll(edited(), [
+    const byHand = playAll(written(), [
       'docker update -m 128m --memory-swap 256m lumen-web',
       'docker update -m 512m --memory-swap 1g lumen-api',
       'docker update -m 512m --memory-swap 1g lumen-recos',
@@ -618,7 +799,7 @@ describe('M9.4 — Un techo para cada uno', () => {
   });
 
   it('D221: a docker update on the worker after the file breaks it until recreated', () => {
-    const play = playAll(edited(), [
+    const play = playAll(written(), [
       'docker update -m 512m --memory-swap 1g lumen-worker',
       'docker compose up -d --no-deps web api worker recos',
       { wait: 6_000 },
@@ -637,52 +818,98 @@ describe('M9.4 — Un techo para cada uno', () => {
     expect(effects(play)).not.toContain('compose.mem-limits');
   });
 
-  it('the edit: the file carries every limit', () => {
+  it('the edit: Lucía’s six limits; the user’s db line makes seven', () => {
     const compose = file(edited(), '/srv/lumen/compose.yaml');
-    expect(compose).toContain('mem_limit: 1g');
-    expect(compose.match(/mem_limit: /g)).toHaveLength(7);
+    expect(compose).not.toContain('mem_limit: 1g');
+    expect(compose.match(/mem_limit: /g)).toHaveLength(6);
+    expect(file(written(), '/srv/lumen/compose.yaml').match(/mem_limit: /g)).toHaveLength(7);
   });
 
-  it('guard 8, pulled in as dependencies: the deploy command is stopped', () => {
-    for (const line of [
-      'docker compose up -d --wait api worker',
-      'docker compose up -d web api worker recos',
-    ]) {
-      const { play, said } = after(edited(), [line]);
-      expect(play.output).toBe(STOPPED);
-      expect(said).toEqual([GUARD8_DEPS_TEXT]);
-    }
+  const CUT =
+    'Uh, se recrearon también la base y redis 😬 Fueron unos segundos de compras cortadas, en plena tarde y sin backup antes.';
+  const DEPS_DOUBT =
+    'No las nombraste: ¿por qué las tocó Compose? Fijate de qué dependen la API y el worker en el `compose.yaml`.';
+  const DEPS_WHY =
+    'Eso: la API depende de la base y de redis, y a ellas también les cambió el archivo. Al nombrar la API, Compose recrea las dependencias que cambiaron. Con `--no-deps`, toca solo las que nombrás.';
+
+  it('D242: the named up without --no-deps runs; db and redis recreated; the cost, the doubt, the why', () => {
+    const db = container(written(), 'lumen-db')?.id;
+    // Lucía speaks once the `up` is over (about 6 s from the recreation).
+    const ran = after(written(), ['docker compose up -d web api worker recos', { wait: 7_000 }]);
+    expect(ran.play.output).not.toBe(STOPPED);
+    expect(ran.play.exitCode).toBe(0);
+    expect(container(ran.play, 'lumen-db')?.id).not.toBe(db);
+    expect(container(ran.play, 'lumen-db')?.config.memoryLimit).toBe(1024 * MIB);
+    expect(ran.said).toEqual([CUT]);
+    const doubt = after(ran.play, [{ wait: 5_000 }]);
+    expect(doubt.said).toEqual([DEPS_DOUBT]);
+    // The why after the user looks at depends_on…
+    expect(after(doubt.play, ['cat compose.yaml']).said).toContain(DEPS_WHY);
+    // …or 30 s later.
+    expect(after(doubt.play, [{ wait: 25_000 }]).said).toEqual([]);
+    expect(after(doubt.play, [{ wait: 31_000 }]).said).toContain(DEPS_WHY);
   });
 
-  it('guard 8, plain or named: the other text', () => {
-    for (const line of ['docker compose up -d', 'docker compose up -d db']) {
-      const { play, said } = after(edited(), [line]);
-      expect(play.output).toBe(STOPPED);
-      expect(said).toEqual([GUARD8_DIRECT_TEXT]);
-    }
-  });
-
-  it('guard 8 is off before the edit', () => {
-    const { said } = after(atM94(), ['cd /srv/lumen', 'docker compose up -d --wait api worker']);
-    expect(said).not.toContain(GUARD8_DEPS_TEXT);
-  });
-
-  it('after guard 8, the closing skips the --no-deps line', () => {
-    const { play, said } = after(edited(), [
-      'docker compose up -d web api worker recos',
-      'docker compose up -d --no-deps web api worker recos',
-      { wait: 6_000 },
-      'docker stats --no-stream',
-      { wait: 21_000 },
-      'docker ps',
+  it('D242: a plain up gets the other doubt and why', () => {
+    const ran = after(written(), ['docker compose up -d', { wait: 7_000 }, { wait: 5_000 }]);
+    expect(ran.said).toEqual([
+      CUT,
+      'Un `up -d` así aplica todo lo que cambió en el archivo. ¿Qué más cambió, además de los cuatro?',
     ]);
-    expect(completed(play, M94)).toBe(true);
+    expect(after(ran.play, [{ wait: 31_000 }]).said).toContain(
+      'Eso: `up -d` sin nombres recrea todo lo que difiere del archivo, la base y redis incluidas. Para aplicar solo algunos: nombrarlos, con `--no-deps`.',
+    );
+  });
+
+  it('D242: only redis, before the db line: the lines name it alone', () => {
+    const ran = after(edited(), [
+      'docker compose up -d --wait api worker',
+      { wait: 7_000 },
+      { wait: 5_000 },
+    ]);
+    expect(ran.said.slice(0, 2)).toEqual([
+      'Uh, se recreó también redis 😬 Fueron unos segundos de compras cortadas, en plena tarde y sin backup antes.',
+      'No lo nombraste: ¿por qué lo tocó Compose? Fijate de qué dependen la API y el worker en el `compose.yaml`.',
+    ]);
+  });
+
+  it('D242: the closing after the why, with its variant; the act ends with the other line', () => {
+    const play = playAll(written(), [
+      'docker compose up -d web api worker recos',
+      { wait: 7_000 },
+      { wait: 5_000 },
+      'cat compose.yaml',
+    ]);
+    const { said } = after(play, ['docker stats --no-stream']);
+    expect(said.slice(0, 3)).toEqual([
+      'Bueno: la base y redis ya tienen su techo, aunque no a la hora que queríamos 😅',
+      'Contenido 👌 Si uno de estos se desboca, muere solo contra su techo y el resto ni se entera. Pero el techo no arregla la pérdida: la encierra. Nico, recos pierde memoria: ¿lo mirás?',
+      'Dame un minuto que miro el código 👀',
+    ]);
     expect(said.some((s) => s.startsWith('Bien el `--no-deps`'))).toBe(false);
-    expect(said.some((s) => s.startsWith('Contenido 👌'))).toBe(true);
+  });
+
+  it('D242: in the challenge, an up that recreates them gets the challenge’s line', () => {
+    const { said } = after(atChallenge(), [
+      'git pull',
+      'cd recos',
+      'docker build -t lumen-recos:f2d7a60 .',
+      'cd /srv/lumen',
+      'docker compose up -d',
+    ]);
+    expect(said).toContain(
+      'Uh, la base y redis 😬 Mismo corte de la tarde. ¿Qué le faltó a ese `up`?',
+    );
+    expect(said.some((l) => l.startsWith('Uh, se recrearon también'))).toBe(false);
+  });
+
+  it('D247: the editor on compose.yaml after Lucía’s edit gets no «lo toco yo» line', () => {
+    const { said } = after(edited(), [DB_LINE]);
+    expect(said.some((l) => l.includes('lo toco yo'))).toBe(false);
   });
 
   it('not complete until the limits are seen', () => {
-    const play = playAll(edited(), [
+    const play = playAll(written(), [
       'docker compose up -d --no-deps web api worker recos',
       { wait: 6_000 },
     ]);
@@ -699,7 +926,7 @@ describe('M9.4 — Un techo para cada uno', () => {
     expect(after(edited(), ['docker compose restart worker']).said).toContain(
       'Reiniciar no le cambia la configuración, ya lo sabés: la memoria se fija al crear el contenedor.',
     );
-    const play = playAll(edited(), [
+    const play = playAll(written(), [
       'docker compose up -d --no-deps web api worker recos',
       { wait: 6_000 },
     ]);
@@ -863,6 +1090,34 @@ describe('Challenge — Que deje de crecer', () => {
 });
 
 describe('Act close — the Wiki (W16–W17)', () => {
+  it('W16’s decoy (D244): the act’s first instinct, right but not enough', () => {
+    expect(options(atWiki()).map((o) => o.id)).toEqual(['logs-inspect', 'measure', 'more-memory']);
+    expect(after(atWiki(), [{ answer: ['w16-runbook', 'logs-inspect'] }]).said).toEqual([
+      'Sirve, pero hoy los dos se olvidaron de lo que pasó. ¿Quién se acordaba?',
+    ]);
+  });
+
+  it('D242: when the database and Redis were recreated in the act, the last line says so', () => {
+    const recreated = [
+      'docker stats --no-stream',
+      { answer: ['m94-db', '1g'] },
+      DB_LINE,
+      { wait: 9_000 },
+      'docker compose up -d web api worker recos',
+      { wait: 7_000 },
+      { wait: 5_000 },
+      'cat compose.yaml',
+      'docker stats --no-stream',
+      { wait: 21_000 },
+      'cd /srv/build/lumen',
+    ] satisfies Action[];
+    const start = reach9(WIKI9, { [M94]: recreated });
+    const { said } = after(start, EXPECTED9[WIKI9] ?? []);
+    expect(said.at(-1)).toBe(
+      'La base y redis ya tienen el suyo, así que prod-01 ya no depende de que nadie se desboque. Por hoy, listo: andá a descansar 😄',
+    );
+  });
+
   it('W17 at the open, W16 with the answer, and the chapter ends', () => {
     expect(effects(atWiki())).toContain('wiki.w17');
     const { play, said } = after(atWiki(), EXPECTED9[WIKI9] ?? []);
@@ -870,6 +1125,10 @@ describe('Act close — the Wiki (W16–W17)', () => {
     expect(play.state.finished).toBe(true);
     expect(said).toContain('Y alertas de memoria: a la lista 😅');
     expect(said.at(-1)).toMatch(/^Esta noche les pongo el techo a la base y a redis/);
+    expect(said.slice(-3, -1)).toEqual([
+      'Y alertas de memoria: a la lista 😅',
+      'Hace diez días mirabas `docker ps` por primera vez. Hoy bajaste hasta el kernel para entender por qué se cayó un contenedor 🙌',
+    ]);
     const page = wikiSource(
       wikiEditsFor('act9', [
         { effect: 'wiki.w17', at: act9World().now },

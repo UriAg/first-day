@@ -1396,7 +1396,7 @@ const appliedToSome: LumenReaction[] = [
 // --- M8.2: the user's edit (D247) ----------------------------------------------------------------
 
 /** prod-01's `compose.yaml` now. */
-function composeNow(ctx: LumenCtx): string | undefined {
+export function composeNow(ctx: LumenCtx): string | undefined {
   const fs = serverView(ctx, 'prod')?.fs;
   return fs ? readFile(fs, COMPOSE_PATH) : undefined;
 }
@@ -1461,7 +1461,7 @@ const namesComposeFile = (line: string, cwd: string): boolean =>
   rawWords(line).some((w) => w.slice(1).some((a) => normalizePath(a, cwd, HOME) === COMPOSE_PATH));
 
 /** An editor on prod's `compose.yaml`. */
-const editsCompose = (line: string, cwd: string): boolean =>
+export const editsCompose = (line: string, cwd: string): boolean =>
   rawWords(line).some(
     (w) =>
       EDITORS.includes(withoutSudo(w)[0] ?? '') &&
@@ -1483,7 +1483,7 @@ const touchedFile = (ctx: LumenCtx): boolean => {
 };
 
 /** The last save of prod's `compose.yaml` in this mission (its index), or -1. */
-function lastSave(ctx: LumenCtx): number {
+export function lastSave(ctx: LumenCtx): number {
   const start = missionStart(ctx);
   return ctx.events.findLastIndex(
     (e, i) =>
@@ -1496,11 +1496,16 @@ function lastSave(ctx: LumenCtx): number {
 }
 
 /** What prod-01's Terminal printed for this output (empty elsewhere). */
-const prodPrinted = (e: LumenEvent, ctx: LumenCtx): string =>
+export const prodPrinted = (e: LumenEvent, ctx: LumenCtx): string =>
   e.type === 'terminal.output' && hostAt(ctx, ctx.events.length - 1) === 'prod' ? printed(e) : '';
 
-const COMPOSE_RE = COMPOSE_PATH.replace(/[./]/g, (c) => `\\${c}`);
-const YAML_ERROR = new RegExp(`failed to parse ${COMPOSE_RE}: yaml:`);
+export const COMPOSE_RE = COMPOSE_PATH.replace(/[./]/g, (c) => `\\${c}`);
+export const YAML_ERROR = new RegExp(`failed to parse ${COMPOSE_RE}: yaml:`);
+/** M8.2's editing lines M9.4 reuses (D247). */
+export const YAML_ERROR_LINE =
+  'Compose no pudo ni leer el archivo. En YAML la sangría manda: ¿la línea que dice el error está alineada con las de arriba?';
+export const TOP_LEVEL_LINE =
+  'Quedó afuera de los servicios, y Compose no sabe de quién es. ¿A qué nivel van `image` y `environment`?';
 const TOP_LEVEL = new RegExp(
   `validating ${COMPOSE_RE}: +additional properties 'logging' not allowed`,
 );
@@ -1525,20 +1530,12 @@ const editingReactions: LumenReaction[] = [
   {
     id: 'm82-yaml-error',
     when: (e, ctx) => YAML_ERROR.test(prodPrinted(e, ctx)),
-    say: [
-      lucia(
-        'Compose no pudo ni leer el archivo. En YAML la sangría manda: ¿la línea que dice el error está alineada con las de arriba?',
-      ),
-    ],
+    say: [lucia(YAML_ERROR_LINE)],
   },
   {
     id: 'm82-top-level',
     when: (e, ctx) => TOP_LEVEL.test(prodPrinted(e, ctx)),
-    say: [
-      lucia(
-        'Quedó afuera de los servicios, y Compose no sabe de quién es. ¿A qué nivel van `image` y `environment`?',
-      ),
-    ],
+    say: [lucia(TOP_LEVEL_LINE)],
   },
   {
     id: 'm82-in-environment',

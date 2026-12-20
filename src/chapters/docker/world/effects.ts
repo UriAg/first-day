@@ -87,10 +87,7 @@ export const WORLD_EFFECTS: Record<string, FileEdit> = {
    * The database's `mem_limit` the user writes in M9.4 (D242), as the canonical file reads: for
    * the Playground after Act 9 and the tests, not a mission's effect.
    */
-  'compose.db-mem-limit': {
-    path: COMPOSE_PATH,
-    edit: (c) => addMemLimits(c, { db: DB_MEM_LIMIT }),
-  },
+  'compose.db-mem-limit': { path: COMPOSE_PATH, edit: (c) => addDbMemLimit(c) },
 };
 
 /**
@@ -108,6 +105,10 @@ export const MEM_LIMITS: Record<string, string> = {
 
 /** The database's limit, agreed in M9.4's question and written by the user (D242). */
 export const DB_MEM_LIMIT = '1g';
+
+/** The user's line in M9.4 (D247): `mem_limit: 1g` under `db`, after its `restart:`. */
+export const addDbMemLimit = (content: string): string =>
+  addMemLimits(content, { db: DB_MEM_LIMIT });
 
 /** Lucía's comment, above `services:`. */
 export const MEM_LIMITS_COMMENT =

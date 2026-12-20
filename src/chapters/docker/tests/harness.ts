@@ -51,7 +51,7 @@ import { act2World } from '../world/act2';
 import { act3World } from '../world/act3';
 import { browseServer, storeProduct } from '../browser';
 import { act4World, act5World } from '../world/act4';
-import { addLogging, applyEffect, applyWorldEffect } from '../world/effects';
+import { addDbMemLimit, addLogging, applyEffect, applyWorldEffect } from '../world/effects';
 import { act6Prod, applyStagingEffect, isStagingEffect, stagingHost } from '../world/act6';
 import { act7Prod, staging7Host } from '../world/act7';
 import {
@@ -1115,21 +1115,26 @@ export const EXPECTED9: Record<string, Action[]> = {
     // Question 2 is sent on this command (D221).
     'free -h',
     { answer: ['m92-slow', 'one-memory'] },
+    // M9.3 on the next command or 10 s after the reply (D238).
+    { wait: 11_000 },
   ],
   'M9.3': [
     'docker stats --no-stream',
-    { wait: 60_000 },
+    { wait: 30_000 },
     'docker stats --no-stream',
     { answer: ['m93-again', 'growing'] },
     'docker update --memory 512m --memory-swap 512m lumen-recos',
     // The kernel kills it on the spot; Docker brings it back with the limit a moment later.
     { wait: 3_000 },
-    // M9.4 opens on the next command (D217).
+    // M9.4 opens on the next command (D238).
     'cd /srv/lumen',
   ],
   'M9.4': [
     'docker stats --no-stream',
     { answer: ['m94-db', '1g'] },
+    // The user writes the database's line (D247); Lucía's two lines, 8 s apart.
+    { edit: ['/srv/lumen/compose.yaml', addDbMemLimit] },
+    { wait: 9_000 },
     'docker compose up -d --no-deps web api worker recos',
     { wait: 6_000 },
     'docker stats --no-stream',
