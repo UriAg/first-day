@@ -99,7 +99,7 @@ describe('Act 5 on the Map', () => {
   });
 
   it("M5.3: dependency chips, red when they differ from the lockfile's", () => {
-    const play = playAll(reach5('M5.3'), (EXPECTED5['M5.3'] ?? []).slice(0, 2));
+    const play = playAll(reach5('M5.3'), (EXPECTED5['M5.3'] ?? []).slice(0, 3));
     const b = imageOf(play, 'c5a09f3');
     const v1 = imageOf(play, '4f2a91c');
     const chip = (id: string | undefined) =>

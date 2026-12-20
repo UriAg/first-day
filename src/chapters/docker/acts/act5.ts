@@ -63,6 +63,7 @@ import {
 } from './images';
 import { composeCall, dockerCall, dockerCalls } from './lines';
 import { plain, printed } from './resources';
+import { closingThenWait, nextCommandOr45s } from './shared';
 
 type LumenMission = Mission<DockerWorld, LumenEvent>;
 type LumenReaction = Reaction<DockerWorld, LumenEvent>;
@@ -220,12 +221,11 @@ const plainWait: LumenReaction = {
     const changed =
       up !== undefined &&
       ctx.events.slice(up.index).some((x) => x.type === 'container.recreated' && x.name === API);
+    // Two messages (D237: the why after the user lived it; D239: the wait is said).
+    if (!changed || ctx.mission === CHALLENGE5) return [lucia(PLAIN_WAIT)];
     return [
-      lucia(
-        changed && ctx.mission !== CHALLENGE5
-          ? `${PLAIN_WAIT} Por eso deployamos nombrando \`api worker\`. Mirá cómo quedó la API con \`docker ps\`.`
-          : PLAIN_WAIT,
-      ),
+      lucia(`${PLAIN_WAIT} Por eso deployamos nombrando \`api worker\`.`),
+      lucia('¿Y la API? Todavía no decidió si está sana: en un minuto y medio fijate cómo quedó.'),
     ];
   },
 };
@@ -320,7 +320,9 @@ const exportedApiTag: LumenReaction = {
 
 // --- M5.1 ------------------------------------------------------------------------------------------
 
+/** The logs question (D237): the user reads the line; it was a state step. */
 const LOGS_STEP = 'm51-logs';
+const LOGS_SEEN = 'm51-logs-seen';
 const EARLY_ROLLBACK = 'early-rollback';
 
 /** The failure was on screen in this mission (`is unhealthy`, `(unhealthy)`, an inspect). */
@@ -378,16 +380,11 @@ const restartToFix: LumenReaction = {
   ],
 };
 
-/** State step: the v2's `ECONNREFUSED` on screen, from its logs. */
-const logsStep: LumenReaction = {
-  id: LOGS_STEP,
+/** Marker: the v2's `ECONNREFUSED` on screen, from its logs (the logs question is sent). */
+const logsSeen: LumenReaction = {
+  id: LOGS_SEEN,
   when: (e, ctx) => e.type === 'terminal.output' && showedRefused(ctx, current(ctx)),
-  say: [
-    lucia(
-      'Ahí está: `connect ECONNREFUSED 127.0.0.1:3306`. Busca la base en `127.0.0.1`, o sea, adentro de su propio contenedor. Y `DB_HOST` sigue siendo `db`. Raro.',
-    ),
-    lucia('Lo investigamos después: primero, volver.'),
-  ],
+  say: [],
 };
 
 /** Three lines of the v2 API's log, as Lucía saw them before the rollback (no ANSI colors). */
@@ -406,7 +403,7 @@ function quotedLogs(ctx: LumenCtx): string {
 /** The early-rollback branch (D122): back on `4f2a91c` before the logs' state step. */
 const earlyRollback: LumenReaction = {
   id: EARLY_ROLLBACK,
-  holds: (ctx) => fired(ctx, ROLLED_BACK) && !fired(ctx, LOGS_STEP),
+  holds: (ctx) => fired(ctx, ROLLED_BACK) && !answered(LOGS_STEP)(ctx),
   say: (ctx) => [
     lucia('Bien ahí, volviste rápido 👍 Yo alcancé a mirar los logs de la v2 antes:'),
     lucia(quotedLogs(ctx)),
@@ -439,7 +436,7 @@ const m51: LumenMission = {
       'Así la versión se cambia en un solo lugar. Ya anoté la tuya: `API_TAG=c5a09f3`. Staging quedó vacío desde lo del `.env`: hoy la probamos acá, con `--wait`. La próxima, primero staging.',
     ),
     lucia(
-      'Deployala desde `/srv/lumen` con `docker compose up -d --wait api worker`. El `--wait` hace que Compose no te devuelva la terminal hasta que la API diga que está sana. Y nombramos `api worker` porque son los que tienen que quedar andando: si no, Compose espera también a `migrations`, que termina a propósito, y eso lo cuenta como falla.',
+      'Deployala desde `/srv/lumen`, con `--wait`: así Compose no te devuelve la terminal hasta que la API diga que está sana.',
     ),
   ],
   goal: 'Deployá la v2 con `--wait` y fijate cómo quedó.',
@@ -485,15 +482,48 @@ const m51: LumenMission = {
         },
       ],
     },
+    {
+      id: LOGS_STEP,
+      ask: [lucia('¿Qué dice el log? ¿Adónde se quiere conectar?')],
+      // Sent with its options once the `ECONNREFUSED` line was on screen (D237).
+      askWhen: (ctx) => fired(ctx, LOGS_SEEN),
+      gate: (ctx) => fired(ctx, LOGS_SEEN),
+      skip: (ctx) => fired(ctx, EARLY_ROLLBACK),
+      options: [
+        {
+          id: 'localhost',
+          text: 'A `127.0.0.1:3306`: busca la base adentro de su propio contenedor',
+          correct: true,
+          reply: [
+            lucia('Eso. Y `DB_HOST` sigue siendo `db`. Raro.'),
+            lucia('Lo investigamos después: primero, volver.'),
+          ],
+        },
+        {
+          id: 'db-host',
+          text: 'A `db:3306`, y la base no le contesta',
+          reply: [lucia('Mirá bien la dirección que dice el error: ¿dice `db`?')],
+        },
+        {
+          id: 'no-password',
+          text: 'A ningún lado: no tiene la contraseña de la base',
+          reply: [
+            lucia(
+              'Sin contraseña diría `Access denied`. `ECONNREFUSED` es otra cosa: ¿a qué dirección fue?',
+            ),
+          ],
+        },
+      ],
+    },
   ],
   complete: (ctx) =>
-    fired(ctx, V2_DEPLOYED) && (fired(ctx, LOGS_STEP) || fired(ctx, EARLY_ROLLBACK)),
+    fired(ctx, V2_DEPLOYED) && (answered(LOGS_STEP)(ctx) || fired(ctx, EARLY_ROLLBACK)),
   hints: [
     'Lucía ya anotó el tag en el `.env`. Deployá desde `/srv/lumen`, esperando a que la API diga que está sana, y fijate cómo termina.',
     'En `/srv/lumen`: `docker compose up -d --wait api worker`. Si falla, `docker ps` y `docker logs lumen-api --tail 20`.',
-    '`docker compose up -d --wait api worker` recrea la API y el worker con la v2 y espera: unos 95 segundos después dice que `lumen-api` está `unhealthy` y sale con error. La v1 ya no está: `docker ps` muestra `lumen-api:c5a09f3 … (unhealthy)`. Respuesta: «Corre la v2, `unhealthy`». Después, `docker logs lumen-api --tail 20`: `connect ECONNREFUSED 127.0.0.1:3306`.',
+    '`docker compose up -d --wait api worker` recrea la API y el worker con la v2 y espera: unos 95 segundos después dice que `lumen-api` está `unhealthy` y sale con error. La v1 ya no está: `docker ps` muestra `lumen-api:c5a09f3 … (unhealthy)`. Respuesta: «Corre la v2, `unhealthy`». Después, `docker logs lumen-api --tail 20`: `connect ECONNREFUSED 127.0.0.1:3306`, o sea, busca la base adentro de su propio contenedor. Respuesta: «A `127.0.0.1:3306`…».',
   ],
-  reactions: [deployStarts, withoutWait, restartToFix, logsStep, earlyRollback],
+  reactions: [deployStarts, withoutWait, restartToFix, logsSeen, earlyRollback],
   closing: [],
   manual: ['compose-wait'],
 };
@@ -630,6 +660,16 @@ const envFileFlag: LumenReaction = {
   ],
 };
 
+/** M5.2's closing, then M5.3 on the next command or 10 s (D238). */
+const closeM52 = closingThenWait(
+  'm52',
+  (ctx) => deployedWith(ctx.world, V1) && confirmedV1(ctx),
+  () => [
+    lucia('Ahora sí: el archivo y lo que corre dicen lo mismo. Eso es un rollback terminado.'),
+  ],
+  10_000,
+);
+
 const m52: LumenMission = {
   id: M52,
   title: 'Volvé a la v1',
@@ -641,7 +681,7 @@ const m52: LumenMission = {
       : [
           lucia('Volvé a la v1 ya, que la tienda está caída.'),
           lucia(
-            'Yo estoy al teléfono con Caro y no llego a tocar el `.env`: no lo esperes. Una variable que ponés adelante del comando le gana a la del `.env`, solo para ese comando. Así: `API_TAG=4f2a91c` y, después, el deploy de siempre.',
+            'Yo estoy al teléfono con Caro y no llego a tocar el `.env`: no lo esperes. Una variable que ponés adelante del comando, en la misma línea, le gana a la del `.env`, solo para ese comando: `VARIABLE=valor comando`.',
           ),
         ],
   goal: 'Volvé la API a la `4f2a91c` y asegurate de que el próximo `up -d` no traiga la v2 de vuelta.',
@@ -734,7 +774,7 @@ const m52: LumenMission = {
       ],
     },
   ],
-  complete: (ctx) => deployedWith(ctx.world, V1) && confirmedV1(ctx),
+  complete: closeM52.complete,
   hints: [
     'La versión sale de `API_TAG`. Para volver, Compose tiene que armar el nombre con el tag anterior. Y después pensá: ¿quién más va a leer el `.env`?',
     'En `/srv/lumen`: `API_TAG=4f2a91c docker compose up -d --wait api worker` (la variable vale solo para ese comando). Después, `docker compose config --images` sin nada adelante te muestra qué armaría el próximo `up -d`.',
@@ -747,10 +787,9 @@ const m52: LumenMission = {
     tooFarBack,
     rollbackByHand,
     envFileFlag,
+    ...closeM52.reactions,
   ],
-  closing: [
-    lucia('Ahora sí: el archivo y lo que corre dicen lo mismo. Eso es un rollback terminado.'),
-  ],
+  closing: [],
   manual: ['rollback-by-tag', 'compose-interpolation'],
 };
 
@@ -767,7 +806,8 @@ const versionsStep: LumenReaction = {
   id: VERSIONS_STEP,
   holds: (ctx) => v2Version(ctx) && v1Version(ctx),
   say: [
-    lucia('Ahí está: la v2 trae `dbpool-lite` 2.4.0, y la v1, la 2.3.1.'),
+    // D237: she no longer reads the two numbers back; the user has them on screen.
+    lucia('Ahí está: no es la misma 👀'),
     nico(
       '¡Ahhh! La 2.4.0 salió ayer y le cambió el nombre a una opción: `host` ahora es `hostname` 🤦 Nuestro código le pasa `host`, así que lo ignora y se conecta a su valor por defecto, `127.0.0.1`. En mi notebook tengo la 2.3.1: es la que dice el `package-lock.json`.',
     ),
@@ -846,7 +886,7 @@ const whereToLook: LumenReaction = {
   for: 180_000,
   say: [
     lucia(
-      'Una pista: `npm ls dbpool-lite` adentro de una imagen te dice qué versión trae. Para una imagen que no está corriendo: `docker run --rm <imagen> npm ls dbpool-lite`.',
+      'npm tiene un comando que lista qué versión de cada librería quedó instalada. ¿Y cómo corrés un comando adentro de una imagen que no está corriendo?',
     ),
   ],
 };
@@ -861,7 +901,7 @@ const howToReadHistory: LumenReaction = {
   for: 60_000,
   say: [
     lucia(
-      'Para eso: `docker history lumen-api:4f2a91c`. Es una fila por capa, y CREATED dice cuándo se hizo cada una. La de arriba es de cuándo se armó la imagen: fijate si la del `npm install` es del mismo día.',
+      'Las capas de una imagen tienen fecha. La de la v1 es de hace cinco días: ¿su `npm install` también?',
     ),
   ],
 };
@@ -879,23 +919,63 @@ const readBuildStage = (ctx: LumenCtx) =>
 const v2BuiltWithoutCache = (ctx: LumenCtx) =>
   (ctx.transcript ?? []).some((e) => e.kind === 'message' && e.text === NO_CACHE_LINE);
 
+/** Within a block, a line follows the previous one 4 s after it, 8 s after a long one (D238). */
+const TYPING = 4_000;
+const READING = 8_000;
+const M53_LINE2 = 'm53-line-2';
+const M53_LINE3 = 'm53-line-3';
+const M53_LINE4 = 'm53-line-4';
+const M53_LINE5 = 'm53-line-5';
+const afterM53Line3 = nextCommandOr45s('m53-line-3', (ctx) => fired(ctx, M53_LINE3), 10_000);
+
+const m53Lines: LumenReaction[] = [
+  {
+    id: M53_LINE2,
+    holds: () => true,
+    for: TYPING,
+    say: [lucia('El código lo probó Nico. Lo que no probó nadie es esta imagen.')],
+  },
+  {
+    id: M53_LINE3,
+    holds: (ctx) => fired(ctx, M53_LINE2),
+    for: TYPING,
+    say: [
+      lucia(
+        'El log dice que se conecta a `127.0.0.1`, aunque le pasamos `DB_HOST=db`. Nico, ¿dónde se usa esa variable?',
+      ),
+    ],
+  },
+  ...afterM53Line3.reactions,
+  {
+    id: M53_LINE4,
+    holds: afterM53Line3.done,
+    say: [
+      nico(
+        'En la conexión a la base: la arma `dbpool-lite`, una librería de npm, y le pasamos `DB_HOST` como `host`. Esa parte del código es igual que en la v1 🤔',
+      ),
+    ],
+  },
+  {
+    id: M53_LINE5,
+    holds: (ctx) => fired(ctx, M53_LINE4),
+    for: READING,
+    say: [
+      lucia(
+        'Mismo código y misma variable, y la v2 hace otra cosa. ¿Qué más va adentro de una imagen, además del código de Nico?',
+      ),
+    ],
+  },
+];
+
 const m53: LumenMission = {
   id: M53,
   title: 'La build que andaba',
   type: 'answer',
-  trigger: () => [
+  // Line 1 only (D238): lines 2–3 follow with the reading time, lines 4–5 after the user's next
+  // command or 10 s.
+  trigger: [
     nico(
       'Vi lo de la v2 😬 Pero no entiendo: en mi notebook anda perfecto, y el código es el de la v1 más los cupones.',
-    ),
-    lucia('El código lo probó Nico. Lo que no probó nadie es esta imagen.'),
-    lucia(
-      'El log dice que se conecta a `127.0.0.1`, aunque le pasamos `DB_HOST=db`. Nico, ¿dónde se usa esa variable?',
-    ),
-    nico(
-      'En la conexión a la base: la arma `dbpool-lite`, una librería de npm, y le pasamos `DB_HOST` como `host`. Esa parte del código es igual que en la v1 🤔',
-    ),
-    lucia(
-      'Mismo código y misma variable, y la v2 hace otra cosa. El código no es lo único que va en la imagen: también van las librerías que baja `npm install`. ¿Las dos imágenes tienen la misma `dbpool-lite`?',
     ),
   ],
   goal: 'Fijate qué versión de `dbpool-lite` trae cada imagen y encontrá por qué la v2 trae otra.',
@@ -1010,6 +1090,7 @@ const m53: LumenMission = {
     'La v2 tiene `dbpool-lite` 2.4.0 y la v1 la 2.3.1. El `package.json` pide `^2.3.0` (cualquier 2.x desde la 2.3.0) y el lockfile fija la 2.3.1, pero el Dockerfile no copia el lockfile antes del `npm install` (`cat Dockerfile`). En la v1, esa capa es de hace tres semanas (`docker history`): salía de la caché. En la etapa de build de Nico ya no está el `apk add`, así que nada de arriba coincidió con la caché y el install corrió de nuevo, con la 2.4.0 que salió ayer. Respuestas: «Porque su `npm install` salió de la caché» y «Copiar el lockfile e instalar con `npm ci`».',
   ],
   reactions: [
+    ...m53Lines,
     versionsStep,
     onlyV2Version,
     lookedAtRunning,

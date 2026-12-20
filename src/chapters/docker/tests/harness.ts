@@ -699,6 +699,9 @@ export const EXPECTED4: Record<string, Action[]> = {
   'M4.close': ['cat .dockerignore', 'cat Dockerfile', { answer: ['m4-keep-out', 'both'] }],
 };
 
+/** M5.3's opening lines, all said (D238). */
+export const M53_LINES = 30_000;
+
 /** The expected path of each Act 5 mission, as the script gives it. */
 export const EXPECTED5: Record<string, Action[]> = {
   'M5.1': [
@@ -710,6 +713,8 @@ export const EXPECTED5: Record<string, Action[]> = {
     'docker ps',
     { answer: ['m51-state', 'v2-unhealthy'] },
     'docker logs lumen-api --tail 20',
+    // D237: the user reads where it wants to connect.
+    { answer: ['m51-logs', 'localhost'] },
   ],
   'M5.2': [
     'API_TAG=4f2a91c docker compose up -d --wait api worker',
@@ -718,8 +723,12 @@ export const EXPECTED5: Record<string, Action[]> = {
     { answer: ['m52-next-up', 'v2-broken'] },
     { answer: ['m52-fix', 'env'] },
     'docker compose config --images',
+    // M5.3 opens on the next command or 10 s after the closing (D238).
+    { wait: 10_000 },
   ],
   'M5.3': [
+    // Lines 2–3 (4 s apart), line 4 10 s after line 3, line 5 8 s later (D238).
+    { wait: M53_LINES },
     'docker run --rm lumen-api:c5a09f3 npm ls dbpool-lite',
     'docker run --rm lumen-api:4f2a91c npm ls dbpool-lite',
     'docker history lumen-api:4f2a91c',
