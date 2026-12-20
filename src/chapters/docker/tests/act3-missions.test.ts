@@ -11,6 +11,8 @@ import { COMPOSE_PATH, readFile } from '../world/effects';
 import { CHALLENGE, WIKI_CLOSE } from '../acts/act3';
 import {
   EXPECTED3,
+  M33_LINES,
+  M35_LINES,
   missionId,
   pending,
   playAll,
@@ -60,6 +62,19 @@ function untilRunning(play: Play): Play {
   expect(worker(next)?.state.status).toBe('running');
   return next;
 }
+
+const MEASURE =
+  'Arrancó, y ya está con las facturas. ¿Le alcanza con 512, o va a volver a morir? Medilo ahora, mientras las procesa.';
+const MAILS_ASK =
+  'Los mails esperan en una cola de Redis, `queue:emails`. Cuando termine las facturas, tiene que empezar a mandarlos. ¿Están saliendo?';
+const UNMEASURED =
+  'Ya terminó las facturas. El pico te lo perdiste: fijate al menos si pasó el batch sin morir.';
+const M35_LINE1 =
+  'Otra cosa, por lo de anoche: Caro me preguntó qué ven los clientes si un día se cae la tienda entera. Hoy, un error pelado. Quiero un plan B: una página de mantenimiento.';
+
+/** M3.3 and M3.5 once their lines 2 and 3 arrived (D238). */
+const atM33 = () => playAll(reach3('M3.3'), [{ wait: M33_LINES }]);
+const atM35 = () => playAll(reach3('M3.5'), [{ wait: M35_LINES }]);
 
 /** M3.1 and M3.2 on prod-01, up to the M3.3 trigger. */
 const ON_PROD = ['ssh prod-01'];
@@ -244,9 +259,10 @@ describe('M3.2 — ¿Quién lo mata?', () => {
     expect(pending(play)?.open).toBe(true);
     const answeredCause = after(play, [{ answer: ['m32-cause-fallback', 'oom'] }]);
     expect(answeredCause.said[0]).toMatch(/^Eso: con esas pistas, memoria\./);
-    play = playAll(answeredCause.play, [{ answer: ['m32-why', 'sigkill'] }]);
+    play = playAll(answeredCause.play, [{ answer: ['m32-why', 'sigkill'] }, { wait: 10_000 }]);
     expect(completed(play, 'M3.2')).toBe(true);
-    // The loop was already cut: M3.3 completes at its trigger, with the variant line.
+    // The loop was already cut: M3.3 completes once its line 3 (the variant) is said.
+    play = playAll(play, [{ wait: M33_LINES + 10_000 }]);
     expect(completed(play, 'M3.3')).toBe(true);
     expect(saidSince(play, 0)).toContain(
       'Y veo que ya lo frenaste 😉 Le subo la memoria en el `compose.yaml`.',
@@ -262,11 +278,11 @@ describe('M3.3 — Pará el loop', () => {
     const { play, said } = after(before, EXPECTED3['M3.3'] ?? []);
     expect(completed(play, 'M3.3')).toBe(true);
     expect(worker(play)?.id).toBe(id);
-    expect(said[0]).toMatch(/^Listo, sin loop\./);
+    expect(said.some((t) => t.startsWith('Listo, sin loop.'))).toBe(true);
   });
 
   it('`--restart no` with a space is the same', () => {
-    const play = playAll(reach3('M3.3'), ['docker update --restart no lumen-worker']);
+    const play = playAll(atM33(), ['docker update --restart no lumen-worker', { wait: 10_000 }]);
     expect(completed(play, 'M3.3')).toBe(true);
   });
 
@@ -276,7 +292,7 @@ describe('M3.3 — Pará el loop', () => {
       'docker kill lumen-worker',
       'cd /srv/lumen && docker compose stop worker',
     ]) {
-      let play = playAll(reach3('M3.3'), [line]);
+      let play = playAll(atM33(), [line, { wait: 10_000 }]);
       // A kill or a stop of a restarting container may need the scheduled run to end.
       if (!completed(play, 'M3.3')) play = playAll(play, [{ wait: 70_000 }]);
       expect(completed(play, 'M3.3'), line).toBe(true);
@@ -288,7 +304,7 @@ describe('M3.3 — Pará el loop', () => {
   });
 
   it('`rm -f` cuts the loop but deletes the evidence', () => {
-    const { play, said } = after(reach3('M3.3'), ['docker rm -f lumen-worker']);
+    const { play, said } = after(atM33(), ['docker rm -f lumen-worker', { wait: 10_000 }]);
     expect(completed(play, 'M3.3')).toBe(true);
     expect(said).toContain(
       'Cortaste el loop, sí… pero borraste el contenedor, y con él sus logs y su ficha: la evidencia de esta noche. Para cortar un loop alcanza con frenarlo.',
@@ -299,10 +315,10 @@ describe('M3.3 — Pará el loop', () => {
   });
 
   it('not valid: restart, and update --restart=on-failure', () => {
-    const restarted = after(reach3('M3.3'), ['docker restart lumen-worker']);
+    const restarted = after(atM33(), ['docker restart lumen-worker']);
     expect(completed(restarted.play, 'M3.3')).toBe(false);
     expect(restarted.said[0]).toMatch(/^Eso lo arranca de nuevo/);
-    const onFailure = after(reach3('M3.3'), ['docker update --restart=on-failure lumen-worker']);
+    const onFailure = after(atM33(), ['docker update --restart=on-failure lumen-worker']);
     expect(completed(onFailure.play, 'M3.3')).toBe(false);
     expect(onFailure.said).toEqual([
       '137 también es una falla: con `on-failure` lo sigue levantando.',
@@ -310,7 +326,7 @@ describe('M3.3 — Pará el loop', () => {
   });
 
   it('`update -m 512m` alone: patched by hand, and the loop ends once a run survives', () => {
-    const { play, said } = after(reach3('M3.3'), ['docker update -m 512m lumen-worker']);
+    const { play, said } = after(atM33(), ['docker update -m 512m lumen-worker']);
     expect(said[0]).toMatch(/^Eso le cambia la memoria a este contenedor/);
     expect(said).toContain('Ya lo estoy haciendo yo.');
     const later = playAll(play, [{ wait: 90_000 }]);
@@ -321,14 +337,14 @@ describe('M3.3 — Pará el loop', () => {
   });
 
   it('compose up -d before the change: nothing to apply', () => {
-    const { said } = after(reach3('M3.3'), ['cd /srv/lumen', 'docker compose up -d worker']);
+    const { said } = after(atM33(), ['cd /srv/lumen', 'docker compose up -d worker']);
     expect(said).toContain(
       'El `compose.yaml` todavía dice 256 MB: Compose no tiene nada que aplicar.',
     );
   });
 
   it('M3.3 hints come in three levels', () => {
-    let play = reach3('M3.3');
+    let play = atM33();
     for (let i = 0; i < 3; i++) {
       play = { ...play, state: requestHint(dockerChapter, play.state) };
     }
@@ -353,14 +369,21 @@ describe('M3.4 — Arreglalo de verdad', () => {
 
   it('alternatives: up -d of the whole project, and --force-recreate worker', () => {
     for (const line of ['docker compose up -d', 'docker compose up -d --force-recreate worker']) {
-      const play = playAll(reach3('M3.4'), ['cd /srv/lumen', line]);
+      const play = playAll(reach3('M3.4'), ['cd /srv/lumen', line, { wait: 10_000 }]);
       expect(worker(play)?.config.memoryLimit, line).toBe(536_870_912);
-      expect(pending(play)?.question.id).toBe('m34-mails');
+      expect(pending(play)?.question.id).toBe('m34-fits');
+      expect(pending(playAll(play, ['docker stats --no-stream']))?.open, line).toBe(true);
     }
   });
 
   it('the queue going down through redis-cli also opens question 1', () => {
-    let play = playAll(reach3('M3.4'), ['cd /srv/lumen', 'docker compose up -d worker']);
+    let play = playAll(reach3('M3.4'), [
+      'cd /srv/lumen',
+      'docker compose up -d worker',
+      { wait: 10_000 },
+      'docker stats --no-stream',
+      { answer: ['m34-fits', 'fits'] },
+    ]);
     const early = after(play, ['docker exec lumen-redis redis-cli llen queue:emails']);
     expect(early.said).toEqual([
       'Todavía está con las facturas: primero termina eso, después los mails. Dale un minuto y mirá de nuevo.',
@@ -382,23 +405,102 @@ describe('M3.4 — Arreglalo de verdad', () => {
     );
   });
 
-  it('the stats question is computed from the snapshot the user took', () => {
+  it('D240: the measurement line comes 2 s after the recreation, and a batch snapshot opens it', () => {
+    const applied = after(reach3('M3.4'), ['cd /srv/lumen', 'docker compose up -d worker']);
+    expect(applied.said).not.toContain(MEASURE);
+    const asked = after(applied.play, [{ wait: 3_000 }]);
+    expect(asked.said).toEqual([MEASURE]);
+    expect(pending(asked.play)?.question.id).toBe('m34-fits');
+    expect(pending(asked.play)?.open).toBe(false);
+    const measured = playAll(asked.play, [{ wait: 6_000 }, 'docker stats --no-stream']);
+    expect(pending(measured)?.open).toBe(true);
+    const options = pending(measured)?.options ?? [];
+    expect(options.map((o) => o.id)).toEqual(['fits', 'dies', 'host-limit', 'at-rest']);
+    expect(options[0]?.text).toBe('Le alcanza: con las facturas usa unos 400 de 512');
+    const rest = after(measured, [{ answer: ['m34-fits', 'at-rest'] }]);
+    expect(rest.said).toEqual(['Eso es en reposo. ¿Y mientras procesa las facturas?']);
+    const dies = after(measured, [{ answer: ['m34-fits', 'dies'] }]);
+    expect(dies.said).toEqual([
+      'Mirá la columna MEM % del worker: ¿cuánto dice? Morir es llegar al 100 %.',
+    ]);
+    const right = after(measured, [{ answer: ['m34-fits', 'fits'] }]);
+    expect(right.said).toEqual([
+      'Eso. Unos 400 de 512: entra, con un margen finito… hasta que un día sean 7000 facturas 😅 Por eso el ticket.',
+      MAILS_ASK,
+    ]);
+    expect(pending(right.play)?.question.id).toBe('m34-mails');
+    expect(pending(right.play)?.open).toBe(false);
+  });
+
+  it('D240: a snapshot at rest alone does not open it; the unmeasured batch is said', () => {
+    const applied = playAll(reach3('M3.4'), ['cd /srv/lumen', 'docker compose up -d worker']);
+    const ended = after(applied, [{ wait: 45_000 }]);
+    expect(ended.said).toContain(UNMEASURED);
+    const rest = playAll(ended.play, ['docker stats --no-stream']);
+    expect(pending(rest)?.question.id).toBe('m34-fits');
+    expect(pending(rest)?.open).toBe(false);
+    expect(pending(rest)?.disabledText).toBe(
+      'Vas a poder responder cuando lo hayas medido con las facturas, o sepas que las terminó sin morir.',
+    );
+    // The proof it finished alive: its logs (`Invoice batch done`).
+    const proof = playAll(rest, ['docker logs lumen-worker']);
+    expect(pending(proof)?.open).toBe(true);
+    const options = pending(proof)?.options ?? [];
+    expect(options.map((o) => o.id)).toEqual(['fits', 'dies', 'host-limit']);
+    expect(options[0]?.text).toBe('Le alcanza: terminó las facturas sin morir');
+    const right = after(proof, [{ answer: ['m34-fits', 'fits'] }]);
+    expect(right.said[0]).toBe(
+      'Eso: entró. Con cuánto margen, no sabemos: el pico era con las facturas, y ese no lo medimos. Por eso el ticket.',
+    );
+  });
+
+  it('D240: the fallback also takes a RestartCount of 0 read after the batch', () => {
     const play = playAll(reach3('M3.4'), [
       'cd /srv/lumen',
       'docker compose up -d worker',
-      { wait: 60_000 },
+      { wait: 45_000 },
+      'docker stats --no-stream',
+      "docker inspect -f '{{.RestartCount}}' lumen-worker",
+    ]);
+    expect(pending(play)?.open).toBe(true);
+    // Read before the batch ended, the count proves nothing.
+    const early = playAll(reach3('M3.4'), [
+      'cd /srv/lumen',
+      'docker compose up -d worker',
+      "docker inspect -f '{{.RestartCount}}' lumen-worker",
+      { wait: 45_000 },
+      'docker stats --no-stream',
+    ]);
+    expect(pending(early)?.open).toBe(false);
+  });
+
+  it('question 1 drops «y la cola baja», and its wrong replies point to the logs', () => {
+    const play = playAll(reach3('M3.4'), [
+      'cd /srv/lumen',
+      'docker compose up -d worker',
+      { wait: 10_000 },
+      'docker stats --no-stream',
+      { answer: ['m34-fits', 'fits'] },
+      { wait: 40_000 },
       'docker logs lumen-worker',
-      { answer: ['m34-mails', 'sending'] },
     ]);
-    expect(pending(play)?.open).toBe(false);
-    const measured = playAll(play, ['docker stats --no-stream']);
-    const options = pending(measured)?.options ?? [];
-    expect(options.map((o) => o.id)).toEqual(['fits', 'dies', 'host-limit']);
-    const wrong = after(measured, [{ answer: ['m34-fits', 'dies'] }]);
-    expect(wrong.said).toEqual([
-      'Mirá la columna MEM % del worker: ¿cuánto dice? Morir es llegar al 100 %.',
+    expect(pending(play)?.options.map((o) => o.text)).toEqual([
+      'Sí: el worker los está mandando',
+      'Sí: el worker está `Up`',
+      'Sí: ya no dice `Restarting`',
+      'Todavía no: sigue con las facturas',
     ]);
-    expect(completed(wrong.play, 'M3.4')).toBe(false);
+    expect(after(play, [{ answer: ['m34-mails', 'not-restarting'] }]).said).toEqual([
+      'Que no se reinicie no quiere decir que mande. ¿Qué dicen sus logs?',
+    ]);
+    expect(after(play, [{ answer: ['m34-mails', 'invoices'] }]).said).toEqual([
+      'Ya las terminó: fijate qué dicen sus logs ahora.',
+    ]);
+    const right = after(play, [{ answer: ['m34-mails', 'sending'] }]);
+    expect(right.said.slice(0, 2)).toEqual([
+      '¡Bien! 🎉 Le aviso a Caro.',
+      '¡Ya me están contestando clientes que les llegó el mail! 🙌 Gracias.',
+    ]);
   });
 
   it('the closing after an `update --restart=no` explains it went with the old container', () => {
@@ -412,9 +514,12 @@ describe('M3.4 — Arreglalo de verdad', () => {
   });
 
   it('the closing after a stop', () => {
-    const play = playAll(reach3('M3.4', { 'M3.3': ['docker stop lumen-worker'] }), [
-      ...(EXPECTED3['M3.4'] ?? []),
-    ]);
+    const play = playAll(
+      reach3('M3.4', {
+        'M3.3': [{ wait: M33_LINES }, 'docker stop lumen-worker', { wait: 10_000 }],
+      }),
+      [...(EXPECTED3['M3.4'] ?? [])],
+    );
     expect(completed(play, 'M3.4')).toBe(true);
     expect(
       saidSince(play, 0).some((t) => t.startsWith('Joya 👌 Y fijate que el `stop` de antes')),
@@ -424,7 +529,7 @@ describe('M3.4 — Arreglalo de verdad', () => {
 
 describe('M3.5 — Página de mantenimiento', () => {
   it('branch A: port 80 taken, who holds it, 8080, the page and the cleanup', () => {
-    const before = reach3('M3.5');
+    const before = atM35();
     let play = playAll(before, ['docker run -d --name status -p 80:80 nginx']);
     expect(play.exitCode).toBe(125);
     expect(play.output).toContain('Bind for 0.0.0.0:80 failed: port is already allocated');
@@ -446,7 +551,7 @@ describe('M3.5 — Página de mantenimiento', () => {
   });
 
   it('branch A: the name is still taken by the Created leftover', () => {
-    const play = playAll(reach3('M3.5'), [
+    const play = playAll(atM35(), [
       'docker run -d --name status -p 80:80 nginx',
       'docker ps',
       { answer: ['m35-who', 'lumen-web'] },
@@ -458,7 +563,7 @@ describe('M3.5 — Página de mantenimiento', () => {
   });
 
   it('branch A: another name, then the Created leftover is pointed out', () => {
-    let play = playAll(reach3('M3.5'), [
+    let play = playAll(atM35(), [
       'docker run -d --name status -p 80:80 nginx',
       'docker ps',
       { answer: ['m35-who', 'lumen-web'] },
@@ -474,7 +579,7 @@ describe('M3.5 — Página de mantenimiento', () => {
   });
 
   it('branch B: 8080 from the start, the question of port 80', () => {
-    const play = playAll(reach3('M3.5'), ['docker run -d --name status -p 8080:80 nginx']);
+    const play = playAll(atM35(), ['docker run -d --name status -p 8080:80 nginx']);
     const seen = after(play, [{ visit: 'http://prod-01.lumen.example:8080' }]);
     expect(seen.said).toEqual(['¡Anda! Te había dicho el 80, igual. ¿Hubiera funcionado?']);
     const answered = after(seen.play, [{ answer: ['m35-would-80', 'web-has-80'] }]);
@@ -485,7 +590,7 @@ describe('M3.5 — Página de mantenimiento', () => {
   });
 
   it('branch B: cleaned up before answering, the closing says so', () => {
-    const play = playAll(reach3('M3.5'), [
+    const play = playAll(atM35(), [
       'docker run -d --name status -p 8080:80 nginx',
       { visit: 'http://prod-01.lumen.example:8080' },
       'docker rm -f status',
@@ -497,7 +602,7 @@ describe('M3.5 — Página de mantenimiento', () => {
   });
 
   it('Browser reactions: localhost and the wrong side of -p, on either name of the server', () => {
-    const play = playAll(reach3('M3.5'), ['docker run -d --name status -p 8080:8080 nginx']);
+    const play = playAll(atM35(), ['docker run -d --name status -p 8080:8080 nginx']);
     expect(after(play, [{ visit: 'http://prod-01:8080' }]).said[0]).toMatch(
       /^El de la derecha es el puerto adentro del contenedor/,
     );
@@ -510,7 +615,7 @@ describe('M3.5 — Página de mantenimiento', () => {
   });
 
   it('Browser reactions: https on a plain HTTP nginx, and the store’s name with a port', () => {
-    const play = playAll(reach3('M3.5'), ['docker run -d --name status -p 8080:80 nginx']);
+    const play = playAll(atM35(), ['docker run -d --name status -p 8080:80 nginx']);
     expect(after(play, [{ visit: 'https://prod-01.lumen.example:8080' }]).said[0]).toMatch(
       /^Ese error es por el `https:\/\/`/,
     );
@@ -520,7 +625,7 @@ describe('M3.5 — Página de mantenimiento', () => {
   });
 
   it('a run without -d is attached to the Terminal', () => {
-    const { said } = after(reach3('M3.5'), ['docker run --name status -p 8080:80 nginx']);
+    const { said } = after(atM35(), ['docker run --name status -p 8080:80 nginx']);
     expect(said).toContain(
       'Así quedó pegado a tu terminal: si cortás con Ctrl+C, se frena. Con `-d` queda andando de fondo.',
     );
@@ -528,7 +633,7 @@ describe('M3.5 — Página de mantenimiento', () => {
 
   it('asking run for help (`-help`, `--help`) or a failed run is not attached to anything', () => {
     for (const line of ['docker run -help', 'docker run --help', 'docker run']) {
-      expect(after(reach3('M3.5'), [line]).said).not.toContain(
+      expect(after(atM35(), [line]).said).not.toContain(
         'Así quedó pegado a tu terminal: si cortás con Ctrl+C, se frena. Con `-d` queda andando de fondo.',
       );
     }
@@ -566,6 +671,25 @@ describe('Act 3 challenge — Chequeo de salud', () => {
     ]);
   });
 
+  it('D244: declared ports are the decoys of question 3; the job reply of question 1', () => {
+    const play = playAll(reach3(CHALLENGE), ['docker ps']);
+    expect(after(play, [{ answer: ['h-restarting', 'lumen-migrations'] }]).said).toEqual([
+      'Ese es un job: terminó con 0, y no vuelve a arrancar. `Exited (0)` es que terminó bien.',
+    ]);
+    const atPorts = playAll(play, [
+      { answer: ['h-restarting', 'none'] },
+      'docker stats --no-stream',
+      { answer: ['h-memory', 'lumen-db'] },
+    ]);
+    expect(optionIds(atPorts)).toEqual(['only-80', '80-8080', 'web-and-api', 'db-and-redis']);
+    expect(after(atPorts, [{ answer: ['h-ports', 'web-and-api'] }]).said).toEqual([
+      'El 3000 de la API está declarado, pero no publicado: no tiene flechita. Mirá bien la columna PORTS.',
+    ]);
+    expect(after(atPorts, [{ answer: ['h-ports', 'db-and-redis'] }]).said).toEqual([
+      'Esos los declara la imagen, pero nadie los conecta al server: sin `0.0.0.0:…->`, no están publicados.',
+    ]);
+  });
+
   it('a test container on 8080 during the challenge makes «80 y 8080» right', () => {
     const play = playAll(reach3(CHALLENGE), [
       'docker run -d --name test -p 8080:80 nginx',
@@ -579,6 +703,36 @@ describe('Act 3 challenge — Chequeo de salud', () => {
     const right = after(play, [{ answer: ['h-ports', '80-8080'] }]);
     expect(right.said.slice(0, 2)).toEqual(['Anotado.', '¿Y ese 8080? Regla 4 😉']);
     expect(completed(right.play, CHALLENGE)).toBe(true);
+  });
+});
+
+describe('Act 3 pacing (D238)', () => {
+  it('M3.3 opens on the next command or 10 s after M3.2, and its lines 2–3 follow 8 s apart', () => {
+    const answered = playAll(reach3('M3.2'), (EXPECTED3['M3.2'] ?? []).slice(0, -1));
+    expect(missionId(answered)).toBe('M3.2');
+    const opened = after(answered, ['docker ps']);
+    expect(missionId(opened.play)).toBe('M3.3');
+    expect(opened.said).toHaveLength(1);
+    expect(opened.said[0]).toMatch(/^Eso\. Anoche hubo ofertas/);
+    const line2 = after(opened.play, [{ wait: 9_000 }]);
+    expect(line2.said).toHaveLength(1);
+    expect(line2.said[0]).toMatch(/^Como el batch quedó sin terminar/);
+    const line3 = after(line2.play, [{ wait: 9_000 }]);
+    expect(line3.said[0]).toMatch(/^Le voy a subir la memoria/);
+  });
+
+  it('M3.4 opens 10 s after M3.3’s closing, M3.5’s line 1 10 s after M3.4’s', () => {
+    const cut = playAll(atM33(), ['docker update --restart=no lumen-worker']);
+    expect(missionId(cut)).toBe('M3.3');
+    expect(missionId(playAll(cut, [{ wait: 10_000 }]))).toBe('M3.4');
+    const fixed = playAll(reach3('M3.4'), (EXPECTED3['M3.4'] ?? []).slice(0, -1));
+    expect(missionId(fixed)).toBe('M3.4');
+    const opened = after(fixed, [{ wait: 10_000 }]);
+    expect(missionId(opened.play)).toBe('M3.5');
+    expect(opened.said).toEqual([M35_LINE1]);
+    expect(saidSince(playAll(opened.play, [{ wait: M35_LINES }]), 0).slice(-2)[0]).toMatch(
+      /^Arranquemos por lo básico/,
+    );
   });
 });
 

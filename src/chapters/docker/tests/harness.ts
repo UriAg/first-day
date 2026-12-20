@@ -555,6 +555,10 @@ export const startAct3 = (): Play =>
     exitCode: 0,
   });
 
+/** M3.3's and M3.5's lines 2 and 3, each 8 s after the one before (D238), and a tick. */
+export const M33_LINES = 17_000;
+export const M35_LINES = 17_000;
+
 /** The expected path of each Act 3 mission, as the script gives it. */
 export const EXPECTED3: Record<string, Action[]> = {
   'M3.1': [
@@ -569,20 +573,31 @@ export const EXPECTED3: Record<string, Action[]> = {
     "docker inspect -f '{{.State.OOMKilled}}' lumen-worker",
     { answer: ['m32-cause', 'oom'] },
     { answer: ['m32-why', 'sigkill'] },
+    // M3.3 opens on the next command or 10 s after the last reply (D238).
+    { wait: 10_000 },
   ],
-  'M3.3': ['docker update --restart=no lumen-worker'],
+  'M3.3': [
+    // Lines 2 and 3 arrive with the reading time (D238).
+    { wait: M33_LINES },
+    'docker update --restart=no lumen-worker',
+    { wait: 10_000 },
+  ],
+  // D240: measured during the batch, then the emails.
   'M3.4': [
     'cd /srv/lumen',
     'cat compose.yaml',
     'docker compose up -d worker',
-    { wait: 60_000 },
-    'docker logs lumen-worker',
-    { answer: ['m34-mails', 'sending'] },
+    { wait: 10_000 },
     'docker stats --no-stream',
     { answer: ['m34-fits', 'fits'] },
+    { wait: 40_000 },
+    'docker logs lumen-worker',
+    { answer: ['m34-mails', 'sending'] },
+    { wait: 10_000 },
   ],
   // Branch A, the intuitive path, and the cleanup.
   'M3.5': [
+    { wait: M35_LINES },
     'docker run -d --name status -p 80:80 nginx',
     'docker ps',
     { answer: ['m35-who', 'lumen-web'] },

@@ -228,6 +228,18 @@ export function sawEmailsSent(ctx: LumenCtx, from: number): boolean {
   return false;
 }
 
+/** The worker's logs, after `from`, showed the invoice batch finished (`Invoice batch done`). */
+export function sawBatchDone(ctx: LumenCtx, from: number): boolean {
+  for (const { e, i } of outputs(ctx, from)) {
+    if (isWorkerLogs(ctx, i) && printed(e).includes('Invoice batch done')) return true;
+  }
+  return false;
+}
+
+/** The output at `index` showed the worker's `RestartCount` with that value. */
+export const showedRestartCount = (ctx: LumenCtx, index: number, value: number): boolean =>
+  inspectedValue(ctx, index, 'RestartCount', '.RestartCount') === String(value);
+
 // --- Redis ---------------------------------------------------------------------------------------
 
 /** The line asks Redis for the email queue's length (or its keys), however it reached Redis. */
