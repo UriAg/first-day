@@ -847,9 +847,17 @@ D223 in the script (section 10, end of Act 7). It replaces D222 entirely (the fi
 
 - No reviewer round in this iteration (the coordinator applies Uri's approved findings); the script was checked by hand for word counts of new lines (none over 45), that no hint names a concept before it is introduced, and that every removed guard or line has its references updated (guard 8 in sections 7, 12 and the challenge; M6.2's line numbers in the Map and D200/D201).
 
+### Technical verifier's fixes (same day)
+
+- Compose error texts set to the verified forms: root key `validating <path>: additional properties '<key>' not allowed` (⚠️ spacing after the colon), under `deploy` `services.db.deploy additional properties 'mem_limit' not allowed`; a mapping under `environment` `… must be a boolean, null, number or string`; YAML `failed to parse <path>: yaml: line <N>: <message>` (inner message ⚠️). Section 7 updated.
+- M9.4: `mem_limit` inside `db`'s `environment` parses without error (an env var `mem_limit=1g`, no limit): its own doubt reaction, not validated. `deploy.resources.limits.memory` is accepted only as a string (`1g`); an unquoted number fails with `… memory must be a string` (reaction).
+- M9.4 without `--no-deps`: `lumen-worker` stays `Running` (short `depends_on` never restarts it); `lumen-api`'s logs show only the new container's `ECONNREFUSED <db-ip>:3306` until mysqld listens; the gap's `ENOTFOUND`/`ECONNREFUSED` are in `lumen-worker`'s logs; on a plain `up`, `lumen-migrations` shows its `Waiting for database (n/30)` retries before `No pending migrations`.
+- M6.2: `mysqldump` with no `-p` at all prints only the `Access denied … (using password: NO)` line (no prompt, no warning); the first-time «using password: NO» reaction covers it with its own first message.
+- Editor: nano's unwritable notice uses the name as typed; a directory or unreadable file gets a `simulador:` message (simplification of nano's two texts); `/etc/docker` exists on both servers (root, `755`, no `daemon.json`); vi/vim open the same nano-like window, said once in the `compose-up` Manual entry from M8.2 on.
+
 ### Pending
 
-- **Technical verifier** (new ⚠️):
+- **Technical verifier** (new ⚠️, after the fixes above: the inner go-yaml messages, the spacing after `validating …:`, nano's write-error string, the worker's exact error texts, M9.4's line order and timing):
   - C9-E1: nano's status strings (`[ File '<path>' is unwritable ]`, `[ Error writing <path>: Permission denied ]`); the simplification of opening read-only.
   - C9-E2: Compose v5.8.1's error texts and prefixes for a YAML syntax error, `(root) Additional property logging is not allowed`, a mapping under `environment`; the daemon's `unknown log opt` text and at which step Compose shows it; that `max-file`/`max-size` accept unquoted numbers; that `mem_limit` accepts `1G`, `1gb`, `1024m`, `1073741824`; that `deploy.resources.limits.memory` applies on a plain `up`.
   - C9-E3: the lines, order and timing of `docker compose up -d web api worker recos` when `db` and `redis` diverged (whether `lumen-worker` is restarted when `redis` is recreated; MySQL's shutdown time in the command).
