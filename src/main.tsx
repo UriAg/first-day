@@ -1,3 +1,4 @@
+import { Analytics } from '@vercel/analytics/react';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './desktop/App';
@@ -12,5 +13,7 @@ createRoot(root).render(
     <ScreenGate>
       <App />
     </ScreenGate>
+    {/* Vercel Web Analytics: anonymous page views, no cookies. */}
+    <Analytics />
   </StrictMode>,
 );
