@@ -31,6 +31,7 @@ import { TemplateError, compileTemplate, goJson, goMap, unescapeFormat } from '.
 import type { Container, DockerWorld, Image } from './types';
 import { findNetwork } from './network-model';
 import { serviceNames } from './yaml';
+import { composeFileError } from './compose-validate';
 import { commandLine, findContainer, findImage } from './world';
 
 // --- Shared helpers ---
@@ -796,6 +797,14 @@ export function resolveCompose(
     }
   }
 
+  // Compose parses and validates the file before anything else (D247, C9-E2).
+  if (file) {
+    const invalid = composeFileError(file.path, file.content);
+    if (invalid !== undefined) {
+      out.err(invalid);
+      return undefined;
+    }
+  }
   const fileDir = file ? file.path.slice(0, file.path.lastIndexOf('/')) || '/' : shell.cwd;
   const dir =
     options.projectDirectory !== undefined

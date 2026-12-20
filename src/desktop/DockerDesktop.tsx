@@ -314,6 +314,8 @@ function TerminalApp({
     complete,
     eof,
     historyScope,
+    saveEdit,
+    closeEdit,
   } = session;
   // The first follow stream of the chapter gets a Primer Día strip over the window (script, M1.5).
   const [followNotice, setFollowNotice] = useState(false);
@@ -386,6 +388,8 @@ function TerminalApp({
         complete={complete}
         historyScope={historyScope}
         onEof={onEof}
+        onSave={saveEdit}
+        onCloseEditor={closeEdit}
       />
     </div>
   );
@@ -1192,7 +1196,8 @@ export function DockerDesktop({
         id: 'terminal',
         name: 'Terminal',
         icon: TerminalIcon,
-        defaultSize: { width: 760, height: 480 },
+        // Wide enough for `docker ps` in one line on a laptop screen (playtest 2026-12-19).
+        defaultSize: { width: 980, height: 540 },
         onDesktop: true,
         pinned: true,
         multiWindow: true,

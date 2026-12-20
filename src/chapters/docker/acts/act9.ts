@@ -21,18 +21,17 @@ import {
 } from '../../../engine';
 import {
   MIB,
-  composePlan,
   containerMemory,
-  createMachine,
   parseRam,
   pressureOf,
   type Container,
   type DockerWorld,
   type Image,
 } from '../../../simulators/docker';
-import { createShell } from '../../../simulators/shell';
+// script gap (missing export): the simulator's size parser is not in its index.
+import { ramInBytes } from '../../../simulators/docker/compose-validate';
+import { asMap, type YamlMap } from '../../../simulators/docker/yaml';
 import { lumenBehaviors } from '../apps/lumen';
-import { lumenBuildHooks } from '../apps/build';
 import {
   TEAM,
   caro,
@@ -45,7 +44,7 @@ import {
 } from '../events';
 import { MANUAL } from '../manual';
 import { API_DIR, CLONE } from '../world/clone';
-import { MEM_LIMITS, PUSH_BOUNDED } from '../world/effects';
+import { COMPOSE_PATH, MEM_LIMITS, PUSH_BOUNDED } from '../world/effects';
 import { PROD_PIDS, act9World } from '../world/act9';
 import { STOPPED, containerAsService, upAttached, wrongFolder } from './act2';
 import { literalPlaceholder } from './act4';
@@ -56,7 +55,7 @@ import {
   sshFromProd,
   volumeInUse,
 } from './act6';
-import { composeTargets, composeV1, exportedApiTag } from './act7';
+import { composeV1, exportedApiTag } from './act7';
 import {
   commandsOf,
   composeDown,
@@ -66,6 +65,17 @@ import {
   restartDocker,
   sudoDocker,
   theStoreOnProd,
+} from './act8';
+import {
+  COMPOSE_RE,
+  TOP_LEVEL_LINE,
+  YAML_ERROR,
+  YAML_ERROR_LINE,
+  composeNow,
+  editsCompose,
+  fileServices,
+  lastSave,
+  prodPrinted,
 } from './act8';
 import { buildCall, normalizeRef } from './images';
 import {
@@ -84,7 +94,7 @@ import {
 import { composeCall, dockerCall, dockerCalls } from './lines';
 import { PROJECT, flagValue, listingShows, look, names, showsField, type Look } from './look';
 import { lineLooks, printed } from './resources';
-import { hostAt, serverView, targetHost, terminalCwd } from './servers';
+import { hostAt, lineHost, serverView, targetHost } from './servers';
 import { closingThenWait, dockerOnNotebook, nextCommandOr45s } from './shared';
 
 type LumenMission = Mission<DockerWorld, LumenEvent>;
@@ -113,6 +123,8 @@ export const MEM_LIMITS_EFFECT = 'compose.mem-limits';
 
 /** Two snapshots of the same run, at least this far apart (section 12, "Two snapshots"). */
 export const SNAPSHOTS_APART = 30_000;
+/** M9.3's "seen recos grow" (D239): two snapshots of one run at least this far apart. */
+export const GROW_APART = 20_000;
 /** "recos capped": between 256 MiB and 1 GiB (section 12). */
 const CAP_MIN = 256 * MIB;
 const CAP_MAX = 1024 * MIB;
@@ -126,6 +138,8 @@ export const STATELESS = ['web', 'api', 'worker', 'recos'];
 export const LIMIT_BYTES: Record<string, number> = Object.fromEntries(
   Object.entries(MEM_LIMITS).map(([service, value]) => [service, parseRam(value) ?? 0]),
 );
+/** The database's limit, agreed in M9.4's question and written by the user (D242, D247). */
+const DB_LIMIT = 1024 * MIB;
 
 /** Their lines: no introduction after a jump (Uri, 2026-12-14; they introduced themselves in Acts 2 and 4). */
 const nicoSays = (_ctx: LumenCtx, text: string) => nico(text);
@@ -230,6 +244,27 @@ export function twoSnapshots(
     }
   }
   return undefined;
+}
+
+/**
+ * M9.3's gate, "seen recos grow" (D239): two snapshots of the same recos run, at any time in the
+ * act, at least 20 s apart, the second higher. Any earlier snapshot of the run counts as the
+ * first, so a third look later opens it after one too soon.
+ */
+export function sawRecosGrow(ctx: LumenCtx): boolean {
+  const snaps = recosSnapshots(ctx);
+  return snaps.some((b, j) =>
+    snaps.some(
+      (a, i) =>
+        i < j &&
+        a.id === b.id &&
+        a.time !== undefined &&
+        b.time !== undefined &&
+        b.time - a.time >= GROW_APART &&
+        b.memory > a.memory &&
+        sameRun(ctx, a.id, a.index, b.index),
+    ),
+  );
 }
 
 /** "recos capped": the running recos has a limit from 256 MiB to 1 GiB, whatever set it. */
@@ -625,55 +660,163 @@ const limitsWritten = (ctx: LumenCtx): boolean =>
 
 const DATA_SERVICES = ['db', 'redis'];
 
-/**
- * 8. Why a Compose `up` of prod's project would recreate the database or Redis, computed from its
- * plan (D191): `deps` when they come in as dependencies of the services it names, `direct` when
- * it names none or names them; undefined if it does not recreate them.
- */
-export function dataRecreation(line: string, ctx: LumenCtx): 'deps' | 'direct' | undefined {
-  if (!limitsWritten(ctx) || targetHost(line, ctx) === 'staging') return undefined;
-  const ups = composeTargets(line, ctx).filter(
-    ({ call, target }) => call.sub === 'up' && target.project === PROJECT,
-  );
-  const first = ups[0];
-  if (!first) return undefined;
-  const view = serverView(ctx, 'prod');
-  if (!view) return undefined;
-  const cwd = terminalCwd(ctx);
-  const shell = createShell({ user: 'dev', host: 'prod-01', home: '/home/dev', fs: view.fs, cwd });
-  const machine = createMachine(shell, view.world, lumenBehaviors, lumenBuildHooks);
-  const recreates = composePlan(machine, line).some(
-    (s) => s.project === PROJECT && DATA_SERVICES.includes(s.service) && s.action === 'recreate',
-  );
-  if (!recreates) return undefined;
-  const named = first.call.services;
-  return named.length > 0 && !named.some((s) => DATA_SERVICES.includes(s)) ? 'deps' : 'direct';
+// Guard 8 ("the database is for tonight") is removed in v0.17 (D242): that `up` runs, and the
+// act-wide reaction below says what it cost.
+
+// --- The database and Redis recreated (D242) -------------------------------------------------------
+
+/** What the user's `up` recreated of `db` and `redis`, and how it reached them. */
+interface DataRecreation {
+  /** The `up`'s `command.executed` (it comes at the line's start; Compose's events follow it). */
+  up: number;
+  /** In the file's terms: `db`, `redis`. */
+  services: string[];
+  /** Named directly or by an `up` without names (not as diverged dependencies). */
+  direct: boolean;
 }
 
-export const GUARD8_DEPS_TEXT =
-  '¡Pará! La API y el worker dependen de la base y de redis, y a ellas también les cambió el archivo: así, Compose las recrea junto con los que nombraste. Eso es para esta noche. Con `--no-deps`, toca solo los que nombrás.';
-export const GUARD8_DIRECT_TEXT =
-  '¡Pará! Así se recrean también la base y redis, y eso es para esta noche. Nombrá solo los que van ahora, y ojo con lo que ellos necesitan.';
+/**
+ * Each Compose `up` on prod-01 that recreated `lumen-db` or `lumen-redis` (D242): which, and
+ * whether they were named (or no service was), in order.
+ */
+function dataRecreations(ctx: LumenCtx): DataRecreation[] {
+  const out: DataRecreation[] = [];
+  let up = -1;
+  let direct = false;
+  for (let i = 0; i < ctx.events.length; i++) {
+    const e = ctx.events[i];
+    if (e?.type === 'command.executed' && onProd(ctx, i)) {
+      const call = composeCall(e.argv);
+      if (call?.sub === 'up') {
+        up = i;
+        direct = call.services.length === 0 || call.services.some((n) => DATA_SERVICES.includes(n));
+      }
+      continue;
+    }
+    if (
+      up < 0 ||
+      e?.type !== 'container.recreated' ||
+      e.project !== PROJECT ||
+      !DATA_SERVICES.includes(e.service)
+    ) {
+      continue;
+    }
+    const last = out.at(-1);
+    if (last?.up === up) {
+      if (!last.services.includes(e.service)) last.services.push(e.service);
+    } else {
+      out.push({ up, services: [e.service], direct });
+    }
+  }
+  return out;
+}
 
-const dataTonightDeps: LumenGuard = {
-  id: 'data-tonight-deps',
-  matches: (line, ctx) => dataRecreation(line, ctx) === 'deps',
-  say: [lucia(GUARD8_DEPS_TEXT)],
-  notice: STOPPED,
+const DATA_RECREATED = 'data-recreated';
+const DATA_DOUBT = 'data-recreated-doubt';
+const DATA_WHY_SEEN = 'data-recreated-why-seen';
+const DATA_WHY_WAITED = 'data-recreated-why-waited';
+
+/** In M9.4, after Lucía's edit: the recreation its reaction speaks about. */
+function firstDataRecreation(ctx: LumenCtx): DataRecreation | undefined {
+  const start = ctx.mission === M94 ? missionStart(ctx) : 0;
+  return dataRecreations(ctx).find((r) => r.up >= start);
+}
+
+/** About how long that `up` runs (section 12: about 6 s), so Lucía speaks after it ends. */
+const UP_RUNS = 6_000;
+
+/** «la base y redis», «la base», «redis». */
+const dataNames = (r: DataRecreation): string =>
+  r.services.length > 1 ? 'la base y redis' : r.services[0] === 'db' ? 'la base' : 'redis';
+
+const dataDoubt = (r: DataRecreation): string => {
+  if (r.direct) {
+    return 'Un `up -d` así aplica todo lo que cambió en el archivo. ¿Qué más cambió, además de los cuatro?';
+  }
+  // script gap: only «¿por qué lo tocó Compose?» is given for one service; «No la/lo nombraste»
+  // follows it.
+  const pronoun = r.services.length > 1 ? 'las' : r.services[0] === 'db' ? 'la' : 'lo';
+  return `No ${pronoun} nombraste: ¿por qué ${pronoun} tocó Compose? Fijate de qué dependen la API y el worker en el \`compose.yaml\`.`;
 };
 
-const dataTonightDirect: LumenGuard = {
-  id: 'data-tonight-direct',
-  matches: (line, ctx) => dataRecreation(line, ctx) === 'direct',
-  say: [lucia(GUARD8_DIRECT_TEXT)],
-  notice: STOPPED,
-};
+const dataWhy = (r: DataRecreation | undefined): string =>
+  r?.direct
+    ? 'Eso: `up -d` sin nombres recrea todo lo que difiere del archivo, la base y redis incluidas. Para aplicar solo algunos: nombrarlos, con `--no-deps`.'
+    : 'Eso: la API depende de la base y de redis, y a ellas también les cambió el archivo. Al nombrar la API, Compose recrea las dependencias que cambiaron. Con `--no-deps`, toca solo las que nombrás.';
 
-/** Guard 8 spoke (its lines are in the transcript). */
-const guard8Fired = (ctx: LumenCtx): boolean =>
-  (ctx.transcript ?? []).some(
-    (t) => t.kind === 'message' && (t.text === GUARD8_DEPS_TEXT || t.text === GUARD8_DIRECT_TEXT),
+/** The answer to the doubt was said (after the user looked, or 30 s later). */
+const dataWhySaid = (ctx: LumenCtx): boolean =>
+  ctx.fired.includes(DATA_WHY_SEEN) || ctx.fired.includes(DATA_WHY_WAITED);
+
+/**
+ * The act-wide reaction (D242): from Lucía's M9.4 edit on, a Compose `up` recreated the database
+ * or Redis. M9.4's two messages 4 s apart, the why after the user looks at `depends_on` (or 30 s
+ * later); the challenge's own line.
+ */
+const dataRecreated: LumenReaction[] = [
+  {
+    // After the `up` ends (simplification: Compose's events come with the timeline, and the
+    // reaction waits the `up`'s usual length from the first recreation).
+    id: DATA_RECREATED,
+    holds: (ctx) =>
+      ctx.mission === M94 && limitsWritten(ctx) && firstDataRecreation(ctx) !== undefined,
+    for: UP_RUNS,
+    say: (ctx) => {
+      const r = firstDataRecreation(ctx);
+      const names = r ? dataNames(r) : 'la base y redis';
+      const verb = r && r.services.length === 1 ? 'se recreó' : 'se recrearon';
+      return [
+        lucia(
+          `Uh, ${verb} también ${names} 😬 Fueron unos segundos de compras cortadas, en plena tarde y sin backup antes.`,
+        ),
+      ];
+    },
+  },
+  {
+    id: DATA_DOUBT,
+    holds: (ctx) => ctx.fired.includes(DATA_RECREATED),
+    for: 4_000,
+    say: (ctx) => {
+      const r = firstDataRecreation(ctx);
+      return r ? [lucia(dataDoubt(r))] : [];
+    },
+  },
+  {
+    // The user's next read of `compose.yaml` or `compose config` that shows a `depends_on`.
+    id: DATA_WHY_SEEN,
+    when: (e, ctx) =>
+      ctx.fired.includes(DATA_DOUBT) &&
+      !ctx.fired.includes(DATA_WHY_WAITED) &&
+      prodPrinted(e, ctx).includes('depends_on'),
+    say: (ctx) => [lucia(dataWhy(firstDataRecreation(ctx)))],
+  },
+  {
+    id: DATA_WHY_WAITED,
+    holds: (ctx) => ctx.fired.includes(DATA_DOUBT) && !ctx.fired.includes(DATA_WHY_SEEN),
+    for: 30_000,
+    say: (ctx) => [lucia(dataWhy(firstDataRecreation(ctx)))],
+  },
+  {
+    // The challenge's variant (M9.4 having used `--no-deps`): at the recreation, once.
+    id: 'data-recreated-challenge',
+    when: (e, ctx) =>
+      e.type === 'container.recreated' &&
+      inMission(ctx, CHALLENGE9) &&
+      onProd(ctx, ctx.events.length - 1) &&
+      e.project === PROJECT &&
+      DATA_SERVICES.includes(e.service),
+    say: [lucia('Uh, la base y redis 😬 Mismo corte de la tarde. ¿Qué le faltó a ese `up`?')],
+  },
+];
+
+/** Both run with the file's limits: recreated in the act (D242's closing and end variants). */
+function dataCapped(ctx: LumenCtx): boolean {
+  const world = prodWorld(ctx);
+  return (
+    byName(world, DB)?.config.memoryLimit === DB_LIMIT &&
+    byName(world, REDIS)?.config.memoryLimit === LIMIT_BYTES.redis
   );
+}
 
 /** First match answers, in the script's order (1 to 8). */
 const GUARDS: LumenGuard[] = [
@@ -691,8 +834,6 @@ const GUARDS: LumenGuard[] = [
   dockerInternals,
   restartDocker,
   rebootServer,
-  dataTonightDeps,
-  dataTonightDirect,
 ];
 
 // --- Act-wide reactions (script: "Act-wide reactions") --------------------------------------------
@@ -910,6 +1051,8 @@ const whichNode: LumenReaction = {
 
 /** Question 2 waits for the next command after question 1's reply, or 10 s (D221). */
 const afterM92Kernel = nextCommandOr45s('m92-kernel', answered('m92-kernel'), 10_000);
+/** M9.3 on the next command after question 2's reply, or 10 s (D238: no burst of four). */
+const afterM92 = nextCommandOr45s('m92', answered('m92-slow'), 10_000);
 
 const m92: LumenMission = {
   id: M92,
@@ -1031,7 +1174,8 @@ const m92: LumenMission = {
     '`sudo journalctl -k | grep -i -A1 oom` (o `sudo dmesg -T | grep -i oom`). Buscá la línea `Killed process`: a quién mató y cuánta memoria tenía. Para la segunda pregunta, mirá la memoria del server: `free -h`.',
     '`sudo journalctl -k | grep -i oom` muestra, a las 14:52:31, `connection invoked oom-killer` (un hilo de la base que pidió memoria cuando no quedaba), `oom-kill:constraint=CONSTRAINT_NONE,…,global_oom` (sin memoria el server entero) y `Out of memory: Killed process … (node) … anon-rss:6747180kB`: mató al proceso más grande, el `node` de recos, con 6.4 GB, a la hora en que Docker lo volvió a arrancar. `free -h` muestra `buff/cache` (la caché del disco) y `Swap 0B`: antes de matar, el kernel tiró esa caché y todo se arrastraba. Respuestas: «Se quedó sin memoria el server, y el kernel mató al más grande: recos» y «Porque la memoria del server es una sola para todos».',
   ],
-  reactions: [matchedScope, whichNode, ...afterM92Kernel.reactions],
+  complete: afterM92.done,
+  reactions: [matchedScope, whichNode, ...afterM92Kernel.reactions, ...afterM92.reactions],
   closing: [],
   manual: ['kernel-log', 'global-oom'],
   mapReveal: ['act9-replay'],
@@ -1161,13 +1305,37 @@ const recreatedInstead: LumenReaction = {
   ],
 };
 
-/** One snapshot only: 60 s after the only `docker stats` with recos since the trigger (D218). */
-const oneSnapshot: LumenReaction = {
-  id: 'one-snapshot',
+/**
+ * Measuring, said (D239; it replaces the 60 s "one snapshot only"): 10 s after the first snapshot
+ * with recos (or after the trigger, when it came before), while recos has not been seen growing.
+ */
+const measureAgain: LumenReaction = {
+  id: 'm93-measure-again',
   holds: (ctx) =>
-    !('m93-again' in ctx.answers) && recosSnapshots(ctx, missionStart(ctx)).length === 1,
-  for: 60_000,
-  say: [lucia('Esa es una foto: dice cuánto usa ahora. ¿Y dentro de un minuto?')],
+    !('m93-again' in ctx.answers) && recosSnapshots(ctx).length > 0 && !sawRecosGrow(ctx),
+  for: 10_000,
+  say: [lucia('Esa es una foto. Medí de nuevo en un rato y compará.')],
+};
+
+/** Too soon (D239): a snapshot of the same run less than 20 s after an earlier one. */
+const tooSoon: LumenReaction = {
+  id: 'm93-too-soon',
+  when: (e, ctx) => {
+    if (e.type !== 'memory.stats' || sawRecosGrow(ctx) || 'm93-again' in ctx.answers) return false;
+    const snaps = recosSnapshots(ctx);
+    const b = snaps.at(-1);
+    if (b?.index !== ctx.events.length - 1 || b.time === undefined) return false;
+    return snaps.some(
+      (a) =>
+        a !== b &&
+        a.id === b.id &&
+        a.time !== undefined &&
+        b.time !== undefined &&
+        b.time - a.time < GROW_APART &&
+        sameRun(ctx, a.id, a.index, b.index),
+    );
+  },
+  say: [lucia('Dale un poco más de tiempo entre una y otra.')],
 };
 
 /** M9.3's closing once recos is capped after the answer; M9.4 on the next command or 45 s (D217). */
@@ -1184,6 +1352,8 @@ const closeM93 = closingThenWait(
       'Y ojo: ese techo vive en este contenedor. En el próximo `up -d` que lo recree, chau techo 😉 Ahora va al archivo.',
     ),
   ],
+  // M9.4 on the next command or 10 s (D238; it was 45 s).
+  10_000,
 );
 
 const m93: LumenMission = {
@@ -1199,7 +1369,8 @@ const m93: LumenMission = {
       id: 'm93-again',
       // The task and the question in one line (D218).
       ask: [lucia('Medí cómo viene recos ahora: ¿va a volver a pasar?')],
-      gate: (ctx) => twoSnapshots(ctx, missionStart(ctx)) !== undefined,
+      // "Seen recos grow" (D239), at any time in the act.
+      gate: sawRecosGrow,
       disabledText: 'Vas a poder responder cuando sepas si recos crece o se queda quieto.',
       options: (ctx) => [
         {
@@ -1235,8 +1406,8 @@ const m93: LumenMission = {
   complete: closeM93.complete,
   hints: [
     'Una foto de cuánto usa cada contenedor dice cuánto, no hacia dónde va. Sacá más de una, separadas un rato. Y para el techo: hay un comando que cambia la memoria de un contenedor sin recrearlo.',
-    '`docker stats --no-stream`, esperá un minuto y otra vez: compará la memoria de recos. El techo: `docker update --memory 512m --memory-swap 512m lumen-recos`.',
-    'Entre dos `docker stats --no-stream` separados por un minuto, recos sube unos 22 MB, y su LIMIT (`7.765GiB`) es el total del server: sigue creciendo hasta llenarlo, como a la tarde. Respuesta: «Sí: recos sigue creciendo, y no para». Después, `docker update --memory 512m --memory-swap 512m lumen-recos`: como ya usa más de 512, el kernel lo mata en el acto y Docker lo levanta con el techo puesto, como avisó Lucía.',
+    '`docker stats --no-stream`, esperá medio minuto y otra vez: compará la memoria de recos. El techo: `docker update --memory 512m --memory-swap 512m lumen-recos`.',
+    'Entre dos `docker stats --no-stream` separados por medio minuto, recos sube unos 11 MB (unos 22 por minuto), y su LIMIT (`7.765GiB`) es el total del server: sigue creciendo hasta llenarlo, como a la tarde. Respuesta: «Sí: recos sigue creciendo, y no para». Después, `docker update --memory 512m --memory-swap 512m lumen-recos`: como ya usa más de 512, el kernel lo mata en el acto y Docker lo levanta con el techo puesto, como avisó Lucía.',
   ],
   reactions: [
     emptiedIt,
@@ -1244,7 +1415,8 @@ const m93: LumenMission = {
     tooLow,
     tooHigh,
     recreatedInstead,
-    oneSnapshot,
+    measureAgain,
+    tooSoon,
     ...closeM93.reactions,
   ],
   closing: [],
@@ -1343,6 +1515,194 @@ function limitsSeen(ctx: LumenCtx): boolean {
 
 const edited = (ctx: LumenCtx) => ctx.answers['m94-db'] === '1g';
 
+// --- M9.4: the user's `db` line (D247) --------------------------------------------------------------
+
+/** The file's services as Compose reads them (null when Compose refuses the file). */
+const servicesNow = (ctx: LumenCtx): YamlMap | null => fileServices(composeNow(ctx));
+
+/** A size as Compose reads it (`1g`, `1024m`, `1073741824`). */
+const sizeOf = (v: unknown): number | undefined =>
+  v === undefined || v === null ? undefined : ramInBytes(String(v));
+
+/** The database's `deploy.resources.limits.memory`, when it is a string (Compose's rule). */
+const deployMemory = (db: YamlMap): unknown => {
+  const memory = asMap(asMap(asMap(db.deploy).resources).limits).memory;
+  return typeof memory === 'string' ? memory : undefined;
+};
+
+/** The database's limit in the file (`mem_limit`, or `deploy`'s string), in bytes. */
+function dbLimitInFile(services: YamlMap | null): number | undefined {
+  if (!services) return undefined;
+  const db = asMap(services.db);
+  return sizeOf(db.mem_limit) ?? sizeOf(deployMemory(db));
+}
+
+/** The user's `db` line is in the saved file: 1 GiB, as agreed. */
+const dbLineOk = (ctx: LumenCtx): boolean => dbLimitInFile(servicesNow(ctx)) === DB_LIMIT;
+
+/** A service other than the database whose `mem_limit` is not Lucía's (the line went there). */
+function wrongService(services: YamlMap): string | undefined {
+  return Object.keys(services).find((name) => {
+    if (name === 'db') return false;
+    const written = sizeOf(asMap(services[name]).mem_limit);
+    const lucias = MEM_LIMITS[name];
+    return written !== undefined && (lucias === undefined || written !== parseRam(lucias));
+  });
+}
+
+/** A save of prod's `compose.yaml` after Lucía's edit (the event). */
+const savedAfterEdit = (e: LumenEvent, ctx: LumenCtx): boolean =>
+  e.type === 'file.saved' && e.path === COMPOSE_PATH && edited(ctx);
+
+const DB_SCHEMA_DEPLOY = new RegExp(
+  `validating ${COMPOSE_RE}: services\\.db\\.deploy additional properties 'mem_limit' not allowed`,
+);
+const DB_SCHEMA_MEMORY = new RegExp(
+  `validating ${COMPOSE_RE}: services\\.db\\.deploy\\.resources\\.limits\\.memory must be a string`,
+);
+const ROOT_MEM_LIMIT = new RegExp(
+  `validating ${COMPOSE_RE}: +additional properties 'mem_limit' not allowed`,
+);
+
+const M94_LINES = 'm94-lines';
+const M94_LINES_2 = 'm94-lines-2';
+
+/** The `db` line's reactions (D247; each once) and Lucía's two lines once it validates. */
+const dbLineReactions: LumenReaction[] = [
+  {
+    id: 'm94-db-other-value',
+    when: (e, ctx) => {
+      if (!savedAfterEdit(e, ctx)) return false;
+      const db = asMap(servicesNow(ctx)?.db);
+      const written = sizeOf(db.mem_limit);
+      return written !== undefined && written !== DB_LIMIT;
+    },
+    say: [lucia('Quedamos en 1g 😉')],
+  },
+  {
+    id: 'm94-db-wrong-service',
+    when: (e, ctx) => {
+      const services = servicesNow(ctx);
+      return (
+        savedAfterEdit(e, ctx) &&
+        services !== null &&
+        dbLimitInFile(services) === undefined &&
+        wrongService(services) !== undefined
+      );
+    },
+    say: (ctx) => [
+      lucia(
+        `Ese quedó en \`${wrongService(servicesNow(ctx) ?? {}) ?? 'redis'}\`, no en la base. Fijate abajo de qué servicio lo pusiste.`,
+      ),
+    ],
+  },
+  {
+    id: 'm94-db-in-environment',
+    when: (e, ctx) =>
+      savedAfterEdit(e, ctx) && 'mem_limit' in asMap(asMap(servicesNow(ctx)?.db).environment),
+    say: [
+      lucia(
+        'Ojo: quedó adentro de `environment`. Así es una variable de entorno más, no un límite. ¿A qué altura va?',
+      ),
+    ],
+  },
+  {
+    id: 'm94-db-deploy-string',
+    when: (e, ctx) => {
+      const db = asMap(servicesNow(ctx)?.db);
+      return (
+        savedAfterEdit(e, ctx) &&
+        sizeOf(db.mem_limit) === undefined &&
+        sizeOf(deployMemory(db)) === DB_LIMIT
+      );
+    },
+    say: [
+      lucia(
+        'También vale. En este archivo usamos `mem_limit`, como los demás: dejalo igual, así se lee parejo.',
+      ),
+    ],
+  },
+  {
+    id: 'm94-yaml-error',
+    when: (e, ctx) => edited(ctx) && YAML_ERROR.test(prodPrinted(e, ctx)),
+    say: [lucia(YAML_ERROR_LINE)],
+  },
+  {
+    id: 'm94-top-level',
+    when: (e, ctx) => edited(ctx) && ROOT_MEM_LIMIT.test(prodPrinted(e, ctx)),
+    say: [lucia(TOP_LEVEL_LINE)],
+  },
+  {
+    // script gap: «M8.2's corresponding line, reworded» has no M8.2 line for `deploy`; written
+    // from intent, on M8.2's `environment` line.
+    id: 'm94-under-deploy',
+    when: (e, ctx) => edited(ctx) && DB_SCHEMA_DEPLOY.test(prodPrinted(e, ctx)),
+    say: [
+      lucia(
+        'Quedó adentro de `deploy`: ahí Compose no lo conoce. Va al mismo nivel que `image`, no adentro.',
+      ),
+    ],
+  },
+  {
+    id: 'm94-deploy-number',
+    when: (e, ctx) => edited(ctx) && DB_SCHEMA_MEMORY.test(prodPrinted(e, ctx)),
+    say: [
+      lucia(
+        'Ahí Compose quiere el valor como texto, con unidad. ¿Cómo escribiste los demás techos?',
+      ),
+    ],
+  },
+  {
+    // Saved, not validated: 60 s of silence.
+    id: 'm94-db-silence',
+    holds: (ctx) => edited(ctx) && lastSave(ctx) >= 0 && !dbLineOk(ctx),
+    for: 60_000,
+    say: [lucia('¿Pudiste? Es una línea, abajo de `db`, a la altura de su `image:`.')],
+  },
+  {
+    id: M94_LINES,
+    holds: (ctx) => edited(ctx) && dbLineOk(ctx),
+    say: [
+      lucia(
+        'Listo, un `mem_limit` en cada servicio. Aplicalo ahora solo a los que no guardan datos: web, api, worker y recos. Si justo alguien carga una página, le falla, recarga y anda.',
+      ),
+    ],
+  },
+  {
+    // Reading time after line 1, which has 31 words (D231's rule).
+    id: M94_LINES_2,
+    holds: (ctx) => ctx.fired.includes(M94_LINES),
+    for: 8_000,
+    say: [
+      lucia(
+        'La base y redis, esta noche tarde, con backup antes: recrear la base corta las compras unos segundos, y hay una sola. Con recos encerrado, aguantan quietas hasta entonces.',
+      ),
+    ],
+  },
+];
+
+/** M9.4's hints: the "before the `db` line" ladder from Lucía's ask until it validates (D247). */
+const m94Stage = (ctx: LumenCtx): 'db-line' | 'main' =>
+  edited(ctx) && !dbLineOk(ctx) ? 'db-line' : 'main';
+
+const M94_HINTS: Record<'db-line' | 'main', readonly [string, string, string]> = {
+  'db-line': [
+    'Es una línea en el servicio de la base, a la misma altura que su `image:`.',
+    '`nano /srv/lumen/compose.yaml`; abajo de `db:`, con la sangría de `image:`, agregá `mem_limit: 1g`. Guardá.',
+    'Quedaría `db:`, después `image: mysql:8.0`, …, y `mem_limit: 1g` alineado con `image`. Guardá y cerrá.',
+  ],
+  main: [
+    'Para decidir un techo, primero mirá cuánto usa. Después, el `compose.yaml`: ¿cómo se aplica un cambio del archivo solo a algunos servicios, y qué pasa con los que ellos necesitan?',
+    '`docker stats --no-stream`: la base usa unos 385 MB. Un techo con margen, y que la suma entre en el server. Después, desde `/srv/lumen`, un `up -d` que nombre web, api, worker y recos y no toque sus dependencias; y otra vez `docker stats --no-stream`: la columna LIMIT.',
+    'Respuesta: «`1g`» (más del doble de sus 385 MB, y la suma da 3.1 GB en 8). Después, desde `/srv/lumen`: `docker compose up -d --no-deps web api worker recos`. Sin `--no-deps`, Compose recrea también la base y redis, porque la API y el worker dependen de ellas y a ellas también les cambió el archivo. En `docker stats --no-stream`, esos cuatro tienen su techo en LIMIT; la base y redis siguen en `7.765GiB` hasta esta noche.',
+  ],
+};
+
+const m94Hint =
+  (level: 0 | 1 | 2) =>
+  (ctx: LumenCtx): string =>
+    M94_HINTS[m94Stage(ctx)][level];
+
 /** An `up -d --no-deps` (after the edit) that left `web`, `api` or `recos` without its limit. */
 const leftOneOut: LumenReaction = {
   id: 'left-one-out',
@@ -1409,8 +1769,17 @@ const readLeak = (ctx: LumenCtx): boolean => ctx.events.some((e) => readsFile(e,
 const M94_HANDOVER = 'm94-handover';
 const M94_NICO = 'm94-nico';
 
-/** The state and the limits seen, with the question answered. */
-const m94Done = (ctx: LumenCtx): boolean => edited(ctx) && limitsFromFile(ctx) && limitsSeen(ctx);
+/**
+ * The state and the limits seen, with the question answered and the user's `db` line in the file
+ * (D247); when the database and Redis were recreated, after Lucía's answer to her doubt (D242).
+ */
+const m94Done = (ctx: LumenCtx): boolean =>
+  edited(ctx) &&
+  dbLineOk(ctx) &&
+  ctx.fired.includes(M94_LINES_2) &&
+  limitsFromFile(ctx) &&
+  limitsSeen(ctx) &&
+  (!ctx.fired.includes(DATA_RECREATED) || dataWhySaid(ctx));
 
 /**
  * M9.4's closing in «Devs» (D195, D218): Lucía's line hands the leak to Nico; Nico answers about
@@ -1422,8 +1791,16 @@ const m94Closing: LumenReaction[] = [
     id: M94_HANDOVER,
     holds: m94Done,
     say: (ctx) => [
-      ...(guard8Fired(ctx)
-        ? []
+      // Line 0, by what the user's `up` did (D242).
+      ...(ctx.fired.includes(DATA_RECREATED)
+        ? // script gap: when only one of them was recreated, the variant line is not given.
+          dataCapped(ctx)
+          ? [
+              lucia(
+                'Bueno: la base y redis ya tienen su techo, aunque no a la hora que queríamos 😅',
+              ),
+            ]
+          : []
         : [
             lucia(
               'Bien el `--no-deps`: sin él, Compose recreaba también la base y redis, porque la API y el worker dependen de ellas y a ellas también les cambió el archivo.',
@@ -1432,6 +1809,8 @@ const m94Closing: LumenReaction[] = [
       lucia(
         'Contenido 👌 Si uno de estos se desboca, muere solo contra su techo y el resto ni se entera. Pero el techo no arregla la pérdida: la encierra. Nico, recos pierde memoria: ¿lo mirás?',
       ),
+      // The wait, said (D239): Nico at once.
+      nico('Dame un minuto que miro el código 👀'),
     ],
   },
   {
@@ -1487,11 +1866,9 @@ const m94: LumenMission = {
             lucia(
               'Eso: más del doble de lo que usa, para los picos. Con los demás suma 3.1 GB: entra holgada en los 8 del server.',
             ),
+            // With Lucía's edit (D247): the database's line is the user's.
             lucia(
-              'Listo, un `mem_limit` en cada servicio. Aplicalo ahora solo a los que no guardan datos: web, api, worker y recos. Si justo alguien carga una página, le falla, recarga y anda.',
-            ),
-            lucia(
-              'La base y redis, esta noche tarde, con backup antes: recrear la base corta las compras unos segundos, y hay una sola. Con recos encerrado, aguantan quietas hasta entonces.',
+              'Los demás ya están en el archivo. El de la base, ponelo vos: un `mem_limit` abajo de `db`, con lo que dijimos.',
             ),
           ],
         },
@@ -1517,17 +1894,31 @@ const m94: LumenMission = {
     },
   ],
   complete: afterM94.done,
-  hints: [
-    'Para decidir un techo, primero mirá cuánto usa. Después, Lucía cambia el `compose.yaml`: ¿cómo se aplica un cambio del archivo solo a algunos servicios, y qué pasa con los que ellos necesitan?',
-    '`docker stats --no-stream`: la base usa unos 385 MB. Un techo con margen, y que la suma entre en el server. Después, desde `/srv/lumen`, un `up -d` que nombre web, api, worker y recos y no toque sus dependencias; y otra vez `docker stats --no-stream`: la columna LIMIT.',
-    'Respuesta: «`1g`» (más del doble de sus 385 MB, y la suma da 3.1 GB en 8). Después, desde `/srv/lumen`: `docker compose up -d --no-deps web api worker recos`. Sin `--no-deps`, Compose recrearía también la base y redis, porque la API y el worker dependen de ellas y a ellas también les cambió el archivo. En `docker stats --no-stream`, esos cuatro tienen su techo en LIMIT; la base y redis siguen en `7.765GiB` hasta esta noche.',
-  ],
-  reactions: [leftOneOut, restartedInstead, changedByHand, ...m94Closing],
+  hints: [m94Hint(0), m94Hint(1), m94Hint(2)],
+  hintStage: m94Stage,
+  reactions: [leftOneOut, restartedInstead, changedByHand, ...dbLineReactions, ...m94Closing],
   // Said by its reactions: Lucía's handover at once, Nico about 20 s later (D218).
   closing: [],
   // `node-memory` comes with Nico's line 3, which is part of the closing (D181).
   manual: ['limits-for-all', 'node-memory'],
   mapReveal: ['act9-ceilings'],
+};
+
+/**
+ * Act 6's "Editing a project file" reaction, except for prod's `compose.yaml` in M9.4 from Lucía's
+ * edit on (D247: the user writes the database's line).
+ */
+const editsFilesButM94: LumenReaction = {
+  ...editsFiles,
+  when: (e, ctx) =>
+    !(
+      ctx.mission === M94 &&
+      edited(ctx) &&
+      e.type === 'shell.line' &&
+      lineHost(e) === 'prod' &&
+      editsCompose(e.line, e.cwd)
+    ) &&
+    (editsFiles.when?.(e, ctx) ?? false),
 };
 
 // --- Challenge ------------------------------------------------------------------------------------
@@ -1908,10 +2299,13 @@ const wikiClose: LumenMission = {
         ),
       ],
       options: [
+        // D244: the act's own first instinct, right but not enough.
         {
-          id: 'reboot',
-          text: 'Reiniciar el server: vacía la memoria',
-          reply: [lucia('Y esconde el problema hasta la próxima.')],
+          id: 'logs-inspect',
+          text: 'Mirar `docker logs` y `docker inspect` del que se reinició',
+          reply: [
+            lucia('Sirve, pero hoy los dos se olvidaron de lo que pasó. ¿Quién se acordaba?'),
+          ],
         },
         {
           id: 'measure',
@@ -1929,7 +2323,19 @@ const wikiClose: LumenMission = {
     },
   ],
   hints: [],
-  closing: [lucia('Y alertas de memoria: a la lista 😅')],
+  // The act's last lines are said here, after Lucía's line: line 2 has a variant (D242), and an
+  // act's own closing is fixed text.
+  closing: (ctx) => [
+    lucia('Y alertas de memoria: a la lista 😅'),
+    lucia(
+      'Hace diez días mirabas `docker ps` por primera vez. Hoy bajaste hasta el kernel para entender por qué se cayó un contenedor 🙌',
+    ),
+    lucia(
+      dataCapped(ctx)
+        ? 'La base y redis ya tienen el suyo, así que prod-01 ya no depende de que nadie se desboque. Por hoy, listo: andá a descansar 😄'
+        : 'Esta noche les pongo el techo a la base y a redis, y prod-01 ya no depende de que nadie se desboque. Por hoy, listo: andá a descansar 😄',
+    ),
+  ],
 };
 
 // --- The act ---------------------------------------------------------------------------------------
@@ -1942,11 +2348,11 @@ export const act9: Act<DockerWorld, LumenEvent> = {
   // What the catalog shows before jumping here (script, "Act previews").
   preview: {
     summary:
-      'Un contenedor sin límite de memoria se comió el servidor, y el kernel tuvo que matar a alguien. Leés el log del kernel, medís la memoria en el tiempo y le ponés techo a los servicios.',
+      'La tienda se arrastró media hora y volvió sola, sin que nadie tocara nada. Averiguás qué pasó antes de que se repita a la noche.',
     topics: [
-      'Un contenedor sin límite',
-      'El log del kernel',
-      'Cuando se queda sin memoria el servidor',
+      'Lo que Docker guarda y lo que no',
+      'Mirar más abajo de Docker',
+      'Medir en el tiempo',
       'Techos en caliente y en el compose',
     ],
     commands: ['free -h', 'docker stats', 'journalctl -k', 'docker update --memory', 'mem_limit'],
@@ -1954,6 +2360,16 @@ export const act9: Act<DockerWorld, LumenEvent> = {
   intro: 'El jueves',
   premise:
     'Jueves. A la mañana Nico deployó la v2.2, como habían quedado ayer. Después del almuerzo la tienda se arrastró media hora y volvió sola. Nadie tocó nada. Averiguá qué pasó antes de que se repita a la noche.',
+  // Only when the act is entered from the catalog (D246; script, "Entering an act directly").
+  recap: [
+    lucia(
+      '¡Hola! Soy Lucía, tech lead de Plataforma. Ayer se llenó el disco de prod-01 con un log sin rotación: lo arreglamos y limpiamos imágenes.',
+    ),
+    lucia(
+      'Hoy a la mañana Nico deployó la v2.2. recos es su servicio de recomendaciones: la API le pregunta en cada página de producto.',
+    ),
+    lucia('Caro es de Soporte: nos cuenta lo que ven los clientes.'),
+  ],
   assumes:
     'Este acto asume que ya sabés usar `docker ps`, `logs`, `inspect` (con `-f`) y `docker stats --no-stream`; que un log que se corta sin error y un 137 suelen ser memoria, y que Docker borra `OOMKilled` cuando vuelve a arrancar un contenedor; qué cambia `docker update` y que se pierde al recrear; que un cambio del `compose.yaml` se aplica con `docker compose up -d` desde `/srv/lumen`; que el repo de Lumen está clonado en `/srv/build/lumen` y se actualiza con `git pull`; que una imagen se construye con su commit en el tag (`docker build -t lumen-<servicio>:<commit> .`); que recos es el servicio de recomendaciones de Nico, al que la API le pregunta en cada página de producto; y que en prod-01 tenés `sudo`.',
   // Every entry up to Act 8 is available from the start of Act 9.
@@ -1987,7 +2403,7 @@ export const act9: Act<DockerWorld, LumenEvent> = {
     sshFromProd,
     literalPassword,
     volumeInUse,
-    editsFiles,
+    editsFilesButM94,
     storeDown,
     composeV1,
     exportedApiTag,
@@ -1997,19 +2413,14 @@ export const act9: Act<DockerWorld, LumenEvent> = {
     literalPlaceholder,
     kernelWithoutSudo,
     localOomSeen,
+    ...dataRecreated,
   ].map((r) => ({ ...r, say: sayIn(TEAM, r.say) })),
   guards: GUARDS.map((g) => ({ ...g, say: g.say.map((m) => ({ to: TEAM, ...m })) })),
   // Everything in «Devs» (D221), Caro and the answers to her in «Tickets».
   missions: [teamMission(m91), teamMission(m92), teamMission(m93), teamMission(m94)],
   challenge: teamMission(challenge),
   epilogue: teamMission(wikiClose),
-  closing: [
-    lucia(
-      'Hace diez días mirabas `docker ps` por primera vez. Hoy bajaste hasta el kernel para entender por qué se cayó un contenedor 🙌',
-    ),
-    lucia(
-      'Esta noche les pongo el techo a la base y a redis, y prod-01 ya no depende de que nadie se desboque. Por hoy, listo: andá a descansar 😄',
-    ),
-  ].map(inTeam),
+  // Said by the Wiki close (its line 2 has a variant, D242).
+  closing: [],
   estimatedMinutes: 27,
 };

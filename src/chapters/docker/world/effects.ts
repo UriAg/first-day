@@ -64,9 +64,12 @@ export const WORLD_EFFECTS: Record<string, FileEdit> = {
     path: COMPOSE_PATH,
     edit: (c) => addRecosService(nameNetwork(nameLumen(c))),
   },
+  /** M8.2's trigger (D247): Lucía only removes `LOG_LEVEL: debug` from `api`. */
+  'compose.no-debug': { path: COMPOSE_PATH, edit: (c) => removeDebug(c) },
   /**
-   * M8.2's trigger: Lucía removes `LOG_LEVEL: debug` from `api` and gives `api`, `worker`, `web`
-   * and `recos` a `logging` block (section 11, "The edit").
+   * The debug removal plus the four `logging` blocks the user writes in M8.2 (D247), as the
+   * canonical file reads after a correct edit: for the snapshots after Act 8 (the Playground, Act
+   * 9) and the tests, not a mission's effect.
    */
   'compose.logging': { path: COMPOSE_PATH, edit: addLogging },
   /** Act 9's morning (section 12, Thursday 09:58): the v2.2 in `.env`, recos's cache image. */
@@ -75,13 +78,22 @@ export const WORLD_EFFECTS: Record<string, FileEdit> = {
   /** Act 9's challenge trigger: Lucía writes the fixed recos's tag before the image exists. */
   'compose.recos-f2d7a60': { path: COMPOSE_PATH, edit: (c) => setRecosImage(c, 'f2d7a60') },
   /**
-   * M9.4, after its question: a `mem_limit` for every service and Lucía's comment above
-   * `services:` (section 12, "Lucía's edit"). The worker's is unchanged.
+   * M9.4, after its question: a `mem_limit` for every service but the database, and Lucía's
+   * comment above `services:` (section 12, "Lucía's edit"; D242: the database's line is the
+   * user's). The worker's is unchanged.
    */
-  'compose.mem-limits': { path: COMPOSE_PATH, edit: addMemLimits },
+  'compose.mem-limits': { path: COMPOSE_PATH, edit: (c) => addMemLimits(c, MEM_LIMITS) },
+  /**
+   * The database's `mem_limit` the user writes in M9.4 (D242), as the canonical file reads: for
+   * the Playground after Act 9 and the tests, not a mission's effect.
+   */
+  'compose.db-mem-limit': { path: COMPOSE_PATH, edit: (c) => addDbMemLimit(c) },
 };
 
-/** M9.4's limits, by service (section 12: the sum is 3,200 MiB, the worker's included). */
+/**
+ * M9.4's limits Lucía writes, by service (section 12; D242: without the database's, which the user
+ * writes). With the database's 1g the sum is 3,200 MiB, the worker's included.
+ */
 export const MEM_LIMITS: Record<string, string> = {
   web: '128m',
   api: '512m',
@@ -89,8 +101,14 @@ export const MEM_LIMITS: Record<string, string> = {
   migrations: '256m',
   recos: '512m',
   redis: '256m',
-  db: '1g',
 };
+
+/** The database's limit, agreed in M9.4's question and written by the user (D242). */
+export const DB_MEM_LIMIT = '1g';
+
+/** The user's line in M9.4 (D247): `mem_limit: 1g` under `db`, after its `restart:`. */
+export const addDbMemLimit = (content: string): string =>
+  addMemLimits(content, { db: DB_MEM_LIMIT });
 
 /** Lucía's comment, above `services:`. */
 export const MEM_LIMITS_COMMENT =
@@ -101,7 +119,7 @@ export const MEM_LIMITS_COMMENT =
  * Each service without a `mem_limit` gets one right after its `restart:` line (section 12: "after
  * `restart:` or where the file has its resource lines"); the worker keeps its own, where it is.
  */
-function addMemLimits(content: string): string {
+function addMemLimits(content: string, limits: Record<string, string>): string {
   const lines = content.split('\n');
   const limited = new Set<string>();
   let service: string | undefined;
@@ -121,7 +139,7 @@ function addMemLimits(content: string): string {
     const header = /^ {2}([a-z][\w-]*):$/.exec(line);
     if (header) service = header[1];
     else if (/^\S/.test(line)) service = undefined;
-    const limit = service ? MEM_LIMITS[service] : undefined;
+    const limit = service ? limits[service] : undefined;
     if (service && limit && !limited.has(service) && /^ {4}restart:/.test(line)) {
       out.push(`    mem_limit: ${limit}`);
       limited.add(service);
@@ -149,14 +167,17 @@ export const ROTATED_SERVICES = ['api', 'worker', 'web', 'recos'];
  * script gap: where the block goes inside each service is not given; after its `container_name`,
  * the same place in the four.
  */
-function addLogging(content: string): string {
-  let next = content.replace(/^ {6}LOG_LEVEL: debug\n/m, '');
+export function addLogging(content: string): string {
+  let next = removeDebug(content);
   for (const service of ROTATED_SERVICES) {
     const line = new RegExp(`^( {4}container_name: lumen-${service}\\n)(?! {4}logging:)`, 'm');
     next = next.replace(line, (m) => `${m}${LOGGING_BLOCK}`);
   }
   return next;
 }
+
+/** Lucía's part of M8.2 (D247): the API's `LOG_LEVEL: debug` out, nothing else. */
+const removeDebug = (content: string): string => content.replace(/^ {6}LOG_LEVEL: debug\n/m, '');
 
 /** M7.3's network block (D211): the project's default network gets the fixed name `lumen`. */
 export const NETWORK_BLOCK = 'networks:\n  default:\n    name: lumen\n';

@@ -314,8 +314,8 @@ export function Guide({
                 </div>
                 {actCard.learned.length > 0 && (
                   <>
-                    <h3>Lo que aprendiste</h3>
-                    <ul className="guide__index" aria-label="Lo que aprendiste">
+                    <h3>Lo que resolviste</h3>
+                    <ul className="guide__index" aria-label="Lo que resolviste">
                       {actCard.learned.map((e) => (
                         <li key={e.id}>
                           <button

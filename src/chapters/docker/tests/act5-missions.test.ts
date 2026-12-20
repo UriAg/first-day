@@ -13,6 +13,7 @@ import { wikiSource } from '../wiki';
 import {
   EXPECTED4,
   EXPECTED5,
+  M53_LINES,
   ctrlC,
   missionId,
   pending,
@@ -151,6 +152,82 @@ describe('M5.1 — Deploy con red', () => {
   });
 });
 
+describe('Act 5 v0.17: Lucía asks, the waits are said, the pacing (D237–D239, D245)', () => {
+  it('M5.1 line 4 gives the task and the flag, not the command', () => {
+    const said = saidSince(startAct5(), 0);
+    expect(said).toContain(
+      'Deployala desde `/srv/lumen`, con `--wait`: así Compose no te devuelve la terminal hasta que la API diga que está sana.',
+    );
+    expect(said.some((t) => t.includes('up -d --wait api worker'))).toBe(false);
+  });
+
+  it('plain --wait with the API change: the why, then the wait said', () => {
+    const plain = after(inProject(), ['docker compose up -d --wait', { wait: 10_000 }]);
+    expect(plain.said).toContain(
+      'El deploy se hizo, ojo: Compose cuenta que `migrations` termine como una falla, porque espera que todo quede andando. Por eso deployamos nombrando `api worker`.',
+    );
+    expect(plain.said).toContain(
+      '¿Y la API? Todavía no decidió si está sana: en un minuto y medio fijate cómo quedó.',
+    );
+  });
+
+  it('the logs question: sent with its options when ECONNREFUSED is on screen', () => {
+    const answered = playAll(failed(), ['docker ps', { answer: ['m51-state', 'v2-unhealthy'] }]);
+    expect(pending(answered)?.question.id).toBe('m51-logs');
+    expect(saidSince(answered, 0)).not.toContain('¿Qué dice el log? ¿Adónde se quiere conectar?');
+    const seen = after(answered, ['docker logs lumen-api --tail 20']);
+    expect(seen.said).toEqual(['¿Qué dice el log? ¿Adónde se quiere conectar?']);
+    expect(pending(seen.play)?.open).toBe(true);
+    expect(after(seen.play, [{ answer: ['m51-logs', 'db-host'] }]).said).toEqual([
+      'Mirá bien la dirección que dice el error: ¿dice `db`?',
+    ]);
+    expect(after(seen.play, [{ answer: ['m51-logs', 'no-password'] }]).said).toEqual([
+      'Sin contraseña diría `Access denied`. `ECONNREFUSED` es otra cosa: ¿a qué dirección fue?',
+    ]);
+    const right = after(seen.play, [{ answer: ['m51-logs', 'localhost'] }]);
+    expect(right.said.slice(0, 3)).toEqual([
+      'Eso. Y `DB_HOST` sigue siendo `db`. Raro.',
+      'Lo investigamos después: primero, volver.',
+      'Volvé a la v1 ya, que la tienda está caída.',
+    ]);
+    expect(completed(right.play, M51)).toBe(true);
+  });
+
+  it('logs read before the state question: the logs question follows it at once', () => {
+    const play = playAll(failed(), ['docker logs lumen-api --tail 20', 'docker ps']);
+    const { said } = after(play, [{ answer: ['m51-state', 'v2-unhealthy'] }]);
+    expect(said).toContain('¿Qué dice el log? ¿Adónde se quiere conectar?');
+  });
+
+  it('M5.2 line 2 shows the generic form on one line', () => {
+    const play = reach5(M52);
+    expect(saidSince(play, 0)).toContain(
+      'Yo estoy al teléfono con Caro y no llego a tocar el `.env`: no lo esperes. Una variable que ponés adelante del comando, en la misma línea, le gana a la del `.env`, solo para ese comando: `VARIABLE=valor comando`.',
+    );
+  });
+
+  it('M5.3 opens on the next command or 10 s after M5.2; lines 4–5 wait for a command or 10 s', () => {
+    const done = playAll(reach5(M52), (EXPECTED5[M52] ?? []).slice(0, -1));
+    expect(missionId(done)).toBe(M52);
+    const opened = after(done, ['docker ps']);
+    expect(missionId(opened.play)).toBe(M53);
+    expect(opened.said).toHaveLength(1);
+    expect(opened.said[0]).toMatch(/^Vi lo de la v2/);
+    const first = after(opened.play, [{ wait: 10_000 }]);
+    expect(first.said).toEqual([
+      'El código lo probó Nico. Lo que no probó nadie es esta imagen.',
+      'El log dice que se conecta a `127.0.0.1`, aunque le pasamos `DB_HOST=db`. Nico, ¿dónde se usa esa variable?',
+    ]);
+    const nicoLine = after(first.play, ['docker images']);
+    expect(nicoLine.said).toHaveLength(1);
+    expect(nicoLine.said[0]).toMatch(/^En la conexión a la base/);
+    const last = after(nicoLine.play, [{ wait: 9_000 }]);
+    expect(last.said).toEqual([
+      'Mismo código y misma variable, y la v2 hace otra cosa. ¿Qué más va adentro de una imagen, además del código de Nico?',
+    ]);
+  });
+});
+
 describe('M5.2 — Volvé a la v1', () => {
   it('expected path: rollback, the questions, Lucía edits .env, the check', () => {
     const play = playAll(reach5(M52), EXPECTED5[M52] ?? []);
@@ -205,7 +282,7 @@ describe('M5.3 — La build que andaba', () => {
   it('expected path', () => {
     const { play, said } = after(reach5(M53), EXPECTED5[M53] ?? []);
     expect(completed(play, M53)).toBe(true);
-    expect(said).toContain('Ahí está: la v2 trae `dbpool-lite` 2.4.0, y la v1, la 2.3.1.');
+    expect(said).toContain('Ahí está: no es la misma 👀');
     expect(said).toContain(
       'Y fijate qué ironía: la imagen con el `.env` tenía la versión buena, porque salió de la caché 😅',
     );
@@ -225,7 +302,7 @@ describe('M5.3 — La build que andaba', () => {
       'docker run --rm lumen-api:c5a09f3 npm ls dbpool-lite',
     ]);
     expect(said[0]).toMatch(/^Ese es el contenedor de la v1/);
-    expect(said).toContain('Ahí está: la v2 trae `dbpool-lite` 2.4.0, y la v1, la 2.3.1.');
+    expect(said).toContain('Ahí está: no es la misma 👀');
     expect(pending(play)?.question.id).toBe('m53-why-v1');
   });
 
@@ -241,7 +318,7 @@ describe('M5.3 — La build que andaba', () => {
     ]);
     expect(said).not.toContain('¿Y la v1 qué tiene?');
     expect(said).not.toContainEqual(expect.stringMatching(/^Ese es el contenedor de la v1/));
-    expect(said).toContain('Ahí está: la v2 trae `dbpool-lite` 2.4.0, y la v1, la 2.3.1.');
+    expect(said).toContain('Ahí está: no es la misma 👀');
     expect(pending(play)?.question.id).toBe('m53-why-v1');
   });
 
@@ -251,8 +328,8 @@ describe('M5.3 — La build que andaba', () => {
       'docker run --rm lumen-api:4f2a91c npm ls dbpool-lite',
       { wait: 61_000 },
     ]);
-    expect(said).toContainEqual(
-      expect.stringMatching(/^Para eso: `docker history lumen-api:4f2a91c`/),
+    expect(said).toContain(
+      'Las capas de una imagen tienen fecha. La de la v1 es de hace cinco días: ¿su `npm install` también?',
     );
     const after2 = playAll(play, ['docker history lumen-api:4f2a91c']);
     expect(pending(after2)?.open).toBe(true);
@@ -260,13 +337,15 @@ describe('M5.3 — La build que andaba', () => {
 
   it('the opening follows the variable to the library that uses it', () => {
     // In the team channel: Lucía asks Nico, and Nico answers her there.
-    const all = linesSince(reach5(M53), 0);
+    const all = linesSince(playAll(reach5(M53), [{ wait: M53_LINES }]), 0);
     const at = all.findIndex((l) => l.text.endsWith('Nico, ¿dónde se usa esa variable?'));
     const lines = all.slice(at, at + 3);
     expect(lines[0]?.from).toBe(LUMEN.people.lucia.id);
     expect(lines[1]?.from).toBe(LUMEN.people.nico.id);
     expect(lines[1]?.text).toMatch(/^En la conexión a la base: la arma `dbpool-lite`/);
-    expect(lines[2]?.text).toMatch(/¿Las dos imágenes tienen la misma `dbpool-lite`\?$/);
+    expect(lines[2]?.text).toBe(
+      'Mismo código y misma variable, y la v2 hace otra cosa. ¿Qué más va adentro de una imagen, además del código de Nico?',
+    );
     expect(lines.every((l) => l.to === TEAM)).toBe(true);
   });
 
@@ -278,11 +357,13 @@ describe('M5.3 — La build que andaba', () => {
     const history = after(reach5(M53), ['docker history lumen-api:c5a09f3']);
     expect(history.said[0]).toMatch(/^Fijate la fila del `node_modules` de la v2/);
     const idle = after(reach5(M53), [{ wait: 181_000 }]);
-    expect(idle.said.some((t) => t.startsWith('Una pista: `npm ls dbpool-lite`'))).toBe(true);
+    expect(idle.said).toContain(
+      'npm tiene un comando que lista qué versión de cada librería quedó instalada. ¿Y cómo corrés un comando adentro de una imagen que no está corriendo?',
+    );
   });
 
   it('question 2 waits for the Dockerfile; guard 7 M5.3 form', () => {
-    const play = playAll(reach5(M53), (EXPECTED5[M53] ?? []).slice(0, 5));
+    const play = playAll(reach5(M53), (EXPECTED5[M53] ?? []).slice(0, 6));
     expect(pending(play)?.question.id).toBe('m53-lockfile');
     expect(pending(play)?.open).toBe(false);
     // Before the question, Nico has said what a lockfile and `npm ci` are.

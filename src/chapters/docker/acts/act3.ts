@@ -56,11 +56,13 @@ import {
   repositoryOf,
   runContainers,
   saw137,
+  sawBatchDone,
   sawCutRun,
   sawEmailsSent,
   sawNginxPage,
   sawOomTrue,
   showedOom,
+  showedRestartCount,
   statsNow,
   updateOf,
   workerApplied,
@@ -69,12 +71,19 @@ import {
   type LoopCut,
   type StatsLine,
 } from './resources';
-import { dockerOnNotebook } from './shared';
+import { closingThenWait, dockerOnNotebook, nextCommandOr45s } from './shared';
 
 type LumenMission = Mission<DockerWorld, LumenEvent>;
 type LumenReaction = Reaction<DockerWorld, LumenEvent>;
 type LumenGuard = Guard<DockerWorld, LumenEvent>;
 type LumenOption = Option<DockerWorld, LumenEvent>;
+
+/** Pacing (D238): a line after a long one (26 words or more) waits its reading time. */
+const READING = 8_000;
+/** A mission after another one's closing opens on the next command or 10 s after it (D238). */
+const NEXT_OR = 10_000;
+
+const fired = (ctx: LumenCtx, id: string): boolean => ctx.fired.includes(id);
 
 export const CHALLENGE = 'M3.challenge';
 /** The MVP close: the Wiki update, after the challenge. */
@@ -553,6 +562,9 @@ const CAUSE_DISABLED = 'Vas a poder responder cuando tengas una prueba de qué l
 const proofGone = (ctx: LumenCtx): boolean =>
   !loops(ctx.world) && workerOf(ctx.world)?.state.oomKilled !== true;
 
+/** After M3.2's last reply: M3.3 on the next command or 10 s (D238). */
+const afterM32 = nextCommandOr45s('m32', answered('m32-why'), NEXT_OR);
+
 const m32: LumenMission = {
   id: 'M3.2',
   title: '¿Quién lo mata?',
@@ -651,7 +663,9 @@ const m32: LumenMission = {
         lucia('En cero, porque justo estaba entre un intento y otro: no hay proceso que medir.'),
       ],
     },
+    ...afterM32.reactions,
   ],
+  complete: afterM32.done,
   closing: [],
   manual: ['exit-137-oom', 'memory-limits'],
 };
@@ -679,28 +693,62 @@ const CUT_CLOSING: Record<LoopCut, string> = {
     'Bueno, con eso dejó de morirse y el loop se cortó solo. Pero es un parche en el contenedor: el archivo sigue diciendo 256. Lo cambio ahí y lo aplicamos prolijo.',
 };
 
+const M33_LINE2 = 'm33-line-2';
+const M33_LINE3 = 'm33-line-3';
+
+/** M3.3's lines 2 and 3, each after the reading time of the one before (D238). */
+const m33Lines: LumenReaction[] = [
+  {
+    id: M33_LINE2,
+    holds: () => true,
+    for: READING,
+    say: [
+      lucia(
+        'Como el batch quedó sin terminar, cada vez que arranca lo vuelve a agarrar y muere a la mitad. Y los mails esperan atrás de las facturas: por eso no salen.',
+      ),
+    ],
+  },
+  {
+    id: M33_LINE3,
+    holds: (ctx) => fired(ctx, M33_LINE2),
+    for: READING,
+    say: (ctx) => {
+      const cut = loopCut(ctx.world);
+      return [
+        lucia(
+          cut
+            ? ALREADY_CUT[cut]
+            : 'Le voy a subir la memoria en el `compose.yaml`. Mientras, cortá el loop: que Docker deje de levantarlo. Sin borrar nada, que los logs nos sirven.',
+        ),
+      ];
+    },
+  },
+];
+
+/** M3.3's closing, then M3.4 on the next command or 10 s (D238). */
+const closeM33 = closingThenWait(
+  'm33',
+  (ctx) => fired(ctx, M33_LINE3) && loopCut(ctx.world) !== null,
+  (ctx) => {
+    const cut = loopCut(ctx.world);
+    return cut ? [lucia(CUT_CLOSING[cut])] : [];
+  },
+  NEXT_OR,
+);
+
 const m33: LumenMission = {
   id: 'M3.3',
   title: 'Pará el loop',
   type: 'intervene',
-  trigger: (ctx) => {
-    const cut = loopCut(ctx.world);
-    return [
-      lucia(
-        'Eso. Anoche hubo ofertas, y el batch de facturas de medianoche juntó 5000, cuando normalmente son unas 300. El worker las carga todas en memoria y no entran en 256 MB.',
-      ),
-      lucia(
-        'Como el batch quedó sin terminar, cada vez que arranca lo vuelve a agarrar y muere a la mitad. Y los mails esperan atrás de las facturas: por eso no salen.',
-      ),
-      lucia(
-        cut
-          ? ALREADY_CUT[cut]
-          : 'Le voy a subir la memoria en el `compose.yaml`. Mientras, cortá el loop: que Docker deje de levantarlo. Sin borrar nada, que los logs nos sirven.',
-      ),
-    ];
-  },
+  // Line 1 only: lines 2 and 3 follow with the reading time (D238; they were a burst of four
+  // with M3.2's last reply).
+  trigger: [
+    lucia(
+      'Eso. Anoche hubo ofertas, y el batch de facturas de medianoche juntó 5000, cuando normalmente son unas 300. El worker las carga todas en memoria y no entran en 256 MB.',
+    ),
+  ],
   goal: 'Hacé que Docker deje de reiniciar `lumen-worker`, sin borrarlo.',
-  complete: (ctx) => loopCut(ctx.world) !== null,
+  complete: closeM33.complete,
   hints: [
     'El que lo vuelve a levantar es Docker, porque la política de reinicio se lo pide. Para cortar el loop hay que cambiar eso, sin borrar el contenedor: sus logs son la evidencia.',
     '`docker update` cambia algunas cosas de un contenedor sin recrearlo, entre ellas la política de reinicio: `docker update --restart=no lumen-worker`.',
@@ -728,11 +776,10 @@ const m33: LumenMission = {
         namesWorker(ctx, e.argv, ['update']),
       say: [lucia('137 también es una falla: con `on-failure` lo sigue levantando.')],
     },
+    ...m33Lines,
+    ...closeM33.reactions,
   ],
-  closing: (ctx) => {
-    const cut = loopCut(ctx.world);
-    return cut ? [lucia(CUT_CLOSING[cut])] : [];
-  },
+  closing: [],
   manual: ['docker-update'],
 };
 
@@ -749,15 +796,77 @@ const newWorkerSent = (ctx: LumenCtx): boolean =>
 
 const QUEUE_DOWN = 'm34-queue-down';
 
-/** The last `stats` after the recreation with a measured row of the worker. */
-const workerStats = (ctx: LumenCtx): StatsLine | undefined => {
+const MIB = 1024 * 1024;
+/** The worker's MEM USAGE that counts as the batch's load (D240): 300 MiB or more. */
+const BATCH_LOAD = 300 * MIB;
+
+/** The highest worker MEM USAGE of a batch snapshot after the recreation, or undefined. */
+const batchPeak = (ctx: LumenCtx): number | undefined => {
   const from = recreation(ctx);
   if (from === -1) return undefined;
-  const found = lastStats(ctx, from, (rows) => rows.some((r) => r.name === WORKER && r.limit > 0));
-  return found?.rows.find((r) => r.name === WORKER);
+  let peak: number | undefined;
+  for (let i = from; i < ctx.events.length; i++) {
+    const e = ctx.events[i];
+    if (!e) continue;
+    const row = statsNow(e).find((r) => r.name === WORKER && r.memory >= BATCH_LOAD);
+    if (row && (peak === undefined || row.memory > peak)) peak = row.memory;
+  }
+  return peak;
 };
 
-const MIB = 1024 * 1024;
+/** `<N>` in question 2: the peak the user saw, in MiB rounded to 10. */
+const peakText = (ctx: LumenCtx): string =>
+  String(Math.round((batchPeak(ctx) ?? 0) / MIB / 10) * 10);
+
+/** The applied worker finished the invoice batch (its logs say so, read or not). */
+const batchDone = (ctx: LumenCtx): boolean =>
+  workerApplied(ctx) &&
+  (workerOf(ctx.world)?.logs.some((l) => l.text.includes('Invoice batch done')) ?? false);
+
+const APPLIED_2S = 'm34-applied-2s';
+const STATS_AFTER_BATCH = 'm34-stats-after-batch';
+const RESTARTS_AFTER_BATCH = 'm34-restarts-after-batch';
+const FITS = 'm34-fits';
+const MAILS = 'm34-mails';
+
+/** The fallback (D240): a snapshot after the batch and proof the new worker finished it alive. */
+const fallbackProof = (ctx: LumenCtx): boolean =>
+  batchDone(ctx) &&
+  ctx.fired.includes(`M3.4:${STATS_AFTER_BATCH}`) &&
+  (sawBatchDone(ctx, recreation(ctx)) || ctx.fired.includes(`M3.4:${RESTARTS_AFTER_BATCH}`));
+
+/** M3.4's closing (by how the loop was cut in M3.3). */
+const m34Closing = (ctx: LumenCtx) => {
+  const updates = workerUpdates(ctx);
+  const viaUpdate = updates.some((u) => u.restart === 'no');
+  const stopped = ctx.events.some(
+    (e, i) =>
+      e.type === 'command.executed' &&
+      e.exitCode === 0 &&
+      (namesWorker(ctx, e.argv, ['stop', 'kill'], i) || composeOnWorker(e.argv, ['stop'])),
+  );
+  const tail =
+    'Compose lo arma con todo lo que dice el `compose.yaml`, y lo que no está en el archivo se pierde en la próxima recreación; por eso el límite lo cambié ahí y no con `docker update`.';
+  const first = viaUpdate
+    ? `Joya 👌 El \`update\` de recién se fue con el contenedor viejo: el nuevo volvió a \`unless-stopped\`. ${tail}`
+    : stopped
+      ? 'Joya 👌 Y fijate que el `stop` de antes no hizo falta deshacerlo: Compose armó un contenedor nuevo con todo lo que dice el `compose.yaml`, la memoria y la política `unless-stopped`.'
+      : `Joya 👌 Y fijate: el contenedor nuevo volvió a \`unless-stopped\`. ${tail}`;
+  return [
+    lucia(first),
+    lucia(
+      'Y el ticket queda abierto: con 512 compramos tiempo, pero si un día son el doble de facturas, volvemos a estar acá.',
+    ),
+  ];
+};
+
+/** M3.4's closing, then M3.5 on the next command or 10 s (D238). */
+const closeM34 = closingThenWait(
+  'm34',
+  (ctx) => workerApplied(ctx) && answered(FITS)(ctx) && answered(MAILS)(ctx),
+  m34Closing,
+  NEXT_OR,
+);
 
 const m34: LumenMission = {
   id: 'M3.4',
@@ -771,25 +880,81 @@ const m34: LumenMission = {
     ),
   ],
   goal: 'Lucía ya subió la memoria en el `compose.yaml`. Aplicalo al worker y fijate que los mails salgan.',
-  complete: workerApplied,
+  complete: closeM34.complete,
   questions: [
     {
-      id: 'm34-mails',
-      // The task and the question are one message (Uri, 2026-12-12).
+      // D240: asked first, 2 s after the recreation, while the new worker loads the batch.
+      id: FITS,
       ask: [
         lucia(
-          'Los mails esperan en una cola de Redis, `queue:emails`. Cuando el worker ande, tiene que empezar a mandarlos. ¿Están saliendo?',
+          'Arrancó, y ya está con las facturas. ¿Le alcanza con 512, o va a volver a morir? Medilo ahora, mientras las procesa.',
+        ),
+      ],
+      askWhen: (ctx) => ctx.fired.includes(APPLIED_2S),
+      gate: (ctx) => batchPeak(ctx) !== undefined || fallbackProof(ctx),
+      disabledText:
+        'Vas a poder responder cuando lo hayas medido con las facturas, o sepas que las terminó sin morir.',
+      options: (ctx) => {
+        const peak = batchPeak(ctx) !== undefined;
+        return [
+          {
+            id: 'fits',
+            text: peak
+              ? `Le alcanza: con las facturas usa unos ${peakText(ctx)} de 512`
+              : 'Le alcanza: terminó las facturas sin morir',
+            correct: true,
+            reply: (c: LumenCtx) => [
+              batchPeak(c) !== undefined
+                ? lucia(
+                    `Eso. Unos ${peakText(c)} de 512: entra, con un margen finito… hasta que un día sean 7000 facturas 😅 Por eso el ticket.`,
+                  )
+                : lucia(
+                    'Eso: entró. Con cuánto margen, no sabemos: el pico era con las facturas, y ese no lo medimos. Por eso el ticket.',
+                  ),
+            ],
+          },
+          {
+            id: 'dies',
+            text: 'Va a volver a morir: está pegado al límite',
+            reply: [
+              lucia('Mirá la columna MEM % del worker: ¿cuánto dice? Morir es llegar al 100 %.'),
+            ],
+          },
+          {
+            id: 'host-limit',
+            text: 'No sabemos: el límite dice `7.765GiB`',
+            reply: [
+              lucia(
+                'Ese es el total del server: es lo que muestra LIMIT en los que no tienen límite, como la base. Mirá la fila del worker.',
+              ),
+            ],
+          },
+          {
+            // D244: the at-rest reading, offered only with a batch snapshot.
+            id: 'at-rest',
+            text: 'Le alcanza de sobra: usa unos 64',
+            when: (c: LumenCtx) => batchPeak(c) !== undefined,
+            reply: [lucia('Eso es en reposo. ¿Y mientras procesa las facturas?')],
+          },
+        ];
+      },
+    },
+    {
+      // Sent right after question 2's reply (D240; it was line 3, before the recreation).
+      id: MAILS,
+      ask: [
+        lucia(
+          'Los mails esperan en una cola de Redis, `queue:emails`. Cuando termine las facturas, tiene que empezar a mandarlos. ¿Están saliendo?',
         ),
       ],
       gate: (ctx) =>
         workerApplied(ctx) &&
         (sawEmailsSent(ctx, recreation(ctx)) || ctx.fired.includes(`M3.4:${QUEUE_DOWN}`)),
-      disabledText:
-        'Vas a poder responder cuando hayas aplicado el cambio y visto que los mails salen.',
+      disabledText: 'Vas a poder responder cuando hayas visto que los mails salen.',
       options: [
         {
           id: 'sending',
-          text: 'Sí: el worker los está mandando y la cola baja',
+          text: 'Sí: el worker los está mandando',
           correct: true,
           reply: [
             lucia('¡Bien! 🎉 Le aviso a Caro.'),
@@ -808,70 +973,20 @@ const m34: LumenMission = {
         {
           id: 'not-restarting',
           text: 'Sí: ya no dice `Restarting`',
-          reply: [
-            lucia(
-              'Que no se reinicie no quiere decir que mande. Los mails esperan en `queue:emails`: ¿baja?',
-            ),
-          ],
+          reply: [lucia('Que no se reinicie no quiere decir que mande. ¿Qué dicen sus logs?')],
         },
         {
           id: 'invoices',
           text: 'Todavía no: sigue con las facturas',
-          reply: [lucia('Ya las terminó: mirá la cola de nuevo.')],
-        },
-      ],
-    },
-    {
-      id: 'm34-fits',
-      ask: [
-        lucia(
-          '¿Le alcanza con 512, o va a volver a morir? `docker stats --no-stream` te saca una foto de cuánto usa cada contenedor.',
-        ),
-      ],
-      gate: (ctx) => workerStats(ctx) !== undefined,
-      disabledText: 'Vas a poder responder cuando lo hayas medido.',
-      options: [
-        {
-          id: 'fits',
-          text: 'Le alcanza: usa menos que el límite',
-          // Computed from the last snapshot: under 100 % of its limit, it fits.
-          correct: (ctx) => (workerStats(ctx)?.percent ?? 0) < 100,
-          // script gap: "during the batch" vs "after it" is read from the snapshot's memory
-          // (the batch holds ~402 MiB; idle is ~64 MiB): above 100 MiB counts as the peak.
-          reply: (ctx) => [
-            (workerStats(ctx)?.memory ?? 0) > 100 * MIB
-              ? lucia(
-                  'Eso. Agarraste el pico: unos 400 de 512. Entra, con un margen finito… hasta que un día sean 7000 facturas 😅 Por eso el ticket.',
-                )
-              : lucia(
-                  'Eso. Ahora está en unos 64, pero con el batch llegó a unos 400 de 512: entra, con un margen finito. Por eso el ticket.',
-                ),
-          ],
-        },
-        {
-          id: 'dies',
-          text: 'Va a volver a morir: está pegado al límite',
-          correct: (ctx) => (workerStats(ctx)?.percent ?? 0) >= 100,
-          reply: [
-            lucia('Mirá la columna MEM % del worker: ¿cuánto dice? Morir es llegar al 100 %.'),
-          ],
-        },
-        {
-          id: 'host-limit',
-          text: 'No sabemos: el límite dice `7.765GiB`',
-          reply: [
-            lucia(
-              'Ese es el total del server: es lo que muestra LIMIT en los que no tienen límite, como la base. Mirá la fila del worker.',
-            ),
-          ],
+          reply: [lucia('Ya las terminó: fijate qué dicen sus logs ahora.')],
         },
       ],
     },
   ],
   hints: [
     'Lucía cambió el `compose.yaml`, pero el contenedor ya existía. Es el mismo caso que la key de pagos: ¿qué hace falta para que un contenedor tome un cambio de configuración?',
-    'En `/srv/lumen`, `docker compose up -d worker` (Compose habla en servicios). Después, `docker logs lumen-worker`: ¿terminó las facturas y manda mails? Y la memoria: `docker stats --no-stream`.',
-    '`docker compose up -d worker` ve que la configuración de `worker` cambió (`mem_limit`) y lo recrea: contenedor nuevo, con 512 MB, `RestartCount` en 0 y la política del archivo, `unless-stopped`. El worker termina las facturas en menos de un minuto y sus logs empiezan a decir `Sent … order confirmation emails` (si querés ver la cola: `docker exec lumen-redis redis-cli llen queue:emails` devuelve cada vez menos). En `docker stats --no-stream` el worker entra con margen, pero el pico es lo que importa: con el batch llega a unos 400 de 512. Respuestas: «Sí: el worker los está mandando y la cola baja» y «Le alcanza: usa menos que el límite».',
+    'En `/srv/lumen`, `docker compose up -d worker` (Compose habla en servicios). Apenas arranca, mientras procesa las facturas, `docker stats --no-stream`: la fila del worker. Después, `docker logs lumen-worker`: ¿manda mails?',
+    '`docker compose up -d worker` ve que la configuración de `worker` cambió (`mem_limit`) y lo recrea: contenedor nuevo, con 512 MB, `RestartCount` en 0 y la política del archivo, `unless-stopped`. Durante las facturas (unos 40 segundos), `docker stats --no-stream` lo muestra en unos 400 de 512: entra, con poco margen. Después sus logs dicen `Sent … order confirmation emails` (y `docker exec lumen-redis redis-cli llen queue:emails` devuelve cada vez menos). Respuestas: «Le alcanza: con las facturas usa unos 400 de 512» (o, si no lo mediste a tiempo, «terminó las facturas sin morir») y «Sí: el worker los está mandando».',
   ],
   reactions: [
     {
@@ -914,30 +1029,36 @@ const m34: LumenMission = {
         ),
       ],
     },
+    // Question 2 is asked 2 s after the worker is applied (D240).
+    { id: APPLIED_2S, holds: workerApplied, for: 2_000, say: [] },
+    {
+      // Marker: a snapshot of the worker after the batch (the fallback's first half).
+      id: STATS_AFTER_BATCH,
+      once: 'mission',
+      when: (e, ctx) => batchDone(ctx) && statsNow(e).some((r) => r.name === WORKER),
+      say: [],
+    },
+    {
+      // Marker: its `RestartCount`, read as 0 after the batch (proof it finished alive).
+      id: RESTARTS_AFTER_BATCH,
+      once: 'mission',
+      when: (e, ctx) =>
+        e.type === 'terminal.output' && batchDone(ctx) && showedRestartCount(ctx, current(ctx), 0),
+      say: [],
+    },
+    {
+      // The batch ended unmeasured (a wait said, D239).
+      id: 'm34-batch-unmeasured',
+      holds: (ctx) => batchDone(ctx) && batchPeak(ctx) === undefined && !answered(FITS)(ctx),
+      say: [
+        lucia(
+          'Ya terminó las facturas. El pico te lo perdiste: fijate al menos si pasó el batch sin morir.',
+        ),
+      ],
+    },
+    ...closeM34.reactions,
   ],
-  closing: (ctx) => {
-    const updates = workerUpdates(ctx);
-    const viaUpdate = updates.some((u) => u.restart === 'no');
-    const stopped = ctx.events.some(
-      (e, i) =>
-        e.type === 'command.executed' &&
-        e.exitCode === 0 &&
-        (namesWorker(ctx, e.argv, ['stop', 'kill'], i) || composeOnWorker(e.argv, ['stop'])),
-    );
-    const tail =
-      'Compose lo arma con todo lo que dice el `compose.yaml`, y lo que no está en el archivo se pierde en la próxima recreación; por eso el límite lo cambié ahí y no con `docker update`.';
-    const first = viaUpdate
-      ? `Joya 👌 El \`update\` de recién se fue con el contenedor viejo: el nuevo volvió a \`unless-stopped\`. ${tail}`
-      : stopped
-        ? 'Joya 👌 Y fijate que el `stop` de antes no hizo falta deshacerlo: Compose armó un contenedor nuevo con todo lo que dice el `compose.yaml`, la memoria y la política `unless-stopped`.'
-        : `Joya 👌 Y fijate: el contenedor nuevo volvió a \`unless-stopped\`. ${tail}`;
-    return [
-      lucia(first),
-      lucia(
-        'Y el ticket queda abierto: con 512 compramos tiempo, pero si un día son el doble de facturas, volvemos a estar acá.',
-      ),
-    ];
-  },
+  closing: [],
   manual: ['docker-stats', 'patch-vs-root-cause'],
 };
 
@@ -970,24 +1091,47 @@ const visited = (e: LumenEvent, hosts: string[]): boolean => {
   return host !== undefined && hosts.includes(host);
 };
 
+const M35_LINE2 = 'm35-line-2';
+const M35_LINE3 = 'm35-line-3';
+
+/** M3.5's lines 2 and 3, each after the reading time of the one before (D238). */
+const m35Lines: LumenReaction[] = [
+  {
+    id: M35_LINE2,
+    holds: () => true,
+    for: READING,
+    say: [
+      lucia(
+        'Arranquemos por lo básico: levantá un nginx a mano con `docker run`, llamalo `status`, publicalo en el 80, que es por donde entran los clientes, y miralo desde el navegador.',
+      ),
+    ],
+  },
+  {
+    id: M35_LINE3,
+    holds: (ctx) => fired(ctx, M35_LINE2),
+    for: READING,
+    say: [
+      lucia(
+        'En el navegador, el server es `http://prod-01.lumen.example`: el nombre completo de `prod-01`, el que figura como `HostName` en tu `~/.ssh/config`. `lumen.example` a secas es la tienda, no el server.',
+      ),
+    ],
+  },
+];
+
 const m35: LumenMission = {
   id: 'M3.5',
   title: 'Página de mantenimiento',
   type: 'intervene',
+  // Line 1 only: lines 2 and 3 follow with the reading time (D238; with M3.4's closing and
+  // Caro's thanks they were a burst of six).
   trigger: [
     lucia(
       'Otra cosa, por lo de anoche: Caro me preguntó qué ven los clientes si un día se cae la tienda entera. Hoy, un error pelado. Quiero un plan B: una página de mantenimiento.',
     ),
-    lucia(
-      'Arranquemos por lo básico: levantá un nginx a mano con `docker run`, llamalo `status`, publicalo en el 80, que es por donde entran los clientes, y miralo desde el navegador.',
-    ),
-    lucia(
-      'En el navegador, el server es `http://prod-01.lumen.example`: el nombre completo de `prod-01`, el que figura como `HostName` en tu `~/.ssh/config`. `lumen.example` a secas es la tienda, no el server.',
-    ),
   ],
   goal: 'Levantá un nginx de prueba con `docker run`, miralo desde el navegador y después borralo.',
   // (1) the page, and (3) the cleanup: no container from `docker run` of this act is left.
-  complete: (ctx) => sawNginxPage(ctx) && leftovers(ctx).length === 0,
+  complete: (ctx) => fired(ctx, M35_LINE3) && sawNginxPage(ctx) && leftovers(ctx).length === 0,
   questions: [
     {
       // Branch A: sent as a reaction to the first port-80 bind failure of the mission.
@@ -1073,6 +1217,7 @@ const m35: LumenMission = {
     'El 80 del server ya lo tiene `lumen-web` (`0.0.0.0:80->80/tcp` en `docker ps`): por eso `-p 80:80` falla con `port is already allocated`. Aun así, el contenedor quedó creado (`Created`) con el nombre `status`: borralo con `docker rm status` y corré `docker run -d --name status -p 8080:80 nginx`. En el navegador, `http://prod-01.lumen.example:8080` muestra «Welcome to nginx!» (y `docker logs status` muestra el pedido con un `200 896`). Al final, `docker rm -f status`.',
   ],
   reactions: [
+    ...m35Lines,
     {
       // The cleanup step: the branch's question answered and the page seen, something left over.
       id: CLEANUP,
@@ -1331,7 +1476,11 @@ const challenge: LumenMission = {
           {
             id: MIGRATIONS,
             text: `Sí: \`${MIGRATIONS}\``,
-            reply: [lucia('Ese es un job: terminó con 0.')],
+            reply: [
+              lucia(
+                'Ese es un job: terminó con 0, y no vuelve a arrancar. `Exited (0)` es que terminó bien.',
+              ),
+            ],
           },
         ];
       },
@@ -1382,16 +1531,23 @@ const challenge: LumenMission = {
               ? [NOTED, lucia('¿Y ese 8080? Regla 4 😉')]
               : [lucia('¿Seguro? El de la prueba ya no está: mirá la columna PORTS.')],
         },
+        // D244: declared ports read as published (the PORTS column shows both kinds).
         {
-          id: 'two-80',
-          text: 'El 80 de `lumen-web` y el 80 de `status`',
-          reply: [lucia('El 80 del server es uno solo: no lo pueden tener dos.')],
+          id: 'web-and-api',
+          text: 'El 80 de `lumen-web` y el 3000 de `lumen-api`',
+          reply: [
+            lucia(
+              'El 3000 de la API está declarado, pero no publicado: no tiene flechita. Mirá bien la columna PORTS.',
+            ),
+          ],
         },
         {
-          id: 'none',
-          text: 'Ninguno',
+          id: 'db-and-redis',
+          text: 'El 80, el 3306 de la base y el 6379 de redis',
           reply: [
-            lucia('Si no hubiera ninguno, la tienda no tendría puerta 😉 Mirá la columna PORTS.'),
+            lucia(
+              'Esos los declara la imagen, pero nadie los conecta al server: sin `0.0.0.0:…->`, no están publicados.',
+            ),
           ],
         },
       ],
@@ -1497,16 +1653,26 @@ export const act3: Act<DockerWorld, LumenEvent> = {
   // What the catalog shows before jumping here (script, "Act previews").
   preview: {
     summary:
-      'Los mails no salen y el worker se reinicia en loop. Averiguás quién lo mata, lo frenás y separás el parche de la causa de fondo.',
+      'Los mails no salen y el worker se reinicia una y otra vez. Averiguás qué le pasa, cortás el loop y lo dejás andando.',
     topics: [
       'Loops de reinicio',
-      'Exit 137: el contenedor que mata la memoria',
-      'Límites de memoria',
+      'Códigos de salida',
+      'Medir cuánto usa un contenedor',
       'Parche o causa de fondo',
     ],
     commands: ['docker inspect -f', 'docker stats', 'docker update', 'docker run', 'mem_limit'],
   },
   intro: 'Al día siguiente',
+  // Only when the act is entered from the catalog (D246; script, "Entering an act directly").
+  recap: [
+    lucia(
+      '¡Hola! Soy Lucía, tech lead de Plataforma en Lumen. Es tu tercer día: prod-01 corre la tienda con Compose, desde `/srv/lumen`.',
+    ),
+    lucia(
+      'Ayer arreglaste el checkout: faltaba una key en el `.env`, y la API la tomó recién cuando la recreaste.',
+    ),
+    lucia('Caro es de Soporte: es la primera que se entera cuando a los clientes les pasa algo.'),
+  ],
   assumes:
     'Este acto asume que ya sabés usar `docker ps`, `logs`, `exec` e `inspect` (con `-f`), qué es una política de reinicio, y que un cambio de configuración se aplica recreando con `docker compose up -d` desde `/srv/lumen`.',
   // Every Prologue, Act 1 and Act 2 entry is available from the start of Act 3.

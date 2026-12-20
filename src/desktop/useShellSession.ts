@@ -2,8 +2,10 @@ import { useCallback, useEffect, useRef } from 'react';
 import { cancelQuestion, createMachine, pendingQuestion } from '../simulators/docker';
 import { createFS, createShell, writeFile, type NodeMeta } from '../simulators/shell';
 import {
+  closeEditor,
   complete as completeLine,
   createWorkstation,
+  editing,
   endOfInput,
   historyScope as workstationHistoryScope,
   interrupt as interruptWorkstation,
@@ -11,6 +13,7 @@ import {
   poll,
   prompt as workstationPrompt,
   run as runWorkstation,
+  saveEditor,
   activeMachine,
   withMachine,
   type RemoteHost,
@@ -227,7 +230,9 @@ export function useShellSession({
         );
       }
       const timed = toTimed(result.output);
+      const edit = editing(result.workstation);
       return {
+        ...(edit ? { edit } : {}),
         output: chunksToText(result.output),
         ...(timed ? { timed } : {}),
         ...(result.clear ? { clear: true } : {}),
@@ -252,7 +257,9 @@ export function useShellSession({
         }
         return { output: stopped };
       }
-      const ws = current();
+      const open = current();
+      // An editor left open (it always closes first) does not reopen on the next line.
+      const ws = editing(open) ? closeEditor(open) : open;
       // `ls` lays out its columns by the real terminal width, like in bash.
       const withColumns = (env: Record<string, string>) => ({ ...env, COLUMNS: String(columns) });
       const sized: Workstation = {
@@ -291,5 +298,28 @@ export function useShellSession({
   /** Whose history the arrow keys go through (the notebook, a server, a container's shell). */
   const historyScope = useCallback(() => workstationHistoryScope(current()), [current]);
 
-  return { prompt, run, busy, interrupt, pollOutput, complete, eof, historyScope };
+  /** The editor's Save: the file is written (or nano's error comes back). */
+  const saveEdit = useCallback(
+    (content: string): string | undefined => {
+      const result = saveEditor(current(), content);
+      store(result.workstation);
+      if (result.events.length > 0) listeners.current.onEvents?.(result.events);
+      return result.error;
+    },
+    [current, store],
+  );
+  const closeEdit = useCallback(() => store(closeEditor(current())), [current, store]);
+
+  return {
+    prompt,
+    run,
+    busy,
+    interrupt,
+    pollOutput,
+    complete,
+    eof,
+    historyScope,
+    saveEdit,
+    closeEdit,
+  };
 }

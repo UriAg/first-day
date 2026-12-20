@@ -389,6 +389,80 @@
 .console .xterm-viewport {
   background-color: #0f1419 !important;
 }
+.console-wrap {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* The terminal's editor (`nano`), over the terminal. */
+.nano {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  background: #0f1419;
+  color: #d6dde6;
+  font:
+    14px / 1.35 'Cascadia Mono',
+    'JetBrains Mono',
+    Menlo,
+    Consolas,
+    'DejaVu Sans Mono',
+    monospace;
+}
+.nano__title {
+  display: flex;
+  justify-content: space-between;
+  padding: 2px 10px;
+  background: #d6dde6;
+  color: #0f1419;
+}
+.nano__text {
+  flex: 1;
+  min-height: 0;
+  padding: 6px 10px;
+  border: 0;
+  outline: 0;
+  resize: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  white-space: pre;
+  tab-size: 4;
+}
+.nano__status {
+  min-height: 1.35em;
+  text-align: center;
+  color: #0f1419;
+  background: transparent;
+}
+.nano__status:not(:empty) {
+  background: #d6dde6;
+  margin: 0 auto;
+  padding: 0 8px;
+}
+.nano__keys {
+  display: flex;
+  gap: 18px;
+  padding: 4px 10px 6px;
+}
+.nano__keys button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.nano__keys kbd {
+  padding: 0 2px;
+  background: #d6dde6;
+  color: #0f1419;
+  font: inherit;
+}
 
 /* ---------- Chat ---------- */
 
@@ -1321,7 +1395,7 @@
 }
 .chat__answers {
   flex: none;
-  max-height: 45%;
+  max-height: 55%;
   overflow-y: auto;
   display: flex;
   flex-wrap: wrap;

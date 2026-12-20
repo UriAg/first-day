@@ -40,11 +40,13 @@ import {
   current,
   headOf,
   insideAt,
+  isApiRun,
   isBuiltFrom,
   isV1,
   latestOnV1,
   lineEvents,
   lookedInsideOf,
+  looksInside,
   movesLatest,
   normalizeRef,
   ranHistory,
@@ -57,7 +59,7 @@ import {
 import { dockerCall, dockerCalls, rawWords, type ComposeCall } from './lines';
 import { PROJECT_DIR } from './look';
 import { printed } from './resources';
-import { dockerOnNotebook } from './shared';
+import { closingThenWait, dockerOnNotebook } from './shared';
 
 type LumenMission = Mission<DockerWorld, LumenEvent>;
 type LumenReaction = Reaction<DockerWorld, LumenEvent>;
@@ -520,6 +522,21 @@ const builtWithoutCache = (ctx: LumenCtx) =>
 export const NO_CACHE_LINE =
   'Y como usaste `--no-cache`, corrió todo de cero: por eso tardó más. Sin eso, casi todos los pasos salen `CACHED`, reusados de builds anteriores.';
 
+/** A mission after another one's closing opens on the next command or 10 s after it (D238). */
+const NEXT_OR = 10_000;
+
+/** M4.1's closing, then Nico (M4.2) on the next command or 10 s (D238; it was 3 s). */
+const closeM41 = closingThenWait(
+  'm41',
+  answered('m41-why-commit'),
+  () => [
+    lucia(
+      'Perfecto. Ya se la pasé a staging (con `docker save` y por `ssh`, que registry no tenemos), así Nico prueba los cupones a la tarde.',
+    ),
+  ],
+  NEXT_OR,
+);
+
 const m41: LumenMission = {
   id: M41,
   title: 'La v2, con nombre y apellido',
@@ -602,12 +619,9 @@ const m41: LumenMission = {
     '`cd /srv/build/lumen/api` y `git log --oneline -1`: el primer código es el commit. Después, `docker build -t lumen-api:` seguido del commit, un espacio y un punto (el punto es la carpeta actual: lo que el build puede usar).',
     'El commit es `b81e4d7`. `docker build -t lumen-api:b81e4d7 .` desde `/srv/build/lumen/api` sigue el Dockerfile paso por paso; los que no cambiaron desde la última build dicen `CACHED`. `docker images lumen-api` muestra la nueva al lado de `4f2a91c`. Respuesta: «Porque el commit no cambia; `latest`, sí».',
   ],
-  reactions: [anotherTag, fullShaTag],
-  closing: [
-    lucia(
-      'Perfecto. Ya se la pasé a staging (con `docker save` y por `ssh`, que registry no tenemos), así Nico prueba los cupones a la tarde.',
-    ),
-  ],
+  complete: closeM41.complete,
+  reactions: [anotherTag, fullShaTag, ...closeM41.reactions],
+  closing: [],
   manual: ['docker-build', 'tags-sha-vs-latest'],
   mapReveal: ['staging'],
 };
@@ -615,23 +629,41 @@ const m41: LumenMission = {
 // --- M4.2 ------------------------------------------------------------------------------------------
 
 const ENV_INSIDE = 'env-inside';
+const ENV_QUESTION = 'm42-env';
 
-/** State step: the `.env` seen inside an image built from `b81e4d7`. */
+/** Lucía's lines once the `.env` is named, and Nico's, who read them in «Devs». */
+const ENV_NAMED = [
+  lucia(
+    'Eso. Ese `.env` lo dejé yo en agosto, cuando probé la API a mano desde esa carpeta 🤦‍♀️ Tiene la contraseña de la base de producción.',
+  ),
+  lucia(
+    'Git lo ignora, así que nadie lo vio nunca. Pero `COPY . .` no le pregunta a git: copia lo que hay en la carpeta.',
+  ),
+  nico(
+    '😬 Perdón, ni sabía que estaba ahí. Fácil: agrego `RUN rm .env` al final del Dockerfile y listo, ¿no?',
+  ),
+];
+
+/** A listing of an image built from `b81e4d7` showed `/app/.env` (not only a `cat` of it). */
+const listedEnvInside = (ctx: LumenCtx): boolean =>
+  looksInside(ctx).some(
+    (l) =>
+      l.env && l.listed && isApiRun(l) && (l.image === undefined || isBuiltFrom(l.image, A_SHA)),
+  );
+
+/**
+ * The `.env` inside, named by the user (D237): «¿Ves algo…?» once a listing showed it. If a `cat`
+ * printed it before any listing named it, the question is skipped and this sends its correct
+ * reply as is (the user already went to the file).
+ */
 const envInside: LumenReaction = {
   id: ENV_INSIDE,
-  holds: (ctx) => sawEnvInside(ctx),
-  say: [
-    lucia(
-      'Ahí está: un `.env`. Ese lo dejé yo en agosto, cuando probé la API a mano desde esa carpeta 🤦‍♀️ Tiene la contraseña de la base de producción.',
-    ),
-    lucia(
-      'Git lo ignora, así que nadie lo vio nunca. Pero `COPY . .` no le pregunta a git: copia lo que hay en la carpeta.',
-    ),
-    nico(
-      '😬 Perdón, ni sabía que estaba ahí. Fácil: agrego `RUN rm .env` al final del Dockerfile y listo, ¿no?',
-    ),
-  ],
+  holds: (ctx) => sawEnvInside(ctx) && !listedEnvInside(ctx) && !answered(ENV_QUESTION)(ctx),
+  say: ENV_NAMED,
 };
+
+/** The `.env` is known to be inside: named in the question, or printed by a `cat`. */
+const envKnown = (ctx: LumenCtx): boolean => answered(ENV_QUESTION)(ctx) || fired(ctx, ENV_INSIDE);
 
 /** A look inside the v1's `/app` in this mission. Once. */
 const comparedWithV1: LumenReaction = {
@@ -642,7 +674,7 @@ const comparedWithV1: LumenReaction = {
     return inside !== null && inside.listed && isV1(inside.image);
   },
   say: (ctx) => [
-    fired(ctx, ENV_INSIDE)
+    envKnown(ctx)
       ? lucia('Eso: la v1 no lo tiene, porque copiaba solo lo que nombraba.')
       : lucia('La v1 copiaba solo `src` y `tsconfig.json`. Mirá ahora la `b81e4d7`.'),
   ],
@@ -696,6 +728,22 @@ const untaggedLeft: LumenReaction = {
   say: [lucia('Queda otra de esa misma build, sin nombre: `docker images -a` la muestra.')],
 };
 
+/** M4.2's closing, then the challenge (Nico's push) on the next command or 10 s (D238). */
+const closeM42 = closingThenWait(
+  'm42',
+  (ctx) =>
+    sawEnvInside(ctx) &&
+    builtFrom(ctx.world, A_SHA).length === 0 &&
+    answered('m42-rm')(ctx) &&
+    answered('m42-rotate')(ctx),
+  () => [
+    lucia(
+      'Listo. Dos cosas para la wiki: el `.gitignore` no cuida las imágenes, y lo que entra en una capa no sale más.',
+    ),
+  ],
+  NEXT_OR,
+);
+
 const m42: LumenMission = {
   id: M42,
   title: '¿Qué se metió?',
@@ -705,13 +753,47 @@ const m42: LumenMission = {
     nico(
       'Un detalle: en esta versión simplifiqué el Dockerfile. Antes listaba carpeta por carpeta; ahora es `COPY . .` y listo 😎',
     ),
+    // One message since v0.17 (D237): the doubt, not the answer.
     lucia(
-      'Mmm… `COPY . .` copia todo lo que haya en esa carpeta del server. Y cuando digo todo, es todo.',
+      'Mmm… ¿y qué copia `COPY . .`, exactamente? Fijate qué terminó adentro de la imagen, que ya está en staging 😬',
     ),
-    lucia('Fijate qué terminó adentro de la imagen. Y apurate, que ya está en staging 😬'),
   ],
   goal: 'Fijate qué terminó adentro de la imagen de la v2 y qué capa lo metió.',
   questions: [
+    {
+      id: ENV_QUESTION,
+      ask: [lucia('¿Ves algo en esa lista que no tendría que estar en una imagen?')],
+      // Sent with its options once a listing showed `/app/.env` (D237).
+      askWhen: listedEnvInside,
+      gate: listedEnvInside,
+      skip: (ctx) => fired(ctx, ENV_INSIDE),
+      options: [
+        { id: 'env', text: '`.env`', correct: true, reply: ENV_NAMED },
+        {
+          id: 'env-example',
+          text: '`.env.example`',
+          reply: [lucia('Ese es el ejemplo del repo, sin valores de verdad. ¿Hay otro parecido?')],
+        },
+        {
+          id: 'node-modules',
+          text: '`node_modules`',
+          reply: [
+            lucia(
+              'Son las librerías: la app las necesita para correr. Buscá algo que no sea de la app.',
+            ),
+          ],
+        },
+        {
+          id: 'test',
+          text: '`test`',
+          reply: [
+            lucia(
+              'Los tests no hacen falta en producción, es cierto, pero no tienen nada secreto. ¿Hay algo que sí?',
+            ),
+          ],
+        },
+      ],
+    },
     {
       id: 'm42-rm',
       ask: [
@@ -719,10 +801,10 @@ const m42: LumenMission = {
           'Nico propone agregar `RUN rm .env` al final del Dockerfile. ¿Con eso la imagen queda sin el `.env`?',
         ),
       ],
-      // Asked after the state step (the `.env` seen inside); offered once the layers were looked at.
-      askWhen: (ctx) => fired(ctx, ENV_INSIDE),
+      // Asked after the state step (the `.env` named); offered once the layers were looked at.
+      askWhen: envKnown,
       gate: (ctx) =>
-        fired(ctx, ENV_INSIDE) && ranHistory(ctx, (i) => isBuiltFrom(i, A_SHA), missionStart(ctx)),
+        envKnown(ctx) && ranHistory(ctx, (i) => isBuiltFrom(i, A_SHA), missionStart(ctx)),
       disabledText: 'Vas a poder responder cuando hayas mirado las capas de la imagen.',
       options: [
         {
@@ -810,7 +892,7 @@ const m42: LumenMission = {
       ],
     },
   ],
-  complete: (ctx) => sawEnvInside(ctx) && builtFrom(ctx.world, A_SHA).length === 0,
+  complete: closeM42.complete,
   hints: [
     '`COPY . .` copia la carpeta entera que le diste al build. Mirá qué hay en esa carpeta, y después mirá adentro de la imagen: no es lo mismo que lo que ve git.',
     (ctx) =>
@@ -819,12 +901,15 @@ const m42: LumenMission = {
         : '`ls -la` en `/srv/build/lumen/api`. `docker history lumen-api:b81e4d7` te muestra las capas y qué instrucción hizo cada una (no los archivos). Para ver los archivos: `docker run --rm lumen-api:b81e4d7 ls -la /app` (crea un contenedor, corre `ls` y lo borra).',
     'En la carpeta hay un `.env` que git ignora (está en `.gitignore`), pero `docker build` no lee el `.gitignore`: `COPY . .` lo metió en la imagen. `docker run --rm lumen-api:b81e4d7 ls -la /app` lo muestra. Un `RUN rm .env` después no sirve: la capa del `COPY` sigue en la imagen (`docker history`). Como la imagen ya salió a staging, hay que rotar lo que tenía. Al final, `docker rmi lumen-api:b81e4d7`. Respuestas: «No: sigue en la capa del `COPY . .`» y «No: hay que rotar lo que tenía el `.env`».',
   ],
-  reactions: [envInside, comparedWithV1, removedTooEarly, execInsteadOfRun, untaggedLeft],
-  closing: [
-    lucia(
-      'Listo. Dos cosas para la wiki: el `.gitignore` no cuida las imágenes, y lo que entra en una capa no sale más.',
-    ),
+  reactions: [
+    envInside,
+    comparedWithV1,
+    removedTooEarly,
+    execInsteadOfRun,
+    untaggedLeft,
+    ...closeM42.reactions,
   ],
+  closing: [],
   manual: ['image-layers', 'leaked-secrets'],
   mapReveal: ['staging-gone'],
 };
@@ -1000,18 +1085,28 @@ export const act4: Act<DockerWorld, LumenEvent> = {
   // What the catalog shows before jumping here (script, "Act previews").
   preview: {
     summary:
-      'Sale la v2 de la API. Construís su imagen con el commit en el tag, la abrís capa por capa y encontrás algo que nunca tuvo que estar adentro.',
+      'Sale la v2 de la API. Construís su imagen con el commit en el tag, la abrís capa por capa y revisás qué quedó adentro antes de que llegue a producción.',
     topics: [
       'Construir una imagen',
       'Tags con el commit, y por qué latest no es una versión',
       'Capas',
-      'Secretos filtrados y .dockerignore',
+      'Qué entra en una imagen',
     ],
     commands: ['git pull', 'docker build -t', 'docker history', 'docker run --rm'],
   },
   intro: 'Al día siguiente',
   premise:
     'Jueves. Hoy sale la v2 de la API: cupones de descuento. A la mañana, la imagen: construirla con su nombre y apellido y revisar qué tiene adentro. El deploy es a la tarde.',
+  // Only when the act is entered from the catalog (D246; script, "Entering an act directly").
+  recap: [
+    lucia(
+      '¡Hola! Soy Lucía, tech lead de Plataforma. Esta semana en prod-01 arreglamos el checkout y un worker que se quedaba sin memoria.',
+    ),
+    lucia(
+      'Las imágenes las construimos acá mismo, desde el clon del repo en `/srv/build/lumen`: no tenemos registry.',
+    ),
+    lucia('Hoy conocés a Nico, del equipo de la API: el código es de ellos, el server es nuestro.'),
+  ],
   assumes:
     'Este acto asume que ya sabés moverte por `prod-01` (`ssh`, `cd`, `ls -la`, `cat`), usar `docker ps`, `docker images`, `logs`, `exec`, `inspect` (con `-f`) y `docker run`, y git lo básico (`git log`, `git pull`), y que una imagen es el molde del que sale un contenedor, con un nombre y un tag.',
   // Every Prologue, Act 1, Act 2 and Act 3 entry is available from the start of Act 4.

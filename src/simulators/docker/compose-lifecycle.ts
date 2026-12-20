@@ -9,7 +9,7 @@
  * is created from the current configuration (new ID, fresh logs). No container: it is created.
  * Then every target that is not running is started, dependencies first.
  */
-import { writtenBy } from './logs';
+import { logConfigError, unmodeledLogConfig, writtenBy } from './logs';
 import { simulatorMessage } from '../shell';
 import { help } from './help';
 import { flagBool, flagValue, parseFlags, type CommandSpec, type ParsedFlags } from './args';
@@ -690,6 +690,18 @@ function up(
   // anything; one that no registry has stops the whole command (C9-15).
   const unpullable = missingImages(out.world, order);
   if (unpullable.length) return pullFailure(out, env, unpullable);
+  // A log configuration the simulator cannot run answers honestly before anything is touched.
+  for (const s of order) {
+    const spec = containerSpec(out.world, project, s);
+    const unmodeled =
+      spec.ok && spec.spec.config.logConfig
+        ? unmodeledLogConfig(spec.spec.config.logConfig)
+        : undefined;
+    if (unmodeled !== undefined) {
+      out.err(simulatorMessage(`${unmodeled} (servicio ${s.name})`));
+      return 1;
+    }
+  }
 
   const tl = new Timeline(out.world, env.behaviors, env.shell.fs);
   const printedBefore = new Map(out.world.containers.map((c) => [c.id, c.logs.length]));
@@ -897,6 +909,28 @@ function up(
     done(container);
   };
 
+  /**
+   * The daemon refuses the container Compose asks for (an unknown log option): Compose creates
+   * the new container before it stops the old one, so the old one keeps running untouched. The
+   * service never converges, so what depends on it is not converged and nothing is started (the
+   * services already being recreated finish, and stay `Created`). TODO(reference): C9-E2, the
+   * plain and TTY lines of a refused create.
+   */
+  const refused = (s: ServiceModel, resource: string): boolean => {
+    const spec = containerSpec(tl.world, project, s);
+    const error =
+      spec.ok && spec.spec.config.logConfig
+        ? logConfigError(spec.spec.config.logConfig)
+        : undefined;
+    if (error === undefined) return false;
+    tl.after(TIMING.create, () => {
+      const text = `Error response from daemon: ${error}`;
+      event(resource, text, true, true);
+      errors.push(`${text}\n`);
+    });
+    return true;
+  };
+
   const converge = (s: ServiceModel) => {
     const old = serviceContainer(tl.world, project.name, s.name);
     // A recreation reports under the old container's name: a container adopted from another
@@ -905,6 +939,12 @@ function up(
     const resource = `Container ${old?.name ?? s.containerName}`;
     if (plans.get(s.name) === 'create' || !old) {
       event(resource, 'Creating', false);
+      if (refused(s, resource)) return;
+    } else {
+      event(resource, 'Recreate', false);
+      if (refused(s, resource)) return;
+    }
+    if (plans.get(s.name) === 'create' || !old) {
       tl.after(TIMING.create, () =>
         create(s, (c) => {
           if (c) event(resource, 'Created', true);
@@ -913,7 +953,6 @@ function up(
       );
       return;
     }
-    event(resource, 'Recreate', false);
     tl.stop(
       old.id,
       () =>

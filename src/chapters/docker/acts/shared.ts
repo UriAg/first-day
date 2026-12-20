@@ -195,16 +195,17 @@ export function nextCommandOr45s(
 
 /**
  * A mission's closing said by a reaction once the mission is done, so the next mission can wait
- * for the next command or 45 s after it (D217): the reactions (the closing, then the markers; put
+ * for the next command or `wait` ms after it (45 s by default, D217; 10 s since D238): the reactions (the closing, then the markers; put
  * them last in the mission's reactions) and the mission's `complete`.
  */
 export function closingThenWait(
   id: string,
   done: (ctx: LumenCtx) => boolean,
   say: (ctx: LumenCtx) => ChatMessage[],
+  wait = 45_000,
 ): { reactions: Reaction<DockerWorld, LumenEvent>[]; complete: (ctx: LumenCtx) => boolean } {
   const closed = `${id}-closed`;
-  const after = nextCommandOr45s(id, (ctx) => ctx.fired.includes(closed));
+  const after = nextCommandOr45s(id, (ctx) => ctx.fired.includes(closed), wait);
   return {
     reactions: [{ id: closed, holds: done, say }, ...after.reactions],
     complete: after.done,

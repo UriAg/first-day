@@ -34,7 +34,9 @@ const LEAKY = '¡No! Esa es la imagen con el `.env` adentro: esa no va a producc
 const MORNING =
   'Todavía no deployamos 🙂 A la mañana la imagen; el deploy es después del almuerzo.';
 const ENV_INSIDE =
-  'Ahí está: un `.env`. Ese lo dejé yo en agosto, cuando probé la API a mano desde esa carpeta 🤦‍♀️ Tiene la contraseña de la base de producción.';
+  'Eso. Ese `.env` lo dejé yo en agosto, cuando probé la API a mano desde esa carpeta 🤦‍♀️ Tiene la contraseña de la base de producción.';
+const SEE_SOMETHING = '¿Ves algo en esa lista que no tendría que estar en una imagen?';
+const NAME_IT: Action = { answer: ['m42-env', 'env'] };
 
 function after(play: Play, actions: Action[]): { play: Play; said: string[] } {
   const since = play.state.transcript.length;
@@ -100,7 +102,11 @@ describe('M4.1 — La v2, con nombre y apellido', () => {
       'cd ~ && docker build -t lumen-api:b81e4d7 /srv/build/lumen/api',
       'docker build --progress=plain -f /srv/build/lumen/api/Dockerfile -t lumen-api:b81e4d7 .',
     ]) {
-      const play = playAll(inClone(), [line, { answer: ['m41-why-commit', 'commit-stays'] }]);
+      const play = playAll(inClone(), [
+        line,
+        { answer: ['m41-why-commit', 'commit-stays'] },
+        { wait: 10_000 },
+      ]);
       expect(completed(play, M41), line).toBe(true);
     }
     const noCache = after(inClone(), [
@@ -122,6 +128,7 @@ describe('M4.1 — La v2, con nombre y apellido', () => {
     const back = playAll(again.play, [
       'docker tag lumen-api:4f2a91c lumen-api:latest',
       { answer: ['m41-why-commit', 'commit-stays'] },
+      'ls',
     ]);
     expect(completed(back, M41)).toBe(true);
   });
@@ -211,8 +218,43 @@ describe('M4.2 — ¿Qué se metió?', () => {
     expect(missionId(play)).toBe(CHALLENGE4);
   });
 
+  it('D237: a listing with the .env asks the user to name it, options at once', () => {
+    const { play, said } = after(reach4(M42), ['docker run --rm lumen-api:b81e4d7 ls -la /app']);
+    expect(said).toEqual([SEE_SOMETHING]);
+    expect(pending(play)?.question.id).toBe('m42-env');
+    expect(pending(play)?.open).toBe(true);
+    expect(pending(play)?.options.map((o) => o.text)).toEqual([
+      '`.env`',
+      '`.env.example`',
+      '`node_modules`',
+      '`test`',
+    ]);
+    expect(after(play, [{ answer: ['m42-env', 'env-example'] }]).said).toEqual([
+      'Ese es el ejemplo del repo, sin valores de verdad. ¿Hay otro parecido?',
+    ]);
+    expect(after(play, [{ answer: ['m42-env', 'node-modules'] }]).said).toEqual([
+      'Son las librerías: la app las necesita para correr. Buscá algo que no sea de la app.',
+    ]);
+    expect(after(play, [{ answer: ['m42-env', 'test'] }]).said).toEqual([
+      'Los tests no hacen falta en producción, es cierto, pero no tienen nada secreto. ¿Hay algo que sí?',
+    ]);
+    const named = after(play, [NAME_IT]);
+    expect(named.said.slice(0, 3)).toEqual([
+      ENV_INSIDE,
+      'Git lo ignora, así que nadie lo vio nunca. Pero `COPY . .` no le pregunta a git: copia lo que hay en la carpeta.',
+      '😬 Perdón, ni sabía que estaba ahí. Fácil: agrego `RUN rm .env` al final del Dockerfile y listo, ¿no?',
+    ]);
+  });
+
+  it('D237: a cat of the .env before any listing skips the question', () => {
+    const { play, said } = after(reach4(M42), ['docker run --rm lumen-api:b81e4d7 cat /app/.env']);
+    expect(said).toContain(ENV_INSIDE);
+    expect(said).not.toContain(SEE_SOMETHING);
+    expect(pending(play)?.question.id).toBe('m42-rm');
+  });
+
   it('question 1 waits for the state step and for history', () => {
-    const looked = playAll(reach4(M42), ['docker run --rm lumen-api:b81e4d7 ls -la /app']);
+    const looked = playAll(reach4(M42), ['docker run --rm lumen-api:b81e4d7 ls -la /app', NAME_IT]);
     expect(pending(looked)?.question.id).toBe('m42-rm');
     expect(pending(looked)?.open).toBe(false);
     const open = playAll(looked, ['docker history --no-trunc lumen-api:b81e4d7']);
@@ -221,8 +263,8 @@ describe('M4.2 — ¿Qué se metió?', () => {
 
   it('alternative looks inside: --entrypoint, an interactive shell, cat', () => {
     for (const actions of [
-      ['docker run --rm --entrypoint ls lumen-api:b81e4d7 -la /app'],
-      ['docker run --rm -it lumen-api:b81e4d7 sh', 'ls -la', 'exit'],
+      ['docker run --rm --entrypoint ls lumen-api:b81e4d7 -la /app', NAME_IT],
+      ['docker run --rm -it lumen-api:b81e4d7 sh', 'ls -la', NAME_IT, 'exit'],
       ['docker run --rm lumen-api:b81e4d7 cat /app/.env'],
     ] as Action[][]) {
       const { said } = after(reach4(M42), actions);
@@ -286,6 +328,7 @@ describe('M4.2 — ¿Qué se metió?', () => {
   it('already removed before question 2: Lucía says so', () => {
     const play = playAll(reach4(M42), [
       'docker run --rm lumen-api:b81e4d7 ls -la /app',
+      NAME_IT,
       'docker history lumen-api:b81e4d7',
       { answer: ['m42-rm', 'copy-layer'] },
       'docker rmi lumen-api:b81e4d7',
@@ -298,9 +341,9 @@ describe('M4.2 — ¿Qué se metió?', () => {
 describe("Nico's line and the challenge's message", () => {
   it('Lucía finds the .env in the team channel, and Nico answers there', () => {
     const start = reach4(M42);
-    const play = playAll(start, ['docker run --rm lumen-api:b81e4d7 ls -la /app']);
+    const play = playAll(start, ['docker run --rm lumen-api:b81e4d7 ls -la /app', NAME_IT]);
     const lines = linesSince(play, start.state.transcript.length);
-    const found = lines.findIndex((l) => l.text.startsWith('Ahí está: un `.env`.'));
+    const found = lines.findIndex((l) => l.text.startsWith('Eso. Ese `.env`'));
     expect(found).toBeGreaterThan(-1);
     const nicoLine = lines.slice(found).find((l) => l.from === LUMEN.people.nico.id);
     expect(nicoLine?.text).toMatch(/Fácil: agrego `RUN rm \.env`/);
@@ -312,6 +355,31 @@ describe("Nico's line and the challenge's message", () => {
     const asks = said.filter((t) => t.includes('qué tag anoto'));
     expect(asks).toHaveLength(1);
     expect(asks[0]).toMatch(/^Traelo, construí la imagen/);
+  });
+});
+
+describe('Act 4 pacing (D238) and M4.2’s opening (D237)', () => {
+  it('Nico arrives on the next command or 10 s after M4.1’s closing, Lucía in one message', () => {
+    const answered = playAll(reach4(M41), (EXPECTED4[M41] ?? []).slice(0, -1));
+    expect(missionId(answered)).toBe(M41);
+    const waited = after(answered, [{ wait: 9_000 }]);
+    expect(missionId(waited.play)).toBe(M41);
+    const opened = after(answered, ['docker images']);
+    expect(missionId(opened.play)).toBe(M42);
+    expect(opened.said).toEqual([
+      '¡Hola! Soy Nico, del equipo de la API 👋 ¡Gracias por buildear la v2!',
+      'Un detalle: en esta versión simplifiqué el Dockerfile. Antes listaba carpeta por carpeta; ahora es `COPY . .` y listo 😎',
+      'Mmm… ¿y qué copia `COPY . .`, exactamente? Fijate qué terminó adentro de la imagen, que ya está en staging 😬',
+    ]);
+  });
+
+  it('the challenge opens on the next command or 10 s after M4.2’s closing', () => {
+    const done = playAll(reach4(M42), (EXPECTED4[M42] ?? []).slice(0, -1));
+    expect(missionId(done)).toBe(M42);
+    expect(saidSince(done, 0)).toContain(
+      'Listo. Dos cosas para la wiki: el `.gitignore` no cuida las imágenes, y lo que entra en una capa no sale más.',
+    );
+    expect(missionId(playAll(done, [{ wait: 10_000 }]))).toBe(CHALLENGE4);
   });
 });
 

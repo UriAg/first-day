@@ -24,7 +24,7 @@ test.afterEach(({ page }) => {
 
 test('the catalog shows Docker and its acts', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: '¿Qué querés aprender hoy?' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '¿Qué querés practicar hoy?' })).toBeVisible();
   await page.getByRole('button', { name: 'Docker' }).click();
   const docker = page.getByRole('region', { name: 'Docker' });
   await expect(docker.getByRole('button', { name: 'Empezar', exact: true })).toBeVisible();
@@ -62,5 +62,8 @@ test('jumping to Act 3 opens its day with Caro writing', async ({ page }) => {
   await page.getByRole('button', { name: 'Iniciar sesión' }).click();
   const notifications = page.getByRole('list', { name: 'Notificaciones' });
   await expect(notifications).toContainText('Acto 3');
-  await expect(notifications).toContainText('Caro', { timeout: 15_000 });
+  // Lucía's recap comes first (D246); the rest of the chat waits until it is opened.
+  await expect(notifications).toContainText('Lucía', { timeout: 15_000 });
+  await page.getByRole('button', { name: /Abrir Charla/ }).click();
+  await expect(notifications).toContainText('Caro', { timeout: 30_000 });
 });

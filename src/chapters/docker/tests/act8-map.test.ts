@@ -6,6 +6,7 @@ import { revealed } from '../../../engine';
 import { dockerChapter } from '../index';
 import { lumenMap } from '../map';
 import { eventsOn } from '../map6';
+import { addLogging } from '../world/effects';
 import { playAll, reach8, startAct8, type Play } from './harness';
 
 const map = (play: Play) =>
@@ -76,7 +77,13 @@ describe('Act 8 on the Map', { timeout: 60_000 }, () => {
 
   it('M8.2: the boxes rotate once the act knows why', () => {
     let play = reach8('M8.2');
-    play = playAll(play, ['cd /srv/lumen', 'docker compose up -d', { wait: 6_000 }]);
+    // The user writes the four blocks (D247).
+    play = playAll(play, [
+      'cd /srv/lumen',
+      { edit: ['/srv/lumen/compose.yaml', addLogging] },
+      'docker compose up -d',
+      { wait: 6_000 },
+    ]);
     expect(icons(play, 'lumen-api')).not.toContain('rota · 10m × 3');
     // Revealed when M8.2 completes: on the next command after its closing (D217).
     play = playAll(play, [

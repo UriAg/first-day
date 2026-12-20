@@ -27,6 +27,7 @@ import {
 } from './fs';
 import { parse, type Pipeline, type SimpleCommand, type Word } from './tokenizer';
 import type {
+  EditRequest,
   AskInfo,
   ExternalCommand,
   FsNode,
@@ -631,14 +632,7 @@ function runCommand(fields: string[], ctx: CommandContext, io: Io): PipelineOutc
     }
   }
 
-  if (EDITORS.has(name)) {
-    io.err(
-      simulatorMessage(
-        `${name} es un editor de texto: existe en un servidor real, pero esta terminal simulada no tiene editores. Para ver qué tiene un archivo, mostrá su contenido en la terminal (help lista los comandos que podés usar)`,
-      ),
-    );
-    return done(127);
-  }
+  if (EDITORS.has(name)) return openEditor(name, args, ctx, io);
 
   if (NOT_SIMULATED.has(name)) {
     io.err(
@@ -780,4 +774,91 @@ function runPath(name: string, ctx: CommandContext, io: Io): PipelineOutcome {
   }
   io.err(simulatorMessage(`ejecutar archivos (${name}) todavía no está disponible`));
   return { state, exitCode: 126, clear: false };
+}
+
+/**
+ * `nano`/`vi`/`vim <file>`: the terminal opens its editor on the file (playtest 2026-12-19, #19).
+ * A container's shell has none (most images ship without an editor); without a terminal, nano
+ * cannot draw its screen.
+ */
+function openEditor(name: string, args: string[], ctx: CommandContext, io: Io): PipelineOutcome {
+  const { state } = ctx;
+  const done = (exitCode: number, next: ShellState = state) => ({
+    state: next,
+    exitCode,
+    clear: false,
+  });
+  if (state.name !== undefined) {
+    io.err(`${state.name}: ${name}: not found\n`);
+    return done(127);
+  }
+  if (ctx.stdin !== null || ctx.noTerminal === true) {
+    io.err(
+      simulatorMessage(
+        `${name} necesita una terminal: corrí ${name} solo, sin pipes ni redirecciones`,
+      ),
+    );
+    return done(1);
+  }
+  const files = args.filter((a) => !a.startsWith('-') && !a.startsWith('+'));
+  if (files.length !== 1) {
+    io.err(simulatorMessage(`abrí un archivo por vez: ${name} <archivo>`));
+    return done(1);
+  }
+  const file = files[0] ?? '';
+  const path = normalizePath(file, state.cwd, state.home);
+  const found = lookup(state.fs, state.cwd, file, state.user);
+  if (found.ok && found.node.kind === 'dir') {
+    io.err(simulatorMessage(`${file} es una carpeta: abrí un archivo`));
+    return done(1);
+  }
+  if (found.ok && found.node.kind === 'file') {
+    if (!canAccess(found.node, state.user, 'r')) {
+      io.err(simulatorMessage(`no tenés permiso para leer ${file}`));
+      return done(1);
+    }
+    const editing = {
+      path,
+      name: file,
+      content: found.node.content,
+      writable: canAccess(found.node, state.user, 'w') && !isReadOnlyPath(state, path),
+      existed: true,
+      user: state.user,
+    };
+    return done(0, { ...state, editing });
+  }
+  const parent = nodeAt(state.fs, parentPath(path));
+  if (!parent || parent.kind !== 'dir') {
+    io.err(simulatorMessage(`no existe la carpeta de ${file}`));
+    return done(1);
+  }
+  const editing = {
+    path,
+    name: file,
+    content: '',
+    writable: canAccess(parent, state.user, 'w') && !isReadOnlyPath(state, path),
+    existed: false,
+    user: state.user,
+  };
+  return done(0, { ...state, editing });
+}
+
+const isReadOnlyPath = (state: ShellState, path: string): boolean =>
+  (state.readOnly ?? []).some((p) => path === p || path.startsWith(`${p}/`)) ||
+  (state.managed ?? []).some((p) => path === p || path.startsWith(`${p}/`));
+
+/**
+ * Saves the editor's text over the file it opened, as the user who opened it (root with `sudo`),
+ * with the same checks a redirection makes. Clears `editing`.
+ */
+export function saveEdited(
+  state: ShellState,
+  edit: EditRequest,
+  content: string,
+): { ok: true; state: ShellState } | { ok: false; error: string } {
+  const as: ShellState = { ...state, user: edit.user };
+  const opened = openForWrite(as, edit.path, true);
+  if (!opened.ok) return opened;
+  const written = appendToFile(opened.state, opened.path, [{ text: content }]);
+  return { ok: true, state: { ...written, user: state.user } };
 }

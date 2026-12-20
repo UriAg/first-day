@@ -57,8 +57,25 @@ const options = (play: Play) => {
 const goal = (play: Play) => goalOf(dockerChapter, play.state, lumenView(play.ws));
 const fileOn = (play: Play, path: string) => nodeAt(play.ws.remote.host.fs, path);
 
-/** At M6.2 on prod-01 with the folder already listed (Lucía's lines 3 to 5 said). */
-const atBackups = () => playAll(reach6(M62), ['exit', 'ssh prod-01', 'ls -la /srv/backups']);
+/** At M6.2 on prod-01 with the folder already listed (Lucía's lines 3 to 5 said, D241). */
+const atBackups = () =>
+  playAll(reach6(M62), [
+    'exit',
+    'ssh prod-01',
+    'ls -la /srv/backups',
+    { wait: 5_000 },
+    { wait: 9_000 },
+  ]);
+const LINE_5 =
+  'La contraseña no la escribas: ya la tiene la base, en `$MYSQL_ROOT_PASSWORD`. Probá, y contame qué pesa el archivo.';
+const LINE_8 =
+  'Y fijate que el `>` quedó afuera de las comillas. Adentro, lo hubiera hecho el shell del contenedor, y el archivo quedaría en su **capa de escritura**: la que se va con él cuando se recrea.';
+const QUESTION =
+  '¿Por qué el backup va en `/srv/backups` y no adentro del contenedor, al lado de los datos?';
+const SH_C_WHY =
+  "Para eso está `sh -c '…'`: corre un shell adentro del contenedor, y con comillas simples la variable la completa ese shell, que sí la tiene.";
+const VACIA =
+  'Vacía 😬 Nunca hicimos uno. Hagamos el primero ya: un backup de la base de prod, en un archivo de `/srv/backups`.';
 
 /** At M6.3 on prod-01, with the restore test's MySQL ready. */
 const testReady = () => playAll(reach6(M63), [RUN_TEST, { wait: 20_000 }]);
@@ -126,6 +143,7 @@ describe('Act 6 snapshot', () => {
     expect(said[1]?.startsWith('Chicos, ¿alguien tocó staging?')).toBe(true);
     const q2 = after(playAll(play, EXPECTED6[M61]?.slice(0, 5) ?? []), [
       { answer: ['m61-volume', 'new'] },
+      { wait: 11_000 },
     ]);
     expect(q2.said).toContain(
       'Uh… fui yo 🙈 Hoy temprano hice `down -v` en staging para probar las migraciones desde cero. No sabía que Caro tenía pedidos ahí, perdón.',
@@ -173,7 +191,12 @@ describe('M6.1 — ¿Dónde están los pedidos?', () => {
       { answer: ['m61-report', 'fresh-start'] },
       'docker volume inspect lumen_dbdata',
       { answer: ['m61-volume', 'new'] },
+      { wait: 11_000 },
+      { wait: 11_000 },
     ]);
+  /** Lines 14–15, then the closing on the next command or 10 s, then M6.2 on the next one. */
+  const closed = (play: Play) =>
+    completed(playAll(play, [{ wait: 11_000 }, { wait: 11_000 }]), M61);
 
   it('expected path: the report, the volume, Nico, and the bind mount read on screen', () => {
     const { play, said } = after(reach6(M61), EXPECTED6[M61] ?? []);
@@ -243,14 +266,27 @@ describe('M6.1 — ¿Dónde están los pedidos?', () => {
     expect(options(next)).toContain('new');
   });
 
-  it('after the report: lines 6–9, the volumes entry, the chip, and question 2 gated on CreatedAt', () => {
+  it('after the report: lines 6–7, then 8–9 on the next command (D238), question 2 gated on CreatedAt', () => {
     const play = playAll(reach6(M61), ['ssh staging-01', 'docker logs lumen-db']);
     expect(play.state.manual).not.toContain('volumes-and-data');
-    const { play: next, said } = after(play, [REPORT]);
-    expect(said[0]).toBe(
+    const reply = after(play, [REPORT]);
+    expect(reply.said).toHaveLength(2);
+    expect(reply.said[0]).toBe(
       'Eso: arrancó de cero, como si fuera la primera vez. O sea que no encontró sus datos.',
     );
-    expect(said.at(-1)?.startsWith('`docker volume ls` lista los volúmenes del server')).toBe(true);
+    expect(pending(reply.play)?.asked).toBe(false);
+    // Line 9 no longer dictates `volume ls`/`inspect` (D237): they are hint 2's.
+    const { play: next, said } = after(reply.play, ['docker ps']);
+    expect(said[0]?.startsWith('Lo importante es que el volumen **sobrevive al contenedor**')).toBe(
+      true,
+    );
+    expect(said.at(-1)).toBe(
+      'Fijate si el volumen de la base de staging es el de ayer: Docker sabe cuándo creó cada uno. Contame.',
+    );
+    expect(said.join(' ')).not.toContain('docker volume');
+    // …or 10 s after line 7 without a command.
+    const waited = after(reply.play, [{ wait: 11_000 }]);
+    expect(waited.said.at(-1)?.startsWith('Fijate si el volumen de la base de staging')).toBe(true);
     expect(next.state.manual).toContain('volumes-and-data');
     expect(next.state.manual).not.toContain('volume-lifecycle');
     expect(options(next)).toEqual([]);
@@ -277,19 +313,29 @@ describe('M6.1 — ¿Dónde están los pedidos?', () => {
     expect(pending(recreated.play)?.question.id).toBe('m61-volume');
   });
 
-  it('after question 2: down -v, Nico without introduction (D203), Caro in «Tickets», line 13', () => {
+  it('after question 2: down -v, then Nico (D203), then Caro and line 13 in two messages (D238)', () => {
     const play = playAll(reach6(M61), [
       'ssh staging-01',
       'docker logs lumen-db',
       REPORT,
       'docker volume inspect lumen_dbdata',
     ]);
-    const { play: next, said } = after(play, [NEW]);
+    const reply = after(play, [NEW]);
+    expect(reply.said).toHaveLength(2);
+    expect(reply.said[1]?.startsWith('Hay un comando que hace justo eso')).toBe(true);
+    const nico = after(reply.play, ['docker ps']);
+    expect(nico.said).toHaveLength(3);
+    const { play: next, said: last } = after(nico.play, [{ wait: 11_000 }]);
+    expect(last).toEqual([
+      'Bueno, los cargamos de nuevo más tarde 😅',
+      'Y lo de los productos, que Caro dijo que sí están, tiene sentido. Los pedidos los cargó su equipo a mano: vivían solamente en el volumen.',
+      'Los productos los carga un archivo que Nico dejó en el server, en `/srv/lumen/seed`. ¿Cómo llega a la base? Fijate qué tiene montado `lumen-db`.',
+    ]);
+    const said = [...nico.said, ...last];
     expect(said).toContain(
       'Uh… fui yo 🙈 Hoy temprano hice `down -v` en staging para probar las migraciones desde cero. No sabía que Caro tenía pedidos ahí, perdón.',
     );
     expect(said.some((s) => s.includes('Soy Nico'))).toBe(false);
-    expect(said.at(-1)?.startsWith('Y lo de los productos, que Caro dijo que sí están')).toBe(true);
     expect(next.state.manual).toContain('volume-lifecycle');
     expect(goal(next)).toBe('Mirá qué tiene montado la base de staging.');
     expect(completed(next, M61)).toBe(false);
@@ -300,19 +346,23 @@ describe('M6.1 — ¿Dónde están los pedidos?', () => {
   });
 
   it('alternative: compose.yaml shows the bind mount, and Lucía reads that line', () => {
-    const { play, said } = after(atLine13(), ['cd /srv/lumen', 'cat compose.yaml']);
-    expect(completed(play, M61)).toBe(true);
+    const { play, said } = after(atLine13(), [
+      'cd /srv/lumen',
+      'cat compose.yaml',
+      { wait: 11_000 },
+    ]);
+    expect(closed(play)).toBe(true);
     expect(said.some((s) => s.startsWith('Ahí está, abajo de `volumes:` en `db`'))).toBe(true);
     expect(said.some((s) => s.startsWith('Y el `:ro` del final la monta de solo lectura'))).toBe(
       true,
     );
     const grep = playAll(atLine13(), ['grep -A4 volumes /srv/lumen/compose.yaml']);
-    expect(completed(grep, M61)).toBe(true);
+    expect(closed(grep)).toBe(true);
   });
 
   it('alternative: the whole inspect counts as .Mounts', () => {
     const play = playAll(atLine13(), ['docker inspect lumen-db']);
-    expect(completed(play, M61)).toBe(true);
+    expect(closed(play)).toBe(true);
   });
 
   it('the seed log line and ls seed do not count as the mount; the log line is cited after', () => {
@@ -336,11 +386,13 @@ describe('M6.1 — ¿Dónde están los pedidos?', () => {
       REPORT,
       'docker volume inspect lumen_dbdata',
       NEW,
+      { wait: 11_000 },
+      { wait: 11_000 },
     ]);
     expect(completed(play, M61)).toBe(false);
     const later = after(play, [{ wait: 4_000 }]);
-    expect(completed(later.play, M61)).toBe(true);
     expect(later.said.some((s) => s.startsWith('Ahí está: además del volumen'))).toBe(true);
+    expect(closed(later.play)).toBe(true);
   });
 
   it('hints by stage: none names what Lucía has not introduced', () => {
@@ -352,7 +404,9 @@ describe('M6.1 — ¿Dónde están los pedidos?', () => {
     const first = hints(reach6(M61));
     expect(first[1]).toContain('docker logs lumen-db');
     expect(first.join(' ')).not.toContain('volume');
-    const second = hints(playAll(reach6(M61), ['ssh staging-01', 'docker logs lumen-db', REPORT]));
+    const second = hints(
+      playAll(reach6(M61), ['ssh staging-01', 'docker logs lumen-db', REPORT, 'docker ps']),
+    );
     expect(second[1]).toContain('docker volume inspect lumen_dbdata');
     expect(hints(atLine13())[1]).toContain('.Mounts');
   });
@@ -390,7 +444,11 @@ describe('M6.2 — ¿Y si le pasaba a prod?', () => {
 
   it('expected path: a valid dump in /srv/backups, looked at, the question', () => {
     const { play, said } = after(reach6(M62), EXPECTED6[M62] ?? []);
-    expect(said).toContain('Vacía 😬 Nunca hicimos uno. Hagamos el primero ya.');
+    expect(said).toContain(VACIA);
+    expect(said).toContain(
+      "Salió de una 👏 ¿Sabés por qué anda? El `sh -c '…'` hace que la variable la lea el shell del contenedor, que la tiene.",
+    );
+    expect(said.indexOf(LINE_8)).toBeLessThan(said.indexOf(QUESTION));
     expect(completed(play, M62)).toBe(true);
     const dump = fileOn(play, '/srv/backups/lumen-2025-12-12.sql');
     expect(dump?.kind === 'file' && dump.content.startsWith('-- MySQL dump 10.13')).toBe(true);
@@ -404,17 +462,75 @@ describe('M6.2 — ¿Y si le pasaba a prod?', () => {
     const idle = after(reach6(M62), [{ wait: 600_000 }]);
     expect(idle.said).toEqual([]);
     const seen = after(idle.play, ['exit', 'ssh prod-01', 'ls -la /srv/backups']);
-    expect(seen.said[0]).toBe('Vacía 😬 Nunca hicimos uno. Hagamos el primero ya.');
+    expect(seen.said).toEqual([VACIA]);
+    // Line 4, 4 s after line 3; line 5, 8 s after line 4 (26 words, D238).
+    const four = after(seen.play, [{ wait: 5_000 }]);
+    expect(four.said[0]?.startsWith('El backup lo saca `mysqldump`, que viene con MySQL')).toBe(
+      true,
+    );
+    expect(after(four.play, [{ wait: 9_000 }]).said).toEqual([LINE_5]);
   });
 
-  it('the question is open as soon as it is asked (it is about why); the mission waits for the dump', () => {
-    const play = atBackups();
+  it('the question comes after the first valid dump (D241), open at once; the mission waits for the look', () => {
+    expect(pending(atBackups())?.asked).toBe(false);
+    const play = playAll(atBackups(), [DUMP6, { wait: 5_000 }, { wait: 5_000 }]);
     expect(options(play)).toContain('outside');
     const answered = playAll(play, [{ answer: ['m62-where', 'outside'] }]);
     expect(pending(answered)).toBeUndefined();
     expect(missionId(answered)).toBe(M62);
-    const done = playAll(answered, [DUMP6, 'ls -lh /srv/backups']);
+    const done = playAll(answered, ['ls -lh /srv/backups', { wait: 11_000 }, { wait: 11_000 }]);
     expect(done.state.completed).toContain(M62);
+  });
+
+  it('pacing (D238): the closing second line and M6.3 each wait for the next command or 10 s', () => {
+    const steps = EXPECTED6[M62] ?? [];
+    const answered = playAll(reach6(M62), steps.slice(0, -2));
+    const first = after(answered, []);
+    expect(first.play.state.transcript.at(-1)).toMatchObject({
+      text: 'Primer backup de Lumen 🎉 Y que viva en `/srv/backups`, con la fecha en el nombre.',
+    });
+    const second = after(answered, ['pwd']);
+    expect(second.said).toEqual([
+      'Ahora, lo más importante: un backup que nunca restauraste es una esperanza, no un backup.',
+    ]);
+    expect(missionId(second.play)).toBe(M62);
+    const m63 = after(second.play, ['pwd']);
+    expect(missionId(m63.play)).toBe(M63);
+    expect(m63.said).toHaveLength(2);
+  });
+
+  it('first try with sh -c and no > : the dump on screen, and Lucía explains > (D241)', () => {
+    const { play, said } = after(atBackups(), [
+      `docker exec lumen-db sh -c 'mysqldump ${ROOT} --databases lumen'`,
+    ]);
+    expect(play.output).toMatch(/simulador: \(…\d+ MB de SQL en pantalla/);
+    expect(said).toContain(
+      'La base entera, en pantalla 😅 Para guardarla: `comando > archivo`. Ojo dónde va: afuera de las comillas lo hace tu shell, en prod-01; adentro, el del contenedor.',
+    );
+    const fixed = after(play, [DUMP6]);
+    expect(fixed.said[0]).toBe('Ahora sí 🙌 Fijate cuánto pesa.');
+    expect(after(fixed.play, [{ wait: 5_000 }]).said).toEqual([LINE_8]);
+  });
+
+  it('worked after failing, listed before line 3: «¡Ya hiciste uno!» and «Pesa lo que tiene que pesar»', () => {
+    const { said } = after(reach6(M62), [
+      'exit',
+      'ssh prod-01',
+      `docker exec lumen-db mysqldump ${ROOT} --databases lumen > /srv/backups/x.sql`,
+      DUMP6,
+      'ls -lh /srv/backups',
+    ]);
+    expect(said).toContain('¡Ya hiciste uno! 🙌 Fijate que no esté vacío.');
+    expect(said).toContain('Ahora sí 🙌 Pesa lo que tiene que pesar.');
+  });
+
+  it('the idle doubt 90 s after line 5 with no try, once', () => {
+    const { said } = after(atBackups(), [{ wait: 91_000 }]);
+    expect(said).toEqual([
+      '¿Por dónde vas? Una duda que te va a servir: ¿dónde existe `$MYSQL_ROOT_PASSWORD`, en prod-01 o adentro de `lumen-db`?',
+    ]);
+    const tried = after(playAll(atBackups(), [DUMP6]), [{ wait: 91_000 }]);
+    expect(tried.said.some((s) => s.startsWith('¿Por dónde vas?'))).toBe(false);
   });
 
   it('alternatives: another path with --all-databases, and compose exec -T, are valid', () => {
@@ -435,18 +551,33 @@ describe('M6.2 — ¿Y si le pasaba a prod?', () => {
     const { play, said } = after(atBackups(), [
       `docker exec lumen-db sh -c 'mysqldump ${ROOT} --databases lumen > /tmp/backup.sql'`,
       { wait: 16_000 },
+      { wait: 5_000 },
     ]);
     expect(fileOn(play, '/tmp/backup.sql')).toBeUndefined();
-    expect(said).toContain(
-      'Ese archivo quedó adentro del contenedor, en su capa de escritura. El `up -d` de anoche lo hubiera borrado al recrear la base. Sacalo al server: hacelo de nuevo con el `>` afuera de las comillas, y borrá el de adentro (`docker exec lumen-db rm /tmp/backup.sql`).',
-    );
+    // D241: this reaction names the writable layer, in two messages 4 s apart.
+    expect(said).toEqual([
+      'Ese archivo quedó adentro del contenedor, en su **capa de escritura**: la que se va con él cuando se recrea. El `up -d` de anoche lo hubiera borrado.',
+      'Sacalo al server: el `>` afuera de las comillas lo hace tu shell, en prod-01. Y borrá el de adentro.',
+    ]);
     expect(play.state.completed).not.toContain(M62);
+    let hinted = play;
+    for (let i = 0; i < 2; i++)
+      hinted = { ...hinted, state: requestHint(dockerChapter, hinted.state) };
+    expect(shownHints(dockerChapter, hinted.state, lumenView(hinted.ws))[1]).toContain(
+      'Y el de adentro: `docker exec lumen-db rm /tmp/backup.sql`.',
+    );
     const out = after(play, [
       'docker cp lumen-db:/tmp/backup.sql /srv/backups/',
       'ls -lh /srv/backups',
+      { wait: 5_000 },
     ]);
     expect(out.said).toContain(
       'Y el de adentro, borralo: ocupa 46 MB en el contenedor. Regla 4 😉',
+    );
+    // The layer was named already: no line 8, and the question right after «Ahora sí».
+    expect(out.said).not.toContain(LINE_8);
+    expect(out.said.indexOf(QUESTION)).toBe(
+      out.said.indexOf('Ahora sí 🙌 Fijate cuánto pesa.') + 1,
     );
     expect(options(out.play)).toContain('outside');
   });
@@ -454,23 +585,42 @@ describe('M6.2 — ¿Y si le pasaba a prod?', () => {
   it('trap avoided: the dump on the server never gets the writable-layer line', () => {
     const { said } = after(atBackups(), [DUMP6, { wait: 20_000 }]);
     expect(said.some((t) => t.startsWith('Ese archivo quedó adentro del contenedor'))).toBe(false);
+    expect(said).toContain(LINE_8);
   });
 
-  it('$MYSQL_ROOT_PASSWORD without sh -c: an empty file, and Lucía explains', () => {
+  it('$MYSQL_ROOT_PASSWORD without sh -c, the first time: two lines explain sh -c (D241)', () => {
     const { play, said } = after(atBackups(), [
       `docker exec lumen-db mysqldump ${ROOT} --databases lumen > /srv/backups/x.sql`,
+      { wait: 5_000 },
     ]);
     expect(play.output).toBe(
       "Enter password: mysqldump: Got error: 1045: Access denied for user 'root'@'localhost' (using password: NO) when trying to connect\n",
     );
     expect(play.exitCode).toBe(2);
+    expect(said).toEqual([
+      'Pesa 0 bytes, y el error dice `using password: NO`: a `mysqldump` le llegó la contraseña vacía. ¿Por qué? `$MYSQL_ROOT_PASSWORD` existe adentro de `lumen-db`, no en prod-01.',
+      `Y tu shell la reemplazó antes de mandar el comando. ${SH_C_WHY}`,
+    ]);
+    const listed = after(play, ['ls -l /srv/backups', { wait: 11_000 }]);
+    expect(listed.said.some((s) => s.startsWith('Pesa 0 bytes: el `>`'))).toBe(false);
+    // Later failures of the same kind get the shorter line.
+    const again = after(play, [
+      `docker exec lumen-db mysqldump ${ROOT} --databases lumen > /srv/backups/y.sql`,
+    ]);
     expect(
-      said[0]?.startsWith(
+      again.said[0]?.startsWith(
         'El archivo quedó vacío: el dump falló. `$MYSQL_ROOT_PASSWORD` sin `sh -c',
       ),
     ).toBe(true);
-    const listed = after(play, ['ls -l /srv/backups']);
-    expect(listed.said.some((s) => s.startsWith('Pesa 0 bytes'))).toBe(false);
+  });
+
+  it('without > the first message starts at «El error dice»', () => {
+    const { said } = after(atBackups(), [
+      `docker exec lumen-db mysqldump ${ROOT} --databases lumen`,
+    ]);
+    expect(said[0]).toBe(
+      'El error dice `using password: NO`: a `mysqldump` le llegó la contraseña vacía. ¿Por qué? `$MYSQL_ROOT_PASSWORD` existe adentro de `lumen-db`, no en prod-01.',
+    );
   });
 
   it('sh -c without quotes: only `mysqldump` runs, and the file gets its usage', () => {
@@ -499,12 +649,22 @@ describe('M6.2 — ¿Y si le pasaba a prod?', () => {
     ).toBe(true);
   });
 
-  it('an empty file with no known mistake gets its line 10 s later', () => {
-    const { said } = after(atBackups(), [
+  it('no -p at all (the verifier): the first message says no password arrived; with sh -c, no second', () => {
+    const shC = after(atBackups(), [
       "docker exec lumen-db sh -c 'mysqldump -uroot --databases lumen' > /srv/backups/x.sql",
       { wait: 11_000 },
     ]);
-    expect(said.some((t) => t.startsWith('Pesa 0 bytes'))).toBe(true);
+    expect(shC.play.output).toBe(
+      "mysqldump: Got error: 1045: Access denied for user 'root'@'localhost' (using password: NO) when trying to connect\n",
+    );
+    expect(shC.said).toEqual([
+      'Pesa 0 bytes, y el error dice `using password: NO`: a `mysqldump` no le llegó ninguna contraseña. Está en `$MYSQL_ROOT_PASSWORD`, adentro de `lumen-db`, no en prod-01.',
+    ]);
+    const plain = after(atBackups(), [
+      'docker exec lumen-db mysqldump -uroot --databases lumen > /srv/backups/x.sql',
+      { wait: 5_000 },
+    ]);
+    expect(plain.said[1]).toBe(SH_C_WHY);
   });
 
   it('with -t the warning goes into the file: tainted, it does not count', () => {
@@ -524,25 +684,26 @@ describe('M6.2 — ¿Y si le pasaba a prod?', () => {
       "docker exec lumen-db sh -c 'exec mysqldump -uroot -pdemo-root-lumen-2024 --databases lumen' > /srv/backups/l.sql",
     ]);
     expect(play.exitCode).toBe(0);
-    expect(said).toHaveLength(1);
-    expect(said[0]?.startsWith('Te había dicho que la contraseña no se escribe 😅 Anduvo')).toBe(
+    // script gap: the «first try worked» variant explains the variable; here only its first words.
+    expect(said[0]).toBe('Salió de una 👏');
+    expect(said[1]?.startsWith('Te había dicho que la contraseña no se escribe 😅 Anduvo')).toBe(
       true,
     );
   });
 
-  it('line 3, empty folder: «Vacía», lines 4 to 9, then the question at once', () => {
-    const { play, said } = after(reach6(M62), ['exit', 'ssh prod-01', 'ls -la /srv/backups']);
-    expect(said[0]).toBe('Vacía 😬 Nunca hicimos uno. Hagamos el primero ya.');
-    expect(said[1]?.startsWith('El backup lo saca `mysqldump`')).toBe(true);
-    expect(said.some((s) => s.startsWith('Para eso está `sh -c`.'))).toBe(true);
-    expect(said.some((s) => s.includes('en su **capa de escritura**'))).toBe(true);
-    expect(said.at(-2)).toBe(
-      'Ahora juntá las dos: el `mysqldump` de arriba entre las comillas del `sh -c`, y el `>` afuera, al final.',
-    );
-    expect(said.at(-1)).toBe(
-      '¿Por qué el backup va en `/srv/backups` y no adentro del contenedor, al lado de los datos?',
-    );
-    expect(options(play)).toContain('outside');
+  it('line 3, empty folder: «Vacía» and lines 4–5 only; nothing on sh -c or > before the try (D241)', () => {
+    const { play, said } = after(reach6(M62), [
+      'exit',
+      'ssh prod-01',
+      'ls -la /srv/backups',
+      { wait: 5_000 },
+      { wait: 9_000 },
+    ]);
+    expect(said).toHaveLength(3);
+    expect(said[0]).toBe(VACIA);
+    expect(said[2]).toBe(LINE_5);
+    expect(said.some((s) => s.includes('capa de escritura'))).toBe(false);
+    expect(pending(play)?.asked).toBe(false);
   });
 
   it('line 3, a valid dump already made: «¡Ya hiciste uno!», only line 8, the question', () => {
@@ -553,11 +714,16 @@ describe('M6.2 — ¿Y si le pasaba a prod?', () => {
       'ls -la /srv/backups',
     ]);
     expect(said[0]).toBe('¡Ya hiciste uno! 🙌 Fijate que no esté vacío.');
-    expect(said[1]?.includes('en su **capa de escritura**')).toBe(true);
+    expect(said[1]?.startsWith('Salió de una 👏')).toBe(true);
+    const later = after(play, [{ wait: 5_000 }, { wait: 5_000 }]);
+    expect(later.said).toEqual([LINE_8, QUESTION]);
     expect(said.some((s) => s.startsWith('El backup lo saca'))).toBe(false);
     expect(said.some((s) => s.startsWith('Vacía'))).toBe(false);
-    expect(said.at(-1)?.startsWith('¿Por qué el backup va en `/srv/backups`')).toBe(true);
-    const done = playAll(play, [{ answer: ['m62-where', 'outside'] }]);
+    const done = playAll(later.play, [
+      { answer: ['m62-where', 'outside'] },
+      { wait: 11_000 },
+      { wait: 11_000 },
+    ]);
     expect(completed(done, M62)).toBe(true);
   });
 
@@ -578,7 +744,7 @@ describe('M6.2 — ¿Y si le pasaba a prod?', () => {
       "docker exec lumen-db sh -c 'mysqldump -uroot --databases lumen' > /srv/backups/x.sql",
       'ls -la /srv/backups',
     ]);
-    expect(said).toContain('Vacía 😬 Nunca hicimos uno. Hagamos el primero ya.');
+    expect(said).toContain(VACIA);
   });
 
   it('/srv/backups listed on staging-01: «Esa es la de staging», and it is not line 3', () => {
@@ -653,6 +819,53 @@ describe('M6.2 — ¿Y si le pasaba a prod?', () => {
 });
 
 describe('M6.3 — Probá que vuelve', () => {
+  it('the steps by situation (D238, D239): run, ready, restored', () => {
+    const open = reach6(M63);
+    const opening = saidSince(open, open.state.transcript.length - 2);
+    expect(opening[1]?.startsWith('**1. Levantalo**')).toBe(true);
+    const idle = after(open, [{ wait: 60_000 }]);
+    expect(idle.said).toEqual([]);
+    const run = after(open, [RUN_TEST]);
+    expect(run.said).toHaveLength(1);
+    expect(run.said[0]?.startsWith('**2. Esperá** a que esté listo')).toBe(true);
+    const ready = after(run.play, [{ wait: 20_000 }]);
+    expect(ready.said).toHaveLength(1);
+    expect(ready.said[0]?.startsWith('**3. Cargale el backup.**')).toBe(true);
+    const restored = after(ready.play, [RESTORE6, { wait: 25_000 }]);
+    expect(restored.said.some((s) => s.startsWith('**4. Contá los pedidos**'))).toBe(true);
+  });
+
+  it('a restore that failed: step 4 comes 10 s later', () => {
+    const { said } = after(testReady(), [
+      `docker exec -it restore-test sh -c 'exec mysql ${ROOT}' < /srv/backups/lumen-2025-12-12.sql`,
+      { wait: 11_000 },
+    ]);
+    expect(said.some((s) => s.startsWith('**4. Contá los pedidos**'))).toBe(true);
+  });
+
+  it('a step already done is skipped: the test MySQL ready before M6.3, no «Esperá»', () => {
+    const steps = EXPECTED6[M62] ?? [];
+    const early = playAll(reach6(M62), [...steps.slice(0, -3), RUN_TEST, { wait: 30_000 }]);
+    const { said } = after(early, [
+      { answer: ['m62-where', 'outside'] },
+      { wait: 11_000 },
+      { wait: 11_000 },
+      { wait: 1_000 },
+    ]);
+    expect(said.some((s) => s.startsWith('**2. Esperá**'))).toBe(false);
+    expect(said.some((s) => s.startsWith('**3. Cargale el backup.**'))).toBe(true);
+  });
+
+  it('pacing (D238): the challenge opens on the next command or 10 s after the closing', () => {
+    const steps = EXPECTED6[M63] ?? [];
+    const clean = playAll(reach6(M63), steps.slice(0, -2));
+    expect(missionId(clean)).toBe(M63);
+    expect(clean.state.transcript.at(-1)).toMatchObject({
+      text: 'Impecable. Ahora sabemos que el backup vuelve.',
+    });
+    expect(missionId(playAll(clean, ['pwd']))).toBe(CHALLENGE6);
+  });
+
   it('expected path: restored, counted, the question and the cleanup', () => {
     const { play, said } = after(reach6(M63), EXPECTED6[M63] ?? []);
     expect(completed(play, M63)).toBe(true);
@@ -670,7 +883,9 @@ describe('M6.3 — Probá que vuelve', () => {
     expect(said).toContain(
       'Quedó su volumen: `docker volume ls`. Con un nombre, se borra por su nombre.',
     );
-    expect(completed(playAll(play, ['docker volume rm restore_test']), M63)).toBe(true);
+    expect(completed(playAll(play, ['docker volume rm restore_test', { wait: 11_000 }]), M63)).toBe(
+      true,
+    );
   });
 
   it('a query before loading the backup: Lucía says it is empty, and points to step 3', () => {
@@ -765,7 +980,7 @@ describe('M6.3 — Probá que vuelve', () => {
     const left = after(play, [{ wait: 31_000 }]);
     expect(left.said[0]?.startsWith('Quedó un volumen anónimo: MySQL pide uno')).toBe(true);
     expect(completed(left.play, M63)).toBe(false);
-    const pruned = playAll(left.play, ['docker volume prune', 'y']);
+    const pruned = playAll(left.play, ['docker volume prune', 'y', { wait: 11_000 }]);
     expect(completed(pruned, M63)).toBe(true);
   });
 
@@ -1034,6 +1249,8 @@ describe('Act 6 close — the Wiki', () => {
     expect(effects(start)).toEqual(expect.arrayContaining(['wiki.w9', 'wiki.w11']));
     const { play, said } = after(start, EXPECTED6[WIKI6] ?? []);
     expect(effects(play)).toContain('wiki.w10');
+    // D245: the reply no longer names `-t`.
+    expect(said).toContain('Eso. Y probarlo es lo que lo convierte en backup.');
     expect(play.state.actDone).toBe(true);
     expect(said).toContain('El lunes sale la v2.1 con recomendaciones. Buen finde 🙂');
     const page = wikiSource(

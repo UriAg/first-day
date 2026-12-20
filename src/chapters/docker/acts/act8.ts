@@ -24,6 +24,8 @@ import {
 } from '../../../engine';
 import {
   cacheRecords,
+  composePlan,
+  createMachine,
   freeBytes,
   humanSize,
   imageUsage,
@@ -35,11 +37,16 @@ import {
   type DockerWorld,
   type Image,
 } from '../../../simulators/docker';
-import { normalizePath } from '../../../simulators/shell';
-import { DEBUG_LOG_RATE } from '../apps/lumen';
+import { createShell, normalizePath } from '../../../simulators/shell';
+// script gap (missing export): the simulator's compose-file checks are not in its index.
+import { composeFileError } from '../../../simulators/docker/compose-validate';
+import { asMap, parseYaml, type YamlMap } from '../../../simulators/docker/yaml';
+import { lumenBuildHooks } from '../apps/build';
+import { DEBUG_LOG_RATE, lumenBehaviors } from '../apps/lumen';
 import { TEAM, caro, inTeam, lucia, nico, teamMission, type LumenEvent } from '../events';
 import { MANUAL } from '../manual';
 import { API_DIR } from '../world/clone';
+import { COMPOSE_PATH, readFile } from '../world/effects';
 import { API_LOG_AT_START, FREE_AT_START, act8World } from '../world/act8';
 import { STOPPED, storeDown, upAttached } from './act2';
 import { theStore } from './act3';
@@ -66,6 +73,8 @@ import {
 import { resolveContainer } from './look';
 import { printed } from './resources';
 import {
+  hostAt,
+  hostKey,
   lineHost,
   serverView,
   serversOf,
@@ -73,6 +82,7 @@ import {
   targetHost,
   terminalCwd,
 } from './servers';
+import { EDITORS } from './act2';
 import { dockerOnNotebook, nextCommandOr45s } from './shared';
 
 type LumenMission = Mission<DockerWorld, LumenEvent>;
@@ -751,7 +761,7 @@ const globBeforeSudo: LumenReaction = {
     /cannot access '\/var\/lib\/docker\/[^']*\*[^']*': No such file or directory/.test(printed(e)),
   say: [
     lucia(
-      "El `*` lo expande tu shell antes del `sudo`, y tu usuario no puede leer esa carpeta: a `du` le llegó el asterisco tal cual. Que lo expanda root: `sudo sh -c 'du -h /var/lib/docker/containers/*/*-json.log'`, o `sudo du -h -d 1 /var/lib/docker/containers`.",
+      'El `*` lo expande tu shell antes del `sudo`, y tu usuario no puede leer esa carpeta: a `du` le llegó el asterisco tal cual. ¿Cómo hacés que lo expanda root?',
     ),
   ],
 };
@@ -860,8 +870,10 @@ const Q1 = 'm81-found';
 const Q2 = 'm81-which';
 const Q3 = 'm81-cause';
 
-const STEP_LINE = 'm81-system-df';
-const STEP_LINE_2 = 'm81-system-df-2';
+/** The system df step line, a question since D237. */
+const Q_DF = 'm81-system-df';
+const Q_DF_ASK = '¿Y? ¿Lo que cuenta Docker alcanza para llenar los 20 GB?';
+const STEP_LINE_4 = 'm81-system-df-2';
 const Q1_ASK = '¿Qué encontraste?';
 const Q2_ASK = '¿De cuál es?';
 const LOOK_INSIDE = 'una carpeta pesa lo que tiene adentro: fijate qué archivo es.';
@@ -873,32 +885,22 @@ const q3Due = (ctx: LumenCtx) => factsOf(ctx).logSeen && factsOf(ctx).idTied;
 const q3Asked = (ctx: LumenCtx) =>
   said(ctx, '¿Qué llenó el disco, entonces?') || said(ctx, '¿Qué llenó el disco?');
 
-/** The system df step line (lines 3 and 4): `system df` seen before any folder or log (D224). */
-const stepLine: LumenReaction[] = [
-  {
-    id: STEP_LINE,
-    holds: (ctx) => {
-      const f = factsOf(ctx);
-      return f.systemDf && !f.folderSeen && !f.logSeen;
-    },
-    say: [
-      lucia(
-        'Qué raro: según Docker, no hay nada tan pesado como para llenar 20 GB. Es que `docker system df` cuenta imágenes, contenedores, volúmenes y caché, pero no los logs de los contenedores ni las carpetas del server que se montan.',
-      ),
-    ],
-  },
-  {
-    // 8 s after line 3, which has 38 words (D231).
-    id: STEP_LINE_2,
-    holds: (ctx) => fired(ctx, STEP_LINE),
-    for: READING,
-    say: [
-      lucia(
-        'Los logs, Docker los guarda en `/var/lib/docker`. Medí cuánto pesa cada cosa ahí adentro con `du`, y fijate qué opción muestra los archivos y no solo las carpetas.',
-      ),
-    ],
-  },
-];
+/** The folder or the log seen: past the step line (D224, D237). */
+const pastStepLine = (ctx: LumenCtx) => factsOf(ctx).folderSeen || factsOf(ctx).logSeen;
+/** The step line's question was sent (D237). */
+const stepLineAsked = (ctx: LumenCtx) => said(ctx, Q_DF_ASK);
+
+/** Line 4, 8 s after the step line's correct reply (27 words, D231). */
+const stepLine4: LumenReaction = {
+  id: STEP_LINE_4,
+  holds: (ctx) => answered(Q_DF)(ctx) && !pastStepLine(ctx),
+  for: READING,
+  say: [
+    lucia(
+      'Los logs, Docker los guarda en `/var/lib/docker`. ¿Qué pesa ahí adentro, archivo por archivo?',
+    ),
+  ],
+};
 
 /** The last `df` on prod-01 whose root filesystem was at 90% or more, in this mission. */
 function lastFullDf(ctx: LumenCtx): number {
@@ -1030,17 +1032,21 @@ const logSeenBytes = (ctx: LumenCtx): number => {
 };
 
 /** M8.1's stage, for its guide text and its hints (D224). */
-function m81Stage(ctx: LumenCtx): 'A' | 'B' | 'C' | 'D' | 'Q1' | 'Q3' {
+function m81Stage(ctx: LumenCtx): 'A' | 'DF' | 'B' | 'C' | 'D' | 'Q1' | 'Q3' {
   const f = factsOf(ctx);
   if (q3Asked(ctx) && !answered(Q3)(ctx)) return 'Q3';
   if (lookInsideSaid(ctx) && !f.logSeen) return 'D';
   if (q2Asked(ctx) && !answered(Q2)(ctx)) return 'C';
   if (q1Asked(ctx) && !answered(Q1)(ctx)) return 'Q1';
-  if (fired(ctx, STEP_LINE) || f.folderSeen || f.logSeen) return 'B';
+  if (pastStepLine(ctx) || answered(Q_DF)(ctx)) return 'B';
+  if (stepLineAsked(ctx)) return 'DF';
   return 'A';
 }
 
-const M81_HINTS: Record<'A' | 'B' | 'C' | 'D' | 'Q3', readonly ((ctx: LumenCtx) => string)[]> = {
+const M81_HINTS: Record<
+  'A' | 'DF' | 'B' | 'C' | 'D' | 'Q3',
+  readonly ((ctx: LumenCtx) => string)[]
+> = {
   A: [
     () =>
       'Mirá de afuera hacia adentro: cuánto lugar le queda al disco, y cuánto dice Docker que usa.',
@@ -1048,10 +1054,17 @@ const M81_HINTS: Record<'A' | 'B' | 'C' | 'D' | 'Q3', readonly ((ctx: LumenCtx) 
     () =>
       'Corré `docker system df`: vas a ver que Docker dice usar mucho menos que lo que está ocupado.',
   ],
+  // The step line's question open (D237).
+  DF: [
+    () => 'Mirá la columna SIZE de `docker system df`.',
+    () => 'Sumá imágenes, contenedores, volúmenes y caché, y comparalo con los 20 GB del disco.',
+    () =>
+      'Docker cuenta unos pocos GB, y el disco tiene 20 GB llenos. Respuesta: «No: suma unos pocos GB».',
+  ],
   B: [
     () => 'Lo que `docker system df` no cuenta está en `/var/lib/docker`. ¿Qué pesa ahí adentro?',
     () =>
-      '`du` mide cuánto pesa cada cosa; `/var/lib/docker` es de root, así que va con `sudo`. Con `-h` lo ves en GB, y con `-a` también ves los archivos.',
+      "`du` mide cuánto pesa cada cosa; `/var/lib/docker` es de root, así que va con `sudo`. Con `-h` lo ves en GB, y con `-a` también ves los archivos. Si usás `*` con `sudo`, que lo expanda root: `sudo sh -c 'du -h …/*'`, o pasale la carpeta sin `*`.",
     () => '`sudo du -ah /var/lib/docker/containers`: buscá la línea más pesada.',
   ],
   C: [
@@ -1063,7 +1076,7 @@ const M81_HINTS: Record<'A' | 'B' | 'C' | 'D' | 'Q3', readonly ((ctx: LumenCtx) 
   D: [
     () => 'Una carpeta pesa lo que tiene adentro. ¿Qué archivo es?',
     () =>
-      '`du` sin opciones muestra solo carpetas; con `-a`, también los archivos. También sirve `sudo ls -lh` de la carpeta.',
+      "`du` sin opciones muestra solo carpetas; con `-a`, también los archivos. También sirve `sudo ls -lh` de la carpeta. Si usás `*` con `sudo`, que lo expanda root: `sudo sh -c '…'`.",
     () =>
       '`sudo du -ah /var/lib/docker/containers`: el archivo que termina en `-json.log`, en la carpeta de la API, pesa mucho más que todo lo demás. Es su log.',
   ],
@@ -1082,7 +1095,7 @@ const m81Hint =
   (ctx: LumenCtx): string => {
     const stage = m81Stage(ctx);
     if (stage !== 'Q1') return M81_HINTS[stage][level]?.(ctx) ?? '';
-    const sentIn = fired(ctx, STEP_LINE) ? 'B' : 'A';
+    const sentIn = stepLineAsked(ctx) ? 'B' : 'A';
     if (level < 2) return M81_HINTS[sentIn][level]?.(ctx) ?? '';
     return `La línea más pesada de \`du\` es la respuesta. Respuesta: «${foundText(ctx)}».`;
   };
@@ -1120,6 +1133,36 @@ const m81: LumenMission = {
     return 'Medí qué pesa adentro de `/var/lib/docker`, archivo por archivo.';
   },
   questions: [
+    {
+      // The system df step line, a question since D237: on the user's own `docker system df`,
+      // before any folder or log; it closes unanswered if the folder or the log comes meanwhile.
+      id: Q_DF,
+      ask: [lucia(Q_DF_ASK)],
+      askWhen: (ctx) => factsOf(ctx).systemDf,
+      skip: pastStepLine,
+      options: [
+        {
+          id: 'few-gb',
+          text: 'No: suma unos pocos GB',
+          correct: true,
+          reply: [
+            lucia(
+              'Eso. Es que `docker system df` cuenta imágenes, contenedores, volúmenes y caché, pero no los logs de los contenedores ni las carpetas del server que se montan.',
+            ),
+          ],
+        },
+        {
+          id: 'images-cache',
+          text: 'Sí: entre imágenes y caché, casi lo llenan',
+          reply: [lucia('Sumá la columna SIZE: ¿cuánto da, contra 20 GB?')],
+        },
+        {
+          id: 'db-volume',
+          text: 'Sí: el volumen de la base',
+          reply: [lucia('Mirá la fila `Local Volumes`: ¿cuánto pesa?')],
+        },
+      ],
+    },
     {
       // Question 1, a follow-up sent on its evidence (D224).
       id: Q1,
@@ -1246,7 +1289,7 @@ const m81: LumenMission = {
   hintStage: m81Stage,
   complete: afterM81.done,
   reactions: [
-    ...stepLine,
+    stepLine4,
     fullDiskOnly,
     foldersOnlyAgain,
     nameNoSize,
@@ -1319,12 +1362,19 @@ const partialUp = (ctx: LumenCtx): boolean =>
 const PARTIAL_SEEN = 'applied-to-some-seen';
 const PARTIAL_WAITED = 'applied-to-some-waited';
 
-/** «Volvió el lugar 👌» only if it did (D221): never something false. */
+/**
+ * «Volvió el lugar 👌» only if it did (D221): never something false. D247: when some lack the
+ * block in the file, not only in their containers, the file's variant.
+ */
 const partialLine = (ctx: LumenCtx): ChatMessage[] => {
+  const back = prodFree(ctx) > FREE_AFTER_M82;
+  const inFile = missingInFile(ctx);
+  if (inFile.length > 0) {
+    const missing = `${joined(inFile)} todavía no tiene el bloque \`logging\` en el archivo: es para los cuatro.`;
+    return [lucia(back ? `Volvió el lugar 👌 Pero ${missing}` : missing)];
+  }
   const missing = `${joined(withoutRotation(prodWorld(ctx)))} todavía no le llegó el bloque \`logging\`: es para los cuatro.`;
-  return [
-    lucia(prodFree(ctx) > FREE_AFTER_M82 ? `Volvió el lugar 👌 Pero a ${missing}` : `A ${missing}`),
-  ];
+  return [lucia(back ? `Volvió el lugar 👌 Pero a ${missing}` : `A ${missing}`)];
 };
 
 /** Applied to some only: after the space seen (`df` or `du`), or 20 s after that `up` (once). */
@@ -1343,27 +1393,267 @@ const appliedToSome: LumenReaction[] = [
   },
 ];
 
-const m82State = (ctx: LumenCtx): boolean =>
-  rotationEverywhere(prodWorld(ctx)) && !apiOnDebug(prodWorld(ctx)) && sawSpaceBack(ctx);
+// --- M8.2: the user's edit (D247) ----------------------------------------------------------------
 
-const m82Done = (ctx: LumenCtx): boolean => m82State(ctx) && answered('m82-daemon')(ctx);
+/** prod-01's `compose.yaml` now. */
+export function composeNow(ctx: LumenCtx): string | undefined {
+  const fs = serverView(ctx, 'prod')?.fs;
+  return fs ? readFile(fs, COMPOSE_PATH) : undefined;
+}
+
+const servicesCache = new Map<string, YamlMap | null>();
+/** The file's services as Compose reads them, or null when Compose refuses the file. */
+export function fileServices(content: string | undefined): YamlMap | null {
+  if (content === undefined) return null;
+  let services = servicesCache.get(content);
+  if (services === undefined) {
+    services =
+      composeFileError(COMPOSE_PATH, content) === undefined
+        ? asMap(asMap(parseYaml(content)).services)
+        : null;
+    if (servicesCache.size > 64) servicesCache.clear();
+    servicesCache.set(content, services);
+  }
+  return services;
+}
+
+/** A service's `logging` rotates: driver `json-file` (or none) with `max-size` and `max-file`. */
+function rotatesInFile(services: YamlMap, service: string): boolean {
+  const logging = asMap(asMap(services[service]).logging);
+  const driver = logging.driver;
+  const options = asMap(logging.options);
+  const set = (v: unknown) => v !== undefined && v !== null && String(v) !== '';
+  return (
+    (driver === undefined || driver === null || driver === 'json-file') &&
+    set(options['max-size']) &&
+    set(options['max-file'])
+  );
+}
+
+/** Of the four, the services the file does not give a rotating `logging` (all if it does not parse). */
+const missingInFile = (ctx: LumenCtx): string[] => {
+  const services = fileServices(composeNow(ctx));
+  return services ? ROTATED.filter((s) => !rotatesInFile(services, s)) : ROTATED;
+};
+
+/** The file gives `db` or `redis` a `logging` (D247: not today). */
+function dataLogging(content: string | undefined): boolean {
+  const services = fileServices(content);
+  return services !== null && DATA_SERVICES.some((s) => 'logging' in asMap(services[s]));
+}
+
+/** The values the user wrote, when they are not Lucía's 10 MB and 3 (`50m y 5`). */
+function otherValues(ctx: LumenCtx): string | undefined {
+  const services = fileServices(composeNow(ctx));
+  if (!services) return undefined;
+  for (const service of ROTATED) {
+    const options = asMap(asMap(asMap(services[service]).logging).options);
+    const size = String(options['max-size'] ?? '');
+    const count = String(options['max-file'] ?? '');
+    // script gap: when the four differ, the first one that is not 10m and 3 is named.
+    if (size.toLowerCase() !== '10m' || count !== '3') return `${size} y ${count}`;
+  }
+  return undefined;
+}
+
+/** A line's arguments name prod's `compose.yaml` (an editor, `cat`, `grep`…). */
+const namesComposeFile = (line: string, cwd: string): boolean =>
+  rawWords(line).some((w) => w.slice(1).some((a) => normalizePath(a, cwd, HOME) === COMPOSE_PATH));
+
+/** An editor on prod's `compose.yaml`. */
+export const editsCompose = (line: string, cwd: string): boolean =>
+  rawWords(line).some(
+    (w) =>
+      EDITORS.includes(withoutSudo(w)[0] ?? '') &&
+      withoutSudo(w)
+        .slice(1)
+        .some((a) => normalizePath(a, cwd, HOME) === COMPOSE_PATH),
+  );
+
+/** In M8.2, the user opened or read the file (any command naming it, or `docker compose config`). */
+const touchedFile = (ctx: LumenCtx): boolean => {
+  const start = missionStart(ctx);
+  return prodEvents(ctx.events).some(
+    ({ e, i }) =>
+      i >= start &&
+      e.type === 'shell.line' &&
+      (namesComposeFile(e.line, e.cwd) ||
+        dockerCalls(e.line).some((w) => composeCall(w)?.sub === 'config')),
+  );
+};
+
+/** The last save of prod's `compose.yaml` in this mission (its index), or -1. */
+export function lastSave(ctx: LumenCtx): number {
+  const start = missionStart(ctx);
+  return ctx.events.findLastIndex(
+    (e, i) =>
+      i >= start &&
+      e.type === 'file.saved' &&
+      e.path === COMPOSE_PATH &&
+      e.place === 'server' &&
+      (hostKey(e.host) ?? 'prod') === 'prod',
+  );
+}
+
+/** What prod-01's Terminal printed for this output (empty elsewhere). */
+export const prodPrinted = (e: LumenEvent, ctx: LumenCtx): string =>
+  e.type === 'terminal.output' && hostAt(ctx, ctx.events.length - 1) === 'prod' ? printed(e) : '';
+
+export const COMPOSE_RE = COMPOSE_PATH.replace(/[./]/g, (c) => `\\${c}`);
+export const YAML_ERROR = new RegExp(`failed to parse ${COMPOSE_RE}: yaml:`);
+/** M8.2's editing lines M9.4 reuses (D247). */
+export const YAML_ERROR_LINE =
+  'Compose no pudo ni leer el archivo. En YAML la sangría manda: ¿la línea que dice el error está alineada con las de arriba?';
+export const TOP_LEVEL_LINE =
+  'Quedó afuera de los servicios, y Compose no sabe de quién es. ¿A qué nivel van `image` y `environment`?';
+const TOP_LEVEL = new RegExp(
+  `validating ${COMPOSE_RE}: +additional properties 'logging' not allowed`,
+);
+const IN_ENVIRONMENT = new RegExp(`validating ${COMPOSE_RE}: services\\.[\\w-]+\\.environment`);
 
 const M82_LINE_2 = 'm82-line-2';
 const M82_CLOSED = 'm82-closed';
 const M82_THEN = 'm82-then-m83';
+const DATA_BLOCK = 'm82-data-block';
+const DATA_BLOCK_TEXT =
+  'A la base y a redis hoy no: aplicarlo los recrea, y eso es un corte en pleno día. Sacáselo, va en otro momento.';
+
+/** The editing reactions (D247; each once, Lucía's). */
+const editingReactions: LumenReaction[] = [
+  {
+    // Can't find how to edit: 45 s after line 2, the file neither opened nor read.
+    id: 'm82-cant-edit',
+    holds: (ctx) => fired(ctx, M82_LINE_2) && !touchedFile(ctx),
+    for: 45_000,
+    say: [lucia('¿Pudiste abrir el archivo? En el server hay `nano`.')],
+  },
+  {
+    id: 'm82-yaml-error',
+    when: (e, ctx) => YAML_ERROR.test(prodPrinted(e, ctx)),
+    say: [lucia(YAML_ERROR_LINE)],
+  },
+  {
+    id: 'm82-top-level',
+    when: (e, ctx) => TOP_LEVEL.test(prodPrinted(e, ctx)),
+    say: [lucia(TOP_LEVEL_LINE)],
+  },
+  {
+    id: 'm82-in-environment',
+    when: (e, ctx) => IN_ENVIRONMENT.test(prodPrinted(e, ctx)),
+    say: [
+      lucia(
+        'Quedó adentro de `environment`: para Compose sería una variable. Va al mismo nivel, no adentro.',
+      ),
+    ],
+  },
+  {
+    id: 'm82-unknown-opt',
+    when: (e, ctx) => prodPrinted(e, ctx).includes('Error response from daemon: unknown log opt'),
+    say: [
+      lucia(
+        'Docker no conoce esa opción. ¿Cómo se llama exactamente en la documentación de `json-file`?',
+      ),
+    ],
+  },
+  {
+    // Saved, not applied: the file validates, and 30 s after the save no `up` ran.
+    id: 'm82-saved-not-applied',
+    holds: (ctx) => {
+      const saved = lastSave(ctx);
+      return (
+        saved >= 0 &&
+        fileServices(composeNow(ctx)) !== null &&
+        !rotationEverywhere(prodWorld(ctx)) &&
+        !ctx.events.some(
+          (e, i) => i > saved && e.type === 'command.executed' && composeCall(e.argv)?.sub === 'up',
+        )
+      );
+    },
+    for: 30_000,
+    say: [lucia('El archivo ya dice lo que tiene que decir. ¿Y los contenedores?')],
+  },
+  {
+    // A block on `db` or `redis`, at the save.
+    id: DATA_BLOCK,
+    when: (e, ctx) =>
+      e.type === 'file.saved' && e.path === COMPOSE_PATH && dataLogging(composeNow(ctx)),
+    say: [lucia(DATA_BLOCK_TEXT)],
+  },
+];
+
+/**
+ * An `up` of prod's project whose plan would recreate `db` or `redis` while the file gives them a
+ * `logging` (D247), named dependencies included (section 7, M9.4's note).
+ */
+function recreatesDataForLogging(line: string, ctx: LumenCtx): boolean {
+  if (targetHost(line, ctx) === 'staging' || !dataLogging(composeNow(ctx))) return false;
+  const ups = composeTargets(line, ctx).filter(
+    ({ call, target }) => call.sub === 'up' && target.project === PROJECT,
+  );
+  const view = serverView(ctx, 'prod');
+  if (ups.length === 0 || !view) return false;
+  const shell = createShell({
+    user: 'dev',
+    host: 'prod-01',
+    home: HOME,
+    fs: view.fs,
+    cwd: terminalCwd(ctx),
+  });
+  const machine = createMachine(shell, view.world, lumenBehaviors, lumenBuildHooks);
+  return composePlan(machine, line).some(
+    (s) => s.project === PROJECT && DATA_SERVICES.includes(s.service) && s.action === 'recreate',
+  );
+}
+
+const dataBlockSaid = (ctx: LumenCtx): boolean => said(ctx, DATA_BLOCK_TEXT);
+
+/** The guard: the save's line, or its short form once the save's reaction spoke (D247). */
+const dataLoggingGuards: LumenGuard[] = [
+  {
+    id: 'm82-data-logging',
+    matches: (line, ctx) => !dataBlockSaid(ctx) && recreatesDataForLogging(line, ctx),
+    say: [{ to: TEAM, ...lucia(DATA_BLOCK_TEXT) }],
+    notice: STOPPED,
+  },
+  {
+    id: 'm82-data-logging-short',
+    matches: (line, ctx) => dataBlockSaid(ctx) && recreatesDataForLogging(line, ctx),
+    say: [{ to: TEAM, ...lucia('La base y redis, hoy no 😉') }],
+    notice: STOPPED,
+  },
+];
+
+const m82State = (ctx: LumenCtx): boolean =>
+  missingInFile(ctx).length === 0 &&
+  rotationEverywhere(prodWorld(ctx)) &&
+  !apiOnDebug(prodWorld(ctx)) &&
+  sawSpaceBack(ctx);
+
+const m82Done = (ctx: LumenCtx): boolean => m82State(ctx) && answered('m82-daemon')(ctx);
+
+/** The five-line block, as the Hint panel shows it under hint 2 (D247). */
+const LOGGING_HINT_BLOCK = [
+  '```yaml',
+  'logging:',
+  '  driver: json-file',
+  '  options:',
+  "    max-size: '10m'",
+  "    max-file: '3'",
+  '```',
+].join('\n');
 
 const m82: LumenMission = {
   id: M82,
   title: 'Que no vuelva a pasar',
   type: 'intervene',
-  // Lucía's edit: `LOG_LEVEL` out, `logging` in for the four app services.
-  effects: ['compose.logging'],
+  // Lucía's edit (D247): only `LOG_LEVEL: debug` out; the `logging` blocks are the user's.
+  effects: ['compose.no-debug'],
   trigger: [
     lucia(
       'Lo primero es que deje de crecer: ya saqué el debug del `compose.yaml`. Y ojo, que Docker no rota los logs: los deja crecer sin límite.',
     ),
   ],
-  goal: 'Aplicá el cambio de Lucía y fijate cuánto lugar volvió.',
+  goal: 'Agregá la rotación de logs en el `compose.yaml`, aplicala y fijate cuánto lugar volvió.',
   questions: [
     {
       id: 'm82-daemon',
@@ -1372,8 +1662,9 @@ const m82: LumenMission = {
           'Si mañana ponemos la rotación para todos en la configuración de Docker (`/etc/docker/daemon.json`), ¿qué pasa con los contenedores que ya están corriendo?',
         ),
       ],
-      // Sent once answerable (D217, D231): the change applied and the space seen.
-      gate: (ctx) => rotationEverywhere(prodWorld(ctx)) && sawSpaceBack(ctx),
+      // Sent once answerable (D217, D231): the change written, applied and the space seen.
+      gate: (ctx) =>
+        missingInFile(ctx).length === 0 && rotationEverywhere(prodWorld(ctx)) && sawSpaceBack(ctx),
       askWhenOpen: true,
       disabledText:
         'Vas a poder responder cuando el cambio esté aplicado y hayas visto cuánto lugar volvió.',
@@ -1419,23 +1710,24 @@ const m82: LumenMission = {
   // The closing is a reaction; M8.3 opens 4 s after it, without waiting for a command (D226).
   complete: (ctx) => fired(ctx, M82_THEN),
   hints: [
-    'El cambio de Lucía está en el `compose.yaml`. ¿Con qué se aplica un cambio del archivo, y qué le pasa al contenedor viejo (y a su log)?',
-    'Desde `/srv/lumen`: `docker compose up -d`. Después, `df -h`.',
+    'El bloque `logging` va adentro de cada servicio, al mismo nivel que su `image`. El driver de siempre, `json-file`, tiene una opción para el tamaño y otra para la cantidad de archivos. Y un cambio del archivo, ¿con qué se aplica?',
+    `\`nano /srv/lumen/compose.yaml\`. Abajo de \`api:\`, \`worker:\`, \`web:\` y \`recos:\`, con la misma sangría que \`image:\`, agregá \`logging:\`, y adentro \`driver: json-file\` y \`options:\` con \`max-size: '10m'\` y \`max-file: '3'\`, cada nivel dos espacios más adentro. Guardá. Después, desde \`/srv/lumen\`, \`docker compose up -d\` y \`df -h\`.\n\n${LOGGING_HINT_BLOCK}`,
     (ctx) =>
-      `\`docker compose up -d\` recrea la API, el worker, la web y recos con el bloque \`logging\`: al borrar el contenedor viejo de la API se va su log de ${saidGnu(oldApiLog(ctx))}, y los nuevos rotan a los 10 MB. La configuración de logs, como las variables, se fija al crear el contenedor: con \`daemon.json\` pasa lo mismo, los que ya existen no cambian hasta recrearlos. Respuesta: «Siguen sin rotar hasta que se recreen».`,
+      `Con el bloque en los cuatro, \`docker compose up -d\` recrea la API, el worker, la web y recos: al borrar el contenedor viejo de la API se va su log de ${saidGnu(oldApiLog(ctx))}, y los nuevos rotan a los 10 MB. La configuración de logs, como las variables, se fija al crear el contenedor: con \`daemon.json\` pasa lo mismo, los que ya existen no cambian hasta recrearlos. Respuesta: «Siguen sin rotar hasta que se recreen».`,
   ],
   reactions: [
     {
-      // 8 s after line 1, which has 26 words (D231).
+      // 8 s after line 1, which has 26 words (D231). D247: what the block must do, not the block.
       id: M82_LINE_2,
       holds: () => true,
       for: READING,
       say: [
         lucia(
-          'Así que en el `compose.yaml` también les puse a la API, al worker, a la web y a recos que el log se corte a los 10 MB y guarde 3 archivos. Aplicá los cambios.',
+          'Esto te lo dejo a vos: en el `compose.yaml`, agregales a la API, al worker, a la web y a recos un bloque `logging`. Que el log se corte a los 10 MB y guarde 3 archivos, y aplicalo.',
         ),
       ],
     },
+    ...editingReactions,
     restartedApi,
     ...appliedToSome,
     {
@@ -1443,17 +1735,44 @@ const m82: LumenMission = {
       id: M82_CLOSED,
       holds: m82Done,
       for: READING,
-      say: (ctx) => [
-        lucia(
-          `Listo: ${saidGnu(Math.max(0, prodFree(ctx) - FREE_AT_START))} de vuelta, y no vuelve a pasar. Nico, ya podés… esperá, primero ordenemos un poco más.`,
-        ),
-      ],
+      say: (ctx) => {
+        const other = otherValues(ctx);
+        return [
+          lucia(
+            `Listo: ${saidGnu(Math.max(0, prodFree(ctx) - FREE_AT_START))} de vuelta, y no vuelve a pasar. Nico, ya podés… esperá, primero ordenemos un poco más.`,
+          ),
+          ...(other
+            ? [
+                lucia(
+                  `(Le pusiste ${other}: rota igual. En la wiki dejo 10 MB y 3, para que todos los servicios sean iguales.)`,
+                ),
+              ]
+            : []),
+        ];
+      },
     },
     { id: M82_THEN, holds: (ctx) => fired(ctx, M82_CLOSED), for: TYPING, say: [] },
   ],
+  guards: dataLoggingGuards,
   closing: [],
   manual: ['log-rotation'],
   mapReveal: ['act8-logs'],
+};
+
+/**
+ * Act 6's "Editing a project file" reaction, except for prod's `compose.yaml` in M8.2 (D247: the
+ * user writes it there).
+ */
+const editsFilesButM82: LumenReaction = {
+  ...editsFiles,
+  when: (e, ctx) =>
+    !(
+      ctx.mission === M82 &&
+      e.type === 'shell.line' &&
+      lineHost(e) === 'prod' &&
+      editsCompose(e.line, e.cwd)
+    ) &&
+    (editsFiles.when?.(e, ctx) ?? false),
 };
 
 // --- M8.3 -----------------------------------------------------------------------------------------
@@ -2134,10 +2453,11 @@ const wikiClose: LumenMission = {
       id: 'w14-disk',
       ask: [lucia('En el runbook: el disco se llena. ¿Qué anotamos?')],
       options: [
+        // D244: decoys a dev who half-learned the act would write.
         {
-          id: 'system-prune',
-          text: '`docker system prune -a` y listo',
-          reply: [lucia('Y chau versiones para volver atrás.')],
+          id: 'system-df',
+          text: '`docker system df` y borrar lo que más pese ahí',
+          reply: [lucia('Hoy lo más pesado ni aparecía en `system df` 😉')],
         },
         {
           id: 'measure',
@@ -2147,9 +2467,11 @@ const wikiClose: LumenMission = {
           reply: [lucia('Eso. Medir primero, como con todo.')],
         },
         {
-          id: 'rm-logs',
-          text: 'Borrar los `-json.log` con `rm`',
-          reply: [lucia('No libera nada mientras Docker los tenga abiertos.')],
+          id: 'truncate',
+          text: 'Vaciar los logs con `truncate` cuando el disco pase el 90 %',
+          reply: [
+            lucia('Sirve de emergencia, pero sin rotación vuelve a llenarse. ¿Y si es otra cosa?'),
+          ],
         },
       ],
     },
@@ -2157,15 +2479,24 @@ const wikiClose: LumenMission = {
       id: 'w15-logging',
       ask: [lucia('¿Y qué lleva todo servicio nuevo, para que no nos pase de nuevo?')],
       options: [
+        // D244: half-right decoys.
         {
-          id: 'nothing',
-          text: 'Nada: Docker rota los logs solo',
-          reply: [lucia('Eso creía yo 🙈')],
+          id: 'daemon-json',
+          text: 'Nada: alcanza con ponerlo una vez en el `daemon.json`',
+          reply: [
+            lucia(
+              'Ayuda para los nuevos, pero los que ya existen no se enteran. Y en el `compose.yaml` queda a la vista.',
+            ),
+          ],
         },
         {
-          id: 'debug',
-          text: '`LOG_LEVEL: debug`, para tener todo',
-          reply: [lucia('😅 Ya vimos cómo termina.')],
+          id: 'log-level',
+          text: '`LOG_LEVEL: info`, nunca `debug`',
+          reply: [
+            lucia(
+              'Ayuda, pero un servicio con mucho tráfico llena el disco igual, solo que más despacio.',
+            ),
+          ],
         },
         {
           id: 'logging',
@@ -2198,6 +2529,15 @@ export const act8: Act<DockerWorld, LumenEvent> = {
   intro: 'El miércoles',
   premise:
     'Miércoles. El build de la v2.2 falla: no queda disco en prod-01. Encontrá qué lo llenó y limpiá sin tirar lo que necesitás para volver atrás.',
+  // Only when the act is entered from the catalog (D246; script, "Entering an act directly").
+  recap: [
+    lucia(
+      '¡Hola! Soy Lucía, tech lead de Plataforma. El lunes un deploy tiró prod: la levantamos y la pasamos a su propia red, `lumen`.',
+    ),
+    lucia(
+      'Ya corre la v2.1 con recos, el servicio de recomendaciones de Nico. Hoy Nico construye la v2.2 acá, en prod-01.',
+    ),
+  ],
   assumes:
     'Este acto asume que ya sabés moverte por `prod-01`, usar `docker ps`, `docker images`, `logs`, `inspect` (con `-f`) y `docker build -t lumen-api:<commit> .` en `/srv/build/lumen/api`; que un cambio en el `compose.yaml` se aplica con `docker compose up -d` y recrea el contenedor; que la API se vuelve atrás con el tag de una imagen anterior, así que esas imágenes tienen que estar, y que la `c5a09f3` nunca anduvo; que desde el lockfile (`npm ci`) una build de cero da lo mismo; que hay volúmenes con nombre y anónimos, y un `volume prune` que borra solo los anónimos; y que el lunes, con el `down` de Nico, el volumen anónimo viejo de redis quedó huérfano, sin contenedor.',
   // Every entry up to Act 7 is available from the start of Act 8.
@@ -2227,7 +2567,7 @@ export const act8: Act<DockerWorld, LumenEvent> = {
     sshFromProd,
     literalPassword,
     volumeInUse,
-    editsFiles,
+    editsFilesButM82,
     storeDown,
     composeV1,
     exportedApiTag,

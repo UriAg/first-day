@@ -2,6 +2,9 @@
 export {
   activeMachine,
   advance,
+  closeEditor,
+  editing,
+  saveEditor,
   complete,
   createWorkstation,
   endOfInput,

@@ -813,3 +813,55 @@ D223 in the script (section 10, end of Act 7). It replaces D222 entirely (the fi
 - **Decisions (D234):** hint 2 points to `docker images` ("no qué commits: solo tiene imagen lo que alguien construyó"); a once-only `git log` reaction after line 2 says what a tag is and that the worker uses the API image; line 5 is followed by Lucía naming `c5a09f3` as the broken v2 nobody removed back then (Uri's wording), so it goes.
 - **Review:** small change, checked by hand (word counts, the reaction's scope); no review round.
 - **Pending:** none new.
+
+## Iteration 16 — Practice, not course (v0.16 → v0.17, 2026-12-19)
+
+### Inputs
+
+- Six blind playtests (a novice and an intermediate profile, Acts 1–9, run on a separate account with no context), consolidated in a feedback report Uri brought on 2026-12-19. Uri approved applying every finding, with two decisions of his own: M9.4's mistake must run and show its consequence (#15), and entering an act directly must give a story recap (#24). Mid-iteration he added #19: a simple file editor, and one or two places from Act 5 on where the user writes the change. #20 (leftovers) was already fixed in code and is not part of this iteration.
+
+### Decisions (D236–D247; summaries in the script, section 11's "Decisions of v0.17")
+
+- **D236** (#7) The syllabus previews of Acts 2, 3, 4, 5, 7 and 9 say symptoms, not causes; topics reworded to match.
+- **D237** (#9) Lucía asks instead of dictating in M3.4, M4.2, M5.1, M5.3, M6.1, M8.1 and Act 8's glob reaction: her commands move to hint 2, and her instant readings of an output become questions the user answers (M4.2 "¿Ves algo en esa lista…?", M5.1 "¿Adónde se quiere conectar?", M8.1 "¿Lo que cuenta Docker alcanza para llenar los 20 GB?"). Amends D198 (M6.1's line 9).
+- **D238** (#11) Pacing becomes chapter-wide: a mission after a closing opens on the next command or 10 s; at most three messages in a row; each mission states its split. Applied at M3.2→M3.3, M3.3→M3.4, M3.4→M3.5, M4.1→M4.2, M4.2→challenge, M5.2→M5.3, M6.1 (three splits), M6.2, M6.3 (its four steps sent by situation), M6.3→challenge, M7.1→M7.2, M9.2→M9.3, M9.3→M9.4.
+- **D239** (#12) Waits are said: M5.1's plain-`--wait` reaction, M6.3's steps, M7.3's "ya te paso lo que sigue" (M7.4's trigger drops from 45 s to 20 s), M7.4's "la base tarda unos segundos" and state C at 10 s, M9.3's "medí de nuevo en un rato" (replaces the 60 s reaction) and "too soon", M9.4's Nico "dame un minuto". M9.3's gate: two snapshots of one recos run, 20 s apart, the second higher, at any time in the act.
+- **D240** (#13) M3.4 asks the memory question first, right after the recreation ("medilo ahora, mientras las procesa"); it opens on a snapshot under load (≥ 300 MiB) or, if the batch ended unmeasured, on a snapshot after it plus proof it finished alive; the correct reply quotes the user's own peak. Question 1's correct option drops «y la cola baja».
+- **D241** (#10) M6.2: line 3 states the task, line 4 gives MySQL's part, line 5 says "probá". Former lines 5–7 and 9 removed. `sh -c` is explained by the reaction to the empty password, `>` by the reaction to the dump on screen (a new simulator output: head, a `simulador:` truncation note, tail), the writable layer by the inside-the-container reaction or by line 8 after the first valid dump. Variants for "worked at once" and "worked after failing"; a 90 s idle doubt. Per-cause reactions kept. Amends D200, D201.
+- **D242** (#15, Uri's decision) M9.4: guard 8 removed. An `up` that recreates `db`/`redis` runs: MySQL stops clean and comes back with its limit on the same volume, about 12 s of failed requests (catalog errors, Act 2's checkout message), no data lost, redis keeps its anonymous volume (queue empty at that hour). Lucía: the cost, then the doubt (why did Compose touch them?), then the why after the user looks at `depends_on`. Challenge variant; closing, Map and close-line variants. Amends D191.
+- **D243** (#17) M7.challenge's wrong replies (Caro's question and Nico's) leave a doubt and the question stays open; M7.2's question is sent when `RECOS_URL` was seen (no disabled text); the `docker-build` Manual's example is `lumen-api:4f2a91c`.
+- **D244** (#18) Credible decoys: Act 1 Q1 (`latest`, `unless-stopped`), Act 3 Q3 (declared vs published ports), M3.4's at-rest option, M8.1's new question, W14, W15, W16. M7's close options were already credible; W17 is Lucía's.
+- **D245** (#21) M5.2's line 2 shows `VARIABLE=valor comando` as one line; W10's correct reply no longer mentions `-t`.
+- **D246** (#24, Uri's decision) A recap (two or three Lucía lines) when Acts 2–9 are entered from the catalog; «Qué asume que ya sabés» starts open in that flow (UI note). Extends D151.
+- **D247** (#19) The file editor and its rules (chapter-wide section); M8.2's `logging` blocks and M9.4's `db` `mem_limit` are written by the user, validated on the parsed file, with reactions for YAML/schema errors, an unknown log option, saved-not-applied, the wrong service or level, and `db`/`redis` blocks in M8.2 (guarded there: a midday cut nobody asked for). Lucía keeps editing everywhere else; her "los cambios los hago yo" reactions stay outside the two editing windows. Act 8 rises to 26–28 min and Act 9 to 26–29 (over the cap, accepted for the practice value).
+
+### Rubric (only ⚠️ and ❌)
+
+| Criterion           | Result | Note                                                                                                                                          |
+| ------------------- | ------ | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| Length              | ⚠️     | Acts 8 and 9 go over 25 minutes with the editing (D247), as Act 7 already did on its trap paths (D223). Trims listed in each act.             |
+| Technical honesty   | ⚠️     | New behaviours not captured: the editor's strings, Compose's YAML/schema error texts, M9.4's recreation lines and timing (verify list below). |
+| One thing at a time | ⚠️     | M8.2's line 2 is 38 words and carries the ask; within the budget, but it is the longest new line.                                             |
+
+### Review
+
+- No reviewer round in this iteration (the coordinator applies Uri's approved findings); the script was checked by hand for word counts of new lines (none over 45), that no hint names a concept before it is introduced, and that every removed guard or line has its references updated (guard 8 in sections 7, 12 and the challenge; M6.2's line numbers in the Map and D200/D201).
+
+### Technical verifier's fixes (same day)
+
+- Compose error texts set to the verified forms: root key `validating <path>: additional properties '<key>' not allowed` (⚠️ spacing after the colon), under `deploy` `services.db.deploy additional properties 'mem_limit' not allowed`; a mapping under `environment` `… must be a boolean, null, number or string`; YAML `failed to parse <path>: yaml: line <N>: <message>` (inner message ⚠️). Section 7 updated.
+- M9.4: `mem_limit` inside `db`'s `environment` parses without error (an env var `mem_limit=1g`, no limit): its own doubt reaction, not validated. `deploy.resources.limits.memory` is accepted only as a string (`1g`); an unquoted number fails with `… memory must be a string` (reaction).
+- M9.4 without `--no-deps`: `lumen-worker` stays `Running` (short `depends_on` never restarts it); `lumen-api`'s logs show only the new container's `ECONNREFUSED <db-ip>:3306` until mysqld listens; the gap's `ENOTFOUND`/`ECONNREFUSED` are in `lumen-worker`'s logs; on a plain `up`, `lumen-migrations` shows its `Waiting for database (n/30)` retries before `No pending migrations`.
+- M6.2: `mysqldump` with no `-p` at all prints only the `Access denied … (using password: NO)` line (no prompt, no warning); the first-time «using password: NO» reaction covers it with its own first message.
+- Editor: nano's unwritable notice uses the name as typed; a directory or unreadable file gets a `simulador:` message (simplification of nano's two texts); `/etc/docker` exists on both servers (root, `755`, no `daemon.json`); vi/vim open the same nano-like window, said once in the `compose-up` Manual entry from M8.2 on.
+
+### Pending
+
+- **Technical verifier** (new ⚠️, after the fixes above: the inner go-yaml messages, the spacing after `validating …:`, nano's write-error string, the worker's exact error texts, M9.4's line order and timing):
+  - C9-E1: nano's status strings (`[ File '<path>' is unwritable ]`, `[ Error writing <path>: Permission denied ]`); the simplification of opening read-only.
+  - C9-E2: Compose v5.8.1's error texts and prefixes for a YAML syntax error, `(root) Additional property logging is not allowed`, a mapping under `environment`; the daemon's `unknown log opt` text and at which step Compose shows it; that `max-file`/`max-size` accept unquoted numbers; that `mem_limit` accepts `1G`, `1gb`, `1024m`, `1073741824`; that `deploy.resources.limits.memory` applies on a plain `up`.
+  - C9-E3: the lines, order and timing of `docker compose up -d web api worker recos` when `db` and `redis` diverged (whether `lumen-worker` is restarted when `redis` is recreated; MySQL's shutdown time in the command).
+  - M6.2's no-redirection output is a simplification (truncated with a `simulador:` note).
+- **Implementation:** the editor window and its rules (D247); the recap messages and the open «Qué asume» in the jump flow (D246); the preview texts in `src/chapters/docker/acts/*.ts` (D236); guard 8's removal and the new act-wide reaction (D242); M3.4's, M6.2's, M8.1's and M9.3's new gates; the pacing splits (D238).
+- **A third-party playtest** of M6.2 (try-then-explain), M8.2 and M9.4 (editing), and the jump recaps.
+- **Noted:** the remark about `4f2a91c` being kept as a backup "although rebuilding it would break everything" appears already answered in the script by **D235** (M8 challenge, "la imagen guardada tiene el `dbpool-lite` que andaba"), but D235 has no entry in this log; to be recorded when Uri confirms.

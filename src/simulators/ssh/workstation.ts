@@ -26,10 +26,12 @@ import {
   completePath,
   execute,
   finish,
+  saveEdited,
   lookup,
   promptText,
   simulatorMessage,
   splitWords,
+  type EditRequest,
   type ExternalCommand,
   type OutputChunk,
   type ShellState,
@@ -91,7 +93,9 @@ export type WorkstationEvent =
       answering?: string[];
     }
   /** An interactive `ssh` session opened. */
-  | { type: 'ssh.connected'; host: string; user: string };
+  | { type: 'ssh.connected'; host: string; user: string }
+  /** The terminal's editor saved a file (`nano`). `host`: the server (absent: the notebook). */
+  | { type: 'file.saved'; place: Place; path: string; host?: string };
 
 /** The machine of the server the user is on (the main one when on the notebook). */
 export function activeMachine(ws: Workstation): Machine {
@@ -605,4 +609,62 @@ export function complete(ws: Workstation, before: string): Completion | null {
     return finish(current, hosts);
   }
   return completePath(ws.local, current, command === 'cd');
+}
+
+// --- The terminal's editor (`nano`) -------------------------------------------------------------
+
+/** The login shell the user is on: the notebook's, or the server's (not a container's). */
+const loginShell = (ws: Workstation): ShellState =>
+  ws.connected ? activeMachine(ws).host : ws.local;
+
+const withLoginShell = (ws: Workstation, state: ShellState): Workstation =>
+  ws.connected ? setActive(ws, { ...activeMachine(ws), host: state }) : { ...ws, local: state };
+
+/** The file the user opened in the editor with the last line, if any. */
+export const editing = (ws: Workstation): EditRequest | undefined =>
+  placeOf(ws) === 'container' ? undefined : loginShell(ws).editing;
+
+/** The editor closed: back to the prompt. */
+export function closeEditor(ws: Workstation): Workstation {
+  const state = { ...loginShell(ws) };
+  delete state.editing;
+  return withLoginShell(ws, state);
+}
+
+/**
+ * Saves the editor's text over its file. The editor stays open; `error` is the reason it could not
+ * (nano's own message line).
+ */
+export function saveEditor(
+  ws: Workstation,
+  content: string,
+): { workstation: Workstation; events: WorkstationEvent[]; error?: string } {
+  const shell = loginShell(ws);
+  const edit = shell.editing;
+  if (!edit) return { workstation: ws, events: [] };
+  if (!edit.writable) return { workstation: ws, events: [], error: 'Permission denied' };
+  // nano ends the file with a newline unless told not to (`--nonewlines`).
+  if (content !== '' && !content.endsWith('\n')) content += '\n';
+  const now = ws.connected ? activeMachine(ws).world.now : shell.now;
+  const saved = saveEdited({ ...shell, ...(now !== undefined ? { now } : {}) }, edit, content);
+  if (!saved.ok) return { workstation: ws, events: [], error: saved.error.trim() };
+  const rest = { ...saved.state };
+  delete rest.now;
+  const state: ShellState = {
+    ...rest,
+    ...(shell.now !== undefined ? { now: shell.now } : {}),
+    editing: { ...edit, content, existed: true },
+  };
+  const host = hostOf(ws);
+  return {
+    workstation: withLoginShell(ws, state),
+    events: [
+      {
+        type: 'file.saved',
+        place: placeOf(ws),
+        path: edit.path,
+        ...(host !== undefined ? { host } : {}),
+      },
+    ],
+  };
 }

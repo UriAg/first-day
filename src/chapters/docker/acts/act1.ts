@@ -705,10 +705,14 @@ const challenge: LumenMission = {
           ],
         },
         {
-          id: 'latest-always',
-          text: '`latest`, `always`',
-          when: listedImages,
-          reply: [lucia('Revisá las dos: lo que dice el contenedor, no lo que uno supone.')],
+          // D244: the real slip (`docker images` shows `latest` on the same ID).
+          id: 'latest-unless-stopped',
+          text: '`latest`, `unless-stopped`',
+          reply: [
+            lucia(
+              'La política está bien. ¿`latest` te dice qué versión es? Mirá la imagen con la que se creó el contenedor.',
+            ),
+          ],
         },
       ],
     },

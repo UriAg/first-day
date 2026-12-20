@@ -24,7 +24,7 @@ import {
   type DockerWorld,
   type Machine,
 } from '../../../simulators/docker';
-import { putNode, type ShellState } from '../../../simulators/shell';
+import { nodeAt, putNode, type ShellState, type VirtualFS } from '../../../simulators/shell';
 import type { RemoteHost } from '../../../simulators/ssh';
 import { pushCommit } from '../../../simulators/git';
 import { DEBUG_LOG_RATE } from '../apps/lumen';
@@ -331,7 +331,18 @@ function prodMachine(): Machine {
     ...m,
     world: calibrateDisk(atStart, m.host.fs, { size: DISK_SIZE, free: FREE_AT_START }),
   };
-  return { ...m, host: fresh(m.host, true) };
+  return { ...m, host: fresh({ ...m.host, fs: devOwnsCompose(m.host.fs) }, true) };
+}
+
+/**
+ * `compose.yaml` is `dev`'s, `-rw-r--r--` (script, section 3's world files; D247: M8.2 and M9.4
+ * save it with the editor). script gap: the earlier acts' prod snapshot carries it without an
+ * owner (root's), so the snapshot sets it here.
+ */
+function devOwnsCompose(fs: VirtualFS): VirtualFS {
+  const node = nodeAt(fs, COMPOSE_PATH);
+  if (node?.kind !== 'file') return fs;
+  return putNode(fs, COMPOSE_PATH, { ...node, owner: 'dev', group: 'dev', mode: '644' });
 }
 
 let prodCache: Machine | undefined;
