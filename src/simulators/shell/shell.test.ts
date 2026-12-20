@@ -135,13 +135,15 @@ describe('missing commands, non-simulated commands and paths', () => {
     expect(r.exitCode).toBe(127);
   });
 
-  it('an editor says there are none here and how to read a file instead', () => {
+  it('an editor opens the file for the terminal; piped, it needs a terminal', () => {
     for (const editor of ['nano', 'vi', 'vim']) {
       const r = execute(`${editor} compose.yaml`, base);
-      expect(r.stderr).toMatch(new RegExp(`^simulador: ${editor} es un editor de texto`));
-      expect(r.stderr).toMatch(/mostrá su contenido en la terminal/);
-      expect(r.exitCode).toBe(127);
+      expect(r.exitCode).toBe(0);
+      // No such file in the home: a new one, created on save.
+      expect(r.state.editing).toMatchObject({ path: '/home/dev/compose.yaml', existed: false });
     }
+    const piped = execute('echo x | nano compose.yaml', base);
+    expect(piped.stderr).toMatch(/necesita una terminal/);
   });
 
   it('running a path: missing, a directory or without execute permission', () => {

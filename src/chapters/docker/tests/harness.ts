@@ -27,12 +27,15 @@ import {
 import { createFS, createShell } from '../../../simulators/shell';
 import {
   activeMachine,
+  closeEditor,
   createWorkstation,
+  editing,
   interrupt,
   isStreaming,
   machineOf,
   poll,
   run,
+  saveEditor,
   withMachine,
   type Workstation,
 } from '../../../simulators/ssh';
@@ -225,6 +228,24 @@ export function sh(play: Play, line: string): Play {
   return withEffects(showed(ran, line, result.output));
 }
 
+/**
+ * The terminal's editor: `nano <path>`, its whole text replaced, saved, closed. `output` is nano's
+ * error when it could not write (the editor then closes without saving).
+ */
+export function edit(play: Play, path: string, content: string): Play {
+  const opened = sh(play, `nano ${path}`);
+  if (!editing(opened.ws)) return opened;
+  const saved = saveEditor(opened.ws, content);
+  const ws = closeEditor(saved.workstation);
+  return withEffects({
+    ...opened,
+    ws,
+    state: observe(dockerChapter, opened.state, lumenView(ws), saved.events),
+    output: saved.error ?? '',
+    exitCode: saved.error === undefined ? 0 : 1,
+  });
+}
+
 /** Ctrl+C in the Terminal: what held it stops, and the desktop tells the missions. */
 export function ctrlC(play: Play): Play {
   if (!isStreaming(play.ws)) return play;
@@ -400,6 +421,8 @@ export type Action =
   | { wait: number }
   | { visit: string }
   | { product: number }
+  /** `nano <path>`, the text replaced by `content`, saved and closed (Ctrl+O, Ctrl+X). */
+  | { edit: [string, string] }
   | 'buy';
 
 export function act(play: Play, action: Action): Play {
@@ -411,6 +434,7 @@ export function act(play: Play, action: Action): Play {
   if ('wait' in action) return wait(play, action.wait);
   if ('visit' in action) return visit(play, action.visit);
   if ('product' in action) return product(play, action.product);
+  if ('edit' in action) return edit(play, ...action.edit);
   return otherTerminal(play, ...action.other);
 }
 

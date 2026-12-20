@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Terminal as XTerm } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
@@ -16,6 +16,16 @@ export interface TerminalRunResult {
   clear?: boolean;
   /** The shell ended: no new prompt (the window is closing). */
   close?: boolean;
+  /** The line opened a file in the editor (`nano`). */
+  edit?: EditTarget;
+}
+
+/** A file open in the terminal's editor. */
+export interface EditTarget {
+  path: string;
+  content: string;
+  writable: boolean;
+  existed: boolean;
 }
 
 export interface TerminalProps {
@@ -48,6 +58,10 @@ export interface TerminalProps {
    * the terminal closes (the login shell ended).
    */
   onEof?: () => { output: string; close: boolean };
+  /** The editor's Save: returns nano's error, if the file could not be written. */
+  onSave?: (content: string) => string | undefined;
+  /** The editor closed. */
+  onCloseEditor?: () => void;
 }
 
 const toCrlf = (text: string) => text.replace(/\r?\n/g, '\r\n');
@@ -63,7 +77,12 @@ export function Terminal({
   complete,
   onEof,
   historyScope,
+  onSave,
+  onCloseEditor,
 }: TerminalProps) {
+  const [edit, setEdit] = useState<EditTarget | null>(null);
+  // Set while xterm lives: draws the prompt again when the editor closes.
+  const resume = useRef<(() => void) | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   // Read once when xterm is created; the subscription lives as long as the terminal.
   const subscribeRef = useRef(subscribe);
@@ -149,6 +168,11 @@ export function Terminal({
           case 'submit': {
             term.write(action.text);
             const result = handlers.current.run(action.line, term.cols);
+            if (result.edit) {
+              // The editor takes the window; the prompt comes back when it closes.
+              setEdit(result.edit);
+              break;
+            }
             if (result.clear) {
               term.clear();
               term.write('\x1b[H\x1b[2J');
@@ -187,6 +211,11 @@ export function Terminal({
       }
     };
 
+    resume.current = () => {
+      term.write(editor.render(view()));
+      term.focus();
+    };
+
     const unsubscribe = subscribeRef.current?.((text, done) => {
       if (text) term.write(toCrlf(text));
       if (done) term.write(editor.render(view()));
@@ -212,8 +241,133 @@ export function Terminal({
   }, [banner]);
 
   useEffect(() => {
-    if (focused) termRef.current?.focus();
-  }, [focused]);
+    if (focused && !edit) termRef.current?.focus();
+  }, [focused, edit]);
 
-  return <div className="console" ref={containerRef} aria-label="Terminal" />;
+  return (
+    <div className="console-wrap">
+      <div className="console" ref={containerRef} aria-label="Terminal" />
+      {edit && (
+        <NanoEditor
+          key={edit.path}
+          target={edit}
+          focused={focused}
+          onSave={(content) => onSave?.(content)}
+          onClose={() => {
+            onCloseEditor?.();
+            setEdit(null);
+            resume.current?.();
+          }}
+        />
+      )}
+    </div>
+  );
 }
+
+/**
+ * The terminal's editor, drawn like nano 7.2 (Ubuntu 24.04): title bar, the text, a status line
+ * and the shortcuts. Ctrl+O or Ctrl+S saves, Ctrl+X exits (asking first if something changed).
+ */
+function NanoEditor({
+  target,
+  focused,
+  onSave,
+  onClose,
+}: {
+  target: EditTarget;
+  focused: boolean;
+  onSave: (content: string) => string | undefined;
+  onClose: () => void;
+}) {
+  const [text, setText] = useState(target.content);
+  const [saved, setSaved] = useState(target.content);
+  const [status, setStatus] = useState(
+    target.writable
+      ? target.existed
+        ? `[ Read ${lineCount(target.content)} lines ]`
+        : '[ New File ]'
+      : `[ File '${target.path}' is unwritable ]`,
+  );
+  const [asking, setAsking] = useState(false);
+  const area = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (focused) area.current?.focus();
+  }, [focused]);
+  const name = target.path.split('/').pop() ?? target.path;
+
+  const save = (): boolean => {
+    const error = onSave(text);
+    if (error !== undefined) {
+      setStatus(`[ Error writing ${target.path}: ${error.replace(/^.*: /, '')} ]`);
+      return false;
+    }
+    setSaved(text);
+    setStatus(`[ Wrote ${lineCount(text)} lines ]`);
+    return true;
+  };
+  const exit = () => {
+    if (text === saved) onClose();
+    else setAsking(true);
+  };
+
+  return (
+    <div
+      className="nano"
+      role="dialog"
+      aria-label={`Editor: ${target.path}`}
+      onKeyDown={(e) => {
+        const key = e.key.toLowerCase();
+        if (asking) {
+          if (key === 'y' || key === 's') {
+            e.preventDefault();
+            if (save()) onClose();
+            setAsking(false);
+          } else if (key === 'n') {
+            e.preventDefault();
+            onClose();
+          } else if (key === 'escape' || (e.ctrlKey && key === 'c')) {
+            e.preventDefault();
+            setAsking(false);
+            setStatus('[ Cancelled ]');
+          }
+          return;
+        }
+        if (e.ctrlKey && (key === 'o' || key === 's')) {
+          e.preventDefault();
+          save();
+        } else if (e.ctrlKey && key === 'x') {
+          e.preventDefault();
+          exit();
+        }
+      }}
+    >
+      <div className="nano__title">
+        <span>GNU nano 7.2</span>
+        <span>{name}</span>
+        <span>{text === saved ? '' : 'Modified'}</span>
+      </div>
+      <textarea
+        ref={area}
+        className="nano__text"
+        value={text}
+        spellCheck={false}
+        aria-label={target.path}
+        onChange={(e) => setText(e.target.value)}
+      />
+      <div className="nano__status" role="status">
+        {asking ? 'Save modified buffer?  Y Yes   N No   ^C Cancel' : status}
+      </div>
+      <div className="nano__keys">
+        <button type="button" title="Guardar (Ctrl+O o Ctrl+S)" onClick={() => save()}>
+          <kbd>^O</kbd> Write Out
+        </button>
+        <button type="button" title="Salir (Ctrl+X)" onClick={exit}>
+          <kbd>^X</kbd> Exit
+        </button>
+      </div>
+    </div>
+  );
+}
+
+const lineCount = (text: string): number =>
+  text === '' ? 0 : text.split('\n').length - (text.endsWith('\n') ? 1 : 0);

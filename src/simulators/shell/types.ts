@@ -131,6 +131,24 @@ export interface ShellState {
    * named), exit 1, instead of pretending the file is missing.
    */
   unmodeled?: { paths: string[]; message: string };
+  /**
+   * A file the user opened with `nano`/`vi`/`vim`: the terminal shows its editor and clears this.
+   * `writable`: the user may save it (nano's «[ File is unwritable ]» otherwise).
+   */
+  editing?: EditRequest;
+}
+
+/** A file open in the terminal's editor. */
+export interface EditRequest {
+  /** Absolute, normalized path. */
+  path: string;
+  /** Its content when opened ('' for a new file). */
+  content: string;
+  writable: boolean;
+  /** false: a new file (it is created on save). */
+  existed: boolean;
+  /** Who opens it (root with `sudo nano`): the owner of a file it creates. */
+  user: string;
 }
 
 /** An output chunk, in the order it was produced. */

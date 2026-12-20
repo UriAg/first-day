@@ -5,6 +5,7 @@
  */
 export type {
   AskInfo,
+  EditRequest,
   DirNode,
   ExternalCommand,
   ExternalContext,
@@ -38,6 +39,7 @@ export {
   BUILTIN_NAMES,
   createShell,
   execute,
+  saveEdited,
   promptText,
   type CreateShellOptions,
   type ExecuteOptions,
