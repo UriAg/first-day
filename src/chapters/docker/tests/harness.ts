@@ -673,16 +673,22 @@ export const EXPECTED4: Record<string, Action[]> = {
     'docker build -t lumen-api:b81e4d7 .',
     'docker images lumen-api',
     { answer: ['m41-why-commit', 'commit-stays'] },
+    // M4.2 (Nico) opens on the next command or 10 s after the closing (D238).
+    { wait: 10_000 },
   ],
   'M4.2': [
     'ls -la',
     'cat .gitignore',
     'docker history lumen-api:b81e4d7',
     'docker run --rm lumen-api:b81e4d7 ls -la /app',
+    // D237: the user names what should not be there.
+    { answer: ['m42-env', 'env'] },
     'docker run --rm lumen-api:b81e4d7 cat /app/.env',
     { answer: ['m42-rm', 'copy-layer'] },
     { answer: ['m42-rotate', 'rotate'] },
     'docker rmi lumen-api:b81e4d7',
+    // The challenge opens on the next command or 10 s after the closing (D238).
+    { wait: 10_000 },
   ],
   'M4.challenge': [
     'git pull',
