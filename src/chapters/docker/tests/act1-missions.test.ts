@@ -756,8 +756,8 @@ describe('Act 1 challenge — El reporte para Lucía', () => {
     play = expectWrong(
       play,
       'r-worker',
-      'latest-always',
-      'Revisá las dos: lo que dice el contenedor, no lo que uno supone.',
+      'latest-unless-stopped',
+      'La política está bien. ¿`latest` te dice qué versión es? Mirá la imagen con la que se creó el contenedor.',
     );
     const q1 = after(play, [{ answer: ['r-worker', '4f2a91c-unless-stopped'] }]);
     expect(q1.said).toEqual(['Anotado.', '¿Qué contenedores no se tocaron en el último deploy?']);
