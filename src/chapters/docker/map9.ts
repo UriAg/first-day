@@ -18,7 +18,7 @@
 import type { DockerWorld } from '../../simulators/docker';
 import type { MapFrame, MapGauge, MapGaugeSegment, MapMeter, MapNode } from '../../engine';
 import { printed } from './acts/resources';
-import { MEM_LIMITS } from './world/effects';
+import { DB_MEM_LIMIT, MEM_LIMITS } from './world/effects';
 import type { LumenEvent } from './events';
 
 const MIB = 2 ** 20;
@@ -131,7 +131,7 @@ function killTime(world: DockerWorld, pid: string): number | undefined {
 const clock = (ms: number) => new Date(ms).toISOString().slice(11, 16);
 
 /** The sum of the file's `mem_limit`s (D186), as Lucía writes it. */
-const CEILINGS = Object.values(MEM_LIMITS).reduce(
+const CEILINGS = [...Object.values(MEM_LIMITS), DB_MEM_LIMIT].reduce(
   (n, v) => n + Number.parseInt(v, 10) * (v.endsWith('g') ? 1024 : 1) * MIB,
   0,
 );

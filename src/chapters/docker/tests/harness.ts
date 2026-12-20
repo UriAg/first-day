@@ -51,7 +51,7 @@ import { act2World } from '../world/act2';
 import { act3World } from '../world/act3';
 import { browseServer, storeProduct } from '../browser';
 import { act4World, act5World } from '../world/act4';
-import { applyEffect, applyWorldEffect } from '../world/effects';
+import { addLogging, applyEffect, applyWorldEffect } from '../world/effects';
 import { act6Prod, applyStagingEffect, isStagingEffect, stagingHost } from '../world/act6';
 import { act7Prod, staging7Host } from '../world/act7';
 import {
@@ -229,13 +229,20 @@ export function sh(play: Play, line: string): Play {
 }
 
 /**
- * The terminal's editor: `nano <path>`, its whole text replaced, saved, closed. `output` is nano's
- * error when it could not write (the editor then closes without saving).
+ * The terminal's editor: `nano <path>`, its whole text replaced (or changed from what it opened
+ * with), saved, closed. `output` is nano's error when it could not write (the editor then closes
+ * without saving).
  */
-export function edit(play: Play, path: string, content: string): Play {
+export function edit(
+  play: Play,
+  path: string,
+  content: string | ((current: string) => string),
+): Play {
   const opened = sh(play, `nano ${path}`);
-  if (!editing(opened.ws)) return opened;
-  const saved = saveEditor(opened.ws, content);
+  const open = editing(opened.ws);
+  if (!open) return opened;
+  const text = typeof content === 'string' ? content : content(open.content);
+  const saved = saveEditor(opened.ws, text);
   const ws = closeEditor(saved.workstation);
   return withEffects({
     ...opened,
@@ -422,7 +429,7 @@ export type Action =
   | { visit: string }
   | { product: number }
   /** `nano <path>`, the text replaced by `content`, saved and closed (Ctrl+O, Ctrl+X). */
-  | { edit: [string, string] }
+  | { edit: [string, string | ((current: string) => string)] }
   | 'buy';
 
 export function act(play: Play, action: Action): Play {
@@ -1013,7 +1020,8 @@ export const EXPECTED8: Record<string, Action[]> = {
     'ssh prod-01',
     'df -h',
     'docker system df',
-    // Lucía's step line, then «Medí cuánto pesa cada cosa…» 8 s later (D231).
+    // Lucía's step line is a question (D237); line 4 8 s after its reply (D231).
+    { answer: ['m81-system-df', 'few-gb'] },
     { wait: 9_000 },
     'sudo du -h -d 1 /var/lib/docker/containers',
     // Question 1 on the folder seen; its stage-C reply asks question 2.
@@ -1027,7 +1035,9 @@ export const EXPECTED8: Record<string, Action[]> = {
     'cd /srv/lumen',
   ],
   'M8.2': [
+    // Line 2, 8 s after line 1; the user writes the four `logging` blocks (D247).
     { wait: 9_000 },
+    { edit: ['/srv/lumen/compose.yaml', addLogging] },
     'docker compose up -d',
     { wait: 6_000 },
     'df -h',

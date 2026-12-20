@@ -36,7 +36,7 @@ import {
   playground8Prod,
   prodSudoer,
 } from '../world/act8';
-import { readFile } from '../world/effects';
+import { COMPOSE_PATH, addLogging, readFile } from '../world/effects';
 import { serverFiles } from '../world/files';
 import { lastLoginOf } from '../world/notebook';
 import {
@@ -78,6 +78,13 @@ const file = (play: Play, path: string) => readFile(play.ws.remote.host.fs, path
 
 /** At M8.2 on prod-01, in `/srv/lumen`, after Lucía's two lines. */
 const atM82 = () => playAll(reach8(M82), ['cd /srv/lumen', { wait: 9_000 }]);
+/** The user's edit (D247): the four `logging` blocks, as the hints give them. */
+const WRITE: Action = { edit: [COMPOSE_PATH, addLogging] };
+/** At M8.2 with the four blocks written and saved. */
+const atM82Written = () => playAll(atM82(), [WRITE]);
+/** The file with `block` (indented as given) inserted right after `service:`'s header. */
+const withUnder = (content: string, service: string, block: string): string =>
+  content.replace(new RegExp(`^( {2}${service}:\n)`, 'm'), `$1${block}`);
 /** At M8.3 on prod-01, in `/srv/lumen`. */
 const atM83 = () => playAll(reach8(M83), ['cd /srv/lumen']);
 
@@ -204,10 +211,12 @@ const hint = (play: Play, n: number): Play => {
 const goal = (play: Play) => goalOf(dockerChapter, play.state, world(play));
 const text = (play: Play, id: string) => pending(play)?.options.find((o) => o.id === id)?.text;
 
-const STEP3 =
-  'Qué raro: según Docker, no hay nada tan pesado como para llenar 20 GB. Es que `docker system df` cuenta imágenes, contenedores, volúmenes y caché, pero no los logs de los contenedores ni las carpetas del server que se montan.';
+/** The system df step line, a question since D237, and its correct reply. */
+const STEP3 = '¿Y? ¿Lo que cuenta Docker alcanza para llenar los 20 GB?';
+const STEP3_RIGHT =
+  'Eso. Es que `docker system df` cuenta imágenes, contenedores, volúmenes y caché, pero no los logs de los contenedores ni las carpetas del server que se montan.';
 const STEP4 =
-  'Los logs, Docker los guarda en `/var/lib/docker`. Medí cuánto pesa cada cosa ahí adentro con `du`, y fijate qué opción muestra los archivos y no solo las carpetas.';
+  'Los logs, Docker los guarda en `/var/lib/docker`. ¿Qué pesa ahí adentro, archivo por archivo?';
 const Q2_FOLDER =
   'Sí. La carpeta se llama como el ID del contenedor: con los primeros caracteres lo encontrás en `docker ps`. ¿De cuál es?';
 const Q2_LOG =
@@ -221,7 +230,9 @@ describe('M8.1 — ¿Qué llenó el disco? (D224, by stages)', { timeout: 60_000
   it('expected path: df, system df and its two lines, du, the three questions, Nico', () => {
     const { play, said } = after(startAct8(), EXPECTED8[M81] ?? []);
     expect(completed(play, M81)).toBe(true);
-    expect(said).toEqual(expect.arrayContaining([STEP3, STEP4, '¿Qué encontraste?', Q2_FOLDER]));
+    expect(said).toEqual(
+      expect.arrayContaining([STEP3, STEP3_RIGHT, STEP4, '¿Qué encontraste?', Q2_FOLDER]),
+    );
     expect(said).toContain(`La API, sí. ${LOOK_INSIDE}`);
     expect(said).toContain(Q3_ALONE);
     expect(said.some((l) => CONFESSION.test(l))).toBe(true);
@@ -255,17 +266,36 @@ describe('M8.1 — ¿Qué llenó el disco? (D224, by stages)', { timeout: 60_000
     expect(goal(play)).toBe('Fijate cuánto disco le queda a prod-01 y cuánto ocupa Docker.');
   });
 
-  it('the system df step line: line 3 on the user’s system df, line 4 8 s later', () => {
+  it('the system df step line (D237): a question on the user’s system df, line 4 8 s after its reply', () => {
     const play = playAll(atProd(), ['df -h']);
     const stepped = after(play, ['docker system df']);
     expect(stepped.said).toEqual([STEP3]);
-    expect(after(stepped.play, [{ wait: 7_000 }]).said).toEqual([]);
-    expect(after(stepped.play, [{ wait: 9_000 }]).said).toEqual([STEP4]);
+    expect(options(stepped.play)).toEqual(['few-gb', 'images-cache', 'db-volume']);
+    // Wrong options leave a doubt and keep it open.
+    const images = after(stepped.play, [{ answer: ['m81-system-df', 'images-cache'] }]);
+    expect(images.said).toEqual(['Sumá la columna SIZE: ¿cuánto da, contra 20 GB?']);
+    expect(pending(images.play)?.question.id).toBe('m81-system-df');
+    const volume = after(stepped.play, [{ answer: ['m81-system-df', 'db-volume'] }]);
+    expect(volume.said).toEqual(['Mirá la fila `Local Volumes`: ¿cuánto pesa?']);
+    expect(after(stepped.play, [{ wait: 20_000 }]).said).toEqual([]);
+    const right = after(stepped.play, [{ answer: ['m81-system-df', 'few-gb'] }]);
+    expect(right.said).toEqual([STEP3_RIGHT]);
+    expect(after(right.play, [{ wait: 7_000 }]).said).toEqual([]);
+    expect(after(right.play, [{ wait: 9_000 }]).said).toEqual([STEP4]);
     expect(goal(stepped.play)).toBe(
       'Medí qué pesa adentro de `/var/lib/docker`, archivo por archivo.',
     );
     // D212's gap line is gone.
     expect(saidSince(stepped.play, 0).some((l) => l.startsWith('Ojo con eso'))).toBe(false);
+  });
+
+  it('the folder seen while the step line’s question is open: it closes unanswered, question 1 follows', () => {
+    const asked = playAll(atProd(), ['docker system df']);
+    const { play, said } = after(asked, ['sudo du -h -d 1 /var/lib/docker/containers']);
+    expect(said).toEqual(['¿Qué encontraste?']);
+    expect(said).not.toContain(STEP3_RIGHT);
+    expect(pending(play)?.question.id).toBe('m81-found');
+    expect(after(play, [{ wait: 9_000 }]).said).not.toContain(STEP4);
   });
 
   it('the step line does not fire when the folder came first', () => {
@@ -491,7 +521,19 @@ describe('M8.1 — ¿Qué llenó el disco? (D224, by stages)', { timeout: 60_000
     ]);
     play = playAll(play, ['docker system df']);
     expect(hints(play)).toEqual([]);
+    // The step line's question open (D237).
     play = hint(play, 3);
+    expect(hints(play)).toEqual([
+      'Mirá la columna SIZE de `docker system df`.',
+      'Sumá imágenes, contenedores, volúmenes y caché, y comparalo con los 20 GB del disco.',
+      'Docker cuenta unos pocos GB, y el disco tiene 20 GB llenos. Respuesta: «No: suma unos pocos GB».',
+    ]);
+    play = playAll(play, [{ answer: ['m81-system-df', 'few-gb'] }]);
+    expect(hints(play)).toEqual([]);
+    play = hint(play, 3);
+    expect(hints(play)[1]).toBe(
+      "`du` mide cuánto pesa cada cosa; `/var/lib/docker` es de root, así que va con `sudo`. Con `-h` lo ves en GB, y con `-a` también ves los archivos. Si usás `*` con `sudo`, que lo expanda root: `sudo sh -c 'du -h …/*'`, o pasale la carpeta sin `*`.",
+    );
     expect(hints(play).at(-1)).toBe(
       '`sudo du -ah /var/lib/docker/containers`: buscá la línea más pesada.',
     );
@@ -522,8 +564,9 @@ describe('M8.1 — ¿Qué llenó el disco? (D224, by stages)', { timeout: 60_000
     expect(after(atProd(), ['cd /', 'du -h']).said).toContain(DENIED);
     const glob = after(atProd(), ['sudo du -h /var/lib/docker/containers/*/*-json.log']);
     expect(glob.play.output).toContain('No such file or directory');
-    expect(glob.said.some((l) => l.startsWith('El `*` lo expande tu shell antes del `sudo`'))).toBe(
-      true,
+    // D237: the explanation stays; the commands that solve it are the hints'.
+    expect(glob.said).toContain(
+      'El `*` lo expande tu shell antes del `sudo`, y tu usuario no puede leer esa carpeta: a `du` le llegó el asterisco tal cual. ¿Cómo hacés que lo expanda root?',
     );
     expect(after(atProd(), ['sudo docker system df']).said).toContain(
       'No hace falta `sudo` para Docker: estás en el grupo `docker` 🙂',
@@ -546,15 +589,23 @@ describe('M8.2 — Que no vuelva a pasar', { timeout: 60_000 }, () => {
   const LINE1 =
     'Lo primero es que deje de crecer: ya saqué el debug del `compose.yaml`. Y ojo, que Docker no rota los logs: los deja crecer sin límite.';
   const LINE2 =
-    'Así que en el `compose.yaml` también les puse a la API, al worker, a la web y a recos que el log se corte a los 10 MB y guarde 3 archivos. Aplicá los cambios.';
+    'Esto te lo dejo a vos: en el `compose.yaml`, agregales a la API, al worker, a la web y a recos un bloque `logging`. Que el log se corte a los 10 MB y guarde 3 archivos, y aplicalo.';
   const QUESTION =
     'Si mañana ponemos la rotación para todos en la configuración de Docker (`/etc/docker/daemon.json`), ¿qué pasa con los contenedores que ya están corriendo?';
 
-  it('expected path: Lucía’s edit, up -d, df, the answer; sizes from state; M8.3 4 s later', () => {
+  it('expected path: Lucía removes the debug, the user writes the blocks, up -d, df, the answer; M8.3 4 s later', () => {
     const before = reach8(M82);
+    // Lucía's edit is only the debug removal (D247).
+    expect(effects(before)).toContain('compose.no-debug');
+    expect(effects(before)).not.toContain('compose.logging');
+    const edited = file(before, '/srv/lumen/compose.yaml');
+    expect(edited).not.toContain('LOG_LEVEL: debug');
+    expect(edited).not.toContain('logging:');
+    expect(goal(before)).toBe(
+      'Agregá la rotación de logs en el `compose.yaml`, aplicala y fijate cuánto lugar volvió.',
+    );
     const { play, said } = after(before, EXPECTED8[M82] ?? []);
     expect(completed(play, M82)).toBe(true);
-    expect(effects(play)).toContain('compose.logging');
     const compose = file(play, '/srv/lumen/compose.yaml');
     expect(compose).not.toContain('LOG_LEVEL: debug');
     expect(compose.match(/max-size: '10m'/g)).toHaveLength(4);
@@ -590,19 +641,22 @@ describe('M8.2 — Que no vuelva a pasar', { timeout: 60_000 }, () => {
   });
 
   it('the question is sent after the change and a df or a du, never on system df (D231)', () => {
-    const applied = playAll(atM82(), ['docker compose up -d', { wait: 6_000 }]);
+    const applied = playAll(atM82Written(), ['docker compose up -d', { wait: 6_000 }]);
     expect(pending(applied)?.asked).toBe(false);
     const sysdf = after(applied, ['docker system df']);
     expect(sysdf.said).not.toContain(QUESTION);
     expect(after(applied, ['df -h']).said).toEqual([QUESTION]);
     expect(after(applied, ['sudo du -sh /var/lib/docker/containers']).said).toEqual([QUESTION]);
     // A df before the recreation does not count.
-    const early = playAll(atM82(), ['df -h', 'docker compose up -d', { wait: 6_000 }]);
+    const early = playAll(atM82Written(), ['df -h', 'docker compose up -d', { wait: 6_000 }]);
     expect(pending(early)?.asked).toBe(false);
+    // Applied without the blocks (only the debug's recreation): the space is back, no question.
+    const unwritten = after(atM82(), ['docker compose up -d', { wait: 6_000 }, 'df -h']);
+    expect(unwritten.said).not.toContain(QUESTION);
   });
 
   it('closing, then M8.3 4 s after it without a command (D226)', () => {
-    const ready = playAll(atM82(), ['docker compose up -d', { wait: 6_000 }, 'df -h']);
+    const ready = playAll(atM82Written(), ['docker compose up -d', { wait: 6_000 }, 'df -h']);
     const right = after(ready, [{ answer: ['m82-daemon', 'until-recreated'] }]);
     expect(right.said).toHaveLength(1);
     const closed = after(right.play, [{ wait: 9_000 }]);
@@ -627,6 +681,7 @@ describe('M8.2 — Que no vuelva a pasar', { timeout: 60_000 }, () => {
       'Lo borraste, pero `df` ni se movió: Docker lo sigue teniendo abierto y escribiendo. Se libera cuando el contenedor se para o se recrea; de emergencia, se vacía, no se borra. Lo de fondo es el `up -d`.',
     );
     const fixed = playAll(play, [
+      WRITE,
       'docker compose up -d',
       'df -h',
       { answer: ['m82-daemon', 'until-recreated'] },
@@ -646,6 +701,7 @@ describe('M8.2 — Que no vuelva a pasar', { timeout: 60_000 }, () => {
     expect(completed(play, M82)).toBe(false);
     // Still accepted: up -d, df after it, the answer.
     const done = playAll(play, [
+      WRITE,
       'docker compose up -d',
       'df -h',
       { answer: ['m82-daemon', 'until-recreated'] },
@@ -661,7 +717,7 @@ describe('M8.2 — Que no vuelva a pasar', { timeout: 60_000 }, () => {
   });
 
   it('wrong answers get their reply', () => {
-    const ready = playAll(atM82(), ['docker compose up -d', 'df -h']);
+    const ready = playAll(atM82Written(), ['docker compose up -d', 'df -h']);
     for (const wrong of ['daemon-restart', 'restart', 'old-logs']) {
       const { play, said } = after(ready, [{ answer: ['m82-daemon', wrong] }]);
       expect(completed(play, M82)).toBe(false);
@@ -670,18 +726,164 @@ describe('M8.2 — Que no vuelva a pasar', { timeout: 60_000 }, () => {
   });
 
   it('applied to some only: the space back and who is missing (D221)', () => {
-    const { play, said } = after(atM82(), ['docker compose up -d --no-deps api', 'df -h']);
+    const { play, said } = after(atM82Written(), ['docker compose up -d --no-deps api', 'df -h']);
     expect(said).toContain(
       'Volvió el lugar 👌 Pero a `worker`, `web` y `recos` todavía no le llegó el bloque `logging`: es para los cuatro.',
     );
     expect(
       after(play, ['docker compose up -d --no-deps web', 'df -h', { wait: 21_000 }]).said,
     ).toEqual([]);
-    const noApi = playAll(atM82(), ['docker compose up -d --no-deps web']);
+    const noApi = playAll(atM82Written(), ['docker compose up -d --no-deps web']);
     expect(after(noApi, [{ wait: 15_000 }]).said).toEqual([]);
     expect(after(noApi, [{ wait: 21_000 }]).said).toEqual([
       'A `api`, `worker` y `recos` todavía no le llegó el bloque `logging`: es para los cuatro.',
     ]);
+  });
+
+  /** The block as the hints give it, at a service's level (4 spaces). */
+  const BLOCK =
+    "    logging:\n      driver: json-file\n      options:\n        max-size: '10m'\n        max-file: '3'\n";
+  const editTo = (edit: (c: string) => string): Action => ({ edit: [COMPOSE_PATH, edit] });
+
+  it('can’t find how to edit (D247): «¿Pudiste abrir el archivo?» 45 s after line 2, unless opened or read', () => {
+    const NUDGE = '¿Pudiste abrir el archivo? En el server hay `nano`.';
+    const start = atM82();
+    expect(after(start, [{ wait: 35_000 }]).said).not.toContain(NUDGE);
+    expect(after(start, [{ wait: 46_000 }]).said).toContain(NUDGE);
+    expect(after(start, ['cat compose.yaml', { wait: 46_000 }]).said).not.toContain(NUDGE);
+    expect(after(start, ['docker compose config', { wait: 46_000 }]).said).not.toContain(NUDGE);
+  });
+
+  it('the editor on compose.yaml in M8.2: no «lo toco yo» line (D247), and the file is saved', () => {
+    const { play, said } = after(atM82(), [WRITE]);
+    expect(play.output).toBe('');
+    expect(said.some((l) => l.includes('lo toco yo'))).toBe(false);
+    expect(file(play, '/srv/lumen/compose.yaml').match(/max-file: '3'/g)).toHaveLength(4);
+  });
+
+  it('YAML that does not parse: Compose refuses before doing anything, and Lucía points at the indentation', () => {
+    const broken = editTo((c) => withUnder(addLogging(c), 'api', '   logging: x\n'));
+    const { play, said } = after(atM82(), [broken, 'docker compose up -d']);
+    expect(play.exitCode).toBe(1);
+    expect(play.output).toContain('failed to parse /srv/lumen/compose.yaml: yaml:');
+    expect(said).toContain(
+      'Compose no pudo ni leer el archivo. En YAML la sangría manda: ¿la línea que dice el error está alineada con las de arriba?',
+    );
+    expect(rotationEverywhere(world(play))).toBe(false);
+    // `config` counts the same.
+    expect(after(atM82(), [broken, 'docker compose config']).said[0]).toMatch(
+      /^Compose no pudo ni leer el archivo/,
+    );
+  });
+
+  it('logging at the top level: Compose’s schema error, and «Quedó afuera de los servicios»', () => {
+    const top = editTo((c) => `${c}\nlogging:\n  driver: json-file\n`);
+    const { play, said } = after(atM82(), [top, 'docker compose up -d']);
+    expect(play.exitCode).toBe(1);
+    expect(play.output).toMatch(
+      /validating \/srv\/lumen\/compose\.yaml: +additional properties 'logging' not allowed/,
+    );
+    expect(said).toContain(
+      'Quedó afuera de los servicios, y Compose no sabe de quién es. ¿A qué nivel van `image` y `environment`?',
+    );
+  });
+
+  it('logging inside environment: «Quedó adentro de `environment`»', () => {
+    const deep = editTo((c) =>
+      c.replace(
+        /^( {6}RECOS_URL: http:\/\/recos:4000\n)/m,
+        '$1      logging:\n        driver: json-file\n',
+      ),
+    );
+    const { play, said } = after(atM82(), [deep, 'docker compose up -d']);
+    expect(play.exitCode).toBe(1);
+    expect(play.output).toContain(
+      'validating /srv/lumen/compose.yaml: services.api.environment.logging must be a boolean, null, number or string',
+    );
+    expect(said).toContain(
+      'Quedó adentro de `environment`: para Compose sería una variable. Va al mismo nivel, no adentro.',
+    );
+  });
+
+  it('an option Docker does not know: the daemon refuses, and Lucía asks for the exact name', () => {
+    const typo = editTo((c) => withUnder(c, 'api', BLOCK.replace('max-size', 'max_size')));
+    const { play, said } = after(atM82(), [typo, 'docker compose up -d api']);
+    expect(play.exitCode).toBe(1);
+    expect(play.output).toContain(
+      "Error response from daemon: unknown log opt 'max_size' for json-file log driver",
+    );
+    expect(said).toContain(
+      'Docker no conoce esa opción. ¿Cómo se llama exactamente en la documentación de `json-file`?',
+    );
+  });
+
+  it('saved, not applied: 30 s after a valid save with no up', () => {
+    const LINE = 'El archivo ya dice lo que tiene que decir. ¿Y los contenedores?';
+    const saved = atM82Written();
+    expect(after(saved, [{ wait: 25_000 }]).said).not.toContain(LINE);
+    expect(after(saved, [{ wait: 31_000 }]).said).toContain(LINE);
+    expect(after(saved, ['docker compose up -d', { wait: 31_000 }]).said).not.toContain(LINE);
+  });
+
+  it('a block on db or redis: Lucía at the save, and the up that would recreate them is stopped', () => {
+    const SAVE_LINE =
+      'A la base y a redis hoy no: aplicarlo los recrea, y eso es un corte en pleno día. Sacáselo, va en otro momento.';
+    const data = editTo((c) => withUnder(addLogging(c), 'db', BLOCK));
+    const saved = after(atM82(), [data]);
+    expect(saved.said).toEqual([SAVE_LINE]);
+    const container = (play: Play, name: string) =>
+      world(play).containers.find((c) => c.name === name);
+    const db = container(saved.play, 'lumen-db')?.id;
+    // A plain up, and a named one that brings the database in as a dependency.
+    for (const line of ['docker compose up -d', 'docker compose up -d api worker web recos']) {
+      const { play, said } = after(saved.play, [line]);
+      expect(play.output, line).toBe(STOPPED);
+      expect(said, line).toEqual(['La base y redis, hoy no 😉']);
+      expect(container(play, 'lumen-db')?.id).toBe(db);
+    }
+    // --no-deps leaves them out: it runs.
+    const nodeps = after(saved.play, ['docker compose up -d --no-deps api worker web recos']);
+    expect(nodeps.play.exitCode).toBe(0);
+    expect(container(nodeps.play, 'lumen-db')?.id).toBe(db);
+  });
+
+  it('other values: accepted, with Lucía’s remark at the closing', () => {
+    const fifty = editTo((c) =>
+      addLogging(c)
+        .replaceAll("max-size: '10m'", 'max-size: 50m')
+        .replaceAll("max-file: '3'", 'max-file: 5'),
+    );
+    const { play, said } = after(atM82(), [
+      fifty,
+      'docker compose up -d',
+      { wait: 6_000 },
+      'df -h',
+      { answer: ['m82-daemon', 'until-recreated'] },
+      { wait: 9_000 },
+    ]);
+    expect(said).toContain(
+      '(Le pusiste 50m y 5: rota igual. En la wiki dejo 10 MB y 3, para que todos los servicios sean iguales.)',
+    );
+    expect(completed(playAll(play, [{ wait: 5_000 }]), M82)).toBe(true);
+  });
+
+  it('applied to some only, the file’s variant: the block missing in the file (D247)', () => {
+    const apiOnly = editTo((c) => withUnder(c, 'api', BLOCK));
+    const { said } = after(atM82(), [apiOnly, 'docker compose up -d', { wait: 6_000 }, 'df -h']);
+    expect(said).toContain(
+      'Volvió el lugar 👌 Pero `worker`, `web` y `recos` todavía no tiene el bloque `logging` en el archivo: es para los cuatro.',
+    );
+    expect(said).not.toContain(QUESTION);
+  });
+
+  it('hints (D247): where the block goes, the block itself, the explained solution', () => {
+    const shown = hints(hint(atM82(), 3));
+    expect(shown[0]).toMatch(/^El bloque `logging` va adentro de cada servicio/);
+    expect(shown[1]).toContain('`nano /srv/lumen/compose.yaml`.');
+    expect(shown[1]).toContain(
+      "```yaml\nlogging:\n  driver: json-file\n  options:\n    max-size: '10m'\n    max-file: '3'\n```",
+    );
+    expect(shown[2]).toMatch(/Respuesta: «Siguen sin rotar hasta que se recreen»\.$/);
   });
 
   it('guards: rm -r inside /var/lib/docker, restarting Docker, compose down', () => {
@@ -1196,6 +1398,25 @@ describe('The Wiki close and the chapter’s end', { timeout: 60_000 }, () => {
     expect(play.state.manual).toEqual(
       expect.arrayContaining(['disk-usage', 'log-rotation', 'safe-cleanup']),
     );
+  });
+
+  it('W14 and W15 decoys (D244): credible mistakes, each with its doubt', () => {
+    const start = reach8(WIKI8);
+    expect(options(start)).toEqual(['system-df', 'measure', 'truncate']);
+    expect(after(start, [{ answer: ['w14-disk', 'system-df'] }]).said).toEqual([
+      'Hoy lo más pesado ni aparecía en `system df` 😉',
+    ]);
+    expect(after(start, [{ answer: ['w14-disk', 'truncate'] }]).said).toEqual([
+      'Sirve de emergencia, pero sin rotación vuelve a llenarse. ¿Y si es otra cosa?',
+    ]);
+    const w15 = playAll(start, [{ answer: ['w14-disk', 'measure'] }]);
+    expect(options(w15)).toEqual(['daemon-json', 'log-level', 'logging']);
+    expect(after(w15, [{ answer: ['w15-logging', 'daemon-json'] }]).said).toEqual([
+      'Ayuda para los nuevos, pero los que ya existen no se enteran. Y en el `compose.yaml` queda a la vista.',
+    ]);
+    expect(after(w15, [{ answer: ['w15-logging', 'log-level'] }]).said).toEqual([
+      'Ayuda, pero un servicio con mucho tráfico llena el disco igual, solo que más despacio.',
+    ]);
   });
 
   it('a full playthrough of the act closes it, and Act 9 follows', () => {

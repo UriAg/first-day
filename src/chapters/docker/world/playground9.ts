@@ -58,8 +58,10 @@ function playground9Machine(): Machine {
     to(act9Prod(), ACT9_END.cap),
     'docker update --memory 512m --memory-swap 512m lumen-recos',
   );
-  // M9.4: Lucía's limits in the file, applied to the four stateless services.
+  // M9.4: the limits in the file (Lucía's and the user's), applied to the four stateless services.
   m = effect(to(m, ACT9_END.edit), 'compose.mem-limits');
+  // The database's line, the user's (D242): in the file, applied at its next recreation.
+  m = effect(m, 'compose.db-mem-limit');
   m = sh(to(m, ACT9_END.limits), 'cd /srv/lumen');
   m = sh(m, 'docker compose up -d --no-deps web api worker recos');
   // The challenge: Nico's fix, built with its commit and deployed.
