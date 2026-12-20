@@ -819,6 +819,7 @@ function openEditor(name: string, args: string[], ctx: CommandContext, io: Io): 
     }
     const editing = {
       path,
+      name: file,
       content: found.node.content,
       writable: canAccess(found.node, state.user, 'w') && !isReadOnlyPath(state, path),
       existed: true,
@@ -833,6 +834,7 @@ function openEditor(name: string, args: string[], ctx: CommandContext, io: Io): 
   }
   const editing = {
     path,
+    name: file,
     content: '',
     writable: canAccess(parent, state.user, 'w') && !isReadOnlyPath(state, path),
     existed: false,

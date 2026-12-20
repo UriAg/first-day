@@ -142,6 +142,8 @@ export interface ShellState {
 export interface EditRequest {
   /** Absolute, normalized path. */
   path: string;
+  /** The file as the user typed it (nano names it so in its messages). */
+  name: string;
   /** Its content when opened ('' for a new file). */
   content: string;
   writable: boolean;

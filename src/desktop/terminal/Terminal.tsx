@@ -23,6 +23,8 @@ export interface TerminalRunResult {
 /** A file open in the terminal's editor. */
 export interface EditTarget {
   path: string;
+  /** As the user typed it. */
+  name: string;
   content: string;
   writable: boolean;
   existed: boolean;
@@ -286,7 +288,7 @@ function NanoEditor({
       ? target.existed
         ? `[ Read ${lines(lineCount(target.content))} ]`
         : '[ New File ]'
-      : `[ File '${target.path}' is unwritable ]`,
+      : `[ File '${target.name}' is unwritable ]`,
   );
   const [asking, setAsking] = useState(false);
   const area = useRef<HTMLTextAreaElement>(null);
@@ -298,7 +300,7 @@ function NanoEditor({
   const save = (): boolean => {
     const error = onSave(text);
     if (error !== undefined) {
-      setStatus(`[ Error writing ${target.path}: ${error.replace(/^.*: /, '')} ]`);
+      setStatus(`[ Error writing ${target.name}: ${error.replace(/^.*: /, '')} ]`);
       return false;
     }
     setSaved(text);
