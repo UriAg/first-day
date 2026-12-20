@@ -1329,6 +1329,16 @@ export const act5: Act<DockerWorld, LumenEvent> = {
   intro: 'Después del almuerzo',
   premise:
     'Después del almuerzo. La imagen de la v2 está lista y revisada: ahora va a producción. Deployar es fácil; lo que importa es saber si quedó sana y cómo volver atrás si no.',
+  // Only when the act is entered from the catalog (D246; script, "Entering an act directly").
+  recap: [
+    lucia(
+      '¡Hola! Soy Lucía, tech lead de Plataforma. A la mañana construiste la imagen de la v2 de la API, `c5a09f3`, y la revisaste por dentro.',
+    ),
+    lucia(
+      'La primera build traía un `.env` adentro; Nico, de la API, la arregló con un `.dockerignore` y un Dockerfile en dos etapas.',
+    ),
+    lucia('Caro, de Soporte, nos avisa si la tienda falla.'),
+  ],
   assumes:
     'Este acto asume lo del Acto 4: que la imagen de la API se construye en `/srv/build/lumen/api` con `docker build -t lumen-api:<commit> .`, que el tag es el commit y `latest` no es una versión, que `docker history` muestra las capas y `docker run --rm <imagen> <comando>` deja mirar adentro, y que la imagen `c5a09f3` (el arreglo de Nico: `.dockerignore` y multi-stage) ya está construida y revisada. Y, de antes: que un cambio en el `.env` o el `compose.yaml` se aplica con `docker compose up -d` desde `/srv/lumen`, y qué es un healthcheck.',
   // Every entry up to Act 4 is available from the start of Act 5.

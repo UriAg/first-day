@@ -1778,6 +1778,16 @@ export const act6: Act<DockerWorld, LumenEvent> = {
   intro: 'Al día siguiente',
   premise:
     'Viernes. En staging desaparecieron los pedidos de prueba de Soporte. Antes de culpar a nadie: ¿dónde viven los datos en Docker, qué los borra, y qué pasaría si le tocara a prod?',
+  // Only when the act is entered from the catalog (D246; script, "Entering an act directly").
+  recap: [
+    lucia(
+      '¡Hola! Soy Lucía, tech lead de Plataforma. Ayer salió la v2 de la API, `d2f6b18`, después de volver atrás una vez.',
+    ),
+    lucia(
+      'Desde ayer tenemos staging de nuevo: `staging-01`, un server aparte con la misma tienda, para probar.',
+    ),
+    lucia('Nico, de la API, prueba ahí sus cosas, y Caro, de Soporte, carga pedidos de prueba.'),
+  ],
   assumes:
     'Este acto asume que ya sabés moverte por `prod-01` (`ssh`, `cd`, `ls -la`, `cat`), usar `docker ps`, `logs`, `exec`, `inspect` (con `-f`) y `docker run`, que la configuración vive en el `compose.yaml` y el `.env` de `/srv/lumen` y se aplica con `docker compose up -d` (que recrea lo que cambió), y que `docker compose down` baja y borra los contenedores del proyecto. Que una imagen tiene capas que no se editan, y que la API ya corre la v2 (`d2f6b18`).',
   // Every entry up to Act 5 is available from the start of Act 6.

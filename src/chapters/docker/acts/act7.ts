@@ -2398,6 +2398,16 @@ export const act7: Act<DockerWorld, LumenEvent> = {
   intro: 'El lunes',
   premise:
     'Lunes. Un deploy dejó la tienda caída, y Lucía no está. Primero, que vuelva; después, entender cómo un proyecto ajeno terminó metido en el de prod.',
+  // Only when the act is entered from the catalog (D246; script, "Entering an act directly").
+  recap: [
+    lucia(
+      '¡Hola! Soy Lucía, tech lead de Plataforma. La semana pasada: la v2 de la API en prod, un rollback, y el primer backup de la base.',
+    ),
+    lucia(
+      'Hoy sale la v2.1, con recomendaciones: recos, un servicio nuevo de Nico, del equipo de la API.',
+    ),
+    lucia('Caro es de Soporte: si la tienda se cae, ella se entera primero.'),
+  ],
   assumes:
     'Este acto asume que ya sabés moverte por `prod-01`, usar `docker ps`, `logs`, `exec`, `inspect` y `docker run`, que los cambios se aplican con `docker compose up -d` desde `/srv/lumen`, que la API se deploya con `API_TAG` en el `.env` y `docker compose up -d --wait api worker`, y se vuelve atrás con `API_TAG=<commit>` adelante del comando (y después en el `.env`). Que los datos de la base viven en el volumen `lumen_dbdata`, que `down` no borra volúmenes y `down -v` sí, y que cada contenedor tiene su propio `localhost`.',
   // Every entry up to Act 6 is available from the start of Act 7.

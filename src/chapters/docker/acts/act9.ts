@@ -1954,6 +1954,16 @@ export const act9: Act<DockerWorld, LumenEvent> = {
   intro: 'El jueves',
   premise:
     'Jueves. A la mañana Nico deployó la v2.2, como habían quedado ayer. Después del almuerzo la tienda se arrastró media hora y volvió sola. Nadie tocó nada. Averiguá qué pasó antes de que se repita a la noche.',
+  // Only when the act is entered from the catalog (D246; script, "Entering an act directly").
+  recap: [
+    lucia(
+      '¡Hola! Soy Lucía, tech lead de Plataforma. Ayer se llenó el disco de prod-01 con un log sin rotación: lo arreglamos y limpiamos imágenes.',
+    ),
+    lucia(
+      'Hoy a la mañana Nico deployó la v2.2. recos es su servicio de recomendaciones: la API le pregunta en cada página de producto.',
+    ),
+    lucia('Caro es de Soporte: nos cuenta lo que ven los clientes.'),
+  ],
   assumes:
     'Este acto asume que ya sabés usar `docker ps`, `logs`, `inspect` (con `-f`) y `docker stats --no-stream`; que un log que se corta sin error y un 137 suelen ser memoria, y que Docker borra `OOMKilled` cuando vuelve a arrancar un contenedor; qué cambia `docker update` y que se pierde al recrear; que un cambio del `compose.yaml` se aplica con `docker compose up -d` desde `/srv/lumen`; que el repo de Lumen está clonado en `/srv/build/lumen` y se actualiza con `git pull`; que una imagen se construye con su commit en el tag (`docker build -t lumen-<servicio>:<commit> .`); que recos es el servicio de recomendaciones de Nico, al que la API le pregunta en cada página de producto; y que en prod-01 tenés `sudo`.',
   // Every entry up to Act 8 is available from the start of Act 9.

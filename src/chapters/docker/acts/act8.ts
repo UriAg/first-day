@@ -2198,6 +2198,15 @@ export const act8: Act<DockerWorld, LumenEvent> = {
   intro: 'El miércoles',
   premise:
     'Miércoles. El build de la v2.2 falla: no queda disco en prod-01. Encontrá qué lo llenó y limpiá sin tirar lo que necesitás para volver atrás.',
+  // Only when the act is entered from the catalog (D246; script, "Entering an act directly").
+  recap: [
+    lucia(
+      '¡Hola! Soy Lucía, tech lead de Plataforma. El lunes un deploy tiró prod: la levantamos y la pasamos a su propia red, `lumen`.',
+    ),
+    lucia(
+      'Ya corre la v2.1 con recos, el servicio de recomendaciones de Nico. Hoy Nico construye la v2.2 acá, en prod-01.',
+    ),
+  ],
   assumes:
     'Este acto asume que ya sabés moverte por `prod-01`, usar `docker ps`, `docker images`, `logs`, `inspect` (con `-f`) y `docker build -t lumen-api:<commit> .` en `/srv/build/lumen/api`; que un cambio en el `compose.yaml` se aplica con `docker compose up -d` y recrea el contenedor; que la API se vuelve atrás con el tag de una imagen anterior, así que esas imágenes tienen que estar, y que la `c5a09f3` nunca anduvo; que desde el lockfile (`npm ci`) una build de cero da lo mismo; que hay volúmenes con nombre y anónimos, y un `volume prune` que borra solo los anónimos; y que el lunes, con el `down` de Nico, el volumen anónimo viejo de redis quedó huérfano, sin contenedor.',
   // Every entry up to Act 7 is available from the start of Act 8.

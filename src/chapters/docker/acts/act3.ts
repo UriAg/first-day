@@ -1663,6 +1663,16 @@ export const act3: Act<DockerWorld, LumenEvent> = {
     commands: ['docker inspect -f', 'docker stats', 'docker update', 'docker run', 'mem_limit'],
   },
   intro: 'Al día siguiente',
+  // Only when the act is entered from the catalog (D246; script, "Entering an act directly").
+  recap: [
+    lucia(
+      '¡Hola! Soy Lucía, tech lead de Plataforma en Lumen. Es tu tercer día: prod-01 corre la tienda con Compose, desde `/srv/lumen`.',
+    ),
+    lucia(
+      'Ayer arreglaste el checkout: faltaba una key en el `.env`, y la API la tomó recién cuando la recreaste.',
+    ),
+    lucia('Caro es de Soporte: es la primera que se entera cuando a los clientes les pasa algo.'),
+  ],
   assumes:
     'Este acto asume que ya sabés usar `docker ps`, `logs`, `exec` e `inspect` (con `-f`), qué es una política de reinicio, y que un cambio de configuración se aplica recreando con `docker compose up -d` desde `/srv/lumen`.',
   // Every Prologue, Act 1 and Act 2 entry is available from the start of Act 3.

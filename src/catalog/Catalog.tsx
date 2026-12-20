@@ -532,7 +532,8 @@ function ActRow({
             </>
           )}
           {act.assumes && (
-            <details className="catalog__act-assumes">
+            // D246: open in the jump flow, so the user reads what the act assumes.
+            <details className="catalog__act-assumes" open>
               <summary>Qué asume que ya sabés</summary>
               <p>{plain(act.assumes)}</p>
             </details>

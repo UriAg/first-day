@@ -1008,6 +1008,16 @@ export const act2: Act<DockerWorld, LumenEvent> = {
     ],
   },
   intro: 'Al día siguiente',
+  // Only when the act is entered from the catalog (D246; script, "Entering an act directly").
+  recap: [
+    lucia(
+      '¡Hola! Soy Lucía, tech lead de Plataforma en Lumen, una tienda online. Ayer recorriste prod-01, nuestro server de producción.',
+    ),
+    lucia(
+      'Ahí corre todo con Docker Compose, desde `/srv/lumen`: la web, la API, el worker de los mails, redis y la base.',
+    ),
+    lucia('Caro es de Soporte: cuando un cliente se queja, nos escribe a nosotros.'),
+  ],
   assumes:
     'Este acto asume que ya sabés usar `docker ps`, `logs`, `exec` e `inspect`, y que el proyecto de Lumen está en `/srv/lumen`.',
   // Every Prologue and Act 1 entry is available from the start of Act 2.

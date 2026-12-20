@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { dockerChapter } from '../chapters/docker';
 import { ACT3_START } from '../chapters/docker/world/act3';
-import { loadProgress } from '../engine';
+import { createEngine, loadProgress, nextAct, restartAct, startAct } from '../engine';
 import { saveChatTimes } from './chatTimes';
 import { actChoices, clearJump, jumpedTo, jumpToAct } from './jumpToAct';
 import { saveServer } from './serverState';
@@ -35,12 +35,56 @@ describe('jumping to an act', () => {
     const people = loaded.progress.engine.transcript.flatMap((e) =>
       e.kind === 'message' ? [e.from] : [],
     );
-    expect(people[0]).toBe('caro');
+    // The recap first (D246), then the act's own opening, Caro's.
+    expect(people.slice(0, 4)).toEqual(['lucia', 'lucia', 'lucia', 'caro']);
     expect(localStorage.getItem('primer-dia.server.docker')).toBeNull();
     expect(localStorage.getItem('primer-dia.chat-times.docker')).toBeNull();
     expect(jumpedTo('docker')).toBe(3);
     clearJump('docker');
     expect(jumpedTo('docker')).toBeNull();
+  });
+
+  it('D246: every jumpable act has a recap of two or three lines, first, in Lucía’s chat', () => {
+    for (const { index } of actChoices(dockerChapter).slice(1)) {
+      localStorage.clear();
+      jumpToAct(dockerChapter, index);
+      const loaded = loadProgress(localStorage, 'docker');
+      if (loaded.status !== 'ok') throw new Error(`act ${index}: ${loaded.status}`);
+      const recap = dockerChapter.acts[index]?.recap ?? [];
+      expect(recap.length, `act ${index}`).toBeGreaterThanOrEqual(2);
+      expect(recap.length, `act ${index}`).toBeLessThanOrEqual(3);
+      const messages = loaded.progress.engine.transcript.flatMap((e) =>
+        e.kind === 'message' ? [e] : [],
+      );
+      expect(messages.slice(0, recap.length).map((m) => m.text)).toEqual(recap.map((m) => m.text));
+      expect(messages.slice(0, recap.length).every((m) => m.from === 'lucia' && !m.to)).toBe(true);
+      const seqs = loaded.progress.engine.transcript.map((e) => e.seq);
+      expect(new Set(seqs).size).toBe(seqs.length);
+      expect(seqs).toEqual([...seqs].sort((a, b) => a - b));
+    }
+  }, 30_000);
+
+  it('D246: the jump variant of the first line stays after the recap (Act 5)', () => {
+    jumpToAct(dockerChapter, 5);
+    const loaded = loadProgress(localStorage, 'docker');
+    if (loaded.status !== 'ok') throw new Error(loaded.status);
+    const texts = loaded.progress.engine.transcript.flatMap((e) =>
+      e.kind === 'message' ? [e.text] : [],
+    );
+    expect(texts[3]).toBe('¡Buenas! Antes de deployar, te cuento lo que preparé ayer.');
+  });
+
+  it('D246: no recap when the act follows the previous one, nor on «Reiniciar el acto»', () => {
+    const recap = new Set((dockerChapter.acts[3]?.recap ?? []).map((m) => m.text));
+    const followed = nextAct(dockerChapter, {
+      ...startAct(dockerChapter, createEngine(dockerChapter), 2),
+      actDone: true,
+    });
+    const restarted = restartAct(dockerChapter, followed);
+    for (const state of [followed, restarted]) {
+      expect(state.act).toBe(3);
+      expect(state.transcript.some((e) => e.kind === 'message' && recap.has(e.text))).toBe(false);
+    }
   });
 
   it('back to the beginning forgets the saved progress', () => {

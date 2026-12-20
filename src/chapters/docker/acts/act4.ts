@@ -1097,6 +1097,16 @@ export const act4: Act<DockerWorld, LumenEvent> = {
   intro: 'Al día siguiente',
   premise:
     'Jueves. Hoy sale la v2 de la API: cupones de descuento. A la mañana, la imagen: construirla con su nombre y apellido y revisar qué tiene adentro. El deploy es a la tarde.',
+  // Only when the act is entered from the catalog (D246; script, "Entering an act directly").
+  recap: [
+    lucia(
+      '¡Hola! Soy Lucía, tech lead de Plataforma. Esta semana en prod-01 arreglamos el checkout y un worker que se quedaba sin memoria.',
+    ),
+    lucia(
+      'Las imágenes las construimos acá mismo, desde el clon del repo en `/srv/build/lumen`: no tenemos registry.',
+    ),
+    lucia('Hoy conocés a Nico, del equipo de la API: el código es de ellos, el server es nuestro.'),
+  ],
   assumes:
     'Este acto asume que ya sabés moverte por `prod-01` (`ssh`, `cd`, `ls -la`, `cat`), usar `docker ps`, `docker images`, `logs`, `exec`, `inspect` (con `-f`) y `docker run`, y git lo básico (`git log`, `git pull`), y que una imagen es el molde del que sale un contenedor, con un nombre y un tag.',
   // Every Prologue, Act 1, Act 2 and Act 3 entry is available from the start of Act 4.

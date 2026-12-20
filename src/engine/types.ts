@@ -267,6 +267,12 @@ export interface Act<W, E extends EngineEvent> {
   premise?: string;
   /** What the act assumes the user knows, shown when they jump straight to it. */
   assumes?: string;
+  /**
+   * Messages before the act's first ones only when the user jumps straight to it from the
+   * catalog (who is who and what happened before); never when it follows the previous act or is
+   * restarted. The jump puts them first in the transcript.
+   */
+  recap?: ChatMessage[];
   /** What the catalog shows to pick where to start: what it is about and what it touches. */
   preview?: ActPreview;
   missions: Mission<W, E>[];

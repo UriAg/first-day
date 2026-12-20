@@ -11,7 +11,10 @@ import {
   startAct,
   type ActPreview,
   type Chapter,
+  type ChatMessage,
   type EngineEvent,
+  type EngineState,
+  type TranscriptEntry,
 } from '../engine';
 import { forgetTimes } from './chatTimes';
 import { forgetServer } from './serverState';
@@ -59,7 +62,10 @@ export function jumpToAct<W, E extends EngineEvent>(chapter: Chapter<W, E>, inde
   if (index === 0) return;
   // A fresh engine has already started the first act: its welcome would read as this morning's
   // chat, so the jumped act starts with an empty one and its own messages arrive as new.
-  const state = startAct(chapter, { ...createEngine(chapter), transcript: [] }, index);
+  const state = withRecap(
+    startAct(chapter, { ...createEngine(chapter), transcript: [] }, index),
+    chapter.acts[index]?.recap,
+  );
   // The earlier acts count as played: their Manual entries are not new (no red dot).
   for (const act of chapter.acts.slice(0, index))
     for (const id of actManual(act)) markNoticeSeen(`manual:${id}`);
@@ -71,6 +77,30 @@ export function jumpToAct<W, E extends EngineEvent>(chapter: Chapter<W, E>, inde
   } catch {
     // Without the mark the act still starts; it just opens like a resumed one.
   }
+}
+
+/**
+ * The act's recap first, before its own messages (D246): they were already computed for an empty
+ * chat (a first line's jump variant), so the recap is put in front and every entry moves along.
+ */
+function withRecap<W, E extends EngineEvent>(
+  state: EngineState<W, E>,
+  recap: ChatMessage[] | undefined,
+): EngineState<W, E> {
+  if (!recap?.length) return state;
+  const shift = recap.length;
+  const entries = recap.map((m, i): TranscriptEntry => ({
+    kind: 'message',
+    seq: i + 1,
+    from: m.from,
+    text: m.text,
+    ...(m.to ? { to: m.to } : {}),
+  }));
+  return {
+    ...state,
+    seq: state.seq + shift,
+    transcript: [...entries, ...state.transcript.map((e) => ({ ...e, seq: e.seq + shift }))],
+  };
 }
 
 const jumpKey = (slug: string) => `primer-dia.jumped.${slug}`;
