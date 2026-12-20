@@ -62,5 +62,8 @@ test('jumping to Act 3 opens its day with Caro writing', async ({ page }) => {
   await page.getByRole('button', { name: 'Iniciar sesión' }).click();
   const notifications = page.getByRole('list', { name: 'Notificaciones' });
   await expect(notifications).toContainText('Acto 3');
-  await expect(notifications).toContainText('Caro', { timeout: 15_000 });
+  // Lucía's recap comes first (D246); the rest of the chat waits until it is opened.
+  await expect(notifications).toContainText('Lucía', { timeout: 15_000 });
+  await page.getByRole('button', { name: /Abrir Charla/ }).click();
+  await expect(notifications).toContainText('Caro', { timeout: 30_000 });
 });
