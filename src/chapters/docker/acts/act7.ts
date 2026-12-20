@@ -68,7 +68,7 @@ import {
 import { resolveContainer } from './look';
 import { plain, printed } from './resources';
 import { hostAt, ordersCountAt, serverView, targetHost, terminalCwd } from './servers';
-import { dockerOnNotebook, nextCommandOr45s } from './shared';
+import { closingThenWait, dockerOnNotebook, nextCommandOr45s } from './shared';
 
 type LumenMission = Mission<DockerWorld, LumenEvent>;
 type LumenReaction = Reaction<DockerWorld, LumenEvent>;
@@ -966,6 +966,26 @@ const restartedWeb: LumenReaction = {
   say: [lucia('No hay nada que reiniciar: no existe. Compose sabe crearlo.')],
 };
 
+/** A mission after another one's closing opens on the next command or 10 s after it (D238). */
+const NEXT_OR = 10_000;
+
+/** M7.1's closing, then M7.2 on the next command or 10 s (D238). */
+const closeM71 = closingThenWait(
+  'm71',
+  (ctx) =>
+    answered('m71-web')(ctx) &&
+    answered('m71-orders')(ctx) &&
+    storeUp(ctx.world) &&
+    deployedWith(ctx.world, V2),
+  (ctx) => [
+    lucia('Bien ahí 👏 Tienda arriba, v2 de nuevo, nada perdido.'),
+    ...(byName(ctx.world, MIGRATIONS)
+      ? []
+      : [lucia('(Y `migrations` lo crea el próximo `up -d`, no corre apuro.)')]),
+  ],
+  NEXT_OR,
+);
+
 const m71: LumenMission = {
   id: M71,
   title: 'La tienda no carga',
@@ -1085,19 +1105,14 @@ const m71: LumenMission = {
       ],
     },
   ],
-  complete: (ctx) => storeUp(ctx.world) && deployedWith(ctx.world, V2),
+  complete: closeM71.complete,
   hints: [
     'Antes de buscar culpables: ¿qué contenedores tendría que haber, y cuáles hay? Lo que falta, Compose lo sabe crear.',
     '`docker ps -a` en prod-01: falta `lumen-web`. Desde `/srv/lumen`, `docker compose up -d` crea lo que falte. Si después la v2.1 falla, volvé a `d2f6b18` como dice el runbook. Y para Caro: `docker volume inspect lumen_dbdata`.',
     'El `down` de Nico borró los seis contenedores, y `up -d --wait api worker` creó solo la API, el worker y lo que necesitan (`db`, `redis`). `docker compose up -d` crea la web. La v2.1 rompe las páginas de producto: `API_TAG=d2f6b18 docker compose up -d --wait api worker` y Lucía cambia el `.env`. El volumen `lumen_dbdata` es el de marzo: `down` sin `-v` no borra volúmenes. Respuestas: «`down` la borró, y el deploy crea solo `api`, `worker` y lo que necesitan» y «No se perdió ninguno: los pedidos están guardados aparte, y eso no se tocó».',
   ],
-  reactions: [rolledBack, v21Problem, restartedWeb],
-  closing: (ctx) => [
-    lucia('Bien ahí 👏 Tienda arriba, v2 de nuevo, nada perdido.'),
-    ...(byName(ctx.world, MIGRATIONS)
-      ? []
-      : [lucia('(Y `migrations` lo crea el próximo `up -d`, no corre apuro.)')]),
-  ],
+  reactions: [rolledBack, v21Problem, restartedWeb, ...closeM71.reactions],
+  closing: [],
   manual: ['compose-down-vs-up'],
   mapReveal: ['act7-missing'],
 };
@@ -1197,6 +1212,24 @@ const m72Hint =
   (ctx: LumenCtx): string =>
     M72_HINTS[answered('m72-url')(ctx) ? 1 : 0]?.[level] ?? '';
 
+/** Marker: 4 s after Nico's line 2, a question whose value was seen before follows (D243). */
+const M72_AFTER_NICO = 'm72-after-nico';
+const m72AfterNico: LumenReaction = { id: M72_AFTER_NICO, holds: () => true, for: 4_000, say: [] };
+
+/** `RECOS_URL`'s value seen in this mission, or before it and 4 s after Nico's line. */
+const recosUrlNow = (ctx: LumenCtx): boolean =>
+  sawRecosUrl(ctx) &&
+  (fired(ctx, M72_AFTER_NICO) ||
+    ctx.events.some((_, i) => {
+      if (i < missionStart(ctx)) return false;
+      const s = prodScreen(ctx, i);
+      return (
+        s !== undefined &&
+        s.text.includes('localhost:4000') &&
+        (s.text.includes('RECOS_URL') || s.line.includes('RECOS'))
+      );
+    }));
+
 const m72: LumenMission = {
   id: M72,
   title: '¿Dónde está recos?',
@@ -1213,8 +1246,9 @@ const m72: LumenMission = {
     {
       id: 'm72-url',
       ask: [lucia('¿Qué tiene que decir `RECOS_URL`?')],
+      // Sent with its options once the value was seen, no disabled text (D243).
       gate: sawRecosUrl,
-      disabledText: 'Vas a poder responder cuando hayas visto qué dice hoy `RECOS_URL`.',
+      askWhen: recosUrlNow,
       options: (ctx) => [
         {
           id: 'loopback',
@@ -1264,7 +1298,7 @@ const m72: LumenMission = {
   ],
   complete: resolvedAcross,
   hints: [m72Hint(0), m72Hint(1), m72Hint(2)],
-  reactions: [fromBridge],
+  reactions: [fromBridge, m72AfterNico],
   // M7.3's single opening line is Lucía's reaction to the state step (D213).
   closing: [],
   manual: ['networks-dns'],
@@ -1358,8 +1392,17 @@ const inspectedImage: LumenReaction = {
   ],
 };
 
-/** After M7.3's answer (its last line is Nico's): M7.4 on the next command or 45 s. */
-const afterM73 = nextCommandOr45s('m73', answered('m73-why'));
+/** The wait, said (D239): 4 s after Nico's line, Lucía's «Ya te paso lo que sigue». */
+const M73_WAIT = 'm73-wait-said';
+const m73WaitSaid: LumenReaction = {
+  id: M73_WAIT,
+  holds: answered('m73-why'),
+  for: 4_000,
+  say: [lucia('Mirá el `compose.yaml` si querés: le agregué el `name:`. Ya te paso lo que sigue.')],
+};
+
+/** After Lucía's wait line: M7.4 on the next command or 20 s (D239; it was 45 s). */
+const afterM73 = nextCommandOr45s('m73', (ctx) => fired(ctx, M73_WAIT), 20_000);
 
 const m73: LumenMission = {
   id: M73,
@@ -1429,7 +1472,7 @@ const m73: LumenMission = {
   ],
   complete: afterM73.done,
   closing: [],
-  reactions: [inspectedImage, ...afterM73.reactions],
+  reactions: [inspectedImage, m73WaitSaid, ...afterM73.reactions],
   manual: ['compose-project-name'],
   mapReveal: ['act7-project'],
 };
@@ -1657,11 +1700,11 @@ const noNamesLine = (ctx: LumenCtx) => {
   ];
 };
 
-/** C, 20 s after the start ended… */
+/** C, 10 s after the start ended (D239: it was 20 s, a silence nobody could explain)… */
 const noNamesHeld: LumenReaction = {
   id: M74_C,
   holds: noNamesHolds,
-  for: 20_000,
+  for: 10_000,
   say: noNamesLine,
 };
 
@@ -2065,6 +2108,20 @@ const headsUp: LumenReaction = {
 /** After M7.4's closing (its two messages): the challenge on the next command or 45 s (D211). */
 const afterM74 = nextCommandOr45s('m74', (ctx) => fired(ctx, M74_WHY_NOW));
 
+/**
+ * The wait, said (D239): the first `up` of the mission that stops or recreates prod's `lumen-db`.
+ * Simplification: a command's output comes at once in the simulator, so the line follows the
+ * command instead of arriving 4 s into it; it says the wait, not what happened.
+ */
+const dbTakesAWhile: LumenReaction = {
+  id: 'm74-db-takes-a-while',
+  when: (e, ctx) =>
+    ((e.type === 'container.stopped' && e.name === DB) ||
+      (e.type === 'container.recreated' && e.name === DB)) &&
+    hostAt(ctx, ctx.events.length - 1) === 'prod',
+  say: [lucia('La base tarda unos segundos en parar y volver. Caro ya está avisada.')],
+};
+
 const m74: LumenMission = {
   id: M74,
   title: 'La red de prod, con nombre',
@@ -2110,6 +2167,7 @@ const m74: LumenMission = {
     // The closing goes last, after any reaction of the same command (D220).
     m74Closing,
     m74WhyNow,
+    dbTakesAWhile,
     ...afterM74.reactions,
   ],
   closing: [],
@@ -2226,7 +2284,8 @@ const challenge: LumenMission = {
           text: 'Sí: el servicio de recomendaciones está andando',
           reply: [
             caro('¿Y eso quiere decir que se ven? 😅'),
-            lucia('Que recos ande no dice que la tienda lo muestre. Entrá a un producto y fijate.'),
+            // D243: a doubt, not the correct option's words; the question stays open.
+            lucia('Que recos ande no dice qué ve un cliente. ¿Lo probaste como lo haría uno?'),
           ],
         },
         {
@@ -2240,9 +2299,7 @@ const challenge: LumenMission = {
           text: 'Sí: la tienda ya encuentra al sistema de recomendaciones',
           reply: [
             caro('🤔 ¿Eso es que sí?'),
-            lucia(
-              'Que la API llegue a recos es la mitad. Caro pregunta si un cliente las ve: entrá a un producto.',
-            ),
+            lucia('Que la API llegue a recos es la mitad. ¿Dónde las vería un cliente?'),
           ],
         },
       ],
@@ -2260,8 +2317,9 @@ const challenge: LumenMission = {
           id: 'everywhere',
           text: 'Sí: `api` es un nombre de servicio, y Docker lo resuelve en todo el server',
           reply: [
+            // D243: each wrong reply leaves one doubt; the question stays open.
             lucia(
-              'No: Docker resuelve `api` solo adentro de su red, y la nuestra es `lumen`. Tu recos va a estar en la de tu proyecto, `lumen-dev_default`, y ahí `api` no existe.',
+              '¿Docker resuelve nombres en todo el server, o adentro de cada red? ¿En qué red va a quedar tu recos?',
             ),
           ],
         },
@@ -2281,7 +2339,7 @@ const challenge: LumenMission = {
           text: 'Sí: la red `lumen` ya existe y se engancha a esa',
           reply: [
             lucia(
-              'No: que una red exista no engancha a nadie. Tu proyecto tiene la suya, `lumen-dev_default`; a `lumen` entraría solo si tu archivo declarara una red con ese nombre.',
+              'Que una red exista no engancha a nadie. ¿Qué red le arma Compose a un proyecto cuyo archivo no nombra ninguna?',
             ),
           ],
         },
@@ -2290,7 +2348,7 @@ const challenge: LumenMission = {
           text: 'No: Compose no deja levantar dos proyectos en el mismo server',
           reply: [
             lucia(
-              'Es cierto que no le habla, pero no por eso: podés levantar todos los proyectos que quieras en un server. Lo que los separa es que cada uno está en su red.',
+              'Podés levantar todos los proyectos que quieras en un server. Entonces, ¿qué los separa?',
             ),
           ],
         },

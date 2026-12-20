@@ -928,17 +928,20 @@ export const EXPECTED7: Record<string, Action[]> = {
     { wait: 40_000 },
     'docker volume inspect lumen_dbdata',
     { answer: ['m71-orders', 'volume-kept'] },
+    // M7.2 on the next command or 10 s after the closing (D238).
+    { wait: 11_000 },
   ],
   'M7.2': [
     'docker exec lumen-api printenv RECOS_URL',
     { answer: ['m72-url', 'by-name'] },
     'docker exec lumen-api curl -s http://recos:4000/health',
   ],
-  // M7.4 opens on the user's next command after M7.3's last message (D220).
+  // Lucía's «Ya te paso lo que sigue» 4 s after Nico; M7.4 on the next command (D239).
   'M7.3': [
     'docker network inspect lumen_default',
     'docker inspect lumen-recos-1',
     { answer: ['m73-why', 'same-project'] },
+    { wait: 5_000 },
     'docker ps',
   ],
   // The canonical path (D223): who is on the old network, Nico's stray out, then every container
