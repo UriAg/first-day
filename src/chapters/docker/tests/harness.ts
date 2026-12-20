@@ -819,6 +819,8 @@ export const STAGING_RESTORE6 =
 
 /** The expected path of each Act 6 mission, as the script gives it. */
 export const EXPECTED6: Record<string, Action[]> = {
+  // D238: lines 8–9, lines 11–12, line 13, the closing and M6.2 each wait for the next command or
+  // 10 s.
   'M6.1': [
     'ssh staging-01',
     'docker logs lumen-db',
@@ -826,20 +828,32 @@ export const EXPECTED6: Record<string, Action[]> = {
     'docker volume ls',
     'docker volume inspect lumen_dbdata',
     { answer: ['m61-volume', 'new'] },
+    { wait: 11_000 },
+    { wait: 11_000 },
     "docker inspect -f '{{json .Mounts}}' lumen-db",
+    { wait: 11_000 },
+    { wait: 11_000 },
   ],
+  // D241: lines 4 (4 s) and 5 (8 s), the dump, «Salió de una», line 8 (4 s), the question (4 s);
+  // the closing's second line and M6.3 each on the next command or 10 s (D238).
   'M6.2': [
     'exit',
     'ssh prod-01',
     'ls -la /srv/backups',
-    { wait: 11_000 },
+    { wait: 5_000 },
+    { wait: 9_000 },
     DUMP6,
+    { wait: 5_000 },
     { wait: 5_000 },
     'ls -lh /srv/backups',
     'head -5 /srv/backups/lumen-2025-12-12.sql',
     'tail -1 /srv/backups/lumen-2025-12-12.sql',
     { answer: ['m62-where', 'outside'] },
+    { wait: 11_000 },
+    { wait: 11_000 },
   ],
+  // D238, D239: line 3 on the run, line 4 when MySQL is ready, line 5 after the restore; the
+  // challenge on the next command or 10 s after the closing.
   'M6.3': [
     'docker run -d --name restore-test -e MYSQL_ROOT_PASSWORD=prueba -v restore_test:/var/lib/mysql mysql:8.0',
     { wait: 20_000 },
@@ -854,6 +868,7 @@ export const EXPECTED6: Record<string, Action[]> = {
     'docker rm -f restore-test',
     'docker volume rm restore_test',
     'docker volume ls',
+    { wait: 11_000 },
   ],
   'M6.challenge': [
     'exit',

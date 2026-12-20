@@ -20,7 +20,7 @@
 import { humanDuration, volumeFiles, type DockerWorld } from '../../simulators/docker';
 import { nodeAt, type VirtualFS } from '../../simulators/shell';
 import type { MapBadge, MapEdge, MapNode } from '../../engine';
-import { M61_REPORT, M61_VOLUME } from './acts/act6';
+import { M61_NICO, M61_REPORT } from './acts/act6';
 import {
   countShown,
   dumpsOn,
@@ -194,7 +194,7 @@ export function act6Pieces(
   }
 
   // --- The ghost volume: yesterday's database on staging, gone with `down -v` (Nico's line) ---
-  if (host === 'staging' && progress?.answers[M61_VOLUME] !== undefined) {
+  if (host === 'staging' && progress?.fired.includes(M61_NICO)) {
     // Right of everything on the shelf (the bind folders included), so nothing overlaps it.
     const shelf = nodes.filter((n) => n.y === ROW.volumes).map((n) => n.x);
     const current = nodes.find((n) => n.id === 'volume:lumen_dbdata');
