@@ -284,7 +284,7 @@ function NanoEditor({
   const [status, setStatus] = useState(
     target.writable
       ? target.existed
-        ? `[ Read ${lineCount(target.content)} lines ]`
+        ? `[ Read ${lines(lineCount(target.content))} ]`
         : '[ New File ]'
       : `[ File '${target.path}' is unwritable ]`,
   );
@@ -302,7 +302,10 @@ function NanoEditor({
       return false;
     }
     setSaved(text);
-    setStatus(`[ Wrote ${lineCount(text)} lines ]`);
+    // What nano wrote: the text plus the final newline it adds.
+    setStatus(
+      `[ Wrote ${lines(lineCount(text === '' || text.endsWith('\n') ? text : `${text}\n`))} ]`,
+    );
     return true;
   };
   const exit = () => {
@@ -368,6 +371,8 @@ function NanoEditor({
     </div>
   );
 }
+
+const lines = (n: number): string => `${n} ${n === 1 ? 'line' : 'lines'}`;
 
 const lineCount = (text: string): number =>
   text === '' ? 0 : text.split('\n').length - (text.endsWith('\n') ? 1 : 0);

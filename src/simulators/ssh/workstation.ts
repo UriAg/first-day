@@ -643,6 +643,8 @@ export function saveEditor(
   const edit = shell.editing;
   if (!edit) return { workstation: ws, events: [] };
   if (!edit.writable) return { workstation: ws, events: [], error: 'Permission denied' };
+  // nano ends the file with a newline unless told not to (`--nonewlines`).
+  if (content !== '' && !content.endsWith('\n')) content += '\n';
   const now = ws.connected ? activeMachine(ws).world.now : shell.now;
   const saved = saveEdited({ ...shell, ...(now !== undefined ? { now } : {}) }, edit, content);
   if (!saved.ok) return { workstation: ws, events: [], error: saved.error.trim() };
