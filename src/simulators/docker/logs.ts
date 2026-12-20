@@ -47,6 +47,58 @@ export function fromHumanSize(text: string): number | undefined {
   return Math.floor(Number(match[1]) * unit);
 }
 
+/**
+ * Options the daemon's `json-file` driver accepts at container creation (moby's
+ * `jsonfilelog.ValidateLogOpt`, plus `mode` and `max-buffer-size`, which every driver takes).
+ */
+const JSON_FILE_OPTS = [
+  'max-file',
+  'max-size',
+  'compress',
+  'labels',
+  'labels-regex',
+  'env',
+  'env-regex',
+  'tag',
+  'mode',
+  'max-buffer-size',
+];
+
+/**
+ * Why the daemon refuses to create a container with this log configuration (its error, without
+ * `Error response from daemon: `), or undefined. Only `json-file` is modeled.
+ * TODO(reference): C9-E2, the daemon's text.
+ */
+export function logConfigError(config: LogConfig): string | undefined {
+  if (config.type !== 'json-file') return undefined;
+  const unknown = Object.keys(config.config)
+    .sort()
+    .find((k) => !JSON_FILE_OPTS.includes(k));
+  return unknown === undefined
+    ? undefined
+    : `unknown log opt '${unknown}' for json-file log driver`;
+}
+
+/**
+ * What the simulator cannot run of a log configuration it accepts (another driver, a value of
+ * `max-size`, `max-file` or `compress` the driver would refuse when the container starts): the
+ * honest message's text, or undefined.
+ */
+export function unmodeledLogConfig(config: LogConfig): string | undefined {
+  if (config.type !== 'json-file')
+    return `el driver de logs ${config.type} todavía no está disponible en este escenario: acá funciona json-file`;
+  const { 'max-size': size, 'max-file': files, compress } = config.config;
+  const bad =
+    (size !== undefined && fromHumanSize(size) === undefined && 'max-size') ||
+    (files !== undefined && !/^[1-9]\d*$/.test(files.trim()) && 'max-file') ||
+    (compress !== undefined &&
+      !/^(true|false|1|0|t|f|TRUE|FALSE|True|False)$/.test(compress) &&
+      'compress');
+  return bad
+    ? `ese valor de ${bad} todavía no está disponible en este escenario: probá con un tamaño como 10m y una cantidad como 3`
+    : undefined;
+}
+
 /** The rotation the container was created with, if any (`json-file` with `max-size`). */
 export function rotationOf(c: Container): { maxSize: number; maxFile: number } | undefined {
   const config = logConfigOf(c);

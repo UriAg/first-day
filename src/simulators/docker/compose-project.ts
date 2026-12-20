@@ -21,6 +21,7 @@ import { resolveCompose, type ComposeOptions } from './commands';
 import { hexId } from './format';
 import type { CommandEnv, Out } from './output';
 import { composeWarning } from './logrus';
+import { sizeErrors } from './compose-validate';
 import { simulatorMessage } from '../shell';
 import type { Container, DockerWorld, Healthcheck, Mount, Network, PortBinding } from './types';
 import { findImage } from './world';
@@ -217,6 +218,19 @@ export function loadProject(
   );
   for (const name of missing)
     composeWarning(env, out, `The "${name}" variable is not set. Defaulting to a blank string.`);
+  const invalid = sizeErrors(
+    asMap(
+      interpolateAll(
+        parseYaml(resolved.file.content),
+        projectVars(env, resolved.dir, options.envFiles),
+        new Set(),
+      ),
+    ),
+  );
+  if (invalid !== undefined) {
+    out.err(invalid);
+    return undefined;
+  }
   if (networkError !== undefined) {
     out.err(networkError);
     return undefined;
@@ -294,6 +308,17 @@ const words = (value: Yaml | undefined): string[] | undefined =>
     : typeof value === 'string'
       ? value.split(/\s+/)
       : undefined;
+
+/**
+ * The memory limit Compose asks the daemon for: `mem_limit`, unless
+ * `deploy.resources.limits.memory` is set, which takes its place (Compose's `setLimits`).
+ */
+function memoryOf(config: YamlMap): number {
+  const deployed = asMap(asMap(asMap(config.deploy).resources).limits).memory;
+  const deploy = typeof deployed === 'string' ? Number(deployed) || 0 : 0;
+  if (deploy > 0) return deploy;
+  return typeof config.mem_limit === 'string' ? Number(config.mem_limit) || 0 : 0;
+}
 
 export type ContainerSpec = Omit<Container, 'id' | 'created' | 'state' | 'logs' | 'ipAddress'>;
 
@@ -415,7 +440,7 @@ export function containerSpec(
           : 'no') as ContainerSpec['config']['restartPolicy']['name'],
         maximumRetryCount: Number(retries) || 0,
       },
-      memoryLimit: typeof config.mem_limit === 'string' ? Number(config.mem_limit) || 0 : 0,
+      memoryLimit: memoryOf(config),
       ...(healthcheck ? { healthcheck } : {}),
       networks: [
         {

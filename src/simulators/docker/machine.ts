@@ -4,6 +4,7 @@
  * Pure: every function returns a new `Machine`. The UI keeps the latest one and feeds it time.
  */
 import {
+  byteLength,
   execute,
   promptText,
   simulatorMessage,
@@ -255,7 +256,7 @@ export function run(
   }
   return {
     machine: next,
-    output,
+    output: onScreen(output),
     exitCode,
     clear: result.clear ?? false,
     events,
@@ -327,11 +328,41 @@ function runNested(machine: Machine, top: Machine['sessions'][number], line: str
       sessions,
       ...(result.host ? { host: { ...machine.host, fs: result.host } } : {}),
     },
-    output: result.output,
+    output: onScreen(result.output),
     exitCode: result.exitCode,
     clear,
     events,
   };
+}
+
+/** Lines of a stand-in output a screen shows before and after the simulator's note (D241). */
+const SCREEN_HEAD = 12;
+const SCREEN_TAIL = 3;
+
+/**
+ * What reaches the screen of a stand-in output (a 46 MB dump printed without `>`): its first and
+ * last lines, with a `simulador:` note between them that says how much scrolled by. A real
+ * terminal would print it all (docs/architecture/simplifications.md).
+ */
+function onScreen(output: OutputChunk[]): OutputChunk[] {
+  return output.map((chunk) => {
+    // A stand-in is a chunk whose real size is more than its text (a dump's rows).
+    if (chunk.stream !== 'stdout' || chunk.bytes === undefined) return chunk;
+    if (chunk.bytes <= byteLength(chunk.text)) return chunk;
+    const lines = chunk.text.replace(/\r?\n$/, '').split(/\r?\n/);
+    if (lines.length <= SCREEN_HEAD + SCREEN_TAIL) return chunk;
+    const size = Math.max(1, Math.round(chunk.bytes / 1024 ** 2));
+    const what = chunk.text.includes('-- MySQL dump') ? 'SQL' : 'datos';
+    const text =
+      [...lines.slice(0, SCREEN_HEAD), ''].join('\n') +
+      simulatorMessage(
+        `(…${size} MB de ${what} en pantalla: se muestran el principio y el final…)`,
+      ) +
+      [...lines.slice(-SCREEN_TAIL), ''].join('\n');
+    const shown: OutputChunk = { stream: 'stdout', text };
+    if (chunk.at !== undefined) shown.at = chunk.at;
+    return shown;
+  });
 }
 
 /**
@@ -534,7 +565,7 @@ const SERVICE_LABEL = 'com.docker.compose.service';
  * What `line` would do to the Compose services' containers, without doing it: the line runs on a
  * copy of the machine (`run` is pure) and the containers before and after are compared. A
  * container kept as it was is not listed. For guards that must stop a command before it runs
- * (Act 9's guard 8: a plan that recreates `db` or `redis`).
+ * (M8.2: an `up` whose plan would recreate `db` or `redis` with a `logging` block).
  */
 export function composePlan(machine: Machine, line: string): ComposePlanStep[] {
   const after = run(machine, line, {}, { tty: false }).machine.world;

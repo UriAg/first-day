@@ -20,6 +20,7 @@ import { STDIN_NOT_A_TERMINAL, exec } from './exec';
 import type { CommandEnv, DockerCommand, Out } from './output';
 import { composeWarning } from './logrus';
 import { composeServices } from './compose-project';
+import { ramInBytes, sizeErrors } from './compose-validate';
 import type { Container } from './types';
 
 // --- Shared ---
@@ -255,13 +256,10 @@ export function interpolateAll(
   return value;
 }
 
-/** `256m` → bytes, as Compose writes `mem_limit`. */
+/** `256m` → bytes, as Compose writes `mem_limit` (go-units `RAMInBytes`; see `ramInBytes`). */
 export function bytes(text: string): string {
-  const m = /^(\d+(?:\.\d+)?)\s*([bkmg]?)b?$/i.exec(text.trim());
-  if (!m) return text;
-  const unit =
-    { '': 1, b: 1, k: 1024, m: 1024 ** 2, g: 1024 ** 3 }[(m[2] ?? '').toLowerCase()] ?? 1;
-  return String(Math.round(Number(m[1]) * unit));
+  const parsed = ramInBytes(text);
+  return parsed === undefined ? text : String(parsed);
 }
 
 const sorted = (map: YamlMap): YamlMap =>
@@ -320,6 +318,23 @@ export function normalizeService(service: YamlMap, projectDir: string): YamlMap 
       case 'mem_limit':
         out[key] = bytes(String(value));
         break;
+      case 'deploy': {
+        // `deploy.resources.limits.memory` in bytes, as Compose prints it.
+        const deploy = asMap(value);
+        const resources = asMap(deploy.resources);
+        const limits = asMap(resources.limits);
+        out[key] =
+          limits.memory === undefined || limits.memory === null
+            ? value
+            : {
+                ...deploy,
+                resources: {
+                  ...resources,
+                  limits: { ...limits, memory: bytes(String(limits.memory)) },
+                },
+              };
+        break;
+      }
       case 'networks':
         // `- default` and `default:` are the same: a map of network keys (null: no options).
         out[key] = Array.isArray(value)
@@ -504,6 +519,11 @@ export function composeConfig(options: ComposeOptions): DockerCommand {
     const raw = asMap(interpolateAll(parseYaml(file.content), vars, missing));
     for (const name of missing)
       composeWarning(env, out, `The "${name}" variable is not set. Defaulting to a blank string.`);
+    const invalid = sizeErrors(raw);
+    if (invalid !== undefined) {
+      out.err(invalid);
+      return 1;
+    }
 
     const services = asMap(raw.services);
     const volumes = asMap(raw.volumes);
