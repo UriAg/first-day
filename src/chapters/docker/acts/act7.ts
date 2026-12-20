@@ -2380,12 +2380,12 @@ export const act7: Act<DockerWorld, LumenEvent> = {
   // What the catalog shows before jumping here (script, "Act previews").
   preview: {
     summary:
-      'La tienda está caída y Lucía no está. Primero la levantás; después descubrís cómo un proyecto ajeno terminó enchufado a la red de producción.',
+      'La tienda está caída y Lucía no está. Primero la levantás; después averiguás por qué un deploy que terminó sin errores la dejó así, y qué más anda raro en prod.',
     topics: [
       'down y up: qué baja y qué vuelve',
       'Redes y nombres entre contenedores',
-      'El nombre de proyecto de Compose',
-      'La red del proyecto, con nombre propio',
+      'Proyectos de Compose',
+      'Cambiar la red de un proyecto',
     ],
     commands: [
       'docker compose ps',

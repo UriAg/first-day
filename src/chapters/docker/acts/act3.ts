@@ -1497,11 +1497,11 @@ export const act3: Act<DockerWorld, LumenEvent> = {
   // What the catalog shows before jumping here (script, "Act previews").
   preview: {
     summary:
-      'Los mails no salen y el worker se reinicia en loop. Averiguás quién lo mata, lo frenás y separás el parche de la causa de fondo.',
+      'Los mails no salen y el worker se reinicia una y otra vez. Averiguás qué le pasa, cortás el loop y lo dejás andando.',
     topics: [
       'Loops de reinicio',
-      'Exit 137: el contenedor que mata la memoria',
-      'Límites de memoria',
+      'Códigos de salida',
+      'Medir cuánto usa un contenedor',
       'Parche o causa de fondo',
     ],
     commands: ['docker inspect -f', 'docker stats', 'docker update', 'docker run', 'mem_limit'],

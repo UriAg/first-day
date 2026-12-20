@@ -1000,12 +1000,12 @@ export const act4: Act<DockerWorld, LumenEvent> = {
   // What the catalog shows before jumping here (script, "Act previews").
   preview: {
     summary:
-      'Sale la v2 de la API. Construís su imagen con el commit en el tag, la abrís capa por capa y encontrás algo que nunca tuvo que estar adentro.',
+      'Sale la v2 de la API. Construís su imagen con el commit en el tag, la abrís capa por capa y revisás qué quedó adentro antes de que llegue a producción.',
     topics: [
       'Construir una imagen',
       'Tags con el commit, y por qué latest no es una versión',
       'Capas',
-      'Secretos filtrados y .dockerignore',
+      'Qué entra en una imagen',
     ],
     commands: ['git pull', 'docker build -t', 'docker history', 'docker run --rm'],
   },

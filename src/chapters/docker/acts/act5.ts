@@ -1231,7 +1231,7 @@ export const act5: Act<DockerWorld, LumenEvent> = {
   // What the catalog shows before jumping here (script, "Act previews").
   preview: {
     summary:
-      'La v2 va a producción. Deployás esperando a que quede sana, volvés atrás cuando no, y rastreás por qué una build que andaba dejó de andar.',
+      'La v2 va a producción. Deployás esperando a que quede sana, aprendés a volver atrás por tag, y comparás dos imágenes que deberían ser iguales.',
     topics: [
       'Deploy que espera al healthcheck',
       'Volver atrás por tag',

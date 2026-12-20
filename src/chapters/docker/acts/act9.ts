@@ -1942,11 +1942,11 @@ export const act9: Act<DockerWorld, LumenEvent> = {
   // What the catalog shows before jumping here (script, "Act previews").
   preview: {
     summary:
-      'Un contenedor sin límite de memoria se comió el servidor, y el kernel tuvo que matar a alguien. Leés el log del kernel, medís la memoria en el tiempo y le ponés techo a los servicios.',
+      'La tienda se arrastró media hora y volvió sola, sin que nadie tocara nada. Averiguás qué pasó antes de que se repita a la noche.',
     topics: [
-      'Un contenedor sin límite',
-      'El log del kernel',
-      'Cuando se queda sin memoria el servidor',
+      'Lo que Docker guarda y lo que no',
+      'Mirar más abajo de Docker',
+      'Medir en el tiempo',
       'Techos en caliente y en el compose',
     ],
     commands: ['free -h', 'docker stats', 'journalctl -k', 'docker update --memory', 'mem_limit'],

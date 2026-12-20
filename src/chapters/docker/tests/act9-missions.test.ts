@@ -141,9 +141,9 @@ describe('Act 9 — wiring', () => {
     expect(compose.match(/mem_limit: 512m/g)).toHaveLength(3);
   });
 
-  it('D218: the reworded preview', () => {
+  it('D236: the preview names the symptom, not the cause', () => {
     expect(act9.preview?.summary).toBe(
-      'Un contenedor sin límite de memoria se comió el servidor, y el kernel tuvo que matar a alguien. Leés el log del kernel, medís la memoria en el tiempo y le ponés techo a los servicios.',
+      'La tienda se arrastró media hora y volvió sola, sin que nadie tocara nada. Averiguás qué pasó antes de que se repita a la noche.',
     );
   });
 

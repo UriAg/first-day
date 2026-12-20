@@ -993,11 +993,11 @@ export const act2: Act<DockerWorld, LumenEvent> = {
   // What the catalog shows before jumping here (script, "Act previews").
   preview: {
     summary:
-      'Los clientes no pueden pagar. Reproducís el error, seguís la pista en los logs hasta la configuración, y aprendés por qué reiniciar un contenedor no alcanza para que tome un cambio.',
+      'Los clientes no pueden pagar. Reproducís el error, seguís la pista en los logs y hacés que el checkout vuelva a andar.',
     topics: [
       'Buscar en los logs',
       'De dónde saca un contenedor sus variables',
-      'Reiniciar no es recrear',
+      'Aplicar un cambio de configuración',
       'Verificar de punta a punta',
     ],
     commands: [
