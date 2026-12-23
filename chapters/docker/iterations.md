@@ -866,6 +866,62 @@ D223 in the script (section 10, end of Act 7). It replaces D222 entirely (the fi
 - **A third-party playtest** of M6.2 (try-then-explain), M8.2 and M9.4 (editing), and the jump recaps.
 - **Noted:** the remark about `4f2a91c` being kept as a backup "although rebuilding it would break everything" appears already answered in the script by **D235** (M8 challenge, "la imagen guardada tiene el `dbpool-lite` que andaba"), but D235 has no entry in this log; to be recorded when Uri confirms.
 
+## Iteration 18 — The user edits and deploys; fewer questions (v0.18 → v0.19, 2026-12-23)
+
+(Placed above iteration 17 so both sit at the end of the log.)
+
+### Inputs
+
+- Six blind playtests, findings #3 (Lucía edits the files for the user) and #4 (about 67 questions, most guessable by shape). Uri approved doing both together: the site is a place to practice.
+
+### Decisions (the script's section 0, "The user edits and deploys; fewer questions")
+
+- **D250** Project files are `dev`'s and writable in every act; D247's read-only rule is withdrawn. A warning fires only when the saved file breaks something. Fixes the `Permission denied` on `.env` in Act 7.
+- **D251** Every edit is checked by value on the parsed file, and the mission ends on the system's state, not on the edit.
+- **D252** Eleven places move to the user: M3.4, M5.1, M5.2, M7.1, M7.3, M7.4, M8.2, M9.4 and the challenges of Acts 5, 7 and 9. They grow from one value to a block; M3.4 is the first and says how to use `nano`.
+- **D253** Lucía keeps only Act 2's two secrets, and says so: a secret is not pasted in a chat.
+- **D254** 79 questions become 28 (table below). The evidence that opened a removed question is now the gate.
+- **D255** Kept questions: options within about 1.3× in length, no reason inside an option, believable wrong ones, and a gate text that does not name the command.
+- **D256** The `recos` service comes as a block Nico pastes from his test, with one value wrong for production (the image). Nobody types 15 lines of YAML from nothing.
+- **D257** M9.4 accepts ranges per service and a cap on the sum, because the right number is a judgment. The «how much for the database» question goes.
+- **D258** The closes ask nothing: Lucía writes the runbook from what the user did.
+- **D259** The new section wins over the mission blocks not yet updated. Folding it into each block is pending (below).
+
+### Questions, one by one
+
+| Act | Id → decision                                                                                                          | Reason                                                                        |
+| --- | ---------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| 1   | m11-running, m14-policy, m14-health, m16-db-host, r-worker → remove                                                    | Read off the screen                                                           |
+| 1   | m12-broken, m16-why → rewrite; m13-version, r-untouched, r-unused → keep                                               | Real misconceptions; the last two compare two outputs                         |
+| 2   | m21-found, m22-has-key, m24-paid, ch-recreated → remove                                                                | The log, the variable, the purchase and Compose's output prove them           |
+| 2   | m22-source, m23-restart → rewrite; ch-predict → keep                                                                   | A diagnosis, the act's why, and a prediction before touching prod             |
+| 3   | m31-found, m31-count, m32-why, M3.4 memory, M3.4 emails, m35-who, m35-would-80, h-restarting, h-ports, w3, w4 → remove | State or output proves them                                                   |
+| 3   | m32-cause, m32-cause-fallback → rewrite; h-memory → keep                                                               | The diagnosis; MEM % against MEM USAGE is a real slip                         |
+| 4   | M4.2 `.env`, ch4-tag, m4-keep-out → remove                                                                             | The user opens the file; the built image is the answer; «both» was a giveaway |
+| 4   | m41-why-commit, m42-rm, m42-rotate → rewrite                                                                           | Two whys and a decision with a cost                                           |
+| 5   | M5.1 logs, m52-next-up, m52-fix, m53-lockfile, ch5-tag, ch5-caro, w7, w8 → remove                                      | The user now writes the file, deploys and buys                                |
+| 5   | m51-state, m53-why-v1 → rewrite                                                                                        | Believing `--wait` rolls back; the cache                                      |
+| 6   | M6.1 first report, m63-snapshot, ch6-caro, w10 → remove                                                                | Seen in the log and the counts                                                |
+| 6   | M6.1 volume, m62-where → rewrite                                                                                       | A diagnosis and a real why                                                    |
+| 7   | m71-orders, m72-url, ch7-caro, w12 → remove                                                                            | The volume, the name that resolves and the page prove them                    |
+| 7   | m71-web, m73-why, ch7-nico → keep                                                                                      | Three whys, one per mission                                                   |
+| 8   | M8.1 enough, found, final, w14, w15 → remove                                                                           | Measured by the user                                                          |
+| 8   | M8.1 whose, m82-daemon, m83-prune, ch8-rollback → keep                                                                 | The user's own finding, and decisions with a cost                             |
+| 9   | m92-kernel, m93-again, m94-db, ch9-recos, w16 → remove                                                                 | Kernel log, measurements and the file prove them                              |
+| 9   | m91-why, m92-slow, ch9-limit → keep                                                                                    | Two diagnoses and a decision                                                  |
+
+Before → after by act: 12 → 5, 7 → 3, 14 → 3, 6 → 3, 10 → 2, 6 → 2, 7 → 3, 9 → 4, 8 → 3.
+
+### Review
+
+- No reviewer or verifier round yet. Acts 7 to 9 were worked from their triggers, questions and edit lines, not from a full reread.
+
+### Pending
+
+- **Fold the section into the mission blocks:** the removed option tables, hint answers and act-wide "editing" reactions are still in the text. The kept questions of Acts 7 to 9 and five earlier ones still need trimming to D255.
+- **Verify (C10-E1):** Compose v5.8.1's error for a top-level key placed inside a service or under `services`; that `LOG_LEVEL: info` and a removed line both leave the API quiet; that `API_TAG` with a missing local image gives C9-15's pull error.
+- **Check in the code:** where `RECOS_URL` comes from in Act 7's snapshot, and the real number of questions (79 counted here, about 67 in the request).
+
 ## Iteration 17 — Second blind playtest: bugs (v0.17 → v0.18, 2026-12-23)
 
 - **Input:** six blind runs (novice and intermediate; Acts 1–3, 4–7, 8–9) on the published site.
@@ -874,4 +930,4 @@ D223 in the script (section 10, end of Act 7). It replaces D222 entirely (the fi
 - **Findings rejected, with evidence:**
   - "`up -d` says Started when it recreates; real Docker says Recreated": Compose v5.8.1's last terminal frame says `Started` (`act3-20-tty-up-d-worker-mem-512.txt`).
   - "M7.4 uses an invented Compose": its behavior is captured (`act7-net-*.txt`). What stands is that the user is left with prod down and no clear way out.
-- **Pending (design):** fewer guessable options, the user editing `.env`/`compose.yaml` in more missions, Manual entries unlocked at the start of a mission, three-step hints, `prune -a` running for real, the end of the course.
+- **Pending (design; the first two are taken up in iteration 18):** fewer guessable options, the user editing `.env`/`compose.yaml` in more missions, Manual entries unlocked at the start of a mission, three-step hints, `prune -a` running for real, the end of the course.
