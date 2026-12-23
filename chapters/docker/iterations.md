@@ -914,13 +914,22 @@ Before → after by act: 12 → 5, 7 → 3, 14 → 3, 6 → 3, 10 → 2, 6 → 2
 
 ### Review
 
-- No reviewer or verifier round yet. Acts 7 to 9 were worked from their triggers, questions and edit lines, not from a full reread.
+- **Teaching (❌ → fixed):** many removed questions were also the only ask, so the story went silent (17 places: the ask now stays as a message without options); free editing could destroy the evidence of Acts 3, 6, 8 and 9 (a common guard); M9.4's rule failed its own ranges; m23-restart's right option was false (the variable was empty, not old).
+- **Technical (❌ → fixed):** where M7.4's block really lands, Nico's block indentation, `RECOS_URL` already existing, `latest` existing in Act 5, the sum of the limits (2.9 GB).
+- **Captured:** 40 bad edits of a `compose.yaml` on Compose v5.8.1 (`reference/outputs/edit-*.txt`), which the simulator now reproduces.
+- Folded into every mission by four writers, one per group of acts. The joined text was checked for leftovers and long chat lines, **not** reviewed again as a whole.
+
+### Amendments to the decisions
+
+- **D250** The evidence guard covers M2.1–M2.2, M3.1–M3.2, M6.1, M8.1 and M9.1–M9.2. An edit made early stays and counts later.
+- **D254** m81-whose is removed too: 26 questions stay, plus m32-cause's fallback.
+- **D257** Ranges: web and redis from 64m, api from 192m, db from 640m, recos 256m–1g; only the sum has a cap (6 GiB).
+- Act 7 gains guards 9 to 11 (another project name, another network name, recos deployed early).
 
 ### Pending
 
-- **Fold the section into the mission blocks:** the removed option tables, hint answers and act-wide "editing" reactions are still in the text. The kept questions of Acts 7 to 9 and five earlier ones still need trimming to D255.
-- **Verify (C10-E1):** Compose v5.8.1's error for a top-level key placed inside a service or under `services`; that `LOG_LEVEL: info` and a removed line both leave the API quiet; that `API_TAG` with a missing local image gives C9-15's pull error.
-- **Check in the code:** where `RECOS_URL` comes from in Act 7's snapshot, and the real number of questions (79 counted here, about 67 in the request).
+- **Length (estimates, not playtested):** Act 7 about 28 min (30 to 36 on the trap paths) and Act 9 about 28, over the 25-minute cap. The script marks what to trim first and Act 7's clean cut point, after M7.3.
+- **To capture (needs a daemon):** what `up` prints when a limit is under 6 MB, and two services sharing a missing image.
 
 ## Iteration 17 — Second blind playtest: bugs (v0.17 → v0.18, 2026-12-23)
 
