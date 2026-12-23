@@ -14,8 +14,6 @@ import { MANUAL } from '../manual';
 import { act4World } from '../world/act4';
 import { API_DIR, CLONE, WEB_DIR, fullSha } from '../world/clone';
 import {
-  EDITORS,
-  STOPPED,
   composeDown,
   containerAsService,
   outsideIncidentGuard,
@@ -23,6 +21,7 @@ import {
   upAttached,
   wrongFolder,
 } from './act2';
+import { EDITORS, STOPPED } from './edits';
 import { theStore } from './act3';
 import { API, missionStart, readsFile, type LumenCtx } from './incident';
 import {
@@ -57,7 +56,6 @@ import {
   tagCall,
 } from './images';
 import { dockerCall, dockerCalls, rawWords, type ComposeCall } from './lines';
-import { PROJECT_DIR } from './look';
 import { printed } from './resources';
 import { closingThenWait, dockerOnNotebook } from './shared';
 
@@ -240,26 +238,19 @@ function editedPaths(line: string, cwd: string): string[] {
   return out.map((p) => absolute(p, cwd));
 }
 
-const PROJECT_FILES = [`${PROJECT_DIR}/.env`, `${PROJECT_DIR}/compose.yaml`];
-
-/** An editor or a redirection on the project's files or on the clone. Once per mission. */
+/** An editor or a redirection on the clone (Nico's repo). Once per mission. */
 export const editsFiles: LumenReaction = {
   id: 'edits-files',
   once: 'mission',
   when: (e) =>
     e.type === 'shell.line' &&
     e.place === 'server' &&
-    editedPaths(e.line, e.cwd).some((p) => PROJECT_FILES.includes(p) || p.startsWith(`${CLONE}/`)),
-  say: (_ctx, e) => {
-    const paths = e?.type === 'shell.line' ? editedPaths(e.line, e.cwd) : [];
-    return [
-      paths.some((p) => PROJECT_FILES.includes(p))
-        ? lucia('El `.env` lo toco yo 🙂 Pasame lo que haya que poner.')
-        : lucia(
-            'El repo lo cambia el equipo de la API: si hay que tocar el Dockerfile, se lo pedimos a Nico.',
-          ),
-    ];
-  },
+    editedPaths(e.line, e.cwd).some((p) => p.startsWith(`${CLONE}/`)),
+  say: [
+    lucia(
+      'El repo lo cambia el equipo de la API: si hay que tocar el Dockerfile, se lo pedimos a Nico.',
+    ),
+  ],
 };
 
 /** A successful `docker build`, with its argv and working directory. */

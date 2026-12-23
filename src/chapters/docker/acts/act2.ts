@@ -14,7 +14,6 @@ import {
   type Reaction,
 } from '../../../engine';
 import type { DockerWorld } from '../../../simulators/docker';
-import { simulatorMessage } from '../../../simulators/shell';
 import { caro, lucia, type LumenEvent } from '../events';
 import { MANUAL } from '../manual';
 import { NEW_PAYMENT_KEY, NEW_SMTP_PASSWORD } from '../world/effects';
@@ -51,15 +50,8 @@ import {
   showedApiError,
   type LumenCtx,
 } from './incident';
-import {
-  composeCall,
-  dockerCall,
-  dockerCalls,
-  hasShort,
-  namesTheFile,
-  pipelines,
-  rawWords,
-} from './lines';
+import { STOPPED } from './edits';
+import { composeCall, dockerCall, dockerCalls, hasShort, namesTheFile, pipelines } from './lines';
 import { PROJECT, PROJECT_DIR, isLook, look, names, resolveContainer } from './look';
 import { dockerOnNotebook } from './shared';
 
@@ -76,7 +68,6 @@ const current = (ctx: LumenCtx) => ctx.events.length - 1;
 // --- Guards (script: "Act 2 conventions", "Guards") --------------------------------------------
 
 /** What the Terminal prints instead of running the line (outside the story). */
-export const STOPPED = simulatorMessage('Lucía te frenó antes de que corriera: no se ejecutó.');
 
 const DOWN = lucia(
   '¡Pará! `down` frena y borra todos los contenedores del proyecto, base incluida, y la tienda queda caída hasta que todo vuelva a subir. Regla de oro número 3 de la wiki 😉',
@@ -167,29 +158,6 @@ const composeDownInM23: LumenGuard = {
 };
 
 // --- Act-wide reactions (script: "Act-wide reactions") -----------------------------------------
-
-export const EDITORS = ['nano', 'vim', 'vi', 'sed', 'tee'];
-const isEnvPath = (word: string) => word === '.env' || word.endsWith('/.env');
-
-/** Any line that runs an editor with `.env` among its arguments, or redirects to it. */
-const editsEnv: LumenReaction = {
-  id: 'edits-env',
-  once: 'mission',
-  when: (e) =>
-    e.type === 'shell.line' &&
-    e.place !== 'container' &&
-    (rawWords(e.line).some((w) => EDITORS.includes(w[0] ?? '') && w.slice(1).some(isEnvPath)) ||
-      />>?\s*\S*\.env(\s|$)/.test(e.line)),
-  say: (ctx) => [
-    ctx.mission === 'M2.1' || ctx.mission === 'M2.2'
-      ? lucia(
-          'Pará, que todavía no sabemos qué pasa 🙂 Primero entendamos; los cambios los hago yo.',
-        )
-      : lucia(
-          'El `.env` ya lo edité yo 🙂 No hace falta tocarlo: lo que falta es que el contenedor lo tome.',
-        ),
-  ],
-};
 
 /** `lumen-web` or `lumen-api` not running for 30 seconds in a row. */
 export const storeDown: LumenReaction = {
@@ -1026,7 +994,6 @@ export const act2: Act<DockerWorld, LumenEvent> = {
   mapStart: ['all'],
   reactions: [
     dockerOnNotebook,
-    editsEnv,
     storeDown,
     removedStateless,
     recreatedEverything,

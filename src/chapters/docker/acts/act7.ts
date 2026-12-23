@@ -31,7 +31,8 @@ import { CLONE } from '../world/clone';
 import { act7World } from '../world/act7';
 import { W12_EFFECTS } from '../wiki';
 import { composeServices } from '../map7';
-import { STOPPED as LUCIA_STOPPED, composeCalls } from './act2';
+import { composeCalls } from './act2';
+import { STOPPED as LUCIA_STOPPED } from './edits';
 import { touchesStore } from './act3';
 import { lastApiCreation } from './act5';
 import {

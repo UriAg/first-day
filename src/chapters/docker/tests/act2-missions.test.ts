@@ -320,13 +320,6 @@ describe('M2.1 — Reproducilo', () => {
     ).toEqual([]);
   });
 
-  it('editing .env before understanding', () => {
-    const { said } = after(reach2('M2.1'), ['ssh prod-01', 'nano /srv/lumen/.env']);
-    expect(said).toContain(
-      'Pará, que todavía no sabemos qué pasa 🙂 Primero entendamos; los cambios los hago yo.',
-    );
-  });
-
   it('docker on the notebook gets the Act 1 nudge', () => {
     const { said } = after(reach2('M2.1'), ['docker ps']);
     expect(said).toEqual([
@@ -614,13 +607,6 @@ describe('M2.3 — Hacé que la tome', () => {
     const r = after(inProject('M2.3'), ['docker compose up -d lumen-api']);
     expect(r.said).toEqual([
       'Compose habla en servicios, no en contenedores: el de la API es `api`.',
-    ]);
-  });
-
-  it('editing .env now: Lucía already did it', () => {
-    const r = after(inProject('M2.3'), ['vim .env']);
-    expect(r.said).toEqual([
-      'El `.env` ya lo edité yo 🙂 No hace falta tocarlo: lo que falta es que el contenedor lo tome.',
     ]);
   });
 

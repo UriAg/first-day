@@ -577,8 +577,8 @@ function fire<W, E extends EngineEvent>(
   return unlock(say(next, lines(reaction.say, next, world, event)), reaction.unlocks);
 }
 
-const without = (map: Record<string, number>, key: string): Record<string, number> =>
-  Object.fromEntries(Object.entries(map).filter(([k]) => k !== key));
+const without = (map: Record<string, number>, ...keys: string[]): Record<string, number> =>
+  Object.fromEntries(Object.entries(map).filter(([k]) => !keys.includes(k)));
 
 /**
  * State reactions (`holds`): those whose condition holds fire, at once or once it has held for
@@ -595,21 +595,26 @@ function checkStates<W, E extends EngineEvent>(
     if (!reaction.holds) continue;
     const key = firedKey(chapter, next, reaction);
     if (key === null) continue;
-    const holding = next.holding ?? {};
-    if (!reaction.holds(context(next, world))) {
-      if (key in holding) next = { ...next, holding: without(holding, key) };
+    let holding = next.holding ?? {};
+    const held = Object.keys(holding).filter((k) => k === key || k.startsWith(`${key}@`));
+    const ctx = context(next, world);
+    if (!reaction.holds(ctx)) {
+      if (held.length) next = { ...next, holding: without(holding, ...held) };
       continue;
     }
+    // Its timer: one per value of `since`, so a new value starts it over.
+    const timer = reaction.since ? `${key}@${reaction.since(ctx)}` : key;
+    holding = without(holding, ...held.filter((k) => k !== timer));
     const wait = reaction.for ?? 0;
     if (wait > 0) {
-      const since = holding[key];
+      const since = holding[timer];
       if (since === undefined) {
-        next = { ...next, holding: { ...holding, [key]: now } };
+        next = { ...next, holding: { ...holding, [timer]: now } };
         continue;
       }
       if (now - since < wait) continue;
     }
-    if (key in holding) next = { ...next, holding: without(holding, key) };
+    if (held.length) next = { ...next, holding: without(holding, timer) };
     next = fire(next, world, reaction, key);
   }
   return next;

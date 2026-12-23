@@ -108,6 +108,28 @@ const chapter: Chapter<Box, BoxEvent> = {
 const said = (s: EngineState<Box, BoxEvent>) =>
   s.transcript.flatMap((e) => (e.kind === 'message' ? [e.text] : []));
 
+describe('a question the user already answered by doing', () => {
+  it('is withdrawn when `skip` holds, even once asked, and leaves no answer', () => {
+    const act = chapter.acts[0];
+    const first = act?.missions[0];
+    if (!act || !first?.questions) throw new Error('no mission');
+    const [value, ...rest] = first.questions;
+    if (!value) throw new Error('no question');
+    const skippable = { ...value, skip: typedThat('deploy') };
+    const doing = {
+      ...chapter,
+      acts: [{ ...act, missions: [{ ...first, questions: [skippable, ...rest] }] }],
+    };
+    let s = createEngine(doing);
+    const box = { value: 3 };
+    expect(said(s)).toContain('¿cuánto vale?');
+    s = observe(doing, s, box, [typed('deploy')]);
+    expect(pendingQuestion(doing, s, box)?.question.id).toBe('q-react');
+    expect(s.answers).toEqual({});
+    expect(answer(doing, s, box, 'q-value', 'odd')).toBe(s);
+  });
+});
+
 describe('questions built from the moment', () => {
   it('the trigger reads the world, and the options and correctness come from it', () => {
     const s = createEngine(chapter);

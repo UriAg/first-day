@@ -15,7 +15,8 @@ import { MANUAL } from '../manual';
 import { envVars } from '../world/base';
 import { readFile } from '../world/effects';
 import { act6World } from '../world/act6';
-import { EDITORS, STOPPED, composeCalls, storeDown, upAttached } from './act2';
+import { composeCalls, storeDown, upAttached } from './act2';
+import { EDITORS, PROJECT_FILES, STOPPED } from './edits';
 import { theStore } from './act3';
 import { rollbackImages } from './act4';
 import { lineOf, normalizeRef, resolveImage, wrote } from './images';
@@ -232,7 +233,6 @@ const restoreIntoProd: LumenGuard = {
 
 const SEED = `${PROJECT_DIR}/seed`;
 const inSeed = (p: string) => p === SEED || p.startsWith(`${SEED}/`);
-const PROJECT_FILES = [`${PROJECT_DIR}/.env`, `${PROJECT_DIR}/compose.yaml`];
 
 const redirectTargets = (line: string, ctx: LumenCtx): string[] =>
   writtenPaths(
@@ -353,7 +353,10 @@ export const volumeInUse: LumenReaction = {
   ],
 };
 
-/** An editor on the project's files (either host). Once per mission. */
+/**
+ * An editor on the project folder's other files (staging's seed; `.env` and `compose.yaml` are the
+ * user's to edit, D250). Once per mission.
+ */
 export const editsFiles: LumenReaction = {
   id: 'edits-files',
   once: 'mission',
@@ -364,10 +367,8 @@ export const editsFiles: LumenReaction = {
         EDITORS.includes(w[0] ?? '') &&
         w
           .slice(1)
-          .some(
-            (a) =>
-              !a.startsWith('-') && normalizePath(a, e.cwd, HOME).startsWith(`${PROJECT_DIR}/`),
-          ),
+          .map((a) => normalizePath(a, e.cwd, HOME))
+          .some((p) => p.startsWith(`${PROJECT_DIR}/`) && !PROJECT_FILES.includes(p)),
     );
   },
   say: (_ctx, e) => [

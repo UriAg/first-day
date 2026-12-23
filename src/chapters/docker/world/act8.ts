@@ -24,13 +24,13 @@ import {
   type DockerWorld,
   type Machine,
 } from '../../../simulators/docker';
-import { nodeAt, putNode, type ShellState, type VirtualFS } from '../../../simulators/shell';
+import { nodeAt, putNode, type ShellState } from '../../../simulators/shell';
 import type { RemoteHost } from '../../../simulators/ssh';
 import { pushCommit } from '../../../simulators/git';
 import { DEBUG_LOG_RATE } from '../apps/lumen';
 import { at } from './base';
 import { API_DIR, CLONE, REMOTE, V22_COMMIT, V22_SHORT } from './clone';
-import { COMPOSE_PATH, applyEffect, applyWorldEffect, readFile } from './effects';
+import { COMPOSE_PATH, applyEffect, applyWorldEffect } from './effects';
 import { registerServerFiles } from './files';
 import { STAGING_01, flatten, registerStaging } from './act6';
 import { STAGING7_LAST_LOGIN, act7Prod, act7Staging } from './act7';
@@ -98,15 +98,11 @@ function effect(m: Machine, id: string): Machine {
 }
 
 function editFile(m: Machine, path: string, edit: (c: string) => string, mtime: number): Machine {
-  const content = readFile(m.host.fs, path);
-  if (content === undefined) throw new Error(`no ${path} to edit`);
-  return {
-    ...m,
-    host: {
-      ...m.host,
-      fs: putNode(m.host.fs, path, { kind: 'file', content: edit(content), mtime }),
-    },
-  };
+  const node = nodeAt(m.host.fs, path);
+  if (node?.kind !== 'file') throw new Error(`no ${path} to edit`);
+  // Its owner and mode stay (`dev`'s, D250).
+  const fs = putNode(m.host.fs, path, { ...node, content: edit(node.content), mtime });
+  return { ...m, host: { ...m.host, fs } };
 }
 
 const fresh = (shell: ShellState, sudoer: boolean): ShellState => ({
@@ -331,18 +327,7 @@ function prodMachine(): Machine {
     ...m,
     world: calibrateDisk(atStart, m.host.fs, { size: DISK_SIZE, free: FREE_AT_START }),
   };
-  return { ...m, host: fresh({ ...m.host, fs: devOwnsCompose(m.host.fs) }, true) };
-}
-
-/**
- * `compose.yaml` is `dev`'s, `-rw-r--r--` (script, section 3's world files; D247: M8.2 and M9.4
- * save it with the editor). script gap: the earlier acts' prod snapshot carries it without an
- * owner (root's), so the snapshot sets it here.
- */
-function devOwnsCompose(fs: VirtualFS): VirtualFS {
-  const node = nodeAt(fs, COMPOSE_PATH);
-  if (node?.kind !== 'file') return fs;
-  return putNode(fs, COMPOSE_PATH, { ...node, owner: 'dev', group: 'dev', mode: '644' });
+  return { ...m, host: fresh({ ...m.host, fs: m.host.fs }, true) };
 }
 
 let prodCache: Machine | undefined;

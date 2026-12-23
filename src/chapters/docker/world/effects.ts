@@ -2,7 +2,7 @@
  * World effects of the chapter's missions (`Mission.effects`): Lucía edits `/srv/lumen/.env` (Act
  * 2) and `/srv/lumen/compose.yaml` (M3.4) from her own session when a trigger fires, before her
  * first line (script: "Act 2 conventions", "World effects at a trigger", "Lucía's two edits", and
- * "World details for Act 3"). The user never edits them. The Wiki's edits (MVP close) are effects
+ * "World details for Act 3"). The user edits both files too (D250). The Wiki's edits (MVP close) are effects
  * too, but of the company's Wiki, not of the server: see wiki.ts.
  *
  * The engine records each effect in the transcript; whoever owns the server's files applies it
@@ -21,8 +21,12 @@ export const NEW_SMTP_PASSWORD = 'demo-smtp-3c6b1e';
 export const ENV_PATH = '/srv/lumen/.env';
 export const COMPOSE_PATH = '/srv/lumen/compose.yaml';
 
-const setVar = (content: string, key: string, value: string) =>
-  content.replace(new RegExp(`^${key}=.*$`, 'm'), `${key}=${value}`);
+/** Sets one line of an env file, whatever else the user changed; a deleted line comes back. */
+const setVar = (content: string, key: string, value: string) => {
+  const line = new RegExp(`^[ \\t]*(export\\s+)?${key}[ \\t]*=.*$`, 'm');
+  if (line.test(content)) return content.replace(line, `${key}=${value}`);
+  return `${content}${content === '' || content.endsWith('\n') ? '' : '\n'}${key}=${value}\n`;
+};
 
 export interface FileEdit {
   path: string;

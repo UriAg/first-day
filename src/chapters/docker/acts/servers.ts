@@ -39,8 +39,16 @@ export interface ServerView {
 export interface LumenServers {
   prod: ServerView;
   staging?: ServerView;
-  /** The Terminal: the server it is on (none: the notebook), its folder, a pending `[y/N]`. */
-  terminal: { host?: HostKey; cwd: string; answering?: string[] };
+  /**
+   * The Terminal: the server it is on (none: the notebook), its folder, its login shell's
+   * variables (an exported `API_TAG` changes what an `up` would do), a pending `[y/N]`.
+   */
+  terminal: {
+    host?: HostKey;
+    cwd: string;
+    env?: Record<string, string>;
+    answering?: string[];
+  };
 }
 
 type Viewed = DockerWorld & { lumen?: LumenServers };
@@ -66,6 +74,7 @@ export function lumenView(ws: Workstation): DockerWorld {
     terminal: {
       ...(host ? { host } : {}),
       cwd: active ? (active.sessions.at(-1)?.state.cwd ?? active.host.cwd) : ws.local.cwd,
+      ...(active ? { env: active.host.env } : {}),
       ...(asking ? { answering: asking.argv } : {}),
     },
   };

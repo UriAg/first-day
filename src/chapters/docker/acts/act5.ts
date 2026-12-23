@@ -15,9 +15,8 @@ import { dbErrorLine, nestLine } from '../apps/lumen';
 import { caro, inTickets, lucia, nico, teamMission, type LumenEvent } from '../events';
 import { MANUAL } from '../manual';
 import { act5World } from '../world/act4';
-import { ENV_PATH, readFile } from '../world/effects';
 import { fullSha } from '../world/clone';
-import { STOPPED } from './act2';
+import { STOPPED, envFileTag } from './edits';
 import {
   NO_CACHE_LINE,
   apiServicesOf,
@@ -66,7 +65,6 @@ import {
 import { composeCall, dockerCall, dockerCalls } from './lines';
 import { plain, printed } from './resources';
 import { closingThenWait, nextCommandOr45s } from './shared';
-import { serverView } from './servers';
 
 type LumenMission = Mission<DockerWorld, LumenEvent>;
 type LumenReaction = Reaction<DockerWorld, LumenEvent>;
@@ -84,12 +82,6 @@ const LUCIA = LUMEN.people.lucia.id;
 const fired = (ctx: LumenCtx, key: string) => ctx.fired.includes(key);
 const inMission = (ctx: LumenCtx, ...ids: string[]) =>
   ctx.mission !== undefined && ids.includes(ctx.mission);
-
-/** `API_TAG` in prod-01's `.env` as it is now (the user can edit it too), if it is set. */
-const envFileTag = (ctx: LumenCtx): string | undefined => {
-  const fs = serverView(ctx, 'prod')?.fs;
-  return fs && /^API_TAG=(\S+)/m.exec(readFile(fs, ENV_PATH) ?? '')?.[1];
-};
 
 /** What `.env` says `API_TAG` is: the file, or Lucía's three edits by the answers that make them. */
 export const envTag = (ctx: LumenCtx): string =>

@@ -25,7 +25,6 @@ import {
   containerMemory,
   parseRam,
   pressureOf,
-  ramInBytes,
   type Container,
   type DockerWorld,
   type Image,
@@ -46,8 +45,9 @@ import {
 import { MANUAL } from '../manual';
 import { API_DIR, CLONE } from '../world/clone';
 import { COMPOSE_PATH, MEM_LIMITS, PUSH_BOUNDED } from '../world/effects';
+import { STOPPED, composeNow, fileServices, lastSave, sizeOf } from './edits';
 import { PROD_PIDS, act9World } from '../world/act9';
-import { STOPPED, containerAsService, upAttached, wrongFolder } from './act2';
+import { containerAsService, upAttached, wrongFolder } from './act2';
 import { literalPlaceholder } from './act4';
 import {
   editsFiles,
@@ -67,17 +67,7 @@ import {
   sudoDocker,
   theStoreOnProd,
 } from './act8';
-import {
-  COMPOSE_RE,
-  TOP_LEVEL_LINE,
-  YAML_ERROR,
-  YAML_ERROR_LINE,
-  composeNow,
-  editsCompose,
-  fileServices,
-  lastSave,
-  prodPrinted,
-} from './act8';
+import { COMPOSE_RE, TOP_LEVEL_LINE, YAML_ERROR, YAML_ERROR_LINE, prodPrinted } from './act8';
 import { buildCall, normalizeRef } from './images';
 import {
   API,
@@ -95,7 +85,7 @@ import {
 import { composeCall, dockerCall, dockerCalls } from './lines';
 import { PROJECT, flagValue, listingShows, look, names, showsField, type Look } from './look';
 import { lineLooks, printed } from './resources';
-import { hostAt, lineHost, serverView, targetHost } from './servers';
+import { hostAt, serverView, targetHost } from './servers';
 import { closingThenWait, dockerOnNotebook, nextCommandOr45s } from './shared';
 
 type LumenMission = Mission<DockerWorld, LumenEvent>;
@@ -1521,10 +1511,6 @@ const edited = (ctx: LumenCtx) => ctx.answers['m94-db'] === '1g';
 /** The file's services as Compose reads them (null when Compose refuses the file). */
 const servicesNow = (ctx: LumenCtx): YamlMap | null => fileServices(composeNow(ctx));
 
-/** A size as Compose reads it (`1g`, `1024m`, `1073741824`). */
-const sizeOf = (v: unknown): number | undefined =>
-  v === undefined || v === null ? undefined : ramInBytes(String(v));
-
 /** The database's `deploy.resources.limits.memory`, when it is a string (Compose's rule). */
 const deployMemory = (db: YamlMap): unknown => {
   const memory = asMap(asMap(asMap(db.deploy).resources).limits).memory;
@@ -1903,23 +1889,6 @@ const m94: LumenMission = {
   // `node-memory` comes with Nico's line 3, which is part of the closing (D181).
   manual: ['limits-for-all', 'node-memory'],
   mapReveal: ['act9-ceilings'],
-};
-
-/**
- * Act 6's "Editing a project file" reaction, except for prod's `compose.yaml` in M9.4 from Lucía's
- * edit on (D247: the user writes the database's line).
- */
-const editsFilesButM94: LumenReaction = {
-  ...editsFiles,
-  when: (e, ctx) =>
-    !(
-      ctx.mission === M94 &&
-      edited(ctx) &&
-      e.type === 'shell.line' &&
-      lineHost(e) === 'prod' &&
-      editsCompose(e.line, e.cwd)
-    ) &&
-    (editsFiles.when?.(e, ctx) ?? false),
 };
 
 // --- Challenge ------------------------------------------------------------------------------------
@@ -2404,7 +2373,7 @@ export const act9: Act<DockerWorld, LumenEvent> = {
     sshFromProd,
     literalPassword,
     volumeInUse,
-    editsFilesButM94,
+    editsFiles,
     storeDown,
     composeV1,
     exportedApiTag,

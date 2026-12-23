@@ -22,14 +22,14 @@ import {
   type Machine,
   type Network,
 } from '../../../simulators/docker';
-import { putNode, type ShellState } from '../../../simulators/shell';
+import { nodeAt, putNode, type ShellState } from '../../../simulators/shell';
 import type { RemoteHost } from '../../../simulators/ssh';
 import { pushCommit } from '../../../simulators/git';
 import { EMAIL_QUEUE, emailItem } from '../apps/lumen';
 import { orderNumber } from '../apps/traffic';
 import { at } from './base';
 import { API_DIR, CLONE, RECOS_COMMITS, REMOTE, fullSha, RECOS_SHORT } from './clone';
-import { readFile } from './effects';
+import {} from './effects';
 import { registerServerFiles } from './files';
 import {
   STAGING_01,
@@ -88,10 +88,10 @@ const sh = (m: Machine, line: string): Machine => run(m, line, {}, { tty: false 
 
 /** A file of the server edited at `mtime`. */
 function editFile(m: Machine, path: string, edit: (c: string) => string, mtime: number): Machine {
-  const content = readFile(m.host.fs, path);
-  if (content === undefined) throw new Error(`no ${path} to edit`);
-  const fs = putNode(m.host.fs, path, { kind: 'file', content: edit(content), mtime });
-  // putNode keeps the node's owner and mode when it exists.
+  const node = nodeAt(m.host.fs, path);
+  if (node?.kind !== 'file') throw new Error(`no ${path} to edit`);
+  // Its owner and mode stay (`dev`'s, D250).
+  const fs = putNode(m.host.fs, path, { ...node, content: edit(node.content), mtime });
   return { ...m, host: { ...m.host, fs } };
 }
 

@@ -31,10 +31,12 @@ import {
   promptText,
   simulatorMessage,
   splitWords,
+  type DirNode,
   type EditRequest,
   type ExternalCommand,
   type OutputChunk,
   type ShellState,
+  type VirtualFS,
 } from '../shell';
 
 /** The server the notebook can reach. */
@@ -94,7 +96,10 @@ export type WorkstationEvent =
     }
   /** An interactive `ssh` session opened. */
   | { type: 'ssh.connected'; host: string; user: string }
-  /** The terminal's editor saved a file (`nano`). `host`: the server (absent: the notebook). */
+  /**
+   * A file was written: the terminal's editor saved it (`nano`), or a line did (`echo … >> .env`).
+   * `host`: the server (absent: the notebook).
+   */
   | { type: 'file.saved'; place: Place; path: string; host?: string };
 
 /** The machine of the server the user is on (the main one when on the notebook). */
@@ -384,6 +389,33 @@ const chunks = (stdout: string, stderr = ''): OutputChunk[] => [
   ...(stderr ? [{ stream: 'stderr' as const, text: stderr }] : []),
 ];
 
+/** Files whose content differs between two trees (untouched folders are the same object). */
+function changedFiles(before: DirNode | undefined, after: DirNode, prefix = ''): string[] {
+  return Object.entries(after.children).flatMap(([name, node]) => {
+    const old = before?.children[name];
+    if (old === node) return [];
+    const path = `${prefix}/${name}`;
+    if (node.kind === 'dir') return changedFiles(old?.kind === 'dir' ? old : undefined, node, path);
+    return old?.kind === 'file' && old.content === node.content ? [] : [path];
+  });
+}
+
+/** The files a line wrote with a redirection (or `truncate`), as `file.saved` events. */
+function savedByLine(
+  line: string,
+  before: VirtualFS,
+  after: VirtualFS | undefined,
+  host?: string,
+): WorkstationEvent[] {
+  if (!after || before.root === after.root || !/>|\btruncate\b/.test(line)) return [];
+  if (/\bgit\b/.test(line)) return [];
+  return changedFiles(before.root, after.root).map((path) => ({
+    type: 'file.saved',
+    path,
+    ...(host !== undefined ? { place: 'server' as const, host } : { place: 'notebook' as const }),
+  }));
+}
+
 /** Runs a line where the user is: on the notebook or on the server. */
 export function run(ws: Workstation, line: string): WorkstationResult {
   const asking = ws.connected ? pendingQuestion(activeMachine(ws)) : undefined;
@@ -405,6 +437,11 @@ export function run(ws: Workstation, line: string): WorkstationResult {
     },
     ...result.events,
   ];
+  // On the server the line ran on (a one-shot `ssh` reports its own), or on the notebook.
+  if (ws.connected && host !== undefined) {
+    const after = machineOf(result.workstation, host);
+    events.push(...savedByLine(line, activeMachine(ws).host.fs, after?.host.fs, host));
+  } else events.push(...savedByLine(line, ws.local.fs, result.workstation.local.fs));
   if (!ws.connected && result.workstation.connected) {
     events.push({
       type: 'ssh.connected',
@@ -504,7 +541,15 @@ function runLocal(ws: Workstation, line: string): WorkstationResult {
         world: result.machine.world,
         host: { ...machine.host, fs: result.machine.host.fs },
       });
-      events.push(...result.events);
+      events.push(
+        ...result.events,
+        ...savedByLine(
+          target.command.join(' '),
+          machine.host.fs,
+          result.machine.host.fs,
+          target.hostname,
+        ),
+      );
       return { state, stdout: '', stderr: '', exitCode: result.exitCode, output: result.output };
     }
 

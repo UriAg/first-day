@@ -429,6 +429,14 @@ const timed: Chapter<Clocked, ToyEvent> = {
               say: [lu('¿y? ¿ya anda?')],
             },
             {
+              id: 'saved',
+              holds: happened((e) => e.type === 'typed' && e.line === 'save', 'mission'),
+              since: (ctx) =>
+                ctx.events.findLastIndex((e) => e.type === 'typed' && e.line === 'save'),
+              for: 30_000,
+              say: [lu('¿y el contenedor?')],
+            },
+            {
               id: 'seen',
               when: (e) => e.type === 'typed' && e.line === 'look',
               say: [],
@@ -456,6 +464,19 @@ describe('branches, state reactions and world effects', () => {
     const s = createEngine(timed);
     const kinds = s.transcript.map((e) => (e.kind === 'effect' ? `effect:${e.effect}` : e.kind));
     expect(kinds).toEqual(['effect:edit-file', 'message']);
+  });
+
+  it('the wait starts over when `since` changes', () => {
+    const line = '¿y el contenedor?';
+    let s = observe(timed, createEngine(timed), clocked(1_000), [typedOk('save')]);
+    s = observe(timed, s, clocked(20_000), [typedOk('save')]);
+    s = observe(timed, s, clocked(45_000), []);
+    expect(saidT(s)).not.toContain(line);
+    s = observe(timed, s, clocked(50_000), []);
+    expect(saidT(s).filter((t) => t === line)).toHaveLength(1);
+    s = observe(timed, s, clocked(120_000), [typedOk('save')]);
+    expect(saidT(s).filter((t) => t === line)).toHaveLength(1);
+    expect(Object.keys(s.holding ?? {}).filter((k) => k.startsWith('saved'))).toEqual([]);
   });
 
   it('a state reaction with `for` fires once it held that long in a row', () => {

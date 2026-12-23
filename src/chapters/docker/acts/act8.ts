@@ -25,15 +25,11 @@ import {
 import {
   asMap,
   cacheRecords,
-  composeFileError,
-  composePlan,
-  createMachine,
   freeBytes,
   humanSize,
   imageUsage,
   isAnonymous,
   logDiskBytes,
-  parseYaml,
   usersOf,
   volumeSize,
   type Container,
@@ -41,16 +37,16 @@ import {
   type Image,
   type YamlMap,
 } from '../../../simulators/docker';
-import { createShell, normalizePath } from '../../../simulators/shell';
+import { normalizePath } from '../../../simulators/shell';
 // script gap (missing export): the simulator's compose-file checks are not in its index.
-import { lumenBuildHooks } from '../apps/build';
-import { DEBUG_LOG_RATE, lumenBehaviors } from '../apps/lumen';
+import { DEBUG_LOG_RATE } from '../apps/lumen';
 import { TEAM, caro, inTeam, lucia, nico, teamMission, type LumenEvent } from '../events';
 import { MANUAL } from '../manual';
 import { API_DIR } from '../world/clone';
-import { COMPOSE_PATH, readFile } from '../world/effects';
+import { COMPOSE_PATH } from '../world/effects';
 import { API_LOG_AT_START, FREE_AT_START, act8World } from '../world/act8';
-import { STOPPED, storeDown, upAttached } from './act2';
+import { storeDown, upAttached } from './act2';
+import { STOPPED, composeNow, fileServices, lastSave, wouldRecreate } from './edits';
 import { theStore } from './act3';
 import {
   editsFiles,
@@ -76,7 +72,6 @@ import { resolveContainer } from './look';
 import { printed } from './resources';
 import {
   hostAt,
-  hostKey,
   lineHost,
   serverView,
   serversOf,
@@ -84,7 +79,6 @@ import {
   targetHost,
   terminalCwd,
 } from './servers';
-import { EDITORS } from './act2';
 import { dockerOnNotebook, nextCommandOr45s } from './shared';
 
 type LumenMission = Mission<DockerWorld, LumenEvent>;
@@ -1397,28 +1391,6 @@ const appliedToSome: LumenReaction[] = [
 
 // --- M8.2: the user's edit (D247) ----------------------------------------------------------------
 
-/** prod-01's `compose.yaml` now. */
-export function composeNow(ctx: LumenCtx): string | undefined {
-  const fs = serverView(ctx, 'prod')?.fs;
-  return fs ? readFile(fs, COMPOSE_PATH) : undefined;
-}
-
-const servicesCache = new Map<string, YamlMap | null>();
-/** The file's services as Compose reads them, or null when Compose refuses the file. */
-export function fileServices(content: string | undefined): YamlMap | null {
-  if (content === undefined) return null;
-  let services = servicesCache.get(content);
-  if (services === undefined) {
-    services =
-      composeFileError(COMPOSE_PATH, content) === undefined
-        ? asMap(asMap(parseYaml(content)).services)
-        : null;
-    if (servicesCache.size > 64) servicesCache.clear();
-    servicesCache.set(content, services);
-  }
-  return services;
-}
-
 /** A service's `logging` rotates: driver `json-file` (or none) with `max-size` and `max-file`. */
 function rotatesInFile(services: YamlMap, service: string): boolean {
   const logging = asMap(asMap(services[service]).logging);
@@ -1462,16 +1434,6 @@ function otherValues(ctx: LumenCtx): string | undefined {
 const namesComposeFile = (line: string, cwd: string): boolean =>
   rawWords(line).some((w) => w.slice(1).some((a) => normalizePath(a, cwd, HOME) === COMPOSE_PATH));
 
-/** An editor on prod's `compose.yaml`. */
-export const editsCompose = (line: string, cwd: string): boolean =>
-  rawWords(line).some(
-    (w) =>
-      EDITORS.includes(withoutSudo(w)[0] ?? '') &&
-      withoutSudo(w)
-        .slice(1)
-        .some((a) => normalizePath(a, cwd, HOME) === COMPOSE_PATH),
-  );
-
 /** In M8.2, the user opened or read the file (any command naming it, or `docker compose config`). */
 const touchedFile = (ctx: LumenCtx): boolean => {
   const start = missionStart(ctx);
@@ -1483,19 +1445,6 @@ const touchedFile = (ctx: LumenCtx): boolean => {
         dockerCalls(e.line).some((w) => composeCall(w)?.sub === 'config')),
   );
 };
-
-/** The last save of prod's `compose.yaml` in this mission (its index), or -1. */
-export function lastSave(ctx: LumenCtx): number {
-  const start = missionStart(ctx);
-  return ctx.events.findLastIndex(
-    (e, i) =>
-      i >= start &&
-      e.type === 'file.saved' &&
-      e.path === COMPOSE_PATH &&
-      e.place === 'server' &&
-      (hostKey(e.host) ?? 'prod') === 'prod',
-  );
-}
 
 /** What prod-01's Terminal printed for this output (empty elsewhere). */
 export const prodPrinted = (e: LumenEvent, ctx: LumenCtx): string =>
@@ -1589,22 +1538,7 @@ const editingReactions: LumenReaction[] = [
  */
 function recreatesDataForLogging(line: string, ctx: LumenCtx): boolean {
   if (targetHost(line, ctx) === 'staging' || !dataLogging(composeNow(ctx))) return false;
-  const ups = composeTargets(line, ctx).filter(
-    ({ call, target }) => call.sub === 'up' && target.project === PROJECT,
-  );
-  const view = serverView(ctx, 'prod');
-  if (ups.length === 0 || !view) return false;
-  const shell = createShell({
-    user: 'dev',
-    host: 'prod-01',
-    home: HOME,
-    fs: view.fs,
-    cwd: terminalCwd(ctx),
-  });
-  const machine = createMachine(shell, view.world, lumenBehaviors, lumenBuildHooks);
-  return composePlan(machine, line).some(
-    (s) => s.project === PROJECT && DATA_SERVICES.includes(s.service) && s.action === 'recreate',
-  );
+  return wouldRecreate(line, ctx, DATA_SERVICES);
 }
 
 const dataBlockSaid = (ctx: LumenCtx): boolean => said(ctx, DATA_BLOCK_TEXT);
@@ -1759,22 +1693,6 @@ const m82: LumenMission = {
   closing: [],
   manual: ['log-rotation'],
   mapReveal: ['act8-logs'],
-};
-
-/**
- * Act 6's "Editing a project file" reaction, except for prod's `compose.yaml` in M8.2 (D247: the
- * user writes it there).
- */
-const editsFilesButM82: LumenReaction = {
-  ...editsFiles,
-  when: (e, ctx) =>
-    !(
-      ctx.mission === M82 &&
-      e.type === 'shell.line' &&
-      lineHost(e) === 'prod' &&
-      editsCompose(e.line, e.cwd)
-    ) &&
-    (editsFiles.when?.(e, ctx) ?? false),
 };
 
 // --- M8.3 -----------------------------------------------------------------------------------------
@@ -2569,7 +2487,7 @@ export const act8: Act<DockerWorld, LumenEvent> = {
     sshFromProd,
     literalPassword,
     volumeInUse,
-    editsFilesButM82,
+    editsFiles,
     storeDown,
     composeV1,
     exportedApiTag,

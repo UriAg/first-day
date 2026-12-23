@@ -17,8 +17,6 @@ import { PROD01_NAMES } from '../browser';
 import { MANUAL } from '../manual';
 import { act3World } from '../world/act3';
 import {
-  EDITORS,
-  STOPPED,
   composeDown,
   fromWrongFolder,
   outsideIncidentGuard,
@@ -28,6 +26,7 @@ import {
   upAttached,
   wrongFolder,
 } from './act2';
+import { STOPPED } from './edits';
 import {
   API,
   MIGRATIONS,
@@ -38,7 +37,7 @@ import {
   missionStart,
   type LumenCtx,
 } from './incident';
-import { composeCall, dockerCall, dockerCalls, hasShort, rawWords } from './lines';
+import { composeCall, dockerCall, dockerCalls, hasShort } from './lines';
 import { listingShows, look, looked, names, resolveContainer, showsField } from './look';
 import {
   createdAt,
@@ -214,27 +213,6 @@ const theEvidence: LumenGuard = {
 };
 
 // --- Act-wide reactions (script: "Act-wide reactions") -----------------------------------------
-
-const isProjectFile = (word: string) =>
-  ['compose.yaml', '.env'].some((f) => word === f || word.endsWith(`/${f}`));
-
-/** Any line that runs an editor on `compose.yaml` or `.env`, or redirects to them. Once per mission. */
-const editsProjectFile: LumenReaction = {
-  id: 'edits-project-file',
-  once: 'mission',
-  when: (e) =>
-    e.type === 'shell.line' &&
-    e.place !== 'container' &&
-    (rawWords(e.line).some((w) => EDITORS.includes(w[0] ?? '') && w.slice(1).some(isProjectFile)) ||
-      />>?\s*\S*(compose\.yaml|\.env)(\s|$)/.test(e.line)),
-  say: (ctx) => [
-    inMission(ctx, ...BEFORE_EDIT)
-      ? lucia(
-          'Pará, que el `compose.yaml` lo cambio yo 🙂 Primero entendamos qué le pasa al worker.',
-        )
-      : lucia('El `compose.yaml` ya lo edité yo 🙂 Lo que falta es que el worker lo tome.'),
-  ],
-};
 
 /** `docker compose <cmd> lumen-worker`: Compose names services. Once per act. */
 const containerAsService: LumenReaction = {
@@ -1684,7 +1662,6 @@ export const act3: Act<DockerWorld, LumenEvent> = {
   mapReveal: ['resources'],
   reactions: [
     dockerOnNotebook,
-    editsProjectFile,
     wrongFolder,
     containerAsService,
     recreatedEverything,
