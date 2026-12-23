@@ -250,7 +250,7 @@ export function Chat({ me, conversations, onOpenLink, onward, ...props }: ChatPr
               <input
                 disabled
                 aria-label="Escribir un mensaje"
-                placeholder="Seguí en la Terminal. Cuando haya algo para responder, acá aparecen las opciones"
+                placeholder="Seguí en la Terminal: acá vas a poder responder"
               />
             </form>
           )}

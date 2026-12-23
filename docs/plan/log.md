@@ -622,3 +622,11 @@ Uri asked Claude to finish the whole Docker chapter on its own.
 - **Simulator:** `du`/`ls -l` measures by resolved path (`disk.log-measured` with `seen: folder | log`); `system df`, image sizes and prune totals follow Engine 29.10.1's containerd store (the untagged rebuilds reclaim `15.42kB`); `rmi` on the containerd store with the `image.remove-refused` event.
 - **Content:** Act 8 rewritten; engine gains `Question.asking` and `Mission.hintStage`. Browser: M8.1's staged opening on Uri's exact path.
 - **Pending:** captures C8-18…C8-20 (a container folder's files, `rmi` by ID of an image in use, `system df` and bind mounts); `mysql`/`redis` image sizes disagree with the captures across acts; W5's wiki line on `latest`.
+
+## Iteration 18: the user edits and deploys, fewer questions (D250–D259)
+
+- **Script v0.19:** the user writes the tags, the memory limits, `name:`, the network block, the recos service, the `logging` blocks and the debug removal; Lucía keeps only Act 2's secrets, and says so. 79 questions become 26. Teaching and technical reviews before folding it into every mission.
+- **Simulator:** 40 edits of a `compose.yaml` answer what the real Compose v5.8.1 answers (`reference/capture-compose-errors.sh`, `edit-*.txt`); limits under 6 MB refused; dependency cycles; per-service pull lines; `sudo nano`.
+- **Content:** `acts/edits.ts` holds the shared readings of the user's files, the save reactions and the evidence guard (an `up` that would destroy the evidence does not run). Engine: `Reaction.since`, `Guard.saying`, `Question.skip` withdraws an asked question.
+- **Browser:** M3.4 to the emails step (a limit without unit, then a good one), M7.4's misplaced block, M5.1's edit and deploy start, and an edit surviving a reload.
+- **Pending:** a playtest of the whole; Acts 7 and 9 estimated at 28 min (cap 25); how `up` prints a refused limit and two services sharing a missing image; a session restored without its saved server loses the user's edits.

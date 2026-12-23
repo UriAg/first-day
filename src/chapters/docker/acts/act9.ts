@@ -69,13 +69,7 @@ import {
 import { PROD_PIDS, act9World } from '../world/act9';
 import { containerAsService, upAttached, wrongFolder } from './act2';
 import { literalPlaceholder } from './act4';
-import {
-  editsFiles,
-  literalPassword,
-  overwritesProjectFile,
-  sshFromProd,
-  volumeInUse,
-} from './act6';
+import { literalPassword, overwritesProjectFile, sshFromProd, volumeInUse } from './act6';
 import { composeV1, exportedApiTag } from './act7';
 import {
   commandsOf,
@@ -2533,7 +2527,6 @@ export const act9: Act<DockerWorld, LumenEvent> = {
     sshFromProd,
     literalPassword,
     volumeInUse,
-    editsFiles,
     storeDown,
     composeV1,
     exportedApiTag,

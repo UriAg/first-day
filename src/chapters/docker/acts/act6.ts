@@ -16,12 +16,12 @@ import { envVars } from '../world/base';
 import { readFile } from '../world/effects';
 import { act6World } from '../world/act6';
 import { composeCalls, storeDown, upAttached } from './act2';
-import { EDITORS, PROJECT_FILES, STOPPED, brokenFile, emptyVariable, evidenceGuard } from './edits';
+import { PROJECT_FILES, STOPPED, brokenFile, emptyVariable, evidenceGuard } from './edits';
 import { theStore } from './act3';
 import { rollbackImages } from './act4';
 import { lineOf, normalizeRef, resolveImage, wrote } from './images';
 import { DB, REDIS, composeLogsOf, logsOf, missionStart, type LumenCtx } from './incident';
-import { composeCall, dockerCall, dockerCalls, hasShort, rawWords } from './lines';
+import { composeCall, dockerCall, dockerCalls, hasShort } from './lines';
 import { resolveContainer } from './look';
 import { printed } from './resources';
 import {
@@ -350,31 +350,6 @@ export const volumeInUse: LumenReaction = {
     lucia(
       'Por suerte no te deja: un contenedor lo está usando 😅 Aunque estuviera parado, tampoco: lo que lo libera es borrar el contenedor, como hizo el `down` de Nico.',
     ),
-  ],
-};
-
-/**
- * An editor on the project folder's other files (staging's seed; `.env` and `compose.yaml` are the
- * user's to edit, D250). Once per mission. Acts 8 and 9 (Act 6 has no such line since v0.19).
- */
-export const editsFiles: LumenReaction = {
-  id: 'edits-files',
-  once: 'mission',
-  when: (e) => {
-    if (e.type !== 'shell.line' || e.place !== 'server') return false;
-    return rawWords(e.line).some(
-      (w) =>
-        EDITORS.includes(w[0] ?? '') &&
-        w
-          .slice(1)
-          .map((a) => normalizePath(a, e.cwd, HOME))
-          .some((p) => p.startsWith(`${PROJECT_DIR}/`) && !PROJECT_FILES.includes(p)),
-    );
-  },
-  say: (_ctx, e) => [
-    lineHost(e) === 'staging'
-      ? lucia('Los archivos de staging los maneja Nico 🙂')
-      : lucia('El `.env` lo toco yo 🙂 Pasame lo que haya que poner.'),
   ],
 };
 

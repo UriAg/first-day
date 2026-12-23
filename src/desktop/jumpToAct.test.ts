@@ -71,7 +71,9 @@ describe('jumping to an act', () => {
     const texts = loaded.progress.engine.transcript.flatMap((e) =>
       e.kind === 'message' ? [e.text] : [],
     );
-    expect(texts[3]).toBe('¡Buenas! Antes de deployar, te cuento lo que preparé ayer.');
+    expect(texts[3]).toBe(
+      '¡Buenas! Staging quedó vacío, así que la v2 la probamos acá. Te cuento lo que preparé ayer.',
+    );
   });
 
   it('D246: no recap when the act follows the previous one, nor on «Reiniciar el acto»', () => {

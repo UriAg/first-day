@@ -65,14 +65,7 @@ import {
   wouldRecreate,
 } from './edits';
 import { theStore } from './act3';
-import {
-  editsFiles,
-  literalPassword,
-  overwritesProjectFile,
-  pruneAll,
-  sshFromProd,
-  volumeInUse,
-} from './act6';
+import { literalPassword, overwritesProjectFile, pruneAll, sshFromProd, volumeInUse } from './act6';
 import { composeTargets, composeV1, exportedApiTag } from './act7';
 import { buildCall, isBuiltFrom, normalizeRef, resolveImage } from './images';
 import { API, DB, REDIS, missionStart, type LumenCtx } from './incident';
@@ -2387,7 +2380,6 @@ export const act8: Act<DockerWorld, LumenEvent> = {
     sshFromProd,
     literalPassword,
     volumeInUse,
-    editsFiles,
     brokenFile,
     emptyVariable(),
     storeDown,

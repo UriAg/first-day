@@ -1350,6 +1350,7 @@ export function DockerDesktop({
       clock,
       activeChat,
       setActiveChat,
+      chat.caughtUp,
       milestone,
       pg,
       pgMilestone,
