@@ -97,51 +97,33 @@ export const WORLD_EFFECTS: Record<string, FileEdit> = {
   /** Act 9's morning (section 12, Thursday 09:58): the v2.2 in `.env`, recos's cache image. */
   'env.api-tag-3d8f0a6': { path: ENV_PATH, edit: (c) => setVar(c, 'API_TAG', '3d8f0a6') },
   'compose.recos-8a4c1f9': { path: COMPOSE_PATH, edit: (c) => setRecosImage(c, '8a4c1f9') },
-  /** Act 9's challenge trigger: Lucía writes the fixed recos's tag before the image exists. */
+  /**
+   * Act 9's edits, as the user writes them (v0.19): for the Playground after it and the tests, not
+   * a mission's effects. The challenge: recos's fixed version.
+   */
   'compose.recos-f2d7a60': { path: COMPOSE_PATH, edit: (c) => setRecosImage(c, 'f2d7a60') },
-  /**
-   * M9.4, after its question: a `mem_limit` for every service but the database, and Lucía's
-   * comment above `services:` (section 12, "Lucía's edit"; D242: the database's line is the
-   * user's). The worker's is unchanged.
-   */
-  'compose.mem-limits': { path: COMPOSE_PATH, edit: (c) => addMemLimits(c, MEM_LIMITS) },
-  /**
-   * The database's `mem_limit` the user writes in M9.4 (D242), as the canonical file reads: for
-   * the Playground after Act 9 and the tests, not a mission's effect.
-   */
-  'compose.db-mem-limit': { path: COMPOSE_PATH, edit: (c) => addDbMemLimit(c) },
+  /** M9.4: a `mem_limit` in every service (the worker keeps its own). */
+  'compose.mem-limits': { path: COMPOSE_PATH, edit: (c) => addMemLimits(c) },
 };
 
 /**
- * M9.4's limits Lucía writes, by service (section 12; D242: without the database's, which the user
- * writes). With the database's 1g the sum is 3,200 MiB, the worker's included.
+ * M9.4's canonical limits, by service (section 12; the hints' values). The user may write others
+ * in each one's range. They sum 2,944 MiB, the worker's included; `migrations` has none.
  */
 export const MEM_LIMITS: Record<string, string> = {
   web: '128m',
   api: '512m',
   worker: '512m',
-  migrations: '256m',
   recos: '512m',
   redis: '256m',
+  db: '1g',
 };
-
-/** The database's limit, agreed in M9.4's question and written by the user (D242). */
-export const DB_MEM_LIMIT = '1g';
-
-/** The user's line in M9.4 (D247): `mem_limit: 1g` under `db`, after its `restart:`. */
-export const addDbMemLimit = (content: string): string =>
-  addMemLimits(content, { db: DB_MEM_LIMIT });
-
-/** Lucía's comment, above `services:`. */
-export const MEM_LIMITS_COMMENT =
-  '# Techos de memoria: lo que usa cada uno en su pico, con margen.\n' +
-  '# La suma (3.1 GB) entra holgada en los 8 GB de prod-01.\n';
 
 /**
  * Each service without a `mem_limit` gets one right after its `restart:` line (section 12: "after
  * `restart:` or where the file has its resource lines"); the worker keeps its own, where it is.
  */
-function addMemLimits(content: string, limits: Record<string, string>): string {
+export function addMemLimits(content: string, limits: Record<string, string> = MEM_LIMITS): string {
   const lines = content.split('\n');
   const limited = new Set<string>();
   let service: string | undefined;
@@ -154,9 +136,6 @@ function addMemLimits(content: string, limits: Record<string, string>): string {
   const out: string[] = [];
   service = undefined;
   for (const line of lines) {
-    if (/^services:$/.test(line) && !content.includes(MEM_LIMITS_COMMENT)) {
-      out.push(...MEM_LIMITS_COMMENT.trimEnd().split('\n'));
-    }
     out.push(line);
     const header = /^ {2}([a-z][\w-]*):$/.exec(line);
     if (header) service = header[1];
@@ -171,7 +150,7 @@ function addMemLimits(content: string, limits: Record<string, string>): string {
 }
 
 /** recos's `image:` line in prod's `compose.yaml`, with another tag. */
-const setRecosImage = (compose: string, tag: string): string =>
+export const setRecosImage = (compose: string, tag: string): string =>
   compose.replace(/^( {4}image: lumen-recos:)\S+$/m, `$1${tag}`);
 
 /** The `logging` block of M8.2's edit, verbatim. */

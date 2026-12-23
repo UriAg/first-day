@@ -1381,10 +1381,9 @@ export const prodPrinted = (e: LumenEvent, ctx: LumenCtx): string =>
 
 export const COMPOSE_RE = COMPOSE_PATH.replace(/[./]/g, (c) => `\\${c}`);
 export const YAML_ERROR = new RegExp(`failed to parse ${COMPOSE_RE}: yaml:`);
-/** M8.2's editing lines M9.4 reuses (D247). */
-export const YAML_ERROR_LINE =
+const YAML_ERROR_LINE =
   'Compose no pudo ni leer el archivo. En YAML la sangría manda: ¿la línea que dice el error está alineada con las de arriba?';
-export const TOP_LEVEL_LINE =
+const TOP_LEVEL_LINE =
   'Quedó afuera de los servicios, y Compose no sabe de quién es. ¿A qué nivel van `image` y `environment`?';
 const TOP_LEVEL = new RegExp(
   `validating ${COMPOSE_RE}: +additional properties 'logging' not allowed`,
