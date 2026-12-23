@@ -575,7 +575,13 @@ describe('the plan of a Compose command (P9-15)', () => {
     };
     const plan = composePlan(edited, 'docker compose up -d api');
     expect(plan).toEqual([
-      { project: 'lumen', service: 'api', name: 'lumen-api', action: 'recreate' },
+      {
+        project: 'lumen',
+        service: 'api',
+        name: 'lumen-api',
+        action: 'recreate',
+        image: byName(m, 'lumen-api').image,
+      },
     ]);
     // The machine itself did not move.
     expect(byName(edited, 'lumen-api').id).toBe(byName(m, 'lumen-api').id);

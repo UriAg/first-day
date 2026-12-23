@@ -369,6 +369,10 @@ export interface Inside {
   all: boolean;
   /** `.env` was on screen: in the listing, or its content printed. */
   env: boolean;
+  /** The content of Lucía's August `.env` was printed (a line with a value). */
+  envRead: boolean;
+  /** The words of what ran inside. */
+  words: string[];
   /** `dbpool-lite`'s version on screen (`npm ls`, or its `package.json`). */
   dbpool?: string;
   /** `npm ls` without a package name, or with one. */
@@ -408,6 +412,10 @@ function sessionRun(ctx: LumenCtx, index: number): RunCall | undefined {
   return undefined;
 }
 
+/** A line with a value of Lucía's August `.env` (`DB_PASSWORD=…`) is on screen. */
+export const showsStrayEnv = (text: string): boolean =>
+  STRAY_ENV.split('\n').some((l) => l.includes('=demo-') && text.includes(l));
+
 /** What a `terminal.output` at `index` showed of an image's inside, if it was a look inside. */
 export function insideAt(ctx: LumenCtx, index: number): Inside | null {
   const e = ctx.events[index];
@@ -433,7 +441,8 @@ export function insideAt(ctx: LumenCtx, index: number): Inside | null {
   const text = printed(e);
   const ls = lsOfApp(words, cwd);
   const listedEnv = ls.listed && /(^|\s)\.env(\s|$)/m.test(text);
-  const printedEnv = text.includes(STRAY_ENV.split('\n')[0] ?? '\u0000');
+  const envRead = showsStrayEnv(text);
+  const printedEnv = envRead || text.includes(STRAY_ENV.split('\n')[0] ?? '\u0000');
   const version =
     /dbpool-lite@(\d+\.\d+\.\d+)/.exec(text)?.[1] ??
     (words.some((w) => w.includes('dbpool-lite/package.json'))
@@ -446,6 +455,8 @@ export function insideAt(ctx: LumenCtx, index: number): Inside | null {
     listed: ls.listed,
     all: ls.all,
     env: listedEnv || printedEnv,
+    envRead,
+    words,
     ...(version !== undefined ? { dbpool: version } : {}),
     text,
   };
@@ -476,6 +487,20 @@ export const sawEnvInside = (ctx: LumenCtx, from = 0): boolean =>
 /** "Looked inside" an image built from `short` since `from`: a listing of `/app` on screen. */
 export const lookedInsideOf = (ctx: LumenCtx, short: string, from = 0): boolean =>
   looksInside(ctx, from).some((l) => (l.listed || l.env) && isBuiltFrom(l.image, short));
+
+/**
+ * "Seen without the `.env`" (v0.19): a listing of `/app` with its dotfiles and no `.env`, or a
+ * read of `/app/.env` that failed, inside an image built from `short`, since `from`.
+ */
+export const seenWithoutEnv = (ctx: LumenCtx, short: string, from = 0): boolean =>
+  looksInside(ctx, from).some(
+    (l) =>
+      isBuiltFrom(l.image, short) &&
+      !l.env &&
+      ((l.listed && l.all) ||
+        (l.words.some((w) => /^((\/app|\.)\/)?\.env$/.test(w)) &&
+          l.text.includes('No such file or directory'))),
+  );
 
 /** `dbpool-lite`'s version seen inside an image matching `which` since `from`. */
 export const sawDbpool = (

@@ -1381,7 +1381,7 @@ export const act5: Act<DockerWorld, LumenEvent> = {
     exportedApiTag,
   ],
   // Guards 1 to 6 (6 always: the leaky image is the morning's), guard 7's two forms, guard 8.
-  guards: [...commonGuards(envTag, () => true), tagFirst, investigateFirst, theEvidence],
+  guards: [...commonGuards(() => true), tagFirst, investigateFirst, theEvidence],
   // M5.3 is a talk with Nico: it happens in the team's channel.
   missions: [m51, m52, teamMission(m53)],
   challenge,

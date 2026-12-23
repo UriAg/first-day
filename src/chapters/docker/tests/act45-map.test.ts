@@ -45,13 +45,13 @@ describe('Act 4 on the Map', () => {
   it('M4.2: the greyed .env on the bench, and the leaked chip pinned to COPY . .', () => {
     let play = playAll(reach4('M4.2'), ['ls -la']);
     expect(node(play, 'bench:.env')?.detail).toBe('ignorado por git');
-    play = playAll(play, (EXPECTED4['M4.2'] ?? []).slice(1, 4));
+    play = playAll(play, (EXPECTED4['M4.2'] ?? []).slice(1, 3));
     const a = imageOf(play, 'b81e4d7');
     const copyBar = (p: typeof play) =>
       node(p, `layers:${a?.id}`)?.stack?.find((b) => b.label === 'COPY . .');
-    // D237: the chip comes with the user's answer, not with the listing.
     expect(copyBar(play)?.chip).toBeUndefined();
-    play = playAll(play, (EXPECTED4['M4.2'] ?? []).slice(4, 5));
+    // The chip comes with the listing that shows it.
+    play = playAll(play, (EXPECTED4['M4.2'] ?? []).slice(3, 4));
     const copy = copyBar(play);
     expect(copy?.chip).toBe('.env · contraseñas');
     expect(copy?.tone).toBe('error');

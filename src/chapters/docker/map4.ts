@@ -240,9 +240,8 @@ export function act4Pieces(
   // --- Layer stacks over their images ---
   const built = world.images.filter((i) => i.origin?.context === API_DIR && builtToday(i));
   const looked = historied(world, events);
-  // The red chip once the user named the `.env` (D237), or went straight to it with a `cat`.
-  const leaked =
-    sawEnvInside(ctx) && (ctx.answers['m42-env'] !== undefined || ctx.fired.includes('env-inside'));
+  // The red chip once the user saw the `.env` inside (a listing of `/app`, or a `cat`).
+  const leaked = sawEnvInside(ctx);
   const stacked = world.images.filter((i) => built.includes(i) || looked.has(i.id));
   const stackNodes: MapNode[] = [];
   for (const image of stacked) {

@@ -660,7 +660,7 @@ export const EXPECTED4: Record<string, Action[]> = {
     'git pull',
     'docker build -t lumen-api:b81e4d7 .',
     'docker images lumen-api',
-    { answer: ['m41-why-commit', 'commit-stays'] },
+    { answer: ['m41-why-commit', 'can-move'] },
     // M4.2 (Nico) opens on the next command or 10 s after the closing (D238).
     { wait: 10_000 },
   ],
@@ -669,10 +669,12 @@ export const EXPECTED4: Record<string, Action[]> = {
     'cat .gitignore',
     'docker history lumen-api:b81e4d7',
     'docker run --rm lumen-api:b81e4d7 ls -la /app',
-    // D237: the user names what should not be there.
-    { answer: ['m42-env', 'env'] },
+    // v0.19: Lucía asks what the file has, and the user reads it.
     'docker run --rm lumen-api:b81e4d7 cat /app/.env',
+    // Each question on the next command or 10 s after Nico's line (D238).
+    { wait: 10_000 },
     { answer: ['m42-rm', 'copy-layer'] },
+    { wait: 10_000 },
     { answer: ['m42-rotate', 'rotate'] },
     'docker rmi lumen-api:b81e4d7',
     // The challenge opens on the next command or 10 s after the closing (D238).
@@ -682,9 +684,8 @@ export const EXPECTED4: Record<string, Action[]> = {
     'git pull',
     'docker build -t lumen-api:c5a09f3 .',
     'docker run --rm lumen-api:c5a09f3 ls -la /app',
-    { answer: ['ch4-tag', 'c5a09f3'] },
   ],
-  'M4.close': ['cat .dockerignore', 'cat Dockerfile', { answer: ['m4-keep-out', 'both'] }],
+  'M4.close': ['cat .dockerignore', 'cat Dockerfile'],
 };
 
 /** M5.3's opening lines, all said (D238). */
@@ -1000,23 +1001,17 @@ export const EXPECTED8: Record<string, Action[]> = {
   'M8.1': [
     'ssh prod-01',
     'df -h',
+    // Each stage's evidence brings Lucía's next line (v0.19).
     'docker system df',
-    // Lucía's step line is a question (D237); line 4 8 s after its reply (D231).
-    { answer: ['m81-system-df', 'few-gb'] },
-    { wait: 9_000 },
     'sudo du -h -d 1 /var/lib/docker/containers',
-    // Question 1 on the folder seen; its stage-C reply asks question 2.
-    { answer: ['m81-found', 'heavy'] },
     'docker ps',
-    { answer: ['m81-which', 'lumen-api'] },
     'sudo du -ah /var/lib/docker/containers',
-    { answer: ['m81-cause', 'api-log'] },
-    // Nico, 8 s later; M8.2 opens on the next command (D231).
+    // Nico, 8 s after the takeaway; M8.2 opens on the next command (D231).
     { wait: 9_000 },
     'cd /srv/lumen',
   ],
   'M8.2': [
-    // Line 2, 8 s after line 1; the user writes the four `logging` blocks (D247).
+    // Line 2, 8 s after line 1; the user takes the debug out and writes the four blocks (D252).
     { wait: 9_000 },
     { edit: ['/srv/lumen/compose.yaml', addLogging] },
     'docker compose up -d',
@@ -1055,9 +1050,11 @@ export const EXPECTED8: Record<string, Action[]> = {
     'y',
     'docker images lumen-api',
     { answer: ['ch8-rollback', 'kept'] },
+    // The closing 3 s after the reply; the Wiki 10 s after it.
     { wait: 3_000 },
+    { wait: 11_000 },
   ],
-  'M8.wiki': [{ answer: ['w14-disk', 'measure'] }, { answer: ['w15-logging', 'logging'] }],
+  'M8.wiki': [{ wait: 11_000 }],
 };
 
 /** Act 8 positioned at the start of a mission, the previous ones by their expected paths. */

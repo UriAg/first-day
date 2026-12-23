@@ -556,6 +556,8 @@ export interface ComposePlanStep {
   /** The container's name after the command. */
   name: string;
   action: 'create' | 'recreate' | 'start' | 'restart' | 'remove';
+  /** The image the container has after the command (a removed one: the one it had). */
+  image: string;
 }
 
 const PROJECT_LABEL = 'com.docker.compose.project';
@@ -579,7 +581,7 @@ export function composePlan(machine: Machine, line: string): ComposePlanStep[] {
     const service = c.config.labels[SERVICE_LABEL];
     if (!project || !service) continue;
     const same = before.find((b) => b.id === c.id);
-    const step = { project, service, name: c.name };
+    const step = { project, service, name: c.name, image: c.image };
     if (same) {
       // A job that ends on its own while the command runs is not the command's doing.
       if (!live(same.state.status) && live(c.state.status))
@@ -605,6 +607,7 @@ export function composePlan(machine: Machine, line: string): ComposePlanStep[] {
       project: b.config.labels[PROJECT_LABEL] ?? '',
       service: b.config.labels[SERVICE_LABEL] ?? '',
       name: b.name,
+      image: b.image,
       action: 'remove',
     });
   }
