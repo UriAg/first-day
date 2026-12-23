@@ -7,9 +7,9 @@
 import type { Container, DockerWorld, Image } from '../../../simulators/docker';
 import type { LumenEvent } from '../events';
 import { API_DIR, STRAY_ENV, fullSha } from '../world/clone';
-import { API, WORKER, composeLogsOf, logsOf, readsFile, shown, type LumenCtx } from './incident';
+import { API, WORKER, composeLogsOf, logsOf, shown, type LumenCtx } from './incident';
 import { composeCall, dockerCall, dockerCalls, rawWords, type ComposeCall } from './lines';
-import { PROJECT, PROJECT_DIR, listingShows, names } from './look';
+import { PROJECT, listingShows, names } from './look';
 import { lineLooks, printed } from './resources';
 
 /** The commits of the day, short. */
@@ -179,17 +179,6 @@ const API_SERVICES = ['api', 'worker', 'migrations'];
 export const upTouchesApi = (call: ComposeCall): boolean =>
   call.sub === 'up' &&
   (call.services.length === 0 || call.services.some((s) => [...API_SERVICES, 'web'].includes(s)));
-
-/**
- * The `lumen-api` reference a Compose call of the line would use: the variable in front, or the
- * one exported in the session, or what `.env` says (`envTag`).
- */
-export const resolvedRef = (
-  ctx: LumenCtx,
-  run: { prefix?: string },
-  envTag: string,
-  upTo = ctx.events.length,
-): string => apiRef(interpolated(run.prefix ?? exportedTag(ctx, upTo) ?? envTag));
 
 // --- docker run, build, tag -------------------------------------------------------------------------
 
@@ -586,9 +575,6 @@ export const ECONNREFUSED = 'connect ECONNREFUSED 127.0.0.1:3306';
 /** The API's logs showed v2's `ECONNREFUSED` at `index`. */
 export const showedRefused = (ctx: LumenCtx, index: number): boolean =>
   isApiLogs(ctx, index) && printed(ctx.events[index] as LumenEvent).includes(ECONNREFUSED);
-
-/** A read of `/srv/lumen/.env` (`cat`, `grep`…) at `index`. */
-export const readEnvAt = (e: LumenEvent): boolean => readsFile(e, `${PROJECT_DIR}/.env`);
 
 /** All the text a `terminal.output` showed, raw (for callers that need the colors). */
 export { shown };

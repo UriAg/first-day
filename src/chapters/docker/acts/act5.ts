@@ -3,10 +3,9 @@
  * conventions (engine)" (guards 1–6 kept, guard 7 replaced, guard 8, act-wide reactions), the
  * "Executable detail" of M5.1–M5.3, the challenge and the act close (the Wiki update, W5–W8).
  *
- * What Compose would deploy comes from `.env` as it is (D248), or from the story where the engine
- * has no disk:
- * `.env` says `API_TAG=c5a09f3` from M5.1's start (Lucía's edit), `4f2a91c` once M5.2's question 2
- * is answered, and `d2f6b18` once the challenge's tag question is.
+ * The user writes `API_TAG` in `.env` three times (v0.19, D252): `c5a09f3` in M5.1, `4f2a91c` in
+ * M5.2 and `d2f6b18` in the challenge. What Compose would deploy is read from the files as they
+ * are, never from a shell override (`fileSays`); an override deploys all the same.
  */
 import { answered, type Act, type Guard, type Mission, type Reaction } from '../../../engine';
 import type { DockerWorld } from '../../../simulators/docker';
@@ -16,15 +15,26 @@ import { caro, inTickets, lucia, nico, teamMission, type LumenEvent } from '../e
 import { MANUAL } from '../manual';
 import { act5World } from '../world/act4';
 import { fullSha } from '../world/clone';
-import { STOPPED, envFileTag } from './edits';
+import {
+  ALREADY_EDITED,
+  STOPPED,
+  composeError,
+  composeValue,
+  envFileTag,
+  isSave,
+  resolvedImage,
+  savedNotApplied,
+} from './edits';
 import {
   NO_CACHE_LINE,
   apiServicesOf,
   builtWithoutPulling,
   commonGuards,
   commonReactions,
-  outputAfter,
+  imageChanges,
+  lookedWithoutDotfiles,
   readCloneFile,
+  taggedElse,
 } from './act4';
 import {
   API,
@@ -41,7 +51,6 @@ import {
   V1,
   apiRef,
   apiTagOf,
-  builtFrom,
   composeRuns,
   current,
   deployedWith,
@@ -50,19 +59,17 @@ import {
   isBuiltFrom,
   isV1,
   lineOf,
-  lookedInsideOf,
-  looksInside,
-  readEnvAt,
   resolveImage,
-  resolvedRef,
   ranHistory,
   runCall,
+  seenWithoutEnv,
   sawDbpool,
   showedRefused,
   showedUnhealthy,
   wrote,
 } from './images';
 import { composeCall, dockerCall, dockerCalls } from './lines';
+import { COMPOSE_PATH, ENV_PATH } from '../world/effects';
 import { plain, printed } from './resources';
 import { closingThenWait, nextCommandOr45s } from './shared';
 
@@ -83,9 +90,29 @@ const fired = (ctx: LumenCtx, key: string) => ctx.fired.includes(key);
 const inMission = (ctx: LumenCtx, ...ids: string[]) =>
   ctx.mission !== undefined && ids.includes(ctx.mission);
 
-/** What `.env` says `API_TAG` is: the file, or Lucía's three edits by the answers that make them. */
-export const envTag = (ctx: LumenCtx): string =>
-  envFileTag(ctx) ?? (answered('ch5-tag')(ctx) ? C_SHA : answered('m52-fix')(ctx) ? V1 : B_SHA);
+/** The tag `.env` gives the image: `latest` with the variable empty or missing (the default). */
+const envTag = (ctx: LumenCtx): string => interpolated(envFileTag(ctx));
+
+/** What Compose would deploy for `api` from the files, with no shell variable, is this tag. */
+const fileSays = (ctx: LumenCtx, tag: string): boolean => resolvedImage(ctx, 'api') === apiRef(tag);
+
+/** An image has this tag. */
+const imageExists = (ctx: LumenCtx, tag: string): boolean =>
+  ctx.world.images.some((i) => i.tags.includes(apiRef(tag)));
+
+/** This event saved `.env`, and Compose can still read the project. */
+const savedEnv = (e: LumenEvent, ctx: LumenCtx): boolean =>
+  isSave(e, ENV_PATH, 'prod') && composeError(ctx) === undefined;
+
+/** The save left `API_TAG` on the default: `latest` written, an empty value, or no line. */
+const savedLatest = (e: LumenEvent, ctx: LumenCtx): boolean =>
+  savedEnv(e, ctx) && envTag(ctx) === 'latest';
+
+/** The images an `up` of the line would give `api` or `worker` instead of what they run. */
+const changesApiImage = (line: string, ctx: LumenCtx): string[] =>
+  imageChanges(line, ctx)
+    .filter((s) => s.service === 'api' || s.service === 'worker')
+    .map((s) => s.image);
 
 /** Caro's lines, without an introduction after a jump (Uri, 2026-12-14: no jump introductions; Caro and Nico introduced themselves in Acts 2 and 4). */
 const caroSays = (_ctx: LumenCtx, text: string) => caro(text);
@@ -110,7 +137,9 @@ export function lastApiCreation(ctx: LumenCtx): number {
 // --- Markers (reactions with no lines: something that happened, for later conditions) -------------
 
 const V2_DEPLOYED = 'v2-deployed';
-export const ROLLED_BACK = 'rolled-back';
+const ROLLED_BACK = 'rolled-back';
+/** The file said the v2 at some point of the act (it never does after an override deploy). */
+const FILE_SAID_V2 = 'file-said-v2';
 
 /** The API was deployed with `c5a09f3` (API and worker). */
 const v2Deployed: LumenReaction = {
@@ -126,39 +155,51 @@ const rolledBack: LumenReaction = {
   say: [],
 };
 
+const fileSaidV2: LumenReaction = {
+  id: FILE_SAID_V2,
+  holds: (ctx) => fileSays(ctx, B_SHA),
+  say: [],
+};
+
+/** A one-off `API_TAG=…` or an `export` was used for an `up` in this act. */
+const usedOverride = (ctx: LumenCtx): boolean =>
+  exportedTag(ctx) !== undefined ||
+  ctx.events.some(
+    (e) =>
+      e.type === 'shell.line' &&
+      composeRuns(e.line).some((r) => r.call.sub === 'up' && r.prefix !== undefined),
+  );
+
 // --- Guards (script: "Act 5 conventions") --------------------------------------------------------
 
-/** An `up` of the line would change the image of `api` or `worker` (what each runs now). */
-const changesApiImage = (line: string, ctx: LumenCtx): boolean =>
-  composeRuns(line).some(({ call, ...run }) => {
-    const services = apiServicesOf(call).filter((s) => s === 'api' || s === 'worker');
-    const ref = resolvedRef(ctx, run, envTag(ctx));
-    return services.some((s) => {
-      const name = s === 'api' ? API : WORKER;
-      return ctx.world.containers.find((c) => c.name === name)?.image !== ref;
-    });
-  });
+/** The challenge's proofs, seen since its trigger: no `.env` inside, and which `dbpool-lite`. */
+const cleanProven = (ctx: LumenCtx) => seenWithoutEnv(ctx, C_SHA, missionStart(ctx));
+const libraryProven = (ctx: LumenCtx) =>
+  sawDbpool(ctx, (i) => isBuiltFrom(i, C_SHA), missionStart(ctx)) !== undefined;
 
-/** 7, the challenge's form: deploying with an override before Lucía wrote the tag in `.env`. */
-const tagFirst: LumenGuard = {
-  id: 'tag-first',
-  matches: (line, ctx) =>
-    ctx.mission === CHALLENGE5 &&
-    !answered('ch5-tag')(ctx) &&
-    composeRuns(line).some(
-      ({ call, ...run }) =>
-        apiServicesOf(call).length > 0 &&
-        (run.prefix !== undefined || exportedTag(ctx) !== undefined) &&
-        apiRef(interpolated(run.prefix ?? exportedTag(ctx))) !== apiRef(envTag(ctx)),
-    ),
-  say: [lucia('Primero pasame el tag 😉')],
+/** The line deploys an image built from `d2f6b18` (whatever its tag), in the challenge. */
+const deploysFixed = (line: string, ctx: LumenCtx): boolean =>
+  ctx.mission === CHALLENGE5 &&
+  changesApiImage(line, ctx).some((ref) => isBuiltFrom(resolveImage(ctx.world, ref), C_SHA));
+
+/** 7, the challenge's form: deploying what nobody checked, by what is missing. */
+const lookInside: LumenGuard = {
+  id: 'look-inside-first',
+  matches: (line, ctx) => !cleanProven(ctx) && deploysFixed(line, ctx),
+  say: [lucia('¿Ya miraste qué trae adentro?')],
+  notice: STOPPED,
+};
+const checkLibrary: LumenGuard = {
+  id: 'check-library-first',
+  matches: (line, ctx) => cleanProven(ctx) && !libraryProven(ctx) && deploysFixed(line, ctx),
+  say: [lucia('Limpia de secretos, sí. ¿Y la librería que rompió todo?')],
   notice: STOPPED,
 };
 
 /** 7, M5.3's form: while investigating, no `up` changes the API's image. */
 const investigateFirst: LumenGuard = {
   id: 'investigate-first',
-  matches: (line, ctx) => ctx.mission === M53 && changesApiImage(line, ctx),
+  matches: (line, ctx) => ctx.mission === M53 && changesApiImage(line, ctx).length > 0,
   say: [lucia('Todavía no: primero entendamos qué pasó.')],
   notice: STOPPED,
 };
@@ -289,7 +330,10 @@ const workerElsewhere: LumenReaction = {
 const redeployedBroken: LumenReaction = {
   id: 'redeployed-broken',
   holds: (ctx) =>
-    ctx.mission !== CHALLENGE5 && fired(ctx, ROLLED_BACK) && apiTagOf(ctx.world, API) === B_SHA,
+    ctx.mission !== CHALLENGE5 &&
+    fired(ctx, ROLLED_BACK) &&
+    apiTagOf(ctx.world, API) === B_SHA &&
+    fileSays(ctx, B_SHA),
   say: [
     lucia('¡Volvió la v2! El `.env` todavía dice `c5a09f3`, y `up -d` hace lo que dice el `.env`.'),
   ],
@@ -319,9 +363,46 @@ const exportedApiTag: LumenReaction = {
   ],
 };
 
+/** A version written in `compose.yaml` instead of the hole. */
+const tagInCompose: LumenReaction = {
+  id: 'tag-in-compose',
+  once: 'mission',
+  when: (e, ctx) =>
+    isSave(e, COMPOSE_PATH, 'prod') &&
+    ['api', 'worker'].some((service) => {
+      const image = composeValue(ctx, ['services', service, 'image']);
+      return typeof image === 'string' && !image.includes('${API_TAG');
+    }),
+  say: [lucia('En el `compose.yaml` dejá el hueco: la versión va en el `.env`, una sola vez.')],
+};
+
+/** Compose could not find an image of `lumen-api` (a tag nobody built). */
+const pullFailed = (e: LumenEvent, ctx: LumenCtx): boolean =>
+  e.type === 'terminal.output' &&
+  printed(e).includes('pull access denied for lumen-api') &&
+  composeCall(commandBefore(ctx, current(ctx)) ?? [])?.sub === 'up';
+
+/** M5.1 and M5.2: a tag no image has, on save or at the pull error. */
+const noSuchImage: LumenReaction = {
+  id: 'no-such-image',
+  once: 'mission',
+  when: (e, ctx) => (savedEnv(e, ctx) && !imageExists(ctx, envTag(ctx))) || pullFailed(e, ctx),
+  say: [lucia('¿Existe esa imagen? Fijate en `docker images`.')],
+};
+
+/** A plain `up` that covers the API: nothing in front, nothing exported. */
+const isPlainUp = (e: LumenEvent, ctx: LumenCtx): boolean => {
+  if (e.type !== 'command.executed') return false;
+  const call = composeCall(e.argv);
+  if (call?.sub !== 'up' || !apiServicesOf(call).includes('api')) return false;
+  const line = lineOf(ctx, current(ctx));
+  const run = line ? composeRuns(line.line).find((r) => r.call.sub === 'up') : undefined;
+  return run !== undefined && run.prefix === undefined && exportedTag(ctx) === undefined;
+};
+
 // --- M5.1 ------------------------------------------------------------------------------------------
 
-/** The logs question (D237): the user reads the line; it was a state step. */
+/** The state step: the v2's log read, and the question answered (v0.19, no question). */
 const LOGS_STEP = 'm51-logs';
 const LOGS_SEEN = 'm51-logs-seen';
 const EARLY_ROLLBACK = 'early-rollback';
@@ -381,7 +462,7 @@ const restartToFix: LumenReaction = {
   ],
 };
 
-/** Marker: the v2's `ECONNREFUSED` on screen, from its logs (the logs question is sent). */
+/** Marker: the v2's `ECONNREFUSED` on screen, from its logs (the question's reply and the state step read it). */
 const logsSeen: LumenReaction = {
   id: LOGS_SEEN,
   when: (e, ctx) => e.type === 'terminal.output' && showedRefused(ctx, current(ctx)),
@@ -404,7 +485,7 @@ function quotedLogs(ctx: LumenCtx): string {
 /** The early-rollback branch (D122): back on `4f2a91c` before the logs' state step. */
 const earlyRollback: LumenReaction = {
   id: EARLY_ROLLBACK,
-  holds: (ctx) => fired(ctx, ROLLED_BACK) && !answered(LOGS_STEP)(ctx),
+  holds: (ctx) => fired(ctx, ROLLED_BACK) && !fired(ctx, LOGS_STEP),
   say: (ctx) => [
     lucia('Bien ahí, volviste rápido 👍 Yo alcancé a mirar los logs de la v2 antes:'),
     lucia(quotedLogs(ctx)),
@@ -418,213 +499,45 @@ const earlyRollback: LumenReaction = {
   ],
 };
 
-const m51: LumenMission = {
-  id: M51,
-  title: 'Deploy con red',
-  type: 'intervene',
-  // Lucía writes the tag in `.env` (her line 3 says so).
-  effects: ['env.api-tag-c5a09f3'],
-  trigger: (ctx) => [
-    lucia(
-      wrote(ctx, LUCIA)
-        ? '¡Volviste! Antes de deployar, te cuento lo que preparé ayer.'
-        : '¡Buenas! Antes de deployar, te cuento lo que preparé ayer.',
-    ),
-    lucia(
-      'En el `compose.yaml`, la imagen de la API ya no dice un tag fijo: dice `lumen-api:${API_TAG:-latest}`. Compose completa ese hueco con la variable `API_TAG`, que saca del `.env` de `/srv/lumen`. Si no la encuentra en ningún lado, usa lo que va después de `:-`, o sea `latest`.',
-    ),
-    lucia(
-      'Así la versión se cambia en un solo lugar. Ya anoté la tuya: `API_TAG=c5a09f3`. Staging quedó vacío desde lo del `.env`: hoy la probamos acá, con `--wait`. La próxima, primero staging.',
-    ),
-    lucia(
-      'Deployala desde `/srv/lumen`, con `--wait`: así Compose no te devuelve la terminal hasta que la API diga que está sana.',
-    ),
-  ],
-  goal: 'Deployá la v2 con `--wait` y fijate cómo quedó.',
-  questions: [
-    {
-      id: 'm51-state',
-      ask: [lucia('¿En qué estado quedó prod?')],
-      // Asked once the deploy has ended, not with the instructions (Uri's feedback).
-      askWhen: sawUnhealthy,
-      gate: sawUnhealthy,
-      disabledText: 'Vas a poder responder cuando sepas cómo terminó el deploy.',
-      // The early-rollback branch makes it moot.
-      skip: (ctx) => fired(ctx, EARLY_ROLLBACK),
-      options: [
-        {
-          id: 'v1-back',
-          text: 'Corre la v1: Compose volvió atrás cuando falló',
-          reply: [lucia('Ojalá 😅 Mirá la columna IMAGE de `lumen-api` en `docker ps`.')],
-        },
-        {
-          id: 'nothing',
-          text: 'No corre nada: Compose frenó la API al fallar',
-          reply: [lucia('La API está `Up`: mirá `docker ps`. Compose solo dejó de esperar.')],
-        },
-        {
-          id: 'v2-unhealthy',
-          text: 'Corre la v2, `unhealthy`',
-          correct: true,
-          reply: [
-            lucia(
-              'Exacto: `--wait` te avisa, pero no vuelve atrás. Cuando dice `unhealthy`, la v1 ya fue reemplazada hace rato. Mirá rápido qué dice la API y volvemos.',
-            ),
-          ],
-        },
-        {
-          id: 'v2-works',
-          text: 'Corre la v2 y anda: el que falló fue Compose',
-          reply: [
-            lucia(
-              'Caro dice que la tienda no muestra productos 😬 Y mirá el STATUS de `lumen-api`.',
-            ),
-          ],
-        },
-      ],
-    },
-    {
-      id: LOGS_STEP,
-      ask: [lucia('¿Qué dice el log? ¿Adónde se quiere conectar?')],
-      // Sent with its options once the `ECONNREFUSED` line was on screen (D237).
-      askWhen: (ctx) => fired(ctx, LOGS_SEEN),
-      gate: (ctx) => fired(ctx, LOGS_SEEN),
-      skip: (ctx) => fired(ctx, EARLY_ROLLBACK),
-      options: [
-        {
-          id: 'localhost',
-          text: 'A `127.0.0.1:3306`: busca la base adentro de su propio contenedor',
-          correct: true,
-          reply: [
-            lucia('Eso. Y `DB_HOST` sigue siendo `db`. Raro.'),
-            lucia('Lo investigamos después: primero, volver.'),
-          ],
-        },
-        {
-          id: 'db-host',
-          text: 'A `db:3306`, y la base no le contesta',
-          reply: [lucia('Mirá bien la dirección que dice el error: ¿dice `db`?')],
-        },
-        {
-          id: 'no-password',
-          text: 'A ningún lado: no tiene la contraseña de la base',
-          reply: [
-            lucia(
-              'Sin contraseña diría `Access denied`. `ECONNREFUSED` es otra cosa: ¿a qué dirección fue?',
-            ),
-          ],
-        },
-      ],
-    },
-  ],
-  complete: (ctx) =>
-    fired(ctx, V2_DEPLOYED) && (answered(LOGS_STEP)(ctx) || fired(ctx, EARLY_ROLLBACK)),
-  hints: [
-    'Lucía ya anotó el tag en el `.env`. Deployá desde `/srv/lumen`, esperando a que la API diga que está sana, y fijate cómo termina.',
-    'En `/srv/lumen`: `docker compose up -d --wait api worker`. Si falla, `docker ps` y `docker logs lumen-api --tail 20`.',
-    '`docker compose up -d --wait api worker` recrea la API y el worker con la v2 y espera: unos 95 segundos después dice que `lumen-api` está `unhealthy` y sale con error. La v1 ya no está: `docker ps` muestra `lumen-api:c5a09f3 … (unhealthy)`. Respuesta: «Corre la v2, `unhealthy`». Después, `docker logs lumen-api --tail 20`: `connect ECONNREFUSED 127.0.0.1:3306`, o sea, busca la base adentro de su propio contenedor. Respuesta: «A `127.0.0.1:3306`…».',
-  ],
-  reactions: [deployStarts, withoutWait, restartToFix, logsSeen, earlyRollback],
-  closing: [],
-  manual: ['compose-wait'],
-};
-
-// --- M5.2 ------------------------------------------------------------------------------------------
-
-/** A `docker compose config` (no override, no export in effect) or a read of `.env`, from `from`. */
-export function checkedWhatComposeWouldDeploy(
-  ctx: LumenCtx,
-  from: number,
-  shows?: (text: string) => boolean,
-): boolean {
-  for (let i = from; i < ctx.events.length; i++) {
-    const e = ctx.events[i];
-    if (!e) continue;
-    if (e.type === 'shell.line' && readEnvAt(e) && (!shows || shows(outputAfter(ctx, i)))) {
-      return true;
-    }
-    if (
-      e.type !== 'command.executed' ||
-      e.exitCode !== 0 ||
-      composeCall(e.argv)?.sub !== 'config'
-    ) {
-      continue;
-    }
-    const line = lineOf(ctx, i);
-    const run = line ? composeRuns(line.line).find((r) => r.call.sub === 'config') : undefined;
-    if (!run || run.prefix !== undefined || exportedTag(ctx, i) !== undefined) continue;
-    if (!shows) return true;
-    const lineAt = line ? ctx.events.indexOf(line) : i;
-    if (shows(outputAfter(ctx, lineAt))) return true;
-  }
-  return false;
-}
-
-/** After Lucía's edit: a `config` that shows `4f2a91c`, or an `up -d` that left API and worker. */
-function confirmedV1(ctx: LumenCtx): boolean {
-  if (!answered('m52-fix')(ctx)) return false;
-  const start = missionStart(ctx);
-  const shows = (t: string) => t.includes(apiRef(V1)) && !t.includes(apiRef(B_SHA));
-  if (checkedWhatComposeWouldDeploy(ctx, start, shows)) return true;
-  // An `up` without override that touched `api` and `worker` and recreated neither.
-  for (let i = start; i < ctx.events.length; i++) {
-    const e = ctx.events[i];
-    if (e?.type !== 'command.executed') continue;
-    const call = composeCall(e.argv);
-    if (!call || !apiServicesOf(call).includes('api') || !apiServicesOf(call).includes('worker')) {
-      continue;
-    }
-    const line = lineOf(ctx, i);
-    const run = line ? composeRuns(line.line).find((r) => r.call.sub === 'up') : undefined;
-    if (!run || run.prefix !== undefined || exportedTag(ctx, i) !== undefined) continue;
-    const next = ctx.events.slice(i + 1).findIndex((x) => x.type === 'shell.line');
-    const after = ctx.events.slice(i + 1, next === -1 ? undefined : i + 1 + next);
-    const recreated = after.some(
-      (x) =>
-        (x.type === 'container.recreated' || x.type === 'container.created') &&
-        (x.name === API || x.name === WORKER),
-    );
-    if (!recreated && deployedWith(ctx.world, V1)) return true;
-  }
-  return false;
-}
-
-/** After the rollback: "Volvió" (unless the early branch said it), and Caro if she complained. */
-const afterRollback: LumenReaction = {
-  id: 'after-rollback',
-  holds: (ctx) => fired(ctx, ROLLED_BACK),
-  say: (ctx) => [
-    ...(fired(ctx, EARLY_ROLLBACK) ? [] : [lucia('Volvió 😮‍💨')]),
-    // Caro's thanks, in «Tickets», where she asked.
-    ...(ctx.fired.some((k) => k.endsWith(':catalog-failing'))
-      ? [caro('¡Ya se ven los productos! Gracias 🙏')]
-      : []),
-  ],
-};
-
-/** An `up` in M5.2 before the rollback, with nothing in front: it deploys what `.env` says. */
-const plainUpRollback: LumenReaction = {
-  id: 'plain-up-rollback',
-  when: (e, ctx) => {
-    if (e.type !== 'command.executed' || fired(ctx, ROLLED_BACK)) return false;
-    // The user already wrote the v1 there (D248).
-    if (envFileTag(ctx) === V1) return false;
-    const call = composeCall(e.argv);
-    if (call?.sub !== 'up' || apiServicesOf(call).length === 0) return false;
-    const line = lineOf(ctx, current(ctx));
-    const run = line ? composeRuns(line.line).find((r) => r.call.sub === 'up') : undefined;
-    return run !== undefined && run.prefix === undefined && exportedTag(ctx) === undefined;
-  },
+const logsStep: LumenReaction = {
+  id: LOGS_STEP,
+  holds: (ctx) => fired(ctx, LOGS_SEEN) && answered('m51-state')(ctx) && !fired(ctx, ROLLED_BACK),
   say: [
     lucia(
-      'Compose hizo lo que dice el `.env`, y el `.env` dice la v2. Para volver, la variable tiene que decir otra cosa: ponela adelante del comando.',
+      'Busca la base en `127.0.0.1`, y `DB_HOST` dice `db`. Lo investigamos después: primero, volver.',
     ),
   ],
 };
+
+/** The edit's likely mistakes, until the v2 is out. */
+const beforeV2 = (ctx: LumenCtx) => !fired(ctx, V2_DEPLOYED);
+
+const editMistakes51: LumenReaction[] = [
+  {
+    id: 'm51-not-edited',
+    when: (e, ctx) =>
+      beforeV2(ctx) && isPlainUp(e, ctx) && fileSays(ctx, V1) && apiTagOf(ctx.world, API) === V1,
+    say: [lucia('No cambió nada: la API sigue en la v1. ¿Qué versión pide el `.env`?')],
+  },
+  {
+    id: 'm51-latest',
+    when: (e, ctx) => beforeV2(ctx) && savedLatest(e, ctx),
+    say: (ctx) => [
+      lucia(
+        `${envFileTag(ctx) === undefined ? 'Sin un valor ahí, Compose usa `latest`. ' : ''}\`latest\` hoy es la v1. ¿Qué tag tiene la que construiste a la mañana?`,
+      ),
+    ],
+  },
+  {
+    id: 'm51-older',
+    when: (e, ctx) => beforeV2(ctx) && savedEnv(e, ctx) && envTag(ctx) === '9c1d2e0',
+    say: [lucia('Esa es más vieja que la que corre 😅 ¿Cuál construiste a la mañana?')],
+  },
+];
 
 const backToLatest: LumenReaction = {
   id: 'back-to-latest',
-  holds: (ctx) => deployedWith(ctx.world, 'latest'),
+  holds: (ctx) => fired(ctx, V2_DEPLOYED) && deployedWith(ctx.world, 'latest'),
   say: [
     lucia(
       'Anduvo, porque `latest` todavía apunta a la v1. Pero en `docker ps` ahora dice `latest`: ¿qué versión es esa mañana? Dejala con su commit.',
@@ -634,8 +547,135 @@ const backToLatest: LumenReaction = {
 
 const tooFarBack: LumenReaction = {
   id: 'too-far-back',
-  holds: (ctx) => deployedWith(ctx.world, '9c1d2e0'),
+  holds: (ctx) => fired(ctx, V2_DEPLOYED) && deployedWith(ctx.world, '9c1d2e0'),
   say: [lucia('Esa es la de hace dos semanas 😅 Volvé a la que andaba: `4f2a91c`.')],
+};
+
+const m51: LumenMission = {
+  id: M51,
+  title: 'Deploy con red',
+  type: 'intervene',
+  trigger: (ctx) => [
+    lucia(
+      `${wrote(ctx, LUCIA) ? '¡Volviste!' : '¡Buenas!'} Staging quedó vacío, así que la v2 la probamos acá. Te cuento lo que preparé ayer.`,
+    ),
+    lucia(
+      'En el `compose.yaml`, la imagen de la API es `lumen-api:${API_TAG:-latest}`: Compose completa ese hueco con el `.env`. Poné ahí la que construiste a la mañana.',
+    ),
+    lucia(
+      'Deployala desde `/srv/lumen`, con `--wait`: así Compose no te devuelve la terminal hasta que la API diga que está sana.',
+    ),
+  ],
+  goal: 'Poné la v2 en el `.env`, deployala con `--wait` y fijate cómo quedó.',
+  questions: [
+    {
+      id: 'm51-state',
+      ask: [lucia('¿Qué está corriendo ahora en prod?')],
+      // Asked once the deploy has ended, not with the instructions (Uri's feedback).
+      askWhen: sawUnhealthy,
+      gate: sawUnhealthy,
+      disabledText: 'Vas a poder responder cuando sepas cómo terminó el deploy.',
+      // The early-rollback branch makes it moot.
+      skip: (ctx) => fired(ctx, EARLY_ROLLBACK),
+      options: [
+        {
+          id: 'v1-back',
+          text: 'La v1, Compose volvió',
+          reply: [lucia('Ojalá 😅 Mirá la columna IMAGE de `lumen-api` en `docker ps`.')],
+        },
+        {
+          id: 'nothing',
+          text: 'Nada, la API se frenó',
+          reply: [lucia('La API está `Up`: mirá `docker ps`. Compose solo dejó de esperar.')],
+        },
+        {
+          id: 'v2-unhealthy',
+          text: 'La v2, rota',
+          correct: true,
+          // Its last sentence sends the user to a log they may have seen already.
+          reply: (ctx) => [
+            lucia(
+              `Exacto: \`--wait\` te avisa, pero no vuelve atrás. Cuando dice \`unhealthy\`, la v1 ya fue reemplazada hace rato.${fired(ctx, LOGS_SEEN) ? '' : ' Mirá rápido qué dice la API y volvemos.'}`,
+            ),
+          ],
+        },
+      ],
+    },
+  ],
+  complete: (ctx) =>
+    fired(ctx, V2_DEPLOYED) && (fired(ctx, LOGS_STEP) || fired(ctx, EARLY_ROLLBACK)),
+  hints: [
+    'La versión sale del `.env`. Escribila ahí, deployá desde `/srv/lumen` esperando a que esté sana, y fijate cómo termina.',
+    'En `/srv/lumen`: `nano .env`, la última línea (Ctrl+O guarda, Ctrl+X sale). Después, `docker compose up -d --wait api worker`. Si falla, `docker ps` y `docker logs lumen-api --tail 20`.',
+    'La última línea del `.env` queda `API_TAG=c5a09f3`. `docker compose up -d --wait api worker` recrea la API y el worker con la v2 y espera: unos 95 segundos después dice que `lumen-api` está `unhealthy` y sale con error. La v1 ya no está: `docker ps` muestra `lumen-api:c5a09f3 … (unhealthy)`. Respuesta: «La v2, rota». Después, `docker logs lumen-api --tail 20`: `connect ECONNREFUSED 127.0.0.1:3306`, o sea, busca la base adentro de su propio contenedor.',
+  ],
+  reactions: [
+    deployStarts,
+    withoutWait,
+    restartToFix,
+    ...editMistakes51,
+    noSuchImage,
+    savedNotApplied({
+      id: 'saved-not-applied',
+      ready: (ctx) => fileSays(ctx, B_SHA),
+      applied: (ctx) => apiTagOf(ctx.world, API) === B_SHA,
+    }),
+    // Going back before the logs, but not to the v1: Lucía says where to.
+    backToLatest,
+    tooFarBack,
+    logsSeen,
+    logsStep,
+    earlyRollback,
+  ],
+  closing: [],
+  manual: ['compose-wait'],
+};
+
+// --- M5.2 ------------------------------------------------------------------------------------------
+
+/** Caro's thanks, in «Tickets», where she asked. */
+const caroThanks: LumenReaction = {
+  id: 'm52-caro-thanks',
+  holds: (ctx) => fired(ctx, ROLLED_BACK) && ctx.fired.some((k) => k.endsWith(':catalog-failing')),
+  say: [caro('¡Ya se ven los productos! Gracias 🙏')],
+};
+
+const MAKE_IT_STICK = 'm52-make-it-stick';
+
+/** The v1 is back and the file still says something else: the ask for the edit. */
+const makeItStick: LumenReaction = {
+  id: MAKE_IT_STICK,
+  holds: (ctx) => fired(ctx, ROLLED_BACK) && deployedWith(ctx.world, V1) && !fileSays(ctx, V1),
+  say: [lucia('Volvió 😮‍💨 Pero si mañana alguien hace `up -d`, ¿qué levanta? Que quede en la v1.')],
+};
+
+/** The edit's likely mistakes, with the v1 back in production. */
+const editMistakes52: LumenReaction[] = [
+  {
+    id: 'm52-by-chance',
+    when: (e, ctx) => deployedWith(ctx.world, V1) && savedLatest(e, ctx),
+    say: [lucia('Hoy anda de casualidad: usa `latest`. ¿Y cuando `latest` se mueva?')],
+  },
+  {
+    id: 'm52-another-tag',
+    when: (e, ctx) => {
+      if (!deployedWith(ctx.world, V1) || !savedEnv(e, ctx)) return false;
+      const tag = envTag(ctx);
+      return tag !== V1 && tag !== 'latest' && imageExists(ctx, tag);
+    },
+    say: [lucia('Lo que corre es otra. ¿A cuál volvimos?')],
+  },
+];
+
+/** An `up` in M5.2 before the rollback, with nothing in front: it deploys what `.env` says. */
+const plainUpRollback: LumenReaction = {
+  id: 'plain-up-rollback',
+  when: (e, ctx) => !fired(ctx, ROLLED_BACK) && fileSays(ctx, B_SHA) && isPlainUp(e, ctx),
+  say: [
+    lucia(
+      'Compose hizo lo que dice el `.env`, y el `.env` dice la v2. Para volver, la variable tiene que decir otra cosa: adelante del comando, o en el archivo.',
+    ),
+  ],
 };
 
 const rollbackByHand: LumenReaction = {
@@ -663,29 +703,30 @@ const envFileFlag: LumenReaction = {
   ],
 };
 
-const ENV_FIXED = 'm52-env-fixed';
-
-/** The v1 runs and `.env` says it. */
-const fixedInFile = (ctx: LumenCtx) => deployedWith(ctx.world, V1) && envFileTag(ctx) === V1;
-
-/** The user wrote the v1 in `.env` themselves: the file already says it, nothing to ask (D248). */
-const envFixed: LumenReaction = {
-  id: ENV_FIXED,
-  holds: (ctx) => fired(ctx, ROLLED_BACK) && fixedInFile(ctx) && !answered('m52-fix')(ctx),
-  say: [
-    lucia(
-      'Vi que además lo dejaste escrito en el `.env` 👏 Así, el que haga `up -d` mañana también levanta la v1.',
-    ),
-  ],
-};
-
-/** M5.2's closing, then M5.3 on the next command or 10 s (D238). */
+/** M5.2's closing, by how the user got there; then M5.3 on the next command or 10 s (D238). */
 const closeM52 = closingThenWait(
   'm52',
-  (ctx) => deployedWith(ctx.world, V1) && (fired(ctx, ENV_FIXED) || confirmedV1(ctx)),
-  () => [
-    lucia('Ahora sí: el archivo y lo que corre dicen lo mismo. Eso es un rollback terminado.'),
-  ],
+  (ctx) => fired(ctx, ROLLED_BACK) && deployedWith(ctx.world, V1) && fileSays(ctx, V1),
+  (ctx) => {
+    if (fired(ctx, MAKE_IT_STICK)) {
+      return [
+        lucia('Ahora sí: el archivo y lo que corre dicen lo mismo. Eso es un rollback terminado.'),
+      ];
+    }
+    // An override deploy: the file said the v1 all along.
+    if (!fired(ctx, FILE_SAID_V2)) {
+      return [
+        lucia(
+          'Volvió 😮‍💨 Y el `.env` nunca dejó de decir la v1: el próximo `up -d` levanta lo mismo.',
+        ),
+      ];
+    }
+    return [
+      lucia(
+        `Volvió 😮‍💨 El archivo y lo que corre dicen lo mismo.${usedOverride(ctx) ? '' : ' Si un día no podés tocar el archivo, la variable adelante del comando sirve por una vez.'}`,
+      ),
+    ];
+  },
   10_000,
 );
 
@@ -700,110 +741,32 @@ const m52: LumenMission = {
       : [
           lucia('Volvé a la v1 ya, que la tienda está caída.'),
           lucia(
-            'Yo estoy al teléfono con Caro y no llego a tocar el `.env`: no lo esperes. Una variable que ponés adelante del comando, en la misma línea, le gana a la del `.env`, solo para ese comando: `VARIABLE=valor comando`.',
+            !fileSays(ctx, V1)
+              ? 'Lo más rápido: poné la variable adelante del comando, en la misma línea. Le gana al `.env`, solo por esa vez: `VARIABLE=valor comando`.'
+              : fired(ctx, FILE_SAID_V2)
+                ? ALREADY_EDITED
+                : 'El `.env` todavía dice la v1: la v2 la pusiste solo en el comando. ¿Qué levanta el deploy de siempre, sin nada adelante?',
           ),
         ],
   goal: 'Volvé la API a la `4f2a91c` y asegurate de que el próximo `up -d` no traiga la v2 de vuelta.',
-  questions: [
-    {
-      id: 'm52-next-up',
-      ask: [
-        lucia(
-          'Antes de investigar: si mañana alguien hace `docker compose up -d` en `/srv/lumen`, ¿qué versión de la API levanta?',
-        ),
-      ],
-      askWhen: (ctx) => fired(ctx, ROLLED_BACK),
-      skip: fixedInFile,
-      gate: (ctx) =>
-        deployedWith(ctx.world, V1) && checkedWhatComposeWouldDeploy(ctx, lastApiCreation(ctx)),
-      disabledText:
-        'Vas a poder responder cuando hayas mirado qué armaría Compose, sin nada adelante.',
-      options: [
-        {
-          id: 'running',
-          text: 'La v1, porque es la que está corriendo ahora',
-          reply: [
-            lucia(
-              'Compose no mira lo que corre para elegir la versión: arma el nombre con el `compose.yaml` y el `.env`. ¿Qué dice el `.env`?',
-            ),
-          ],
-        },
-        {
-          id: 'v2-broken',
-          text: 'La v2 rota: el `.env` sigue diciendo `c5a09f3`',
-          correct: true,
-          reply: [
-            lucia(
-              'Eso. El `API_TAG=4f2a91c` no quedó escrito en ningún lado: el próximo `up -d` lee el `.env`… y deploya la v2 otra vez. Pasa más de lo que parece.',
-            ),
-          ],
-        },
-        {
-          id: 'latest',
-          text: '`latest`, porque nadie le va a pasar `API_TAG`',
-          reply: [
-            lucia(
-              'El `:-latest` es solo por si `API_TAG` no aparece en ningún lado. ¿Aparece en el `.env`?',
-            ),
-          ],
-        },
-      ],
-    },
-    {
-      id: 'm52-fix',
-      skip: fixedInFile,
-      ask: [lucia('¿Y qué cambiamos para que quede la v1?')],
-      options: [
-        {
-          id: 'always-prefix',
-          text: 'Deployar siempre con `API_TAG=…` adelante del comando',
-          reply: [
-            lucia(
-              'Eso depende de que todos se acuerden siempre. El que no se acuerde, deploya la v2.',
-            ),
-          ],
-        },
-        {
-          id: 'delete-line',
-          text: 'Borrar la línea `API_TAG` del `.env`',
-          reply: [
-            lucia(
-              'Hoy andaría de casualidad, porque `latest` apunta a la v1. El primer build que mueva `latest` te cambia la versión sin avisar.',
-            ),
-          ],
-        },
-        {
-          id: 'env-file',
-          text: 'Agregarle `env_file: .env` al servicio `api`',
-          reply: [
-            lucia(
-              '`env_file:` le pasa variables al **contenedor**, como la key de pagos. `API_TAG` no es para el contenedor: Compose la usa para armar el nombre de la imagen, y eso lo lee del `.env` del proyecto. Son dos usos distintos.',
-            ),
-          ],
-        },
-        {
-          id: 'env',
-          text: 'Poner `API_TAG=4f2a91c` en el `.env`',
-          correct: true,
-          // Lucía edits `.env`.
-          effects: ['env.api-tag-4f2a91c'],
-          reply: [
-            lucia('Eso: el `.env` es lo que lee cualquiera que haga `up -d`. Ya lo cambio.'),
-            lucia('Listo. Comprobá que quedó.'),
-          ],
-        },
-      ],
-    },
-  ],
   complete: closeM52.complete,
   hints: [
     'La versión sale de `API_TAG`. Para volver, Compose tiene que armar el nombre con el tag anterior. Y después pensá: ¿quién más va a leer el `.env`?',
-    'En `/srv/lumen`: `API_TAG=4f2a91c docker compose up -d --wait api worker` (la variable vale solo para ese comando). Después, `docker compose config --images` sin nada adelante te muestra qué armaría el próximo `up -d`.',
-    '`API_TAG=4f2a91c docker compose up -d --wait api worker` recrea la API y el worker con la v1 y la tienda vuelve. Pero el `.env` sigue diciendo `c5a09f3`: `docker compose config --images` sin override muestra `lumen-api:c5a09f3`, y el próximo `up -d` deployaría la v2 rota. Lo que queda es `API_TAG=4f2a91c` en el `.env` (lo cambia Lucía); después, `docker compose config --images` muestra `4f2a91c`. Respuestas: «La v2 rota: el `.env` sigue diciendo `c5a09f3`» y «Poner `API_TAG=4f2a91c` en el `.env`».',
+    'En `/srv/lumen`: `API_TAG=4f2a91c docker compose up -d --wait api worker` (la variable vale solo para ese comando). Después, `docker compose config --images` sin nada adelante te muestra qué armaría el próximo `up -d`: lo que diga se cambia con `nano .env`.',
+    '`API_TAG=4f2a91c docker compose up -d --wait api worker` recrea la API y el worker con la v1 y la tienda vuelve. Pero el `.env` sigue diciendo `c5a09f3`: `docker compose config --images` sin override muestra `lumen-api:c5a09f3`, y el próximo `up -d` deployaría la v2 rota. Para que quede, la última línea del `.env` tiene que decir `API_TAG=4f2a91c`; después, `docker compose config --images` muestra `4f2a91c`.',
   ],
   reactions: [
-    afterRollback,
-    envFixed,
+    caroThanks,
+    makeItStick,
+    ...editMistakes52,
+    noSuchImage,
+    savedNotApplied({
+      id: 'saved-not-applied',
+      // Written before Lucía asked, it still has to be applied.
+      from: 0,
+      ready: (ctx) => fileSays(ctx, V1),
+      applied: (ctx) => apiTagOf(ctx.world, API) === V1,
+    }),
     plainUpRollback,
     backToLatest,
     tooFarBack,
@@ -831,8 +794,9 @@ const versionsStep: LumenReaction = {
     // D237: she no longer reads the two numbers back; the user has them on screen.
     lucia('Ahí está: no es la misma 👀'),
     nico(
-      '¡Ahhh! La 2.4.0 salió ayer y le cambió el nombre a una opción: `host` ahora es `hostname` 🤦 Nuestro código le pasa `host`, así que lo ignora y se conecta a su valor por defecto, `127.0.0.1`. En mi notebook tengo la 2.3.1: es la que dice el `package-lock.json`.',
+      '¡Ahhh! La 2.4.0 salió ayer y le cambió el nombre a una opción: `host` ahora es `hostname` 🤦 Nuestro código le pasa `host`, así que lo ignora y se conecta a su valor por defecto, `127.0.0.1`.',
     ),
+    nico('En mi notebook tengo la 2.3.1, la que dice el `package-lock.json`: por eso ahí anda.'),
   ],
 };
 
@@ -928,13 +892,10 @@ const howToReadHistory: LumenReaction = {
   ],
 };
 
-/** The clone's Dockerfile read in this mission, with a line of the build stage on screen. */
+/** The clone's Dockerfile read in this act (the editor counts), with a line of the build stage on screen. */
 const readBuildStage = (ctx: LumenCtx) =>
-  readCloneFile(
-    ctx,
-    'Dockerfile',
-    (t) => /RUN npm (install|ci)|COPY package\.json|AS build/.test(t),
-    missionStart(ctx),
+  readCloneFile(ctx, 'Dockerfile', (t) =>
+    /RUN npm (install|ci)|COPY package\.json|AS build/.test(t),
   );
 
 /** Act 4 was played with `--no-cache` on the v2 (its M4.1 line is in the transcript). */
@@ -989,6 +950,61 @@ const m53Lines: LumenReaction[] = [
   },
 ];
 
+/** The question, on the user's next command after Nico's lines or 10 s after them (D238). */
+const afterVersions = nextCommandOr45s(
+  'm53-versions-said',
+  (ctx) => fired(ctx, VERSIONS_STEP),
+  10_000,
+);
+
+const DOCKERFILE_STEP = 'm53-dockerfile';
+const whyAnswered = answered('m53-why-v1');
+
+/** The state step (v0.19): the answer given and the Dockerfile read, Nico names the lockfile. */
+const dockerfileStep: LumenReaction = {
+  id: DOCKERFILE_STEP,
+  holds: (ctx) => whyAnswered(ctx) && readBuildStage(ctx),
+  // Nico pushes `d2f6b18`.
+  effects: ['git.push-d2f6b18'],
+  say: [
+    nico(
+      'No copio el `package-lock.json`, que anota la versión exacta 🤦 Lo copio y cambio a `npm ci`, que instala justo lo que dice ahí. Ya lo subo.',
+    ),
+  ],
+};
+
+const dockerfileUnread: LumenReaction = {
+  id: 'm53-dockerfile-unread',
+  holds: (ctx) => whyAnswered(ctx) && !readBuildStage(ctx),
+  for: 60_000,
+  say: [
+    lucia(
+      'El Dockerfile está en el clon, en la carpeta de la API. ¿Qué copia justo antes del `npm install`?',
+    ),
+  ],
+};
+
+/** M5.3's closing 4 s after Nico's line, then the challenge on the next command or 10 s (D238). */
+const IRONY_DUE = 'm53-irony-due';
+const closeM53 = closingThenWait(
+  'm53',
+  (ctx) => fired(ctx, IRONY_DUE),
+  (ctx) => [
+    lucia(
+      v2BuiltWithoutCache(ctx)
+        ? 'Y fijate qué ironía: la imagen con el `.env`, si salía de la caché, tenía la versión buena 😅'
+        : 'Y fijate qué ironía: la imagen con el `.env` tenía la versión buena, porque salió de la caché 😅',
+    ),
+  ],
+  10_000,
+);
+const ironyDue: LumenReaction = {
+  id: IRONY_DUE,
+  holds: (ctx) => fired(ctx, DOCKERFILE_STEP),
+  for: TYPING,
+  say: [],
+};
+
 const m53: LumenMission = {
   id: M53,
   title: 'La build que andaba',
@@ -1004,112 +1020,42 @@ const m53: LumenMission = {
   questions: [
     {
       id: 'm53-why-v1',
-      ask: [
-        lucia('¿Y por qué la v1 tiene la 2.3.1, si su Dockerfile tampoco copiaba el lockfile?'),
-      ],
-      askWhen: (ctx) => fired(ctx, VERSIONS_STEP),
-      gate: (ctx) => fired(ctx, VERSIONS_STEP) && ranHistory(ctx, isV1),
-      disabledText:
-        'Vas a poder responder cuando hayas mirado las capas de la v1 (`docker history`).',
+      ask: [lucia('¿De dónde sacó la v1 la 2.3.1?')],
+      askWhen: afterVersions.done,
+      gate: (ctx) => ranHistory(ctx, isV1),
+      disabledText: 'Vas a poder responder cuando hayas mirado las capas de la v1.',
       options: [
-        {
-          id: 'nico-notebook',
-          text: 'Porque la v1 se construyó en la notebook de Nico',
-          reply: [
-            lucia(
-              'Se construyó acá, en prod-01, como todas. Mirá en `docker history` cuándo se creó su capa del `npm install`.',
-            ),
-          ],
-        },
         {
           id: 'cache',
-          text: 'Porque su `npm install` salió de la caché',
+          text: 'De la caché de build',
           correct: true,
-          reply: [
+          reply: (ctx) => [
             lucia(
-              'Eso: la imagen es de hace cinco días, pero su capa del `npm install` es de hace tres semanas. Docker reusa un paso mientras ese paso y **todo lo de arriba** sean iguales. En el Dockerfile de Nico, la etapa de build ya no tiene el `RUN apk add`: su `WORKDIR` quedó apoyado directo en la imagen base, una cadena que ninguna build anterior tenía. Desde ahí, nada salió de la caché: el `npm install` corrió de nuevo y trajo lo último.',
+              'Eso: esa capa es de hace tres semanas. Docker reusa un paso mientras ese paso y todo lo de arriba sean iguales.',
             ),
             lucia(
-              'Pero ojo: el multi-stage fue el disparador, no el problema. Un `npm install` sin lockfile instala lo último que haya el día de la build. Cualquier cosa que rompa la caché (un cambio en el `package.json`, `--no-cache`, un server nuevo) habría traído la 2.4.0 igual, con una sola etapa. La caché no nos cuidaba: nos tapaba el problema.',
-            ),
-            nico(
-              'Eso es lo del `package-lock.json`: anota la versión exacta de cada librería, y por eso en mi notebook tengo la 2.3.1. `npm install` lo usa si lo encuentra; si no, resuelve de nuevo y trae lo último. `npm ci` instala exactamente lo que dice, y si no está, falla en vez de improvisar.',
+              `El cambio de Nico rompió esa cadena, y el \`npm install\` trajo lo último que había. ¿Quién tenía que fijar la versión?${readBuildStage(ctx) ? '' : ' Mirá qué copia su Dockerfile antes de instalar.'}`,
             ),
           ],
         },
         {
-          id: 'docker-knows',
-          text: 'Porque Docker guarda qué versión de cada librería usaste',
-          reply: [
-            lucia(
-              'Docker no sabe nada de npm: guarda capas. Mirá cuándo se creó la del `npm install`.',
-            ),
-          ],
+          id: 'lockfile',
+          text: 'Del `package-lock.json`',
+          reply: [lucia('¿El Dockerfile de la v1 lo copiaba?')],
         },
         {
-          id: 'no-cache',
-          text: 'Porque la v1 se construyó con `--no-cache`',
-          reply: [
-            lucia('Al revés 😉 Mirá en `docker history` la fecha de su capa del `npm install`.'),
-          ],
-        },
-      ],
-    },
-    {
-      id: 'm53-lockfile',
-      ask: [
-        lucia(
-          '¿Cómo hacemos para que la build no dependa de la caché? Fijate en el Dockerfile de Nico qué se copia antes del `npm install`.',
-        ),
-      ],
-      gate: readBuildStage,
-      disabledText:
-        'Vas a poder responder cuando hayas leído el Dockerfile de Nico (`cat Dockerfile` en el clon): ¿copia el `package-lock.json` antes del `npm install`?',
-      options: [
-        {
-          id: 'always-cache',
-          text: 'Construir siempre con caché, para no perder la buena',
-          reply: [
-            lucia(
-              'Hasta el día que no esté (un server nuevo, una limpieza de disco) y te pase esto mismo.',
-            ),
-          ],
-        },
-        {
-          id: 'always-no-cache',
-          text: 'Construir siempre con `--no-cache`, para enterarnos antes',
-          reply: [
-            lucia(
-              'Así te enterás antes, que no es poco. Pero cada build podría traer versiones distintas: el problema sigue.',
-            ),
-          ],
-        },
-        {
-          id: 'lockfile-ci',
-          text: 'Copiar el lockfile e instalar con `npm ci`',
-          correct: true,
-          reply: [
-            nico(
-              'Dale, lo subo ya: `COPY package.json package-lock.json ./` y `npm ci`. Así instala exactamente lo del lockfile, en mi notebook y acá.',
-            ),
-          ],
-        },
-        {
-          id: 'single-stage',
-          text: 'Volver al Dockerfile de una sola etapa, que salía de la caché',
-          reply: [
-            lucia(
-              'Volvería a andar, hasta que algo rompa la caché: un cambio en el `package.json`, un server nuevo. El multi-stage solo la rompió; lo que trae otra versión es instalar sin lockfile.',
-            ),
-          ],
+          id: 'npm-friday',
+          text: 'De npm, el viernes',
+          reply: [lucia('La imagen es del viernes. ¿Y la capa del `npm install`?')],
         },
       ],
     },
   ],
+  complete: closeM53.complete,
   hints: [
     'Mismo código y misma variable: lo distinto está en la librería que arma la conexión. ¿Qué versión de `dbpool-lite` hay adentro de cada imagen?',
-    'Qué versión de cada librería quedó adentro: `docker run --rm lumen-api:c5a09f3 npm ls dbpool-lite` (y lo mismo con `4f2a91c`). Y `docker history` de las dos: en la v1, la fila del `npm install`; en la v2 no está (fue en la primera etapa): mirá cuándo se creó la del `COPY` de `node_modules`.',
-    'La v2 tiene `dbpool-lite` 2.4.0 y la v1 la 2.3.1. El `package.json` pide `^2.3.0` (cualquier 2.x desde la 2.3.0) y el lockfile fija la 2.3.1, pero el Dockerfile no copia el lockfile antes del `npm install` (`cat Dockerfile`). En la v1, esa capa es de hace tres semanas (`docker history`): salía de la caché. En la etapa de build de Nico ya no está el `apk add`, así que nada de arriba coincidió con la caché y el install corrió de nuevo, con la 2.4.0 que salió ayer. Respuestas: «Porque su `npm install` salió de la caché» y «Copiar el lockfile e instalar con `npm ci`».',
+    'Qué versión de cada librería quedó adentro: `docker run --rm lumen-api:c5a09f3 npm ls dbpool-lite` (y lo mismo con `4f2a91c`). Y `docker history` de las dos: en la v1, la fila del `npm install`; en la v2 no está (fue en la primera etapa): mirá cuándo se creó la del `COPY` de `node_modules`. Al final, `cat /srv/build/lumen/api/Dockerfile`.',
+    'La v2 tiene `dbpool-lite` 2.4.0 y la v1 la 2.3.1. El `package.json` pide `^2.3.0` (cualquier 2.x desde la 2.3.0) y el lockfile fija la 2.3.1, pero el Dockerfile no copia el lockfile antes del `npm install` (`cat Dockerfile`). En la v1, esa capa es de hace tres semanas (`docker history`): salía de la caché. En la etapa de build de Nico ya no está el `apk add`, así que nada de arriba coincidió con la caché y el install corrió de nuevo, con la 2.4.0 que salió ayer. Respuesta: «De la caché de build».',
   ],
   reactions: [
     ...m53Lines,
@@ -1120,37 +1066,90 @@ const m53: LumenMission = {
     v2InstalledToday,
     whereToLook,
     howToReadHistory,
+    ...afterVersions.reactions,
+    dockerfileStep,
+    dockerfileUnread,
+    ironyDue,
+    ...closeM53.reactions,
   ],
-  closing: (ctx) => [
-    lucia(
-      v2BuiltWithoutCache(ctx)
-        ? 'Y fijate qué ironía: la imagen con el `.env`, si salía de la caché, tenía la versión buena 😅'
-        : 'Y fijate qué ironía: la imagen con el `.env` tenía la versión buena, porque salió de la caché 😅',
-    ),
-  ],
+  closing: [],
   manual: ['build-cache-lockfile'],
 };
 
 // --- Challenge ---------------------------------------------------------------------------------------
 
-const fixedV2Proven = (ctx: LumenCtx) => {
-  const from = missionStart(ctx);
-  return (
-    builtFrom(ctx.world, C_SHA).length > 0 &&
-    lookedInsideOf(ctx, C_SHA, from) &&
-    !looksInside(ctx, from).some((l) => l.env && isBuiltFrom(l.image, C_SHA)) &&
-    sawDbpool(ctx, (i) => isBuiltFrom(i, C_SHA), from) !== undefined
-  );
-};
-
 const apiHealthy = (world: DockerWorld) =>
   world.containers.find((c) => c.name === API)?.state.health === 'healthy';
 
-const v2Live = (ctx: LumenCtx) => deployedWith(ctx.world, C_SHA) && apiHealthy(ctx.world);
+/** The two ways to name the fixed v2: the short SHA, or the full one (Act 4 accepts it). */
+const FIXED_TAGS = [C_SHA, fullSha(C_SHA)];
+const fixedDeployed = (ctx: LumenCtx) => FIXED_TAGS.some((t) => deployedWith(ctx.world, t));
+const fileSaysFixed = (ctx: LumenCtx) => FIXED_TAGS.some((t) => fileSays(ctx, t));
+const v2Live = (ctx: LumenCtx) => fixedDeployed(ctx) && apiHealthy(ctx.world);
 
 /** A purchase from the Browser got 201 after the current `lumen-api` was created. */
 const boughtAfterDeploy = (ctx: LumenCtx) =>
   ctx.events.slice(lastApiCreation(ctx)).some((e) => isStorePurchase(e, 201));
+
+const PROVEN = 'ch5-proven';
+const CARO_ASKS = 'ch5-caro-asks';
+const BOUGHT = 'ch5-bought';
+
+/** The challenge's steps, each by state (v0.19, no questions). */
+const challengeSteps: LumenReaction[] = [
+  {
+    id: PROVEN,
+    holds: (ctx) => cleanProven(ctx) && libraryProven(ctx),
+    say: [lucia('Limpia, y con la librería del lockfile 👌 Dale.')],
+  },
+  {
+    id: CARO_ASKS,
+    holds: (ctx) => v2Live(ctx) && !boughtAfterDeploy(ctx) && !fired(ctx, BOUGHT),
+    say: [caro('Me dijo Lucía que salió la v2 🎉 ¿Ya se puede comprar?')],
+  },
+  {
+    id: BOUGHT,
+    holds: (ctx) => v2Live(ctx) && boughtAfterDeploy(ctx),
+    // Lucía answers Caro in «Tickets», in her terms (D196).
+    say: (ctx) => [
+      inTickets(
+        lucia(
+          fired(ctx, CARO_ASKS)
+            ? 'Sí, Caro: lo probamos recién con una compra.'
+            : 'Caro, salió la v2: ya se puede comprar, lo probamos recién.',
+        ),
+      ),
+      caro('¡Ya anda! Le aviso a Ventas 🙌'),
+    ],
+  },
+];
+
+const challengeSlips: LumenReaction[] = [
+  {
+    id: 'ch5-not-built',
+    when: pullFailed,
+    say: [lucia('¿Ya la construiste?')],
+  },
+  {
+    id: 'ch5-latest',
+    when: savedLatest,
+    say: [lucia('`latest` hoy es la v1 😅')],
+  },
+  {
+    id: 'ch5-only-override',
+    holds: (ctx) => fixedDeployed(ctx) && !fileSaysFixed(ctx),
+    for: 20_000,
+    say: [
+      lucia('La v2 corre, pero solo porque lo dijo el comando. ¿Qué levanta el próximo `up -d`?'),
+    ],
+  },
+  savedNotApplied({
+    id: 'saved-not-applied',
+    // With the proofs missing, the guard answers a deploy: nothing to hurry.
+    ready: (ctx) => fileSaysFixed(ctx) && fired(ctx, PROVEN),
+    applied: fixedDeployed,
+  }),
+];
 
 const unhealthyAgain: LumenReaction = {
   id: 'unhealthy-again',
@@ -1169,87 +1168,28 @@ const challenge: LumenMission = {
   id: CHALLENGE5,
   title: 'La v2, ahora sí',
   type: 'challenge',
-  // Nico pushes `d2f6b18` at M5.3's end.
-  effects: ['git.push-d2f6b18'],
-  // The task's second half and the question are one message: Lucía's ask.
-  trigger: [lucia('Nico ya subió el arreglo. Deployá la v2 vos, de punta a punta, sin ayudita 😉')],
-  goal: 'Deployá la v2 arreglada. Sin sorpresas.',
-  questions: [
-    {
-      id: 'ch5-tag',
-      ask: [
-        lucia(
-          'Antes de pasarme el tag, demostrame que esta no tiene ninguno de los dos problemas de hoy. Cuando esté, ¿qué tag pongo?',
-        ),
-      ],
-      gate: fixedV2Proven,
-      disabledText: 'Primero, la prueba de que está limpia y trae la librería del lockfile.',
-      options: [
-        {
-          id: 'c5a09f3',
-          text: '`c5a09f3`',
-          reply: [lucia('Esa es la que falló. ¿Trajiste el cambio?')],
-        },
-        { id: 'latest', text: '`latest`', reply: [lucia('😅')] },
-        { id: '4f2a91c', text: '`4f2a91c`', reply: [lucia('Esa es la que corre.')] },
-        {
-          id: 'd2f6b18',
-          text: '`d2f6b18`',
-          // Computed from `HEAD` (the gate needs an image built from it, so it is `d2f6b18`).
-          correct: (ctx) => ctx.world.git?.repos[0]?.head === fullSha(C_SHA),
-          // Lucía writes the tag in `.env`.
-          effects: ['env.api-tag-d2f6b18'],
-          reply: [lucia('Anotado. Dale.')],
-        },
-      ],
-    },
-    {
-      id: 'ch5-caro',
-      ask: [caro('Me dijo Lucía que salió la v2 🎉 ¿Anda todo? ¿Ya puedo contarle a Ventas?')],
-      askWhen: v2Live,
-      gate: (ctx) => v2Live(ctx) && boughtAfterDeploy(ctx),
-      // Playtest 2026-12-19: the default «en el servidor» sent users to the wrong place.
-      disabledText: 'Vas a poder responder cuando lo hayas probado como un cliente.',
-      options: [
-        {
-          id: 'tag',
-          text: 'Sí: ya corre el tag `d2f6b18`',
-          reply: [caro('🙈 ¿Eso es que sí?')],
-        },
-        {
-          id: 'bought',
-          text: 'Sí: probé una compra y salió',
-          correct: true,
-          reply: [
-            caro(
-              '¡Genial! Le aviso a Ventas 🙌 El campo del cupón en la web sale la semana que viene, ¿no?',
-            ),
-          ],
-        },
-        {
-          id: 'healthy',
-          text: 'Sí: Compose dijo que está `Healthy`',
-          reply: [caro('Ni idea qué es eso 😅 ¿Pero se puede comprar?')],
-        },
-      ],
-    },
+  trigger: [
+    lucia('Nico ya subió el arreglo. Deployá la v2 vos, de punta a punta, sin ayudita 😉'),
+    lucia('Antes de deployarla, comprobá que no tenga ninguno de los dos problemas de hoy.'),
   ],
-  complete: v2Live,
-  // The conceptual hint of each question, in order.
-  // By stage (playtest 2026-12-19: hint 1 spoke of the tag after it was given).
+  goal: 'Deployá la v2 arreglada. Sin sorpresas.',
+  complete: (ctx) => fired(ctx, PROVEN) && fired(ctx, BOUGHT) && v2Live(ctx) && fileSaysFixed(ctx),
+  // One conceptual hint per stage.
   hints: [
     (ctx) =>
-      answered('ch5-tag')(ctx)
-        ? 'Caro no pregunta por contenedores: pregunta si un cliente puede comprar.'
-        : 'Los dos problemas de hoy: algo que no tenía que entrar, y una librería que no era la del lockfile. Mirá adentro de la imagen nueva.',
-    (ctx) =>
-      answered('ch5-tag')(ctx)
-        ? 'Probalo como un cliente: en el Navegador, entrá a la tienda y comprá algo.'
-        : 'Con `docker run --rm` sobre la imagen nueva podés mirar si trae el `.env` y qué versión de `dbpool-lite` tiene.',
+      !fired(ctx, PROVEN)
+        ? 'Los dos problemas de hoy: algo que no tenía que entrar, y una librería que no era la del lockfile. Mirá adentro de la imagen nueva.'
+        : !v2Live(ctx) || fired(ctx, BOUGHT)
+          ? 'La versión se cambia en un solo lugar, y el deploy espera a que quede sana.'
+          : 'Caro no pregunta por contenedores: pregunta si un cliente puede comprar. Probalo como un cliente, en el Navegador.',
   ],
-  hintStage: (ctx) => (answered('ch5-tag')(ctx) ? '1' : '0'),
+  hintStage: (ctx) => (!fired(ctx, PROVEN) ? '0' : !v2Live(ctx) || fired(ctx, BOUGHT) ? '1' : '2'),
   reactions: [
     builtWithoutPulling('built-without-pulling-5', B_SHA, '¿Trajiste el arreglo de Nico?'),
+    taggedElse('fix-another-tag-5', C_SHA),
+    lookedWithoutDotfiles('fix-dotfiles-hidden-5', C_SHA),
+    ...challengeSteps,
+    ...challengeSlips,
     unhealthyAgain,
     workerElsewhereShort,
   ],
@@ -1258,69 +1198,26 @@ const challenge: LumenMission = {
 
 // --- Act close: the Wiki update ------------------------------------------------------------------------
 
+const opensWiki = (e: LumenEvent): boolean =>
+  (e.type === 'browser.visit' || e.type === 'wiki.read') && e.url.startsWith(LUMEN.sites.wiki);
+
+/** The act's last lines: on the next command, on opening the Wiki, or 10 s after the lines. */
+const afterWiki = nextCommandOr45s('m5-wiki', () => true, 10_000);
+
 const wikiClose: LumenMission = {
   id: WIKI5,
   title: 'La wiki',
-  type: 'answer',
-  // W5 and W6 are applied at Lucía's first message.
-  effects: ['wiki.w5', 'wiki.w6'],
+  type: 'tour',
+  // W5 to W8, applied at her first message; nothing is asked (v0.19).
+  effects: ['wiki.w5', 'wiki.w6', 'wiki.w7', 'wiki.w8'],
   trigger: [
-    lucia(
-      'Antes de cerrar, la wiki: hoy aprendimos cosas que no estaban. Y alguna que estaba mal: lo de `latest` lo escribí yo 🙈',
-    ),
-    lucia('La convención de `latest` y la versión ya las cambié yo.'),
+    lucia('El deploy y el rollback ya están en la wiki, como los hiciste hoy.'),
+    lucia('Y corregí una que estaba mal: lo de `latest` lo había escrito yo 🙈'),
   ],
-  // script gap: the Wiki close has no guide text; the MVP close's is used.
-  goal: 'Contale a Lucía qué anotar en el runbook de la wiki.',
-  questions: [
-    {
-      id: 'w7-deploy',
-      ask: [lucia('En el runbook: ¿cómo se deploya la API?')],
-      options: [
-        {
-          id: 'latest',
-          text: 'Build con `latest` y `docker compose up -d`, como siempre',
-          reply: [lucia('Eso fue justo lo que no queríamos 😅')],
-        },
-        {
-          id: 'commit-env-wait',
-          text: 'Build con el commit, `API_TAG` en el `.env` y deploy con `--wait`',
-          correct: true,
-          effects: ['wiki.w7'],
-          reply: [lucia('Perfecto. Y probar una compra al final.')],
-        },
-        {
-          id: 'commit-prefix',
-          text: 'Build con el commit y `API_TAG=<commit>` adelante del deploy',
-          reply: [lucia('Y el próximo `up -d` vuelve atrás sin avisar.')],
-        },
-      ],
-    },
-    {
-      id: 'w8-unhealthy',
-      ask: [lucia('¿Y si un deploy queda `unhealthy`?')],
-      options: [
-        {
-          id: 'wait',
-          text: 'Esperar: `--wait` vuelve atrás solo si falla',
-          reply: [lucia('`--wait` avisa, no vuelve.')],
-        },
-        {
-          id: 'restart',
-          text: '`docker restart lumen-api` hasta que quede sana',
-          reply: [lucia('Es la misma imagen: va a seguir igual.')],
-        },
-        {
-          id: 'previous-commit',
-          text: 'Volver al commit anterior, también en el `.env`',
-          correct: true,
-          effects: ['wiki.w8'],
-          reply: [lucia('Eso: primero la tienda y que quede escrito, después el porqué.')],
-        },
-      ],
-    },
-  ],
+  goal: 'Lucía actualizó la wiki con lo de hoy.',
+  complete: (ctx) => afterWiki.done(ctx) || ctx.missionEvents.some(opensWiki),
   hints: [],
+  reactions: afterWiki.reactions,
   closing: [],
 };
 
@@ -1362,13 +1259,14 @@ export const act5: Act<DockerWorld, LumenEvent> = {
     lucia('Caro, de Soporte, nos avisa si la tienda falla.'),
   ],
   assumes:
-    'Este acto asume lo del Acto 4: que la imagen de la API se construye en `/srv/build/lumen/api` con `docker build -t lumen-api:<commit> .`, que el tag es el commit y `latest` no es una versión, que `docker history` muestra las capas y `docker run --rm <imagen> <comando>` deja mirar adentro, y que la imagen `c5a09f3` (el arreglo de Nico: `.dockerignore` y multi-stage) ya está construida y revisada. Y, de antes: que un cambio en el `.env` o el `compose.yaml` se aplica con `docker compose up -d` desde `/srv/lumen`, y qué es un healthcheck.',
+    'Este acto asume lo del Acto 4: que la imagen de la API se construye en `/srv/build/lumen/api` con `docker build -t lumen-api:<commit> .`, que el tag es el commit y `latest` no es una versión, que `docker history` muestra las capas y `docker run --rm <imagen> <comando>` deja mirar adentro, y que la imagen `c5a09f3` (el arreglo de Nico: `.dockerignore` y multi-stage) ya está construida y revisada. Y, de antes: que un cambio en el `.env` o el `compose.yaml` se escribe con `nano` y se aplica con `docker compose up -d` desde `/srv/lumen`, y qué es un healthcheck.',
   // Every entry up to Act 4 is available from the start of Act 5.
   manual: MANUAL.filter((e) => e.act <= 4).map((e) => e.id),
   mapStart: ['all', 'env-file', 'resources', 'images', 'act5'],
   mapReveal: ['deploy'],
   // Markers first: the reactions after them read what they mark.
   reactions: [
+    fileSaidV2,
     v2Deployed,
     rolledBack,
     ...commonReactions,
@@ -1379,9 +1277,10 @@ export const act5: Act<DockerWorld, LumenEvent> = {
     workerElsewhere,
     redeployedBroken,
     exportedApiTag,
+    tagInCompose,
   ],
   // Guards 1 to 6 (6 always: the leaky image is the morning's), guard 7's two forms, guard 8.
-  guards: [...commonGuards(() => true), tagFirst, investigateFirst, theEvidence],
+  guards: [...commonGuards(() => true), lookInside, checkLibrary, investigateFirst, theEvidence],
   // M5.3 is a talk with Nico: it happens in the team's channel.
   missions: [m51, m52, teamMission(m53)],
   challenge,
