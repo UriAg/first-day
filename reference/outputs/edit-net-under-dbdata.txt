@@ -1,0 +1,3 @@
+$ docker compose config --quiet
+validating /srv/lumen/compose.yaml: volumes.dbdata additional properties 'networks' not allowed
+exit 1

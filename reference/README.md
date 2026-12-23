@@ -191,3 +191,17 @@ container <12>`.
 - **A name nobody has** (`-24` to `-27`): Node prints `getaddrinfo ENOTFOUND db`; BusyBox
   `nslookup` answers `NXDOMAIN` twice (exit 1), musl `getent hosts` prints nothing (exit 2) and
   BusyBox `wget` says `bad address 'db:3306'`.
+
+## Compose files edited badly (script v0.19)
+
+`capture-compose-errors.sh` writes `outputs/edit-*.txt` with Compose v5.8.1: what
+`docker compose config` answers to 26 edits of a small `compose.yaml` (no daemon needed; the temp
+path is printed as `/srv/lumen`). Worth knowing:
+
+- A root-level schema error has **two** spaces after `validating <path>:`.
+- `name:` inside a service is `services.<s>.name false schema`; directly under `services:` it is
+  `services.name must be a mapping`, without the `validating` prefix.
+- The `networks:` block at the end of the file, indented, lands under `volumes:`.
+- `networks:` / `default:` inside a service, without `name:`, is valid and changes nothing.
+- A duplicate key: `yaml: construct errors: line 1: line 7: mapping key "X" already defined at line 6`.
+- The order of the keys in `additional properties 'a', 'b' … not allowed` is not the file's.

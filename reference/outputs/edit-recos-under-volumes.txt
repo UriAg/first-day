@@ -1,0 +1,3 @@
+$ docker compose config --quiet
+validating /srv/lumen/compose.yaml: volumes.recos additional properties 'restart', 'container_name', 'environment', 'image' not allowed
+exit 1

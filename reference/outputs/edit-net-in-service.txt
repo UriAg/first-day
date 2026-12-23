@@ -1,0 +1,3 @@
+$ docker compose config --quiet
+validating /srv/lumen/compose.yaml: services.worker.networks.default additional properties 'name' not allowed
+exit 1

@@ -1,0 +1,36 @@
+$ docker compose config
+name: lumen
+services:
+  api:
+    restart: unless-stopped
+    environment:
+      DB_HOST: db
+      RECOS_URL: http://localhost:4000
+    image: lumen-api:latest
+    networks:
+      default: null
+    depends_on:
+      db:
+        condition: service_started
+        required: true
+  db:
+    image: mysql:8.0
+    networks:
+      default: null
+    volumes:
+      - type: volume
+        source: dbdata
+        target: /var/lib/mysql
+        volume: {}
+  worker:
+    image: lumen-api:latest
+    mem_limit: "512"
+    networks:
+      default: null
+networks:
+  default:
+    name: lumen_default
+volumes:
+  dbdata:
+    name: lumen_dbdata
+exit 0
