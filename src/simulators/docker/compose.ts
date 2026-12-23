@@ -340,6 +340,7 @@ const SERVICE_KEY_ORDER = [
   'entrypoint',
   'environment',
   'image',
+  'logging',
   'mem_limit',
   'networks',
   'build',

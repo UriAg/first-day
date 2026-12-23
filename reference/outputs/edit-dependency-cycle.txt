@@ -1,0 +1,3 @@
+$ docker compose config --quiet
+dependency cycle detected: api -> db -> api
+exit 1

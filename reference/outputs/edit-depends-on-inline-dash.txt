@@ -1,0 +1,3 @@
+$ docker compose config --quiet
+failed to parse /srv/lumen/compose.yaml: yaml: line 7: block sequence entries are not allowed in this context
+exit 1

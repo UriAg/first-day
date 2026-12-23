@@ -1,0 +1,3 @@
+$ docker compose config
+validating /srv/lumen/compose.yaml: services.worker.logging.options.compress must be a null, number or string
+exit 1

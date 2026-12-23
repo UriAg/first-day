@@ -718,8 +718,10 @@ function runSudo(args: string[], ctx: CommandContext, io: Io): PipelineOutcome {
     },
   };
   const outcome = runCommand(args, { ...ctx, state: root }, io);
-  // The command ran as root; the session is still the user's (only its files changed).
-  return { ...outcome, state: { ...state, fs: outcome.state.fs } };
+  // The command ran as root; the session is still the user's (only its files changed, or an
+  // editor opened as root, which saves as root).
+  const { fs, editing } = outcome.state;
+  return { ...outcome, state: { ...state, fs, ...(editing && { editing }) } };
 }
 
 /**

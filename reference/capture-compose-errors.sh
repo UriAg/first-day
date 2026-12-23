@@ -66,3 +66,17 @@ base | sed "s/^    mem_limit: 256m/\tmem_limit: 512m/" | try yaml-tab config --q
 base | sed "/DB_HOST/a\\      logging:\\n        driver: json-file" | try logging-in-environment config --quiet
 base | sed "/^  db:/a\\    deploy:\\n      mem_limit: 1g" | try mem-under-deploy config --quiet
 base | sed "/^  db:/a\\    deploy:\\n      resources:\\n        limits:\\n          memory: 1073741824" | try deploy-memory-number config --quiet
+base | sed "/^  db:/i\\    networks:" | try net-in-service-empty config --quiet
+base | sed "s/^services:/services:\\nx-old:/" | try services-empty config --quiet
+base | sed "s/^    depends_on:/    depends_on: - db/; /^      - db$/d" | try depends-on-inline-dash config --quiet
+base | sed "s/DB_HOST: db/DB_HOST: \"db/" | try yaml-open-quote config --quiet
+base | sed "s/mem_limit: 256m/mem_limit: mucho/" | try mem-word config --quiet
+base | sed "s/^  worker:/  worker:\\n    networks:\\n      - otra/" | try network-undefined config --quiet
+base | sed "s#- dbdata:/var#- datos:/var#" | try volume-undefined config --quiet
+base | sed "/image: mysql/d" | try no-image config --quiet
+base | sed "s/    mem_limit: 256m/    mem_limit: 256m\\n    deploy:\\n      resources:\\n        limits:\\n          memory: 512M/" | try mem-distinct config --quiet
+base | sed "s/^    environment:/    environment:\\n      - A=1/" | try env-list-and-map config --quiet
+base | sed "s/^    mem_limit: 256m/    logging:\\n      options:\\n        max-size: 10m\\n        max-file: 3/" | try logging-number config
+base | sed "s/^    mem_limit: 256m/    logging:\\n      options:\\n        compress: true/" | try logging-bool config
+{ printf '# Lumen\n# prod\n'; base | sed "/RECOS_URL/a\\      RECOS_URL: http://recos:4000"; } | try duplicate-key-comments config --quiet
+base | sed "s/^    image: mysql:8.0/    image: mysql:8.0\\n    depends_on:\\n      - api/" | try dependency-cycle config --quiet

@@ -113,6 +113,32 @@ const EDITS: Record<string, string> = {
     '  db:',
     '    deploy:\n      resources:\n        limits:\n          memory: 1073741824\n',
   ),
+  'net-in-service-empty': before('  db:', '    networks:\n'),
+  'services-empty': swap('services:\n', 'services:\nx-old:\n'),
+  'depends-on-inline-dash': swap('    depends_on:\n      - db\n', '    depends_on: - db\n'),
+  'yaml-open-quote': swap('DB_HOST: db', 'DB_HOST: "db'),
+  'mem-word': swap('mem_limit: 256m', 'mem_limit: mucho'),
+  'network-undefined': after('  worker:', '    networks:\n      - otra\n'),
+  'volume-undefined': swap('- dbdata:/var', '- datos:/var'),
+  'no-image': swap('    image: mysql:8.0\n', ''),
+  'mem-distinct': after(
+    '    mem_limit: 256m',
+    '    deploy:\n      resources:\n        limits:\n          memory: 512M\n',
+  ),
+  'env-list-and-map': after('    environment:', '      - A=1\n'),
+  'logging-number': swap(
+    '    mem_limit: 256m',
+    '    logging:\n      options:\n        max-size: 10m\n        max-file: 3',
+  ),
+  'logging-bool': swap(
+    '    mem_limit: 256m',
+    '    logging:\n      options:\n        compress: true',
+  ),
+  'duplicate-key-comments': `# Lumen\n# prod\n${after(
+    '      RECOS_URL: http://localhost:4000',
+    '      RECOS_URL: http://recos:4000\n',
+  )}`,
+  'dependency-cycle': after('    image: mysql:8.0', '    depends_on:\n      - api\n'),
 };
 
 /** Compose lists several extra keys in no fixed order: compared sorted. */

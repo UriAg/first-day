@@ -1,0 +1,3 @@
+$ docker compose config --quiet
+services must be a mapping
+exit 1

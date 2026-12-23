@@ -651,8 +651,8 @@ class Validator {
       }
     } else if (node.kind === 'seq') {
       node.items.forEach((item, i) => this.type(item, [...path, String(i)], ['string']));
-      // TODO(reference): `networks:` with nothing under it inside a service.
-    } else this.type(node, path, ['object', 'array']);
+      // Compose names only the list here (reference/outputs/edit-net-in-service-empty.txt).
+    } else this.type(node, path, ['array']);
   }
 
   /** `list_or_dict`: a mapping of scalars, or a list of strings. */
@@ -674,7 +674,6 @@ class Validator {
     const options = this.entry(node, 'options');
     if (!options || !this.type(options, [...path, 'options'], ['object', 'null'])) return;
     if (options.kind !== 'map') return;
-    // TODO(reference): an unquoted `compress: true` refused by the schema.
     for (const { key, value } of options.entries)
       this.type(value, [...path, 'options', key], ['string', 'number', 'null']);
   }
@@ -807,7 +806,6 @@ export function modelError(raw: YamlMap): string | undefined {
 
   const invalid = (text: string) => `${text}: invalid compose project\n`;
   for (const { name, config } of services) {
-    // TODO(reference): only the `depends_on` text is captured; the others are compose-go's.
     if (!config.image && config.build === undefined && config.provider === undefined)
       return invalid(`service "${name}" has neither an image nor a build context specified`);
     const network = namesOf(config.networks).find(
@@ -828,6 +826,30 @@ export function modelError(raw: YamlMap): string | undefined {
       return invalid(
         `services.${name}: can't set distinct values on 'mem_limit' and 'deploy.resources.limits.memory'`,
       );
+  }
+  const cycle = dependencyCycle(services);
+  return cycle && `dependency cycle detected: ${cycle.join(' -> ')}\n`;
+}
+
+/** The first loop of `depends_on`, from a service back to itself. */
+function dependencyCycle(
+  services: readonly { name: string; config: YamlMap }[],
+): string[] | undefined {
+  const done = new Set<string>();
+  const visit = (name: string, trail: readonly string[]): string[] | undefined => {
+    if (trail.includes(name)) return [...trail.slice(trail.indexOf(name)), name];
+    if (done.has(name)) return undefined;
+    done.add(name);
+    const config = services.find((s) => s.name === name)?.config ?? {};
+    for (const next of namesOf(config.depends_on).sort()) {
+      const found = visit(next, [...trail, name]);
+      if (found) return found;
+    }
+    return undefined;
+  };
+  for (const name of services.map((s) => s.name).sort()) {
+    const found = visit(name, []);
+    if (found) return found;
   }
   return undefined;
 }

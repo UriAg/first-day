@@ -195,7 +195,7 @@ container <12>`.
 ## Compose files edited badly (script v0.19)
 
 `capture-compose-errors.sh` writes `outputs/edit-*.txt` with Compose v5.8.1: what
-`docker compose config` answers to 26 edits of a small `compose.yaml` (no daemon needed; the temp
+`docker compose config` answers to 40 edits of a small `compose.yaml` (no daemon needed; the temp
 path is printed as `/srv/lumen`). Worth knowing:
 
 - A root-level schema error has **two** spaces after `validating <path>:`.
@@ -205,3 +205,6 @@ path is printed as `/srv/lumen`). Worth knowing:
 - `networks:` / `default:` inside a service, without `name:`, is valid and changes nothing.
 - A duplicate key: `yaml: construct errors: line 1: line 7: mapping key "X" already defined at line 6`.
 - The order of the keys in `additional properties 'a', 'b' … not allowed` is not the file's.
+- An empty `networks:` inside a service: `must be a array`. An unquoted `compress: true` is refused,
+  an unquoted `max-file: 3` is not.
+- `depends_on` in a loop: `dependency cycle detected: api -> db -> api`.

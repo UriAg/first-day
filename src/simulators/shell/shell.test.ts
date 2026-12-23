@@ -135,6 +135,12 @@ describe('missing commands, non-simulated commands and paths', () => {
     expect(r.exitCode).toBe(127);
   });
 
+  it("sudo nano opens the editor as root, and the session stays the user's", () => {
+    const r = execute('sudo nano compose.yaml', { ...base, sudoer: true });
+    expect(r.state.editing).toMatchObject({ user: 'root', writable: true });
+    expect(r.state.user).toBe(base.user);
+  });
+
   it('an editor opens the file for the terminal; piped, it needs a terminal', () => {
     for (const editor of ['nano', 'vi', 'vim']) {
       const r = execute(`${editor} compose.yaml`, base);
