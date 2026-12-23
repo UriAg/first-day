@@ -444,6 +444,10 @@
   margin: 0 auto;
   padding: 0 8px;
 }
+.nano__status.nano__status--error {
+  background: #b3261e;
+  color: #fff;
+}
 .nano__keys {
   display: flex;
   gap: 18px;

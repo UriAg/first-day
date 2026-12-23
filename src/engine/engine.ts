@@ -461,7 +461,7 @@ function isComplete<W, E extends EngineEvent>(
 ): boolean {
   const ctx = context(state, world);
   const questionsDone = state.question >= (mission.questions?.length ?? 0);
-  const stepsDone = (mission.steps ?? []).every((s) => s.done(ctx));
+  const stepsDone = (mission.steps ?? []).every((s) => s.optional === true || s.done(ctx));
   const stateDone = mission.complete ? mission.complete(ctx) : true;
   return questionsDone && stepsDone && stateDone;
 }

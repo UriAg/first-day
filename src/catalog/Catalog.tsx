@@ -4,10 +4,14 @@ import { companies } from '../companies';
 import type { ActChoice } from '../desktop/jumpToAct';
 import './catalog.css';
 
-/** Where a started course was left: its act (index in the chapter's acts) and whether it ended. */
+/**
+ * Where a started course was left: its act (index in the chapter's acts), whether it ended and
+ * whether that act is complete (`actDone`: going on starts the next one).
+ */
 export interface CourseProgress {
   act: number;
   finished: boolean;
+  actDone?: boolean;
 }
 
 interface CatalogProps {
@@ -155,6 +159,8 @@ interface Where {
   at: number;
   total: number;
   title?: string;
+  /** The act before `at`, just completed: `at` has not started yet. */
+  justDone?: string;
 }
 
 function where(
@@ -166,6 +172,10 @@ function where(
   const list = acts?.[course.slug] ?? [];
   let at = 0;
   if (saved) list.forEach((a, i) => (a.index <= saved.act ? (at = i) : undefined));
+  // A complete act is behind: the course goes on in the next one.
+  const next = saved?.actDone && !saved.finished ? list[at + 1] : undefined;
+  const justDone = next ? list[at]?.title : undefined;
+  if (next) at += 1;
   const title = list[at]?.title;
   return {
     started: saved !== undefined,
@@ -173,6 +183,7 @@ function where(
     at,
     total: list.length,
     ...(title !== undefined ? { title } : {}),
+    ...(justDone !== undefined ? { justDone } : {}),
   };
 }
 
@@ -228,7 +239,11 @@ function CourseCard({
         <span className="catalog__card-progress" id={`${course.slug}-progress`}>
           <Bar at={w.finished ? w.total : w.at} total={w.total} />
           <span>
-            {w.finished ? 'Simulación terminada' : `${actShort(w.title ?? '')} de ${w.total}`}
+            {w.finished
+              ? 'Simulación terminada'
+              : w.justDone
+                ? `${actShort(w.justDone)} completo`
+                : `${actShort(w.title ?? '')} de ${w.total}`}
           </span>
         </span>
       )}
@@ -298,7 +313,7 @@ function CoursePanel({
   const goOn = w.started
     ? w.finished
       ? 'Seguir'
-      : `Seguir en el ${actShort(w.title ?? '')}`
+      : `${w.justDone ? 'Empezar' : 'Seguir en'} el ${actShort(w.title ?? '')}`
     : 'Empezar';
 
   return (
@@ -352,7 +367,9 @@ function CoursePanel({
             </>
           ) : w.started ? (
             <>
-              <span className="catalog__label">Estás en</span>
+              <span className="catalog__label">
+                {w.justDone ? `${actShort(w.justDone)} completo. Sigue` : 'Estás en'}
+              </span>
               <strong>{w.title}</strong>
               <Bar at={w.at} total={w.total} />
             </>

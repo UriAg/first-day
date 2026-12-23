@@ -259,6 +259,7 @@ const HELP_LINES: [string, string][] = [
   ['du [-ashxc] [-d N] [ruta...]', 'cuánto ocupa (-a: también cada archivo)'],
   ['truncate -s TAMAÑO archivo...', 'cambiar el tamaño (-s 0 lo vacía)'],
   ['rm [-f] archivo...', 'borrar archivos'],
+  ['nano archivo', 'editar (Ctrl+O guarda, Ctrl+X sale)'],
   ['sudo comando...', 'correr un comando como root'],
   ['echo [texto...]', 'imprimir texto (expande $VARIABLES)'],
   ['whoami, hostname', 'tu usuario y el nombre del servidor'],
@@ -269,10 +270,14 @@ const HELP_LINES: [string, string][] = [
 ];
 
 export const help: Builtin = (args, ctx, io) => {
+  // `sudo` only where the user has it.
+  const lines = HELP_LINES.filter(
+    ([usage]) => ctx.state.sudoer === true || !usage.startsWith('sudo '),
+  );
   const externals = Object.keys(ctx.externals).sort();
   if (args.length > 0) {
     const topic = args[0] ?? '';
-    const line = HELP_LINES.find(([usage]) => usage.split(/[ ,]+/).some((word) => word === topic));
+    const line = lines.find(([usage]) => usage.split(/[ ,]+/).some((word) => word === topic));
     if (line === undefined) {
       io.err(`help: no hay ayuda para '${topic}'. Escribí help para ver la lista.\n`);
       return { exitCode: 1 };
@@ -280,11 +285,11 @@ export const help: Builtin = (args, ctx, io) => {
     io.out(`${line[0]}\n    ${line[1]}\n`);
     return { exitCode: 0 };
   }
-  const width = Math.max(...HELP_LINES.map(([usage]) => usage.length)) + 2;
+  const width = Math.max(...lines.map(([usage]) => usage.length)) + 2;
   let text =
     'Esta es una terminal simulada: se comporta como bash,\n' +
     'pero solo conoce estos comandos:\n\n';
-  text += HELP_LINES.map(([usage, desc]) => `  ${usage.padEnd(width)}${desc}\n`).join('');
+  text += lines.map(([usage, desc]) => `  ${usage.padEnd(width)}${desc}\n`).join('');
   if (externals.length > 0) {
     text += `\nTambién podés usar: ${externals.join(', ')}.\n`;
   }

@@ -38,7 +38,7 @@ export const prologue: Act<DockerWorld, LumenEvent> = {
           `Antes de tocar nada, leé la página de onboarding de nuestra Wiki. Es cortita: ${WIKI_ONBOARDING_URL}`,
         ),
       ],
-      goal: 'Conocé tu escritorio: cuatro cositas, en el orden que quieras.',
+      goal: 'Leé a Lucía y entrá a prod-01: con eso arranca el día. Lo demás, cuando quieras.',
       steps: [
         {
           id: 'chat',
@@ -47,6 +47,7 @@ export const prologue: Act<DockerWorld, LumenEvent> = {
         },
         {
           id: 'help',
+          optional: true,
           label: 'Abrí la Terminal y escribí `help`',
           done: any(
             ranLine('notebook', (l) => l === 'help', 'act'),
@@ -56,6 +57,7 @@ export const prologue: Act<DockerWorld, LumenEvent> = {
         { id: 'ssh', label: 'Conectate al servidor con `ssh prod-01`', done: connected },
         {
           id: 'manual',
+          optional: true,
           label: 'Abrí el Manual: ahí está «¿Qué es Docker y para qué sirve?»',
           done: happened((e) => e.type === 'guide.tab' && e.tab === 'manual'),
         },

@@ -195,6 +195,8 @@ export interface Guard<W, E extends EngineEvent> {
 
 /** A visible step of a checklist mission (the Prologue). */
 export interface Step<W, E extends EngineEvent> {
+  /** Shown, but the mission can complete without it. */
+  optional?: boolean;
   id: string;
   label: string;
   done: Condition<W, E>;

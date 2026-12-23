@@ -54,6 +54,14 @@ function expectWrong(play: Play, questionId: string, optionId: string, first: un
 // --- Prologue ---------------------------------------------------------------------------------
 
 describe('Prologue — Primeros pasos', () => {
+  it('reading Lucía and connecting is enough: `help` and the Manual are optional (D249)', () => {
+    const only = (EXPECTED['P.1'] ?? []).filter(
+      (a) => a !== 'help' && !(typeof a === 'object' && JSON.stringify(a).includes('manual')),
+    );
+    expect(only.length).toBeLessThan((EXPECTED['P.1'] ?? []).length);
+    expect(missionId(playAll(start(), only))).toBe('P.2');
+  });
+
   it('Lucía opens with her three lines and the checklist has four steps', () => {
     const play = start();
     expect(missionId(play)).toBe('P.1');

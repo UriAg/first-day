@@ -1,6 +1,6 @@
 # Chapter 1 — Docker: "Primer día en Lumen"
 
-> Chapter script. **Version 0.17 — Practice, not course (six blind playtests, novice and intermediate, Acts 1–9, 2026-12-19: Lucía asks instead of dictating, no bursts, waits said, M6.2 tried before explained, M9.4's mistake runs, the user edits two files, a recap when jumping into an act, previews as symptoms; D236–D247). Before: 0.16 — M8.3: the images, not the commits (Uri's replay, 2026-12-17: hint 2 points to `docker images`, a `git log` reaction, `c5a09f3` named, D234). Before: 0.15 — Act 8 back to practice (Uri's playtest, 2026-12-16: M8.1 by stages, M8.3's new order, the challenge spread out)** (see the [iteration log](iterations.md)).
+> Chapter script. **Version 0.18 — Second blind playtest, bugs (2026-12-23: the user may roll back by editing `.env`, D248; the Prologue needs only Lucía's messages and `ssh`, D249). Before: 0.17 — Practice, not course (six blind playtests, novice and intermediate, Acts 1–9, 2026-12-19: Lucía asks instead of dictating, no bursts, waits said, M6.2 tried before explained, M9.4's mistake runs, the user edits two files, a recap when jumping into an act, previews as symptoms; D236–D247). Before: 0.16 — M8.3: the images, not the commits (Uri's replay, 2026-12-17: hint 2 points to `docker images`, a `git log` reaction, `c5a09f3` named, D234). Before: 0.15 — Act 8 back to practice (Uri's playtest, 2026-12-16: M8.1 by stages, M8.3's new order, the challenge spread out)** (see the [iteration log](iterations.md)).
 > Follows the [chapter template](../../docs/content/chapter-template.md) and the [teaching principles](../../docs/content/teaching-principles.md).
 > MVP = Acts 1 to 3. Acts 4 and 5 are written in executable detail in sections 5 and 6, Acts 6, 7 and 8 in sections 9, 10 and 11, and Act 9 in section 12 (after the command list, section 7, and the field notes, section 8, so the numbers the code cites do not move).
 > Basis: [research](research.md) + real production experience as reinforcement.
@@ -176,11 +176,13 @@ Pacing rule for every Lucía line in the chapter: _escribiendo…_ lasts about 1
 | 3   | _"Conectate al servidor con `ssh prod-01`"_                     | An SSH connection to `prod-01` succeeded (interactive, or a one-shot `ssh prod-01 <command>`) |
 | 4   | _"Abrí el Manual: ahí está «¿Qué es Docker y para qué sirve?»"_ | The Manual tab of Primer Día was opened (reading the entry is optional)                       |
 
+**Items 2 and 4 are optional (D249, playtest 2026-12-23):** they stay in the list, but the mission completes with items 1 and 3. A tester connected, did the obvious next thing and nothing happened, because the missing items were in an app they had not opened.
+
 There is no checklist item for the Wiki (Uri, 2026-12-07): Lucía already sends the user there, and reading her messages is item 1; the link opens the Browser. Opening Primer Día is covered by item 4. When all four are ticked, Primer Día shows _"¡Listo! Ya conocés tu escritorio."_ and the checklist gives way to the act progress.
 
 **Completion and lead into M1.1**
 
-- **+2 s after the fourth tick**, Lucía: _"¿Cómo vas? ¿Pudiste entrar a prod-01?"_ with a single quick reply: **"Sí, ya entré"**. It is not a question to validate: it lets the user decide when Act 1 starts, as in a real chat.
+- **+2 s after items 1 and 3 are ticked**, Lucía: _"¿Cómo vas? ¿Pudiste entrar a prod-01?"_ with a single quick reply: **"Sí, ya entré"**. It is not a question to validate: it lets the user decide when Act 1 starts, as in a real chat.
 - When the user answers, M1.1 starts with its trigger (below).
 
 **Hints ("Pedir ayuda", Primer Día).** The Prologue's goal is finishing "Primeros pasos", so the hints are about the checklist; the connection gets the command level because it is where people get stuck:
@@ -2836,11 +2838,11 @@ Act 4's conventions, guards 1 to 6 and act-wide reactions apply, with these chan
 - **Question 1** (Lucía) _"Antes de investigar: si mañana alguien hace `docker compose up -d` en `/srv/lumen`, ¿qué versión de la API levanta?"_ — options offered, after the rollback, once the user checked what Compose would deploy: a `docker compose config` (any form) run **without** an `API_TAG` override or export in effect, or a read of `/srv/lumen/.env` (`cat`, `grep`).
 - **Disabled text:** _"Vas a poder responder cuando hayas mirado qué armaría Compose, sin nada adelante."_
 
-  | Option                                                | Lucía's reply                                                                                                                                                                       |
-  | ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | La v1, porque es la que está corriendo ahora          | _"Compose no mira lo que corre para elegir la versión: arma el nombre con el `compose.yaml` y el `.env`. ¿Qué dice el `.env`?"_                                                     |
-  | **La v2 rota: el `.env` sigue diciendo `c5a09f3`** ✅ | _"Eso. El `API_TAG=4f2a91c` que pusiste adelante valió solo para ese comando. El próximo `up -d` lee el `.env`… y deploya la v2 otra vez. Pasa más de lo que parece."_ → question 2 |
-  | `latest`, porque nadie le va a pasar `API_TAG`        | _"El `:-latest` es solo por si `API_TAG` no aparece en ningún lado. ¿Aparece en el `.env`?"_                                                                                        |
+  | Option                                                | Lucía's reply                                                                                                                                                      |
+  | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+  | La v1, porque es la que está corriendo ahora          | _"Compose no mira lo que corre para elegir la versión: arma el nombre con el `compose.yaml` y el `.env`. ¿Qué dice el `.env`?"_                                    |
+  | **La v2 rota: el `.env` sigue diciendo `c5a09f3`** ✅ | _"Eso. El `API_TAG=4f2a91c` no quedó escrito en ningún lado: el próximo `up -d` lee el `.env`… y deploya la v2 otra vez. Pasa más de lo que parece."_ → question 2 |
+  | `latest`, porque nadie le va a pasar `API_TAG`        | _"El `:-latest` es solo por si `API_TAG` no aparece en ningún lado. ¿Aparece en el `.env`?"_                                                                       |
 
 - **Question 2** (Lucía) _"¿Y qué cambiamos para que quede la v1?"_ — options offered at once.
 
@@ -2858,6 +2860,7 @@ Act 4's conventions, guards 1 to 6 and act-wide reactions apply, with these chan
   3. _"`API_TAG=4f2a91c docker compose up -d --wait api worker` recrea la API y el worker con la v1 y la tienda vuelve. Pero el `.env` sigue diciendo `c5a09f3`: `docker compose config --images` sin override muestra `lumen-api:c5a09f3`, y el próximo `up -d` deployaría la v2 rota. Lo que queda es `API_TAG=4f2a91c` en el `.env` (lo cambia Lucía); después, `docker compose config --images` muestra `4f2a91c`. Respuestas: «La v2 rota: el `.env` sigue diciendo `c5a09f3`» y «Poner `API_TAG=4f2a91c` en el `.env`»."_
 - **Reactions:**
   - **`--env-file`:** a `docker compose --env-file <file> …` (any). The simulator answers honestly (a missing file: `couldn't find env file: <absolute path>`, exit 1, act4-37). Lucía: _"`--env-file` cambia de qué archivo saca Compose las variables para armar el YAML. Acá alcanza con el `.env` de siempre."_ Once.
+  - **The user writes the v1 in `.env`** (D248; `nano .env`, before or after rolling back, with the API deployed on `4f2a91c`): both questions are skipped (they assume the file still says the v2) and Lucía's edit does not happen. Lucía: _"Vi que además lo dejaste escrito en el `.env` 👏 Así, el que haga `up -d` mañana también levanta la v1."_ Then the closing. `.env` is writable here, an exception to D247's read-only rule: it is the right fix, and the file on disk is what the act's conditions read.
   - Act-wide: exported `API_TAG` (that `config` does not open question 1: the gate excludes runs with the variable in effect), "redeployed the broken v2" (from the rollback on), guards.
 - **Manual:** `rollback-by-tag` — _"Volver atrás: rollback por tag"_ · `compose-interpolation` — _"¿De dónde sale `API_TAG`? Shell, `.env` y `env_file:`"_.
 

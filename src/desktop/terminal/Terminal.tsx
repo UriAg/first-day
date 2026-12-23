@@ -135,14 +135,24 @@ export function Terminal({
     let playing = false;
     const timers: ReturnType<typeof setTimeout>[] = [];
     const isBusy = () => playing || (handlers.current.busy?.() ?? false);
+    // What is typed while a command runs waits for the prompt, as in a real terminal (playtest
+    // 2026-12-23: `docker run` lost its first letters during a build).
+    let ahead: string[] = [];
+    const flush = () => {
+      while (ahead.length > 0 && !isBusy()) handleChunk(ahead.shift() ?? '');
+    };
 
     const handleChunk = (chunk: string) => {
       if (isBusy()) {
-        // A running command (`logs -f`) owns the terminal: only Ctrl+C stops it.
-        if (chunk.includes('\x03') && !playing) {
-          handlers.current.onInterrupt?.();
-          term.write('^C\r\n' + editor.render(view()));
-        }
+        // A running command (`logs -f`) owns the terminal: only Ctrl+C stops it. It also drops
+        // what was typed ahead.
+        if (chunk.includes('\x03')) {
+          ahead = [];
+          if (!playing) {
+            handlers.current.onInterrupt?.();
+            term.write('^C\r\n' + editor.render(view()));
+          }
+        } else ahead.push(chunk);
         return;
       }
       const scope = handlers.current.historyScope?.();
@@ -203,6 +213,7 @@ export function Terminal({
                     }
                     playing = false;
                     finish(piece.text);
+                    flush();
                   }, piece.delay),
                 );
               });
@@ -220,7 +231,10 @@ export function Terminal({
 
     const unsubscribe = subscribeRef.current?.((text, done) => {
       if (text) term.write(toCrlf(text));
-      if (done) term.write(editor.render(view()));
+      if (done) {
+        term.write(editor.render(view()));
+        flush();
+      }
     });
 
     // A paste can bring several lines and a `cd` changes the prompt: each line is processed
@@ -248,7 +262,8 @@ export function Terminal({
 
   return (
     <div className="console-wrap">
-      <div className="console" ref={containerRef} aria-label="Terminal" />
+      {/* Inert under the editor: nothing can type into the shell behind it. */}
+      <div className="console" ref={containerRef} aria-label="Terminal" inert={edit !== null} />
       {edit && (
         <NanoEditor
           key={edit.path}
@@ -290,6 +305,7 @@ function NanoEditor({
         : '[ New File ]'
       : `[ File '${target.name}' is unwritable ]`,
   );
+  const [failed, setFailed] = useState(!target.writable);
   const [asking, setAsking] = useState(false);
   const area = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
@@ -301,9 +317,11 @@ function NanoEditor({
     const error = onSave(text);
     if (error !== undefined) {
       setStatus(`[ Error writing ${target.name}: ${error.replace(/^.*: /, '')} ]`);
+      setFailed(true);
       return false;
     }
     setSaved(text);
+    setFailed(false);
     // What nano wrote: the text plus the final newline it adds.
     setStatus(
       `[ Wrote ${lines(lineCount(text === '' || text.endsWith('\n') ? text : `${text}\n`))} ]`,
@@ -320,6 +338,8 @@ function NanoEditor({
       className="nano"
       role="dialog"
       aria-label={`Editor: ${target.path}`}
+      // A click on its bars keeps the keyboard in the text.
+      onClick={() => area.current?.focus()}
       onKeyDown={(e) => {
         const key = e.key.toLowerCase();
         if (asking) {
@@ -335,6 +355,8 @@ function NanoEditor({
             setAsking(false);
             setStatus('[ Cancelled ]');
           }
+          // The question takes the keyboard: nothing goes to the text.
+          else e.preventDefault();
           return;
         }
         if (e.ctrlKey && (key === 'o' || key === 's')) {
@@ -359,7 +381,10 @@ function NanoEditor({
         aria-label={target.path}
         onChange={(e) => setText(e.target.value)}
       />
-      <div className="nano__status" role="status">
+      <div
+        className={failed && !asking ? 'nano__status nano__status--error' : 'nano__status'}
+        role="status"
+      >
         {asking ? 'Save modified buffer?  Y Yes   N No   ^C Cancel' : status}
       </div>
       <div className="nano__keys">

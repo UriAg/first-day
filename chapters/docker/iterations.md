@@ -865,3 +865,13 @@ D223 in the script (section 10, end of Act 7). It replaces D222 entirely (the fi
 - **Implementation:** the editor window and its rules (D247); the recap messages and the open «Qué asume» in the jump flow (D246); the preview texts in `src/chapters/docker/acts/*.ts` (D236); guard 8's removal and the new act-wide reaction (D242); M3.4's, M6.2's, M8.1's and M9.3's new gates; the pacing splits (D238).
 - **A third-party playtest** of M6.2 (try-then-explain), M8.2 and M9.4 (editing), and the jump recaps.
 - **Noted:** the remark about `4f2a91c` being kept as a backup "although rebuilding it would break everything" appears already answered in the script by **D235** (M8 challenge, "la imagen guardada tiene el `dbpool-lite` que andaba"), but D235 has no entry in this log; to be recorded when Uri confirms.
+
+## Iteration 17 — Second blind playtest: bugs (v0.17 → v0.18, 2026-12-23)
+
+- **Input:** six blind runs (novice and intermediate; Acts 1–3, 4–7, 8–9) on the published site.
+- **D248 — M5.2 reads the real `.env`.** A tester rolled back by editing the file; the questions assumed it still said the v2 and Lucía credited them with an override they never typed.
+- **D249 — The Prologue completes with Lucía's messages and `ssh`.** `help` and the Manual are optional. After an act, the chat and the catalog offer the next one.
+- **Findings rejected, with evidence:**
+  - "`up -d` says Started when it recreates; real Docker says Recreated": Compose v5.8.1's last terminal frame says `Started` (`act3-20-tty-up-d-worker-mem-512.txt`).
+  - "M7.4 uses an invented Compose": its behavior is captured (`act7-net-*.txt`). What stands is that the user is left with prod down and no clear way out.
+- **Pending (design):** fewer guessable options, the user editing `.env`/`compose.yaml` in more missions, Manual entries unlocked at the start of a mission, three-step hints, `prune -a` running for real, the end of the course.

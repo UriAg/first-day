@@ -5,7 +5,7 @@ import { Markdown } from './Markdown';
 const missionLabel = (id: string): string =>
   id
     .replace(/^M(\d+)\.challenge$/, 'Desafío del Acto $1')
-    .replace(/^M(\d+)\.wiki$/, 'Cierre del Acto $1');
+    .replace(/^M(\d+)\.(wiki|close)$/, 'Cierre del Acto $1');
 import { inline } from './markdownText';
 
 export interface GuideMission {

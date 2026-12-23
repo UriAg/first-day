@@ -3,7 +3,8 @@
  * conventions (engine)" (guards 1–6 kept, guard 7 replaced, guard 8, act-wide reactions), the
  * "Executable detail" of M5.1–M5.3, the challenge and the act close (the Wiki update, W5–W8).
  *
- * What Compose would deploy is computed from the story, not from the disk the engine cannot read:
+ * What Compose would deploy comes from `.env` as it is (D248), or from the story where the engine
+ * has no disk:
  * `.env` says `API_TAG=c5a09f3` from M5.1's start (Lucía's edit), `4f2a91c` once M5.2's question 2
  * is answered, and `d2f6b18` once the challenge's tag question is.
  */
@@ -14,6 +15,7 @@ import { dbErrorLine, nestLine } from '../apps/lumen';
 import { caro, inTickets, lucia, nico, teamMission, type LumenEvent } from '../events';
 import { MANUAL } from '../manual';
 import { act5World } from '../world/act4';
+import { ENV_PATH, readFile } from '../world/effects';
 import { fullSha } from '../world/clone';
 import { STOPPED } from './act2';
 import {
@@ -64,6 +66,7 @@ import {
 import { composeCall, dockerCall, dockerCalls } from './lines';
 import { plain, printed } from './resources';
 import { closingThenWait, nextCommandOr45s } from './shared';
+import { serverView } from './servers';
 
 type LumenMission = Mission<DockerWorld, LumenEvent>;
 type LumenReaction = Reaction<DockerWorld, LumenEvent>;
@@ -82,9 +85,15 @@ const fired = (ctx: LumenCtx, key: string) => ctx.fired.includes(key);
 const inMission = (ctx: LumenCtx, ...ids: string[]) =>
   ctx.mission !== undefined && ids.includes(ctx.mission);
 
-/** What `.env` says `API_TAG` is: Lucía's three edits, by the answers that make them. */
+/** `API_TAG` in prod-01's `.env` as it is now (the user can edit it too), if it is set. */
+const envFileTag = (ctx: LumenCtx): string | undefined => {
+  const fs = serverView(ctx, 'prod')?.fs;
+  return fs && /^API_TAG=(\S+)/m.exec(readFile(fs, ENV_PATH) ?? '')?.[1];
+};
+
+/** What `.env` says `API_TAG` is: the file, or Lucía's three edits by the answers that make them. */
 export const envTag = (ctx: LumenCtx): string =>
-  answered('ch5-tag')(ctx) ? C_SHA : answered('m52-fix')(ctx) ? V1 : B_SHA;
+  envFileTag(ctx) ?? (answered('ch5-tag')(ctx) ? C_SHA : answered('m52-fix')(ctx) ? V1 : B_SHA);
 
 /** Caro's lines, without an introduction after a jump (Uri, 2026-12-14: no jump introductions; Caro and Nico introduced themselves in Acts 2 and 4). */
 const caroSays = (_ctx: LumenCtx, text: string) => caro(text);
@@ -606,6 +615,8 @@ const plainUpRollback: LumenReaction = {
   id: 'plain-up-rollback',
   when: (e, ctx) => {
     if (e.type !== 'command.executed' || fired(ctx, ROLLED_BACK)) return false;
+    // The user already wrote the v1 there (D248).
+    if (envFileTag(ctx) === V1) return false;
     const call = composeCall(e.argv);
     if (call?.sub !== 'up' || apiServicesOf(call).length === 0) return false;
     const line = lineOf(ctx, current(ctx));
@@ -660,10 +671,26 @@ const envFileFlag: LumenReaction = {
   ],
 };
 
+const ENV_FIXED = 'm52-env-fixed';
+
+/** The v1 runs and `.env` says it. */
+const fixedInFile = (ctx: LumenCtx) => deployedWith(ctx.world, V1) && envFileTag(ctx) === V1;
+
+/** The user wrote the v1 in `.env` themselves: the file already says it, nothing to ask (D248). */
+const envFixed: LumenReaction = {
+  id: ENV_FIXED,
+  holds: (ctx) => fired(ctx, ROLLED_BACK) && fixedInFile(ctx) && !answered('m52-fix')(ctx),
+  say: [
+    lucia(
+      'Vi que además lo dejaste escrito en el `.env` 👏 Así, el que haga `up -d` mañana también levanta la v1.',
+    ),
+  ],
+};
+
 /** M5.2's closing, then M5.3 on the next command or 10 s (D238). */
 const closeM52 = closingThenWait(
   'm52',
-  (ctx) => deployedWith(ctx.world, V1) && confirmedV1(ctx),
+  (ctx) => deployedWith(ctx.world, V1) && (fired(ctx, ENV_FIXED) || confirmedV1(ctx)),
   () => [
     lucia('Ahora sí: el archivo y lo que corre dicen lo mismo. Eso es un rollback terminado.'),
   ],
@@ -694,6 +721,7 @@ const m52: LumenMission = {
         ),
       ],
       askWhen: (ctx) => fired(ctx, ROLLED_BACK),
+      skip: fixedInFile,
       gate: (ctx) =>
         deployedWith(ctx.world, V1) && checkedWhatComposeWouldDeploy(ctx, lastApiCreation(ctx)),
       disabledText:
@@ -714,7 +742,7 @@ const m52: LumenMission = {
           correct: true,
           reply: [
             lucia(
-              'Eso. El `API_TAG=4f2a91c` que pusiste adelante valió solo para ese comando. El próximo `up -d` lee el `.env`… y deploya la v2 otra vez. Pasa más de lo que parece.',
+              'Eso. El `API_TAG=4f2a91c` no quedó escrito en ningún lado: el próximo `up -d` lee el `.env`… y deploya la v2 otra vez. Pasa más de lo que parece.',
             ),
           ],
         },
@@ -731,6 +759,7 @@ const m52: LumenMission = {
     },
     {
       id: 'm52-fix',
+      skip: fixedInFile,
       ask: [lucia('¿Y qué cambiamos para que quede la v1?')],
       options: [
         {
@@ -782,6 +811,7 @@ const m52: LumenMission = {
   ],
   reactions: [
     afterRollback,
+    envFixed,
     plainUpRollback,
     backToLatest,
     tooFarBack,

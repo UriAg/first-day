@@ -54,13 +54,15 @@ interface ChatProps {
   onSelect?: (id: string) => void;
   /** A link in a message. The desktop decides which app opens it. */
   onOpenLink?: (url: string) => void;
+  /** The act is complete: how to start the next one, below the messages. */
+  onward?: { label: string; onClick: () => void } | undefined;
 }
 
 /**
  * Charla: the company chat, in the style of corporate messaging tools.
  * The messages come from the mission engine; answers are picked from options, never typed.
  */
-export function Chat({ me, conversations, onOpenLink, ...props }: ChatProps) {
+export function Chat({ me, conversations, onOpenLink, onward, ...props }: ChatProps) {
   const [ownId, setOwnId] = useState(conversations[0]?.id);
   const activeId = props.activeId ?? ownId;
   const setActiveId = (id: string) => (props.onSelect ? props.onSelect(id) : setOwnId(id));
@@ -237,12 +239,18 @@ export function Chat({ me, conversations, onOpenLink, ...props }: ChatProps) {
                 <p className="chat__waiting">{active.question.disabledText ?? WAITING_TEXT}</p>
               )}
             </div>
+          ) : onward ? (
+            <div className="chat__answers">
+              <button type="button" onClick={onward.onClick}>
+                {onward.label}
+              </button>
+            </div>
           ) : (
             <form className="chat__composer" onSubmit={(e) => e.preventDefault()}>
               <input
                 disabled
                 aria-label="Escribir un mensaje"
-                placeholder="Respondés eligiendo una opción cuando te pregunten"
+                placeholder="Seguí en la Terminal. Cuando haya algo para responder, acá aparecen las opciones"
               />
             </form>
           )}

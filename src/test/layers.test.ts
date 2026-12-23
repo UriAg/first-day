@@ -14,7 +14,8 @@ async function layerErrors(file: string, specifier: string) {
   return (result?.messages ?? []).filter((m) => m.ruleId === 'no-restricted-imports');
 }
 
-describe('layer boundaries', () => {
+// ESLint's first run loads every plugin: slow when the whole suite runs at once.
+describe('layer boundaries', { timeout: 30_000 }, () => {
   it.each([
     ['src/engine/a.ts', '../simulators/docker', 'the engine does not know simulators'],
     ['src/engine/a.ts', '../desktop/App', 'the engine does not know the UI'],

@@ -24,7 +24,7 @@ function savedProgress(slug: string): CourseProgress | undefined {
   const loaded = loadProgress(store, slug);
   if (loaded.status !== 'ok') return undefined;
   const engine = loaded.progress.engine;
-  return { act: engine.act, finished: engine.finished };
+  return { act: engine.act, finished: engine.finished, actDone: engine.actDone };
 }
 
 /** The course's saved progress opens its Playground (by default, once every act is done). */
