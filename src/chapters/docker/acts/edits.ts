@@ -372,11 +372,15 @@ const COMPOSE_ERROR = new RegExp(
   `(failed to parse|validating) ${COMPOSE_PATH.replace(/[./]/g, '\\$&')}:`,
 );
 
+/** Some of Compose's errors carry no file name (`services.name must be a mapping`). */
+const showsError = (text: string, error: string | undefined): boolean =>
+  COMPOSE_ERROR.test(text) || (error !== undefined && text.includes(error));
+
 /** The Terminal just showed Compose's error for the server's file. */
 export const showsComposeError = (e: LumenEvent, ctx: LumenCtx, host: HostKey = 'prod'): boolean =>
   e.type === 'terminal.output' &&
   (hostAt(ctx, ctx.events.length - 1) ?? 'prod') === host &&
-  COMPOSE_ERROR.test(e.chunks.map((c) => c.text).join(''));
+  showsError(e.chunks.map((c) => c.text).join(''), composeError(ctx, host));
 
 /**
  * Wrong level: `misplaced` (see `misplacedKey`) says the line hangs from something else. If the

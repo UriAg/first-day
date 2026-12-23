@@ -60,6 +60,7 @@ import {
   missionsOf,
   pendingQuestion,
   revealed,
+  moreHints,
   shownHints,
   type Entry,
 } from '../engine';
@@ -1283,9 +1284,7 @@ export function DockerDesktop({
               }
             }
             hints={shownHints(dockerChapter, state, world)}
-            moreHints={
-              mission !== undefined && (state.hints[mission.id] ?? 0) < mission.hints.length
-            }
+            moreHints={moreHints(dockerChapter, state, world)}
             onHint={hint}
             manual={(playground ? pg.manual : state.manual).flatMap((id, _, unlocked) => {
               const entry = manualEntry(id, unlocked);

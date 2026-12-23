@@ -209,7 +209,20 @@ export function shownHints<W, E extends EngineEvent>(
   const ctx = context(state, world);
   return mission.hints
     .slice(0, state.hints[mission.id] ?? 0)
-    .map((h: Hint<W, E>) => (typeof h === 'function' ? h(ctx) : h));
+    .map((h: Hint<W, E>) => (typeof h === 'function' ? h(ctx) : h))
+    .filter((text) => text !== '');
+}
+
+/** There is another hint to ask for: a stage with a shorter ladder gives '' past its last one. */
+export function moreHints<W, E extends EngineEvent>(
+  chapter: Chapter<W, E>,
+  state: EngineState<W, E>,
+  world: W = state.initial,
+): boolean {
+  const next = currentMission(chapter, state)?.hints[
+    state.hints[currentMission(chapter, state)?.id ?? ''] ?? 0
+  ];
+  return (typeof next === 'function' ? next(context(state, world)) : (next ?? '')) !== '';
 }
 
 // --- Transitions -------------------------------------------------------------------------------

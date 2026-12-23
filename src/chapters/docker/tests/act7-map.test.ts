@@ -7,7 +7,7 @@ import { dockerChapter } from '../index';
 import { lumenMap } from '../map';
 import { composeServices } from '../map7';
 import { eventsOn } from '../map6';
-import { playAll, reach7, startAct7, type Play } from './harness';
+import { EDITS7, playAll, reach7, startAct7, type Play } from './harness';
 
 const map = (play: Play) =>
   lumenMap({
@@ -60,12 +60,11 @@ volumes:
     expect(project()?.label).toBe('proyecto lumen · 2 carpetas');
   });
 
-  it('M7.2: RECOS_URL on the API, then where localhost points, and the DNS arrow to recos', () => {
+  it('M7.2: RECOS_URL on the API, where localhost points, and the DNS arrow to recos', () => {
     let play = playAll(reach7('M7.2'), ['docker exec lumen-api printenv RECOS_URL']);
     const icons = () => node(play, 'lumen-api')?.badges?.map((b) => b.icon) ?? [];
     expect(icons()).toContain('RECOS_URL=http://localhost:4000');
-    expect(icons()).not.toContain('↺ localhost = la API misma');
-    play = playAll(play, [{ wait: 5_000 }]);
+    // Lucía's line 3 comes at once: a command after Nico's lines is the sign they were read.
     expect(icons()).toContain('↺ localhost = la API misma');
     play = playAll(play, ['docker exec lumen-api getent hosts recos']);
     const arrow = map(play).edges.find((e) => e.id.startsWith('dns:'));
@@ -76,8 +75,11 @@ volumes:
     expect(map(play).edges.some((e) => e.id.startsWith('dns:'))).toBe(false);
   });
 
+  /** M7.4 with the network block written, line 2 said and Caro warned. */
+  const moving = () => playAll(reach7('M7.4'), [EDITS7.network, { wait: 9_000 }]);
+
   it('M7.4: the canonical recreation, a second band; the old one goes with Compose', () => {
-    let play = playAll(reach7('M7.4'), ['docker network ls']);
+    let play = playAll(moving(), ['docker network ls']);
     const frame = (id: string) => map(play).frames.find((f) => f.id === id);
     expect(frame('network:lumen_default')?.nodes).toContain('lumen-recos-1');
     play = playAll(play, ['docker rm -f lumen-recos-1', 'docker compose up -d --force-recreate']);
@@ -93,7 +95,7 @@ volumes:
   });
 
   it('M7.4’s trap: moved without names, tagged with the old network, the failed start marked', () => {
-    let play = playAll(reach7('M7.4'), [
+    let play = playAll(moving(), [
       'docker network ls',
       'docker rm -f lumen-recos-1',
       'docker compose up -d',
@@ -116,7 +118,7 @@ volumes:
   });
 
   it('M7.4’s state C: a lookup of a name nobody registers ends in ✖ sin nombre', () => {
-    const play = playAll(reach7('M7.4'), [
+    const play = playAll(moving(), [
       'docker ps',
       'docker compose up -d',
       'docker rm -f lumen-recos-1',
@@ -129,7 +131,7 @@ volumes:
   });
 
   it('M7.4’s state D: the half-recreated API muted, the rest created and not started', () => {
-    const start = playAll(reach7('M7.4'), ['docker ps']);
+    const start = playAll(moving(), ['docker ps']);
     const tmp = `${start.ws.remote.world.containers.find((c) => c.name === 'lumen-api')?.id.slice(0, 12)}_lumen-api`;
     const play = playAll(start, ['docker compose up -d --force-recreate', 'docker ps -a']);
     expect(node(play, tmp)).toMatchObject({ note: 'a medio recrear', tone: 'muted' });
@@ -137,10 +139,7 @@ volumes:
   });
 
   it('M7.4’s named up: the web left on the old band, a split project', () => {
-    const play = playAll(reach7('M7.4'), [
-      'docker compose up -d --wait api worker',
-      'docker network ls',
-    ]);
+    const play = playAll(moving(), ['docker compose up -d --wait api worker', 'docker network ls']);
     const frame = (id: string) => map(play).frames.find((f) => f.id === id);
     expect(frame('network:lumen_default')?.nodes).toEqual(
       expect.arrayContaining(['lumen-web', 'lumen-recos-1']),

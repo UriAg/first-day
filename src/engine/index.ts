@@ -25,6 +25,7 @@ export {
   requestHint,
   restartAct,
   revealed,
+  moreHints,
   shownHints,
   startAct,
   type EngineState,
