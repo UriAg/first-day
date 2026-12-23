@@ -8,7 +8,7 @@
  *   contenedores", renamed "logs" once a log file was measured (D224), and the system's share. A log removed by hand while Docker writes it stays hatched:
  *   `df` counts it, nobody can see it. The free part shrinks live.
  * - Log badges on each box whose log was measured and whose ID the user tied to its name (M8.1's
- *   second question: before that the Map does not say which box a folder is, D224), red while it
+ *   stage C: before that the Map does not say which box a folder is, D224), red while it
  *   is big; after M8.2
  *   (`act8-logs`), "rota · 10m × 3" on the boxes that rotate.
  * - The build-cache block on the bench, from `system df` or a `builder prune`; it shrinks.

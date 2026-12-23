@@ -80,19 +80,20 @@ export const WORLD_EFFECTS: Record<string, FileEdit> = {
   'env.api-tag-c5a09f3': { path: ENV_PATH, edit: (c) => setVar(c, 'API_TAG', 'c5a09f3') },
   'env.api-tag-4f2a91c': { path: ENV_PATH, edit: (c) => setVar(c, 'API_TAG', '4f2a91c') },
   'env.api-tag-d2f6b18': { path: ENV_PATH, edit: (c) => setVar(c, 'API_TAG', 'd2f6b18') },
-  /** Act 7: the challenge's tag (M7.1's rollback reuses `env.api-tag-d2f6b18`). */
+  /** Act 7's challenge, as the user writes it: for the snapshots after it and the tests. */
   'env.api-tag-7b3e5a0': { path: ENV_PATH, edit: (c) => setVar(c, 'API_TAG', '7b3e5a0') },
-  /** M7.3: Lucía's `name: lumen` as the file's first line (nothing else, D214). */
+  /**
+   * Act 7's edits of `compose.yaml`, as the user writes them (v0.19): for the snapshots after it
+   * and the tests, not a mission's effects. M7.3: `name: lumen` as the file's first line.
+   */
   'compose.name-lumen': { path: COMPOSE_PATH, edit: nameLumen },
-  /** M7.4's trigger: the top-level block that names the default network, at the file's end. */
+  /** M7.4: the top-level block that names the default network, at the file's end. */
   'compose.network-lumen': { path: COMPOSE_PATH, edit: (c) => nameNetwork(nameLumen(c)) },
-  /** The challenge's trigger: recos in prod's `compose.yaml`, and `RECOS_URL` by its name. */
+  /** The challenge: recos in prod's `compose.yaml`, and `RECOS_URL` by its name. */
   'compose.recos-service': {
     path: COMPOSE_PATH,
     edit: (c) => addRecosService(nameNetwork(nameLumen(c))),
   },
-  /** M8.2's trigger (D247): Lucía only removes `LOG_LEVEL: debug` from `api`. */
-  'compose.no-debug': { path: COMPOSE_PATH, edit: (c) => removeDebug(c) },
   /**
    * The debug removal plus the four `logging` blocks the user writes in M8.2 (D247), as the
    * canonical file reads after a correct edit: for the snapshots after Act 8 (the Playground, Act
@@ -203,7 +204,7 @@ export function addLogging(content: string): string {
   return next;
 }
 
-/** Lucía's part of M8.2 (D247): the API's `LOG_LEVEL: debug` out, nothing else. */
+/** The first of M8.2's two edits: the API's `LOG_LEVEL: debug` out, nothing else. */
 const removeDebug = (content: string): string => content.replace(/^ {6}LOG_LEVEL: debug\n/m, '');
 
 /** M7.3's network block (D211): the project's default network gets the fixed name `lumen`. */

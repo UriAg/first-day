@@ -9,8 +9,12 @@
  * missions, act-wide reactions, guards and the Wiki close; Caro's lines stay in «Tickets».
  *
  * One thing at a time (D226, D231): lines that follow another one wait (4 s, 8 s after a line of
- * 26 or more words, 10 s), M8.1's questions are follow-ups sent on what the Terminal showed, and
- * the transitions are short (next command or 10 s; M8.3 4 s after M8.2's closing).
+ * 26 or more words, 10 s), and the transitions are short (next command or 10 s; M8.3 4 s after
+ * M8.2's closing).
+ *
+ * v0.19 (D250–D259): M8.1 asks nothing (each stage's evidence brings the next line, and guard 8
+ * keeps the API's log until the takeaway); in M8.2 the user takes the debug out and writes the
+ * rotation; Lucía applies W13–W15 at the close.
  */
 import {
   answered,
@@ -20,7 +24,6 @@ import {
   type Guard,
   type Mission,
   type Reaction,
-  type TranscriptEntry,
 } from '../../../engine';
 import {
   asMap,
@@ -46,7 +49,21 @@ import { API_DIR } from '../world/clone';
 import { COMPOSE_PATH } from '../world/effects';
 import { API_LOG_AT_START, FREE_AT_START, act8World } from '../world/act8';
 import { storeDown, upAttached } from './act2';
-import { STOPPED, composeNow, fileServices, lastSave, wouldRecreate } from './edits';
+import {
+  EVIDENCE_LINE,
+  PROJECT_FILES,
+  STOPPED,
+  brokenFile,
+  composeNow,
+  emptyVariable,
+  evidenceGuard,
+  fileServices,
+  lastSave,
+  savedNotApplied,
+  sizeOf,
+  upSince,
+  wouldRecreate,
+} from './edits';
 import { theStore } from './act3';
 import {
   editsFiles,
@@ -79,7 +96,7 @@ import {
   targetHost,
   terminalCwd,
 } from './servers';
-import { dockerOnNotebook, nextCommandOr45s } from './shared';
+import { closingThenWait, dockerOnNotebook, nextCommandOr45s } from './shared';
 
 type LumenMission = Mission<DockerWorld, LumenEvent>;
 type LumenReaction = Reaction<DockerWorld, LumenEvent>;
@@ -96,7 +113,6 @@ const HOME = '/home/dev';
 const PROD_DIR = '/srv/lumen';
 const PROJECT = 'lumen';
 const V22 = '3d8f0a6';
-const WORKER = 'lumen-worker';
 
 /** M8.2's threshold: 5 GiB free, in the state's bytes (section 11). */
 export const FREE_AFTER_M82 = 5_368_709_120;
@@ -108,6 +124,8 @@ const CHECKOUT_TIMEOUT = 10_000;
 /** Typing time between two lines of a burst, and reading time after a long one (D231). */
 const TYPING = 4_000;
 const READING = 8_000;
+/** The next command, or this long, before what follows a closing (D231, D238). */
+const NEXT_OR = 10_000;
 
 /** Their lines: no introduction after a jump (Uri, 2026-12-14; they introduced themselves in Acts 2 and 4). */
 const caroSays = (_ctx: LumenCtx, text: string) => caro(text);
@@ -180,6 +198,8 @@ export function dockerUsage(world: DockerWorld): {
   const volumes = world.volumes.reduce((n, v) => n + volumeSize(world, v.name), 0);
   return { images, cache, volumes, total: images + cache + volumes };
 }
+
+const sysDf = (ctx: LumenCtx) => dockerUsage(prodWorld(ctx));
 
 const byName = (world: DockerWorld, name: string) => world.containers.find((c) => c.name === name);
 
@@ -334,10 +354,13 @@ export const apiOnDebug = (world: DockerWorld): boolean =>
 /** The API's current log was removed by hand and Docker still holds it (the trap). */
 const apiLogHeld = (world: DockerWorld): boolean => byName(world, API)?.logFile?.removed === 'open';
 
-/** The index of the API's last recreation on prod-01 in the act, or -1. */
+/**
+ * The index of the API's first recreation on prod-01 in the act, or -1. The first one took the log
+ * and gave the space back: with the debug and the rotation applied in two `up`s, a `df` between
+ * them counts.
+ */
 const apiRecreated = (ctx: LumenCtx): number =>
-  prodEvents(ctx.events).findLast(({ e }) => e.type === 'container.created' && e.name === API)?.i ??
-  -1;
+  prodEvents(ctx.events).find(({ e }) => e.type === 'container.created' && e.name === API)?.i ?? -1;
 
 const DOCKER_CONTAINERS = '/var/lib/docker/containers';
 
@@ -787,7 +810,7 @@ const logRemoved: LumenReaction = {
   holds: (ctx) => ctx.mission !== M81 && !fired(ctx, LOG_REMOVED_EARLY) && removedThenDf(ctx),
   say: [
     lucia(
-      'Lo borraste, pero `df` ni se movió: Docker lo sigue teniendo abierto y escribiendo. Se libera cuando el contenedor se para o se recrea; de emergencia, se vacía, no se borra. Lo de fondo es el `up -d`.',
+      'Lo borraste, pero `df` ni se movió: Docker lo sigue teniendo abierto y escribiendo. Se libera cuando el contenedor se para o se recrea; de emergencia, se vacía, no se borra. Lo de fondo es el cambio en el archivo y el `up -d`.',
     ),
   ],
 };
@@ -802,7 +825,7 @@ const logTruncated: LumenReaction = {
     !rotates(byName(prodWorld(ctx), API)),
   say: [
     lucia(
-      'Eso sirve de emergencia: liberaste ya. Pero sigue escribiendo a 100 KB por segundo: falta que tome el cambio.',
+      'Eso sirve de emergencia: liberaste ya. Pero sigue escribiendo a 100 KB por segundo: falta el cambio, y aplicarlo.',
     ),
   ],
 };
@@ -854,7 +877,7 @@ const checkoutsHang: LumenReaction = {
   say: (ctx) => [caroSays(ctx, 'No se puede comprar 😱')],
 };
 
-// --- M8.1 -----------------------------------------------------------------------------------------
+// --- M8.1 (v0.19: no questions; each stage's evidence brings the next line) -------------------------
 
 /** Nico's paste of his build's end (09:12; the simulator's own lines for that build). */
 const NICO_BUILD = [
@@ -862,38 +885,63 @@ const NICO_BUILD = [
   'ERROR: failed to build: failed to solve: process "/bin/sh -c npm ci" did not complete successfully: exit code: 228',
 ];
 
-const Q1 = 'm81-found';
-const Q2 = 'm81-which';
-const Q3 = 'm81-cause';
+const STEP_LINE = 'm81-step-line';
+const WHICH_CONTAINER = 'm81-which-container';
+const LOOK_INSIDE = 'm81-look-inside';
+const TAKEAWAY = 'm81-takeaway';
+const NICO_RELIEVED = 'm81-nico-relieved';
 
-/** The system df step line, a question since D237. */
-const Q_DF = 'm81-system-df';
-const Q_DF_ASK = '¿Y? ¿Lo que cuenta Docker alcanza para llenar los 20 GB?';
-const STEP_LINE_4 = 'm81-system-df-2';
-const Q1_ASK = '¿Qué encontraste?';
-const Q2_ASK = '¿De cuál es?';
-const LOOK_INSIDE = 'una carpeta pesa lo que tiene adentro: fijate qué archivo es.';
-
-const q1Asked = (ctx: LumenCtx) => said(ctx, Q1_ASK);
-const q2Asked = (ctx: LumenCtx) => said(ctx, Q2_ASK);
-const lookInsideSaid = (ctx: LumenCtx) => said(ctx, LOOK_INSIDE);
-const q3Due = (ctx: LumenCtx) => factsOf(ctx).logSeen && factsOf(ctx).idTied;
-const q3Asked = (ctx: LumenCtx) =>
-  said(ctx, '¿Qué llenó el disco, entonces?') || said(ctx, '¿Qué llenó el disco?');
-
-/** The folder or the log seen: past the step line (D224, D237). */
+/** The folder or the log seen: past the step line (D224). */
 const pastStepLine = (ctx: LumenCtx) => factsOf(ctx).folderSeen || factsOf(ctx).logSeen;
-/** The step line's question was sent (D237). */
-const stepLineAsked = (ctx: LumenCtx) => said(ctx, Q_DF_ASK);
 
-/** Line 4, 8 s after the step line's correct reply (27 words, D231). */
-const stepLine4: LumenReaction = {
-  id: STEP_LINE_4,
-  holds: (ctx) => answered(Q_DF)(ctx) && !pastStepLine(ctx),
-  for: READING,
+/**
+ * The Terminal finished showing something (or the log went without a word): the stage lines are
+ * said then, so one command that shows two facts brings only the line after both.
+ */
+const shownAll = (e: LumenEvent): boolean =>
+  e.type === 'terminal.output' || e.type === 'log.removed' || e.type === 'log.truncated';
+
+/** Stage B, on the user's own `docker system df`, before any folder or log. */
+const stepLine: LumenReaction = {
+  id: STEP_LINE,
+  when: (e, ctx) => shownAll(e) && factsOf(ctx).systemDf && !pastStepLine(ctx),
   say: [
     lucia(
-      'Los logs, Docker los guarda en `/var/lib/docker`. ¿Qué pesa ahí adentro, archivo por archivo?',
+      'Eso suma unos pocos GB, y el disco tiene 20. Lo que falta está en `/var/lib/docker`: ¿qué pesa ahí, archivo por archivo?',
+    ),
+  ],
+};
+
+/** Stage C: the folder or the log seen, its container unknown. */
+const whichContainer: LumenReaction = {
+  id: WHICH_CONTAINER,
+  when: (e, ctx) => shownAll(e) && pastStepLine(ctx) && !factsOf(ctx).idTied,
+  say: (ctx) => [
+    lucia(
+      factsOf(ctx).logSeen
+        ? 'Ese archivo pesa mucho más que los demás: es un log, y su nombre lleva el ID de un contenedor. ¿De cuál es?'
+        : 'Esa carpeta pesa mucho más que las demás, y se llama como el ID de un contenedor. ¿De cuál es?',
+    ),
+  ],
+};
+
+/** Stage D: the folder known to be the API's, the log not seen. */
+const lookInside: LumenReaction = {
+  id: LOOK_INSIDE,
+  when: (e, ctx) => {
+    const f = factsOf(ctx);
+    return shownAll(e) && f.folderSeen && f.idTied && !f.logSeen;
+  },
+  say: [lucia('La carpeta más pesada es la de la API. ¿Qué archivo pesa tanto ahí adentro?')],
+};
+
+/** The takeaway: the log and its container, from any stage. It ends guard 8. */
+const takeaway: LumenReaction = {
+  id: TAKEAWAY,
+  holds: (ctx) => factsOf(ctx).logSeen && factsOf(ctx).idTied,
+  say: [
+    lucia(
+      'Ahí se fue el disco: en el log de `lumen-api`, que `docker system df` ni cuenta. Y fui yo: el martes le puse `LOG_LEVEL: debug` y me olvidé 😅',
     ),
   ],
 };
@@ -926,11 +974,51 @@ const fullDiskOnly: LumenReaction = {
   id: 'full-disk-only',
   holds: (ctx) => {
     const df = lastFullDf(ctx);
-    const f = factsOf(ctx);
-    return df >= 0 && !measuredSince(ctx, df) && !f.folderSeen && !f.logSeen;
+    return df >= 0 && !measuredSince(ctx, df) && !pastStepLine(ctx);
   },
   for: 45_000,
   say: [lucia('Lleno, sí. ¿Y cuánto de eso dice Docker que es suyo?')],
+};
+
+/** A `du` printed `/var/lib/docker/containers` with its size, and no folder inside it. */
+function containersOnly(ctx: LumenCtx): boolean {
+  let cwd = HOME;
+  return prodEvents(ctx.events).some(({ e }) => {
+    if (e.type === 'shell.line') cwd = e.cwd;
+    if (e.type !== 'terminal.output' || e.line === null || !/\bdu\b/.test(e.line)) return false;
+    const paths = printed(e)
+      .split('\n')
+      .flatMap((l) => /^[\d.]+[KMGT]?\t(.+)$/.exec(l)?.[1] ?? [])
+      .map((p) => normalizePath(p, cwd, HOME));
+    return (
+      paths.includes(DOCKER_CONTAINERS) && !paths.some((p) => p.startsWith(`${DOCKER_CONTAINERS}/`))
+    );
+  });
+}
+
+/** One level short: 30 s with `containers` weighed and nothing inside it. */
+const oneLevelShort: LumenReaction = {
+  id: 'm81-one-level-short',
+  holds: (ctx) => !pastStepLine(ctx) && containersOnly(ctx),
+  for: 30_000,
+  say: [lucia('`containers` es la que pesa. ¿Qué tiene adentro?')],
+};
+
+/** Stage C: `docker compose ps`, or a `docker ps` whose `--format` drops the ID. */
+const listingWithoutIds: LumenReaction = {
+  id: 'm81-listing-without-ids',
+  when: (e, ctx) =>
+    e.type === 'terminal.output' &&
+    e.line !== null &&
+    fired(ctx, WHICH_CONTAINER) &&
+    !factsOf(ctx).idTied &&
+    printed(e).includes(API) &&
+    dockerCalls(e.line).some((words) => {
+      if (composeCall(words)?.sub === 'ps') return true;
+      const call = dockerCall(words);
+      return call?.sub === 'ps' && call.args.some((a) => a.startsWith('--format'));
+    }),
+  say: [lucia('Ahí no sale el ID. ¿Qué otro listado lo muestra?')],
 };
 
 /** Since the last line typed on prod-01: its events (the output of one command). */
@@ -945,7 +1033,7 @@ const foldersOnlyAgain: LumenReaction = {
   id: 'm81-folders-only',
   when: (e, ctx) =>
     e.type === 'terminal.output' &&
-    lookInsideSaid(ctx) &&
+    fired(ctx, LOOK_INSIDE) &&
     !factsOf(ctx).logSeen &&
     sinceLastLine(ctx).some(
       (x) => x.type === 'disk.log-measured' && x.name === API && x.seen === 'folder',
@@ -969,7 +1057,7 @@ const nameNoSize: LumenReaction = {
   say: [lucia('Ahí está. ¿Cuánto pesa?')],
 };
 
-/** Deleted the log early (D231): M8.2's line without its tail (Lucía's edit does not exist yet). */
+/** Deleted the log early (D231): M8.2's line without its tail (the fix was not asked for yet). */
 const removedEarly: LumenReaction = {
   id: LOG_REMOVED_EARLY,
   holds: removedThenDf,
@@ -989,73 +1077,21 @@ const truncatedEarly: LumenReaction = {
   ],
 };
 
-/** Question 1's right option, by what the user has seen (D224, D231). */
-function foundText(ctx: LumenCtx): string {
-  const f = factsOf(ctx);
-  const id = apiId12(ctx);
-  // script gap: the text when both the log and the ID came while it was open is not given; the
-  // log variant stays (it is still true).
-  if (f.logSeen) return `Un archivo, \`${id}…-json.log\`: pesa mucho más que los demás`;
-  if (f.idTied) return 'La carpeta de `lumen-api`: pesa mucho más que las demás';
-  return `Una carpeta de contenedor, \`${id}…\`: pesa mucho más que las demás`;
+type M81Stage = 'A' | 'B' | 'C' | 'D';
+
+/** M8.1's stage, for its hints: what is still missing (D224). */
+function m81Stage(ctx: LumenCtx): M81Stage {
+  if (!pastStepLine(ctx)) return fired(ctx, STEP_LINE) ? 'B' : 'A';
+  return factsOf(ctx).idTied ? 'D' : 'C';
 }
 
-const idNoLog = (ctx: LumenCtx) => factsOf(ctx).idTied && !factsOf(ctx).logSeen;
-
-/** The last answer, when nothing was said after it (the next question goes in the same message). */
-function lastAnswer(ctx: LumenCtx): string | undefined {
-  const transcript: readonly TranscriptEntry[] = ctx.transcript ?? [];
-  const at = transcript.findLastIndex((t) => t.kind === 'answer');
-  const answer = transcript[at];
-  if (answer?.kind !== 'answer') return undefined;
-  return transcript.slice(at + 1).some((t) => t.kind === 'message') ? undefined : answer.questionId;
-}
-
-const NOT_THAT_FOLDER = (name: string) =>
-  `Esa no: compará el principio del ID de la carpeta con el de \`${name}\` en \`docker ps\`.`;
-const OTHER_CONTAINER = (name: string) =>
-  `El de \`${name}\` empieza distinto. Compará los primeros caracteres con la columna del ID.`;
-
-const sysDf = (ctx: LumenCtx) => dockerUsage(prodWorld(ctx));
-
-/** `<log>` in question 3's reply: the largest API log size the user saw (D231). */
-const logSeenBytes = (ctx: LumenCtx): number => {
-  const f = factsOf(ctx);
-  if (f.logBytes > 0) return f.logBytes;
-  if (f.folderBytes > 0) return f.folderBytes;
-  const api = byName(prodWorld(ctx), API);
-  return api ? logDiskBytes(api) : API_LOG_AT_START;
-};
-
-/** M8.1's stage, for its guide text and its hints (D224). */
-function m81Stage(ctx: LumenCtx): 'A' | 'DF' | 'B' | 'C' | 'D' | 'Q1' | 'Q3' {
-  const f = factsOf(ctx);
-  if (q3Asked(ctx) && !answered(Q3)(ctx)) return 'Q3';
-  if (lookInsideSaid(ctx) && !f.logSeen) return 'D';
-  if (q2Asked(ctx) && !answered(Q2)(ctx)) return 'C';
-  if (q1Asked(ctx) && !answered(Q1)(ctx)) return 'Q1';
-  if (pastStepLine(ctx) || answered(Q_DF)(ctx)) return 'B';
-  if (stepLineAsked(ctx)) return 'DF';
-  return 'A';
-}
-
-const M81_HINTS: Record<
-  'A' | 'DF' | 'B' | 'C' | 'D' | 'Q3',
-  readonly ((ctx: LumenCtx) => string)[]
-> = {
+const M81_HINTS: Record<M81Stage, readonly ((ctx: LumenCtx) => string)[]> = {
   A: [
     () =>
       'Mirá de afuera hacia adentro: cuánto lugar le queda al disco, y cuánto dice Docker que usa.',
     () => '`df -h /` te dice cuánto queda. `docker system df`, cuánto usa Docker.',
     () =>
       'Corré `docker system df`: vas a ver que Docker dice usar mucho menos que lo que está ocupado.',
-  ],
-  // The step line's question open (D237).
-  DF: [
-    () => 'Mirá la columna SIZE de `docker system df`.',
-    () => 'Sumá imágenes, contenedores, volúmenes y caché, y comparalo con los 20 GB del disco.',
-    () =>
-      'Docker cuenta unos pocos GB, y el disco tiene 20 GB llenos. Respuesta: «No: suma unos pocos GB».',
   ],
   B: [
     () => 'Lo que `docker system df` no cuenta está en `/var/lib/docker`. ¿Qué pesa ahí adentro?',
@@ -1076,43 +1112,53 @@ const M81_HINTS: Record<
     () =>
       '`sudo du -ah /var/lib/docker/containers`: el archivo que termina en `-json.log`, en la carpeta de la API, pesa mucho más que todo lo demás. Es su log.',
   ],
-  Q3: [
-    () => 'Repasá qué archivo encontraste y de qué contenedor es.',
-    () =>
-      'Docker guarda lo que imprime cada contenedor en un archivo `-json.log`, y `docker system df` no lo cuenta.',
-    () =>
-      'Lo grande es el `-json.log` de `lumen-api`: Docker guarda ahí todo lo que imprime, sin límite. Respuesta: «El log de `lumen-api`: Docker lo guarda entero, sin límite».',
-  ],
 };
 
-/** Question 1 open: hints 1 and 2 of the stage it was sent in, then the answer. */
 const m81Hint =
   (level: 0 | 1 | 2) =>
-  (ctx: LumenCtx): string => {
-    const stage = m81Stage(ctx);
-    if (stage !== 'Q1') return M81_HINTS[stage][level]?.(ctx) ?? '';
-    const sentIn = stepLineAsked(ctx) ? 'B' : 'A';
-    if (level < 2) return M81_HINTS[sentIn][level]?.(ctx) ?? '';
-    return `La línea más pesada de \`du\` es la respuesta. Respuesta: «${foundText(ctx)}».`;
-  };
+  (ctx: LumenCtx): string =>
+    M81_HINTS[m81Stage(ctx)][level]?.(ctx) ?? '';
 
-const NICO_RELIEVED = 'm81-nico-relieved';
-
-/** After question 3, Nico (reading time after Lucía's long reply, D231). */
+/** After the takeaway, Nico (reading time after Lucía's long line, D231). */
 const nicoRelieved: LumenReaction = {
   id: NICO_RELIEVED,
-  holds: answered(Q3),
+  holds: (ctx) => fired(ctx, TAKEAWAY),
   for: READING,
   say: [nico('Uf, menos mal que no era mi build 😅')],
 };
 
 /** After Nico's line: M8.2 on the next command or 10 s (D231). */
-const afterM81 = nextCommandOr45s('m81', (ctx) => fired(ctx, NICO_RELIEVED), 10_000);
+const afterM81 = nextCommandOr45s('m81', (ctx) => fired(ctx, NICO_RELIEVED), NEXT_OR);
+
+/**
+ * 8. The evidence (v0.19, D250): until the takeaway, an `up` that would recreate the API does not
+ * run (the old container takes its log with it). After an edit, the common line; with nothing
+ * edited (`--force-recreate`), its own.
+ */
+const evidenceOf = (id: string, edited: boolean, text: string): LumenGuard => {
+  const base = evidenceGuard({ id, service: 'api' });
+  return {
+    ...base,
+    matches: (line, ctx) =>
+      !fired(ctx, TAKEAWAY) &&
+      lastSave(ctx, { path: PROJECT_FILES, from: 0 }) >= 0 === edited &&
+      base.matches(line, ctx),
+    say: [{ to: TEAM, ...lucia(text) }],
+  };
+};
+const evidence: LumenGuard[] = [
+  evidenceOf('api-evidence-edited', true, EVIDENCE_LINE),
+  evidenceOf(
+    'api-evidence',
+    false,
+    '¡Pará! Si la recreás ahora, se va la evidencia. Primero, qué pasó.',
+  ),
+];
 
 const m81: LumenMission = {
   id: M81,
   title: '¿Qué llenó el disco?',
-  type: 'answer',
+  type: 'tour',
   trigger: [
     nico('Quise buildear la v2.2 y me tira «no space left on device» 😵 ¿Se llenó el server?'),
     nico(NICO_BUILD.map((l) => `> ${l}`).join('\n')),
@@ -1121,179 +1167,34 @@ const m81: LumenMission = {
       '¡Buenas! Llegaste justo: parece que se llenó el disco de prod-01. Antes de borrar nada, medí: cuánto lugar queda y cuánto ocupa Docker.',
     ),
   ],
+  // The first that applies, from the bottom up.
   goal: (ctx) => {
-    const stage = m81Stage(ctx);
-    if (stage === 'D') return 'Mirá qué archivo pesa tanto adentro de esa carpeta.';
-    if (stage === 'C') return 'Averiguá de qué contenedor es.';
-    if (stage === 'A') return 'Fijate cuánto disco le queda a prod-01 y cuánto ocupa Docker.';
-    return 'Medí qué pesa adentro de `/var/lib/docker`, archivo por archivo.';
+    if (fired(ctx, LOOK_INSIDE)) return 'Mirá qué archivo pesa tanto adentro de esa carpeta.';
+    if (fired(ctx, WHICH_CONTAINER)) return 'Averiguá de qué contenedor es.';
+    return fired(ctx, STEP_LINE) || pastStepLine(ctx)
+      ? 'Medí qué pesa adentro de `/var/lib/docker`, archivo por archivo.'
+      : 'Fijate cuánto disco le queda a prod-01 y cuánto ocupa Docker.';
   },
-  questions: [
-    {
-      // The system df step line, a question since D237: on the user's own `docker system df`,
-      // before any folder or log; it closes unanswered if the folder or the log comes meanwhile.
-      id: Q_DF,
-      ask: [lucia(Q_DF_ASK)],
-      askWhen: (ctx) => factsOf(ctx).systemDf,
-      skip: pastStepLine,
-      options: [
-        {
-          id: 'few-gb',
-          text: 'No: suma unos pocos GB',
-          correct: true,
-          reply: [
-            lucia(
-              'Eso. Es que `docker system df` cuenta imágenes, contenedores, volúmenes y caché, pero no los logs de los contenedores ni las carpetas del server que se montan.',
-            ),
-          ],
-        },
-        {
-          id: 'images-cache',
-          text: 'Sí: entre imágenes y caché, casi lo llenan',
-          reply: [lucia('Sumá la columna SIZE: ¿cuánto da, contra 20 GB?')],
-        },
-        {
-          id: 'db-volume',
-          text: 'Sí: el volumen de la base',
-          reply: [lucia('Mirá la fila `Local Volumes`: ¿cuánto pesa?')],
-        },
-      ],
-    },
-    {
-      // Question 1, a follow-up sent on its evidence (D224).
-      id: Q1,
-      ask: [lucia(Q1_ASK)],
-      askWhen: (ctx) => factsOf(ctx).folderSeen || factsOf(ctx).logSeen,
-      gate: (ctx) => factsOf(ctx).folderSeen || factsOf(ctx).logSeen,
-      // With the log and the ID already seen, question 3 goes instead.
-      skip: (ctx) => q3Due(ctx) && !q1Asked(ctx),
-      options: (ctx) => [
-        {
-          id: 'heavy',
-          // Computed from the facts each time the options are shown.
-          text: foundText(ctx),
-          correct: true,
-          // By what is still missing: the ID (question 2 says it), the log, or nothing (question 3).
-          reply: (now) => (idNoLog(now) ? [lucia(`Sí, la API. Pero ${LOOK_INSIDE}`)] : []),
-        },
-        {
-          id: 'db-folder',
-          text: 'La carpeta de `lumen-db`: pesa mucho más que las demás',
-          when: idNoLog,
-          reply: [lucia(NOT_THAT_FOLDER(DB))],
-        },
-        {
-          id: 'worker-folder',
-          text: 'La carpeta de `lumen-worker`: pesa mucho más que las demás',
-          when: idNoLog,
-          reply: [lucia(NOT_THAT_FOLDER(WORKER))],
-        },
-        {
-          id: 'volumes',
-          text: 'La carpeta `volumes`: la base creció',
-          reply: (now) => [
-            lucia(
-              `\`volumes\` pesa ${saidDocker(sysDf(now).volumes)}, como siempre. Fijate cuál es la que pesa mucho más que las demás.`,
-            ),
-          ],
-        },
-        {
-          id: 'nothing',
-          text: 'Nada raro: todo pesa poco',
-          reply: [lucia('Mirá de nuevo los tamaños: hay una que pesa mucho más que las demás.')],
-        },
-      ],
-    },
-    {
-      // Question 2, a task-question: asked inside question 1's reply, enabled on _ID tied_.
-      id: Q2,
-      ask: [lucia(Q2_ASK)],
-      asking: (ctx) => [
-        lucia(
-          factsOf(ctx).logSeen
-            ? 'Sí: es un log, y su nombre lleva el ID del contenedor. Con los primeros caracteres lo encontrás en `docker ps`. ¿De cuál es?'
-            : 'Sí. La carpeta se llama como el ID del contenedor: con los primeros caracteres lo encontrás en `docker ps`. ¿De cuál es?',
-        ),
-      ],
-      gate: (ctx) => factsOf(ctx).idTied,
-      skip: (ctx) => factsOf(ctx).idTied && !q2Asked(ctx),
-      disabledText: 'Vas a poder responder cuando hayas visto qué contenedor tiene ese ID.',
-      options: [
-        {
-          id: 'lumen-api',
-          text: '`lumen-api`',
-          correct: true,
-          reply: (ctx) => (factsOf(ctx).logSeen ? [] : [lucia(`La API, sí. Pero ${LOOK_INSIDE}`)]),
-        },
-        ...[DB, WORKER, 'lumen-recos'].map((name) => ({
-          id: name,
-          text: `\`${name}\``,
-          reply: [lucia(OTHER_CONTAINER(name))],
-        })),
-      ],
-    },
-    {
-      // Question 3, the conclusion: sent with the log and the ID, after a reply or on its own.
-      id: Q3,
-      ask: [lucia('¿Qué llenó el disco, entonces?')],
-      asking: (ctx) => {
-        const after = lastAnswer(ctx);
-        if (after === Q1) return [lucia('Eso. ¿Qué llenó el disco, entonces?')];
-        if (after === Q2) return [lucia('La API, sí. ¿Qué llenó el disco, entonces?')];
-        return [lucia('Encontraste algo, ¿no? ¿Qué llenó el disco?')];
-      },
-      askWhen: q3Due,
-      gate: q3Due,
-      options: (ctx) => [
-        {
-          id: 'images',
-          text: 'Las imágenes viejas',
-          reply: [
-            lucia(
-              `Son ${saidDocker(sysDf(ctx).images)}, y algo vamos a limpiar. Pero lo que viste en \`/var/lib/docker\` es otra cosa.`,
-            ),
-          ],
-        },
-        {
-          id: 'cache',
-          text: 'La caché de build',
-          reply: [lucia(`${saidDocker(sysDf(ctx).cache)}. No alcanza para llenar 20.`)],
-        },
-        {
-          id: 'api-log',
-          text: 'El log de `lumen-api`: Docker lo guarda entero, sin límite',
-          correct: true,
-          reply: (now) => [
-            lucia(
-              `${saidGnu(logSeenBytes(now))} de log 😱 Y fui yo: el martes le puse \`LOG_LEVEL: debug\` a la API para ver lo de recos, y me olvidé de sacarlo.${factsOf(now).systemDf ? '' : ' Probá `docker system df`: ni lo cuenta.'}`,
-            ),
-          ],
-        },
-        {
-          id: 'database',
-          text: 'La base de datos',
-          reply: [
-            lucia(
-              `El volumen pesa ${saidDocker(sysDf(ctx).volumes)}, como siempre. Lo que viste es un log.`,
-            ),
-          ],
-        },
-      ],
-    },
-  ],
   hints: [m81Hint(0), m81Hint(1), m81Hint(2)],
   hintStage: m81Stage,
   complete: afterM81.done,
   reactions: [
-    stepLine4,
-    fullDiskOnly,
+    // Those that answer a line already said go before the lines.
+    listingWithoutIds,
     foldersOnlyAgain,
     nameNoSize,
+    stepLine,
+    whichContainer,
+    lookInside,
+    fullDiskOnly,
+    oneLevelShort,
     removedEarly,
     truncatedEarly,
+    takeaway,
     nicoRelieved,
     ...afterM81.reactions,
   ],
+  guards: evidence,
   closing: [],
   manual: ['disk-usage'],
   mapReveal: ['act8-disk'],
@@ -1329,13 +1230,11 @@ const restartedApi: LumenReaction = {
   ],
 };
 
-/** The last Compose `up` that ran on prod-01 in this mission (its index), or -1. */
+/** The last Compose `up` that ran on prod-01 in the act (its index), or -1. */
 function lastComposeUp(ctx: LumenCtx): number {
-  const start = missionStart(ctx);
   return (
     prodEvents(ctx.events).findLast(
-      ({ e, i }) =>
-        i >= start && e.type === 'command.executed' && composeCall(e.argv)?.sub === 'up',
+      ({ e }) => e.type === 'command.executed' && composeCall(e.argv)?.sub === 'up',
     )?.i ?? -1
   );
 }
@@ -1351,9 +1250,19 @@ const joined = (names: string[]): string => {
   return `${ticked.slice(0, -1).join(', ')} y ${ticked.at(-1) ?? ''}`;
 };
 
-/** A Compose `up` ended and left some of the four without rotation (D221). */
-const partialUp = (ctx: LumenCtx): boolean =>
-  lastComposeUp(ctx) >= 0 && withoutRotation(prodWorld(ctx)).length > 0;
+/**
+ * A Compose `up` of the saved file ended and left some of the four without rotation (D221). Only
+ * once the file has a `logging` block: whoever applies the debug removal first is not nagged.
+ */
+const partialUp = (ctx: LumenCtx): boolean => {
+  const up = lastComposeUp(ctx);
+  return (
+    up >= 0 &&
+    up > lastSave(ctx, { from: 0 }) &&
+    withoutRotation(prodWorld(ctx)).length > 0 &&
+    anyLogging(ctx)
+  );
+};
 
 const PARTIAL_SEEN = 'applied-to-some-seen';
 const PARTIAL_WAITED = 'applied-to-some-waited';
@@ -1384,6 +1293,7 @@ const appliedToSome: LumenReaction[] = [
   {
     id: PARTIAL_WAITED,
     holds: (ctx) => !fired(ctx, PARTIAL_SEEN) && partialUp(ctx),
+    since: lastComposeUp,
     for: 20_000,
     say: partialLine,
   },
@@ -1391,16 +1301,18 @@ const appliedToSome: LumenReaction[] = [
 
 // --- M8.2: the user's edit (D247) ----------------------------------------------------------------
 
-/** A service's `logging` rotates: driver `json-file` (or none) with `max-size` and `max-file`. */
+/**
+ * A service's `logging` rotates: driver `json-file` (or none), `max-size` with a valid size and
+ * `max-file` with a whole number of files, 1 or more.
+ */
 function rotatesInFile(services: YamlMap, service: string): boolean {
   const logging = asMap(asMap(services[service]).logging);
   const driver = logging.driver;
   const options = asMap(logging.options);
-  const set = (v: unknown) => v !== undefined && v !== null && String(v) !== '';
   return (
     (driver === undefined || driver === null || driver === 'json-file') &&
-    set(options['max-size']) &&
-    set(options['max-file'])
+    (sizeOf(options['max-size']) ?? 0) > 0 &&
+    /^0*[1-9]\d*$/.test(String(options['max-file'] ?? ''))
   );
 }
 
@@ -1409,6 +1321,23 @@ const missingInFile = (ctx: LumenCtx): string[] => {
   const services = fileServices(composeNow(ctx));
   return services ? ROTATED.filter((s) => !rotatesInFile(services, s)) : ROTATED;
 };
+
+/** The file has a `logging` in one of the four, whatever its values. */
+const anyLogging = (ctx: LumenCtx): boolean => {
+  const services = fileServices(composeNow(ctx));
+  return services !== null && ROTATED.some((s) => 'logging' in asMap(services[s]));
+};
+
+/** The file can be read and no longer sets `LOG_LEVEL` to `debug` in the API. */
+const debugOut = (ctx: LumenCtx): boolean => {
+  const services = fileServices(composeNow(ctx));
+  if (!services) return false;
+  const env = asMap(services.api).environment;
+  return Array.isArray(env) ? !env.includes('LOG_LEVEL=debug') : asMap(env).LOG_LEVEL !== 'debug';
+};
+
+/** The file has everything M8.2 asks for: the four blocks, and no debug. */
+const m82File = (ctx: LumenCtx): boolean => missingInFile(ctx).length === 0 && debugOut(ctx);
 
 /** The file gives `db` or `redis` a `logging` (D247: not today). */
 function dataLogging(content: string | undefined): boolean {
@@ -1465,6 +1394,8 @@ const IN_ENVIRONMENT = new RegExp(`validating ${COMPOSE_RE}: services\\.[\\w-]+\
 const M82_LINE_2 = 'm82-line-2';
 const M82_CLOSED = 'm82-closed';
 const M82_THEN = 'm82-then-m83';
+const DEBUG_ON_APPLIED = 'm82-debug-on-applied';
+const DEBUG_ON_SAVED = 'm82-debug-on-saved';
 const DATA_BLOCK = 'm82-data-block';
 const DATA_BLOCK_TEXT =
   'A la base y a redis hoy no: aplicarlo los recrea, y eso es un corte en pleno día. Sacáselo, va en otro momento.';
@@ -1506,22 +1437,46 @@ const editingReactions: LumenReaction[] = [
       ),
     ],
   },
-  {
-    // Saved, not applied: the file validates, and 30 s after the save no `up` ran.
+  // Saved, not applied: only once the file has both changes.
+  savedNotApplied({
     id: 'm82-saved-not-applied',
+    ready: m82File,
+    applied: (ctx) => rotationEverywhere(prodWorld(ctx)) && !apiOnDebug(prodWorld(ctx)),
+    from: 0,
+    say: [lucia('El archivo ya dice lo que tiene que decir. ¿Y los contenedores?')],
+  }),
+  // Blocks in, debug still on: applied, or saved and not applied for 30 s. One of the two, once.
+  {
+    id: DEBUG_ON_APPLIED,
+    holds: (ctx) =>
+      !fired(ctx, DEBUG_ON_SAVED) &&
+      rotates(byName(prodWorld(ctx), API)) &&
+      apiOnDebug(prodWorld(ctx)),
+    say: [lucia('Ahora rota, pero sigue escribiendo todo. ¿Qué nivel de log tiene?')],
+  },
+  {
+    id: DEBUG_ON_SAVED,
     holds: (ctx) => {
-      const saved = lastSave(ctx);
+      const saved = lastSave(ctx, { from: 0 });
       return (
+        !fired(ctx, DEBUG_ON_APPLIED) &&
         saved >= 0 &&
-        fileServices(composeNow(ctx)) !== null &&
-        !rotationEverywhere(prodWorld(ctx)) &&
-        !ctx.events.some(
-          (e, i) => i > saved && e.type === 'command.executed' && composeCall(e.argv)?.sub === 'up',
-        )
+        !upSince(ctx, saved) &&
+        missingInFile(ctx).length === 0 &&
+        !debugOut(ctx)
       );
     },
+    since: (ctx) => lastSave(ctx, { from: 0 }),
     for: 30_000,
-    say: [lucia('El archivo ya dice lo que tiene que decir. ¿Y los contenedores?')],
+    say: [lucia('Los bloques están 👌 ¿Y el nivel de log de la API?')],
+  },
+  {
+    // Debug out, no blocks: 60 s after the `up` that took it out.
+    id: 'm82-debug-out-no-blocks',
+    holds: (ctx) =>
+      apiRecreated(ctx) >= 0 && !apiOnDebug(prodWorld(ctx)) && debugOut(ctx) && !anyLogging(ctx),
+    for: 60_000,
+    say: [lucia('Ya no crece como antes 👌 Falta que rote: el bloque `logging`, en los cuatro.')],
   },
   {
     // A block on `db` or `redis`, at the save.
@@ -1560,7 +1515,7 @@ const dataLoggingGuards: LumenGuard[] = [
 ];
 
 const m82State = (ctx: LumenCtx): boolean =>
-  missingInFile(ctx).length === 0 &&
+  m82File(ctx) &&
   rotationEverywhere(prodWorld(ctx)) &&
   !apiOnDebug(prodWorld(ctx)) &&
   sawSpaceBack(ctx);
@@ -1582,32 +1537,32 @@ const m82: LumenMission = {
   id: M82,
   title: 'Que no vuelva a pasar',
   type: 'intervene',
-  // Lucía's edit (D247): only `LOG_LEVEL: debug` out; the `logging` blocks are the user's.
-  effects: ['compose.no-debug'],
-  trigger: [
+  // Both changes are the user's (D247, D252); an early one counts.
+  trigger: (ctx) => [
     lucia(
-      'Lo primero es que deje de crecer: ya saqué el debug del `compose.yaml`. Y ojo, que Docker no rota los logs: los deja crecer sin límite.',
+      debugOut(ctx)
+        ? 'Veo que ya sacaste el `LOG_LEVEL: debug` 👌 Y ojo, que Docker no rota los logs: crecen sin límite.'
+        : 'Lo primero es que deje de crecer: sacale el `LOG_LEVEL: debug` a la API. Y ojo, que Docker no rota los logs: crecen sin límite.',
     ),
   ],
-  goal: 'Agregá la rotación de logs en el `compose.yaml`, aplicala y fijate cuánto lugar volvió.',
+  goal: 'Sacale el debug a la API, agregá la rotación de logs en el `compose.yaml`, aplicá todo y fijate cuánto lugar volvió.',
   questions: [
     {
       id: 'm82-daemon',
       ask: [
         lucia(
-          'Si mañana ponemos la rotación para todos en la configuración de Docker (`/etc/docker/daemon.json`), ¿qué pasa con los contenedores que ya están corriendo?',
+          'Si mañana ponemos la rotación en `/etc/docker/daemon.json`, ¿qué pasa con los contenedores que ya corren?',
         ),
       ],
       // Sent once answerable (D217, D231): the change written, applied and the space seen.
-      gate: (ctx) =>
-        missingInFile(ctx).length === 0 && rotationEverywhere(prodWorld(ctx)) && sawSpaceBack(ctx),
+      gate: m82State,
       askWhenOpen: true,
       disabledText:
         'Vas a poder responder cuando el cambio esté aplicado y hayas visto cuánto lugar volvió.',
       options: [
         {
           id: 'daemon-restart',
-          text: 'Rotan desde que se reinicia Docker',
+          text: 'Rotan al reiniciar Docker',
           reply: [
             lucia(
               'Docker lee `daemon.json` al arrancar, sí, pero eso solo cambia el valor por defecto de los contenedores nuevos. Los que ya existen tienen la suya guardada.',
@@ -1616,7 +1571,7 @@ const m82: LumenMission = {
         },
         {
           id: 'until-recreated',
-          text: 'Siguen sin rotar hasta que se recreen',
+          text: 'Siguen igual hasta recrearse',
           correct: true,
           reply: (ctx) => [
             lucia(
@@ -1626,14 +1581,14 @@ const m82: LumenMission = {
         },
         {
           id: 'restart',
-          text: 'Rotan después de un `docker restart`',
+          text: 'Rotan con un `docker restart`',
           reply: [
             lucia('`restart` reinicia el mismo contenedor, con su configuración de siempre.'),
           ],
         },
         {
           id: 'old-logs',
-          text: 'Se les borran los logs viejos',
+          text: 'Pierden los logs viejos',
           reply: [
             lucia(
               'Nadie toca los logs viejos: los de los contenedores que ya existen siguen creciendo igual.',
@@ -1646,16 +1601,17 @@ const m82: LumenMission = {
   // The closing is a reaction; M8.3 opens 4 s after it, without waiting for a command (D226).
   complete: (ctx) => fired(ctx, M82_THEN),
   hints: [
-    'El bloque `logging` va adentro de cada servicio, al mismo nivel que su `image`. El driver de siempre, `json-file`, tiene una opción para el tamaño y otra para la cantidad de archivos. Y un cambio del archivo, ¿con qué se aplica?',
-    `\`nano /srv/lumen/compose.yaml\`. Abajo de \`api:\`, \`worker:\`, \`web:\` y \`recos:\`, con la misma sangría que \`image:\`, agregá \`logging:\`, y adentro \`driver: json-file\` y \`options:\` con \`max-size: '10m'\` y \`max-file: '3'\`, cada nivel dos espacios más adentro. Guardá. Después, desde \`/srv/lumen\`, \`docker compose up -d\` y \`df -h\`.\n\n${LOGGING_HINT_BLOCK}`,
+    'El nivel de log de la API está en su `environment:`. El bloque `logging` va adentro de cada servicio, al mismo nivel que su `image`. El driver de siempre, `json-file`, tiene una opción para el tamaño y otra para la cantidad de archivos. Y un cambio del archivo, ¿con qué se aplica?',
+    `\`nano /srv/lumen/compose.yaml\`. En \`api:\`, borrá la línea \`LOG_LEVEL: debug\`. Abajo de \`api:\`, \`worker:\`, \`web:\` y \`recos:\`, con la misma sangría que \`image:\`, agregá \`logging:\`, y adentro \`driver: json-file\` y \`options:\` con \`max-size: '10m'\` y \`max-file: '3'\`, cada nivel dos espacios más adentro. Ctrl+O guarda y Ctrl+X sale. Después, desde \`/srv/lumen\`, \`docker compose up -d\` y \`df -h\`.\n\n${LOGGING_HINT_BLOCK}`,
     (ctx) =>
-      `Con el bloque en los cuatro, \`docker compose up -d\` recrea la API, el worker, la web y recos: al borrar el contenedor viejo de la API se va su log de ${saidGnu(oldApiLog(ctx))}, y los nuevos rotan a los 10 MB. La configuración de logs, como las variables, se fija al crear el contenedor: con \`daemon.json\` pasa lo mismo, los que ya existen no cambian hasta recrearlos. Respuesta: «Siguen sin rotar hasta que se recreen».`,
+      `Sin el debug y con el bloque en los cuatro, \`docker compose up -d\` recrea la API, el worker, la web y recos: al borrar el contenedor viejo de la API se va su log de ${saidGnu(oldApiLog(ctx))}, y los nuevos rotan a los 10 MB. La configuración de logs, como las variables, se fija al crear el contenedor: con \`daemon.json\` pasa lo mismo, los que ya existen no cambian hasta recrearlos. Respuesta: «Siguen igual hasta recrearse».`,
   ],
   reactions: [
     {
-      // 8 s after line 1, which has 26 words (D231). D247: what the block must do, not the block.
+      // 8 s after line 1 (D231), unless the four blocks are already there. D247: what the block
+      // must do, not the block.
       id: M82_LINE_2,
-      holds: () => true,
+      holds: (ctx) => missingInFile(ctx).length > 0,
       for: READING,
       say: [
         lucia(
@@ -1765,7 +1721,7 @@ const M83_CLOSED = 'm83-closed';
 const nicoSaid = (ctx: LumenCtx) => fired(ctx, NICO_NEXT) || fired(ctx, NICO_WAITED);
 
 const LINE4_TEXT = 'Probalo, pero fijate qué te pregunta antes de decirle que sí 😉';
-const M83_ASK = 'Viste lo que pregunta: ¿por qué el `prune -a` se hubiera llevado `d2f6b18`?';
+const M83_ASK = '¿Por qué el `prune -a` se hubiera llevado `d2f6b18`?';
 
 /** A prune's prompt was printed on prod-01 in the act (`-a` only, or any image/system prune). */
 function prunePrompted(ctx: LumenCtx, allOnly: boolean): boolean {
@@ -1890,7 +1846,7 @@ const M83_HINTS: readonly (readonly [string, string, string])[] = [
   [
     'Nico propuso un comando. Probalo y leé qué te pregunta antes de contestar.',
     '`docker system prune -a`. A la pregunta, contestá `N` (o Enter): no borra nada, y ya leíste qué iba a borrar.',
-    'El `prune -a` avisa que borra «all images without at least one container associated to them»: toda imagen que no usa ningún contenedor, y `d2f6b18` no la usa nadie. Respuesta: «Porque ningún contenedor la usa».',
+    'El `prune -a` avisa que borra «all images without at least one container associated to them»: toda imagen que no usa ningún contenedor, y `d2f6b18` no la usa nadie. Respuesta: «Ningún contenedor la usa».',
   ],
   [
     'Separá antes de borrar: lo que no tiene nombre, lo que corre (fijate en `docker ps`: `latest` no es lo que corre), lo que guarda la regla, y lo demás. ¿Cuáles son las dos versiones anteriores de la API que anduvieron?',
@@ -1926,12 +1882,7 @@ const m83: LumenMission = {
       ask: [lucia(M83_ASK)],
       asking: (ctx) => {
         if (line4Variant(ctx)) {
-          // script gap: the variant is «Vos ya lo probaste hace un rato:» followed by the ask.
-          return [
-            lucia(
-              'Vos ya lo probaste hace un rato: viste lo que pregunta. ¿Por qué el `prune -a` se hubiera llevado `d2f6b18`?',
-            ),
-          ];
+          return [lucia(`Vos ya lo probaste hace un rato: ${M83_ASK}`)];
         }
         const evidence = fired(ctx, CANCELLED) || said(ctx, PRUNE_ALL_SHORT) || fired(ctx, HELP);
         return [
@@ -1950,7 +1901,7 @@ const m83: LumenMission = {
       options: [
         {
           id: 'older',
-          text: 'Porque es más vieja que la que corre',
+          text: 'Es más vieja que la actual',
           reply: [
             lucia(
               '`prune -a` no mira fechas (salvo que le pongas `--filter until=…`): mira si algún contenedor la usa.',
@@ -1959,7 +1910,7 @@ const m83: LumenMission = {
         },
         {
           id: 'tagged',
-          text: 'No se la llevaba: tiene un tag',
+          text: 'No se la llevaba, tiene tag',
           reply: [
             lucia(
               'Esa es la diferencia con `image prune` solo: sin `-a` borra las que no tienen nombre. Con `-a`, todas las que no usa nadie, con tag o sin tag.',
@@ -1968,7 +1919,7 @@ const m83: LumenMission = {
         },
         {
           id: 'unused',
-          text: 'Porque ningún contenedor la usa',
+          text: 'Ningún contenedor la usa',
           correct: true,
           reply: [
             lucia(
@@ -1978,7 +1929,7 @@ const m83: LumenMission = {
         },
         {
           id: 'not-latest',
-          text: 'Porque no es `latest`',
+          text: 'No tiene el tag `latest`',
           reply: [
             lucia('A `prune` no le importan los tags. Le importa si algún contenedor la usa.'),
           ],
@@ -2134,13 +2085,6 @@ export function rollbackTargets(world: DockerWorld): string[] {
     .filter((t) => t !== V22 && t !== 'c5a09f3');
 }
 
-/** "`7b3e5a0`, `d2f6b18` y `4f2a91c`". */
-const listed = (tags: string[]): string => {
-  const ticked = tags.map((t) => `\`${t}\``);
-  if (ticked.length <= 1) return ticked.join('');
-  return `${ticked.slice(0, -1).join(', ')} y ${ticked.at(-1) ?? ''}`;
-};
-
 /** A build of the API's folder that ran. */
 function apiBuild(e: LumenEvent) {
   if (e.type !== 'command.executed' || e.exitCode !== 0) return null;
@@ -2227,6 +2171,20 @@ const PENDING_PREFIX = 'Eso 👌 Te falta';
 const challengeState = (ctx: LumenCtx): boolean =>
   v22Image(prodWorld(ctx)) !== undefined && orphanGone(ctx);
 
+/** 3 s after the right answer when nothing was pending; otherwise on the output that completes it. */
+const closeChallenge = closingThenWait(
+  'ch8',
+  (ctx) =>
+    challengeState(ctx) &&
+    answered('ch8-rollback')(ctx) &&
+    ((ctx.transcript ?? []).some(
+      (t) => t.kind === 'message' && t.text.startsWith(PENDING_PREFIX),
+    ) ||
+      fired(ctx, CH_CLOSE_WAIT)),
+  () => [nico('¡Gracias! Mañana la deployamos 🚀')],
+  NEXT_OR,
+);
+
 const challenge: LumenMission = {
   id: CHALLENGE8,
   title: 'La v2.2',
@@ -2242,9 +2200,7 @@ const challenge: LumenMission = {
     {
       id: 'ch8-rollback',
       ask: [
-        lucia(
-          'Si mañana la v2.2 falla, ¿a qué versiones de la API podemos volver sin construir nada?',
-        ),
+        lucia('Si mañana la v2.2 falla, ¿a qué versiones de la API volvemos sin construir nada?'),
       ],
       askWhen: chDue,
       gate: chDue,
@@ -2255,7 +2211,7 @@ const challenge: LumenMission = {
       options: (ctx) => [
         {
           id: 'kept',
-          text: `${listed(rollbackTargets(prodWorld(ctx)))}: las que guardamos`,
+          text: `A ${joined(rollbackTargets(prodWorld(ctx)))}`,
           correct: true,
           reply: (now) => {
             const pending = pendingTasks(now);
@@ -2264,16 +2220,16 @@ const challenge: LumenMission = {
         },
         {
           id: 'any',
-          text: 'A cualquiera: se reconstruyen en un minuto',
+          text: 'A cualquiera, con su commit',
           reply: [
             lucia(
-              'Las nuevas, casi. Pero la `4f2a91c` no usaba el lockfile: la imagen guardada tiene el `dbpool-lite` que andaba, y reconstruida hoy traería la 2.4.0, la que nos rompió todo el jueves. Por eso se guarda ya construida.',
+              'Reconstruyendo, casi. Pero la `4f2a91c` no usaba el lockfile: la imagen guardada tiene el `dbpool-lite` que andaba, y reconstruida hoy traería la 2.4.0, la que nos rompió todo el jueves. Por eso se guarda ya construida.',
             ),
           ],
         },
         {
           id: 'running-only',
-          text: 'Solo a `7b3e5a0`: es la única que usa un contenedor',
+          text: 'Solo a `7b3e5a0`, la que corre',
           reply: [
             lucia(
               'Esa es la que corre hoy. Las otras están justamente para eso, aunque no las use nadie.',
@@ -2282,19 +2238,14 @@ const challenge: LumenMission = {
         },
         {
           id: 'none',
-          text: 'A ninguna: el `builder prune` borró todo',
+          text: 'A ninguna, sin la caché',
           reply: [lucia('Borró la caché de build, no las imágenes.')],
         },
       ],
     },
   ],
-  // 3 s after the right answer when nothing was pending; otherwise on the output that completes it.
-  complete: (ctx) =>
-    challengeState(ctx) &&
-    ((ctx.transcript ?? []).some(
-      (t) => t.kind === 'message' && t.text.startsWith(PENDING_PREFIX),
-    ) ||
-      fired(ctx, CH_CLOSE_WAIT)),
+  // The closing is a reaction; the Wiki on the next command after it, or 10 s.
+  complete: closeChallenge.complete,
   hints: [
     'Tres cosas: la imagen de la v2.2 con su nombre de siempre, el volumen viejo de redis que ya no usa ningún contenedor, y a qué versiones de la API se puede volver.',
     'La imagen se construye en `/srv/build/lumen/api`, con el commit de `HEAD` en el tag. Los dos volúmenes de redis se ven iguales: ¿cómo le pedís a `docker volume ls` solo los que no usa nadie? Y acordate qué `prune` borra solo lo anónimo. Las versiones: `docker images`.',
@@ -2351,85 +2302,35 @@ const challenge: LumenMission = {
     builtWithoutTag,
     builtWithoutCommit,
     builtLatest,
+    ...closeChallenge.reactions,
   ],
-  closing: [nico('¡Gracias! Mañana la deployamos 🚀')],
+  closing: [],
 };
 
 // --- Act close: the Wiki update (W13–W15) ----------------------------------------------------------
 
+/** The act's last lines: the next command after the Wiki's, or 10 s. */
+const afterWiki = nextCommandOr45s('m8-wiki', () => true, NEXT_OR);
+
 const wikiClose: LumenMission = {
   id: WIKI8,
   title: 'La wiki',
-  type: 'answer',
-  // W13 is applied at Lucía's first message.
-  effects: ['wiki.w13'],
+  type: 'tour',
+  // Applied by Lucía with her first line; nothing is asked (D258).
+  effects: ['wiki.w13', 'wiki.w14', 'wiki.w15'],
   trigger: [
-    lucia('Última wiki de la semana, prometido 😄 La regla de las tres versiones la escribo yo.'),
-    lucia('Lo del disco y los logs, vos.'),
+    lucia(
+      'Última wiki de la semana, prometido 😄 Ya anoté qué versiones guardamos y qué hacer cuando se llena el disco. Mirala si querés.',
+    ),
+    lucia(
+      'La rotación de la base y de redis queda para otro día. Y las alertas de disco, para la lista de «lo que todavía no tenemos» 😅',
+    ),
   ],
-  goal: 'Ayudala a Lucía a sumar a la wiki lo que aprendiste hoy.',
-  questions: [
-    {
-      id: 'w14-disk',
-      ask: [lucia('En el runbook: el disco se llena. ¿Qué anotamos?')],
-      options: [
-        // D244: decoys a dev who half-learned the act would write.
-        {
-          id: 'system-df',
-          text: '`docker system df` y borrar lo que más pese ahí',
-          reply: [lucia('Hoy lo más pesado ni aparecía en `system df` 😉')],
-        },
-        {
-          id: 'measure',
-          text: 'Medir (`df`, `docker system df` y los logs) y limpiar con criterio',
-          correct: true,
-          effects: ['wiki.w14'],
-          reply: [lucia('Eso. Medir primero, como con todo.')],
-        },
-        {
-          id: 'truncate',
-          text: 'Vaciar los logs con `truncate` cuando el disco pase el 90 %',
-          reply: [
-            lucia('Sirve de emergencia, pero sin rotación vuelve a llenarse. ¿Y si es otra cosa?'),
-          ],
-        },
-      ],
-    },
-    {
-      id: 'w15-logging',
-      ask: [lucia('¿Y qué lleva todo servicio nuevo, para que no nos pase de nuevo?')],
-      options: [
-        // D244: half-right decoys.
-        {
-          id: 'daemon-json',
-          text: 'Nada: alcanza con ponerlo una vez en el `daemon.json`',
-          reply: [
-            lucia(
-              'Ayuda para los nuevos, pero los que ya existen no se enteran. Y en el `compose.yaml` queda a la vista.',
-            ),
-          ],
-        },
-        {
-          id: 'log-level',
-          text: '`LOG_LEVEL: info`, nunca `debug`',
-          reply: [
-            lucia(
-              'Ayuda, pero un servicio con mucho tráfico llena el disco igual, solo que más despacio.',
-            ),
-          ],
-        },
-        {
-          id: 'logging',
-          text: 'Un bloque `logging` con `max-size` y `max-file`',
-          correct: true,
-          effects: ['wiki.w15'],
-          reply: [lucia('Eso. Y la base y redis lo toman la próxima vez que se recreen.')],
-        },
-      ],
-    },
-  ],
+  goal: 'Lucía actualizó la wiki con lo de hoy.',
+  complete: afterWiki.done,
   hints: [],
-  closing: [lucia('Y alertas de disco: otra más para la lista de «lo que todavía no tenemos» 😅')],
+  reactions: afterWiki.reactions,
+  closing: [],
 };
 
 // --- The act ---------------------------------------------------------------------------------------
@@ -2459,7 +2360,7 @@ export const act8: Act<DockerWorld, LumenEvent> = {
     ),
   ],
   assumes:
-    'Este acto asume que ya sabés moverte por `prod-01`, usar `docker ps`, `docker images`, `logs`, `inspect` (con `-f`) y `docker build -t lumen-api:<commit> .` en `/srv/build/lumen/api`; que un cambio en el `compose.yaml` se aplica con `docker compose up -d` y recrea el contenedor; que la API se vuelve atrás con el tag de una imagen anterior, así que esas imágenes tienen que estar, y que la `c5a09f3` nunca anduvo; que desde el lockfile (`npm ci`) una build de cero da lo mismo; que hay volúmenes con nombre y anónimos, y un `volume prune` que borra solo los anónimos; y que el lunes, con el `down` de Nico, el volumen anónimo viejo de redis quedó huérfano, sin contenedor.',
+    'Este acto asume que ya sabés moverte por `prod-01`, usar `docker ps`, `docker images`, `logs`, `inspect` (con `-f`) y `docker build -t lumen-api:<commit> .` en `/srv/build/lumen/api`; que el `compose.yaml` se edita con `nano` y el cambio se aplica con `docker compose up -d`, que recrea el contenedor; que la API se vuelve atrás con el tag de una imagen anterior, así que esas imágenes tienen que estar, y que la `c5a09f3` nunca anduvo; que desde el lockfile (`npm ci`) una build de cero da lo mismo; que hay volúmenes con nombre y anónimos, y un `volume prune` que borra solo los anónimos; y que el lunes, con el `down` de Nico, el volumen anónimo viejo de redis quedó huérfano, sin contenedor.',
   // Every entry up to Act 7 is available from the start of Act 8.
   manual: MANUAL.filter((e) => e.act <= 7).map((e) => e.id),
   mapStart: [
@@ -2488,6 +2389,8 @@ export const act8: Act<DockerWorld, LumenEvent> = {
     literalPassword,
     volumeInUse,
     editsFiles,
+    brokenFile,
+    emptyVariable(),
     storeDown,
     composeV1,
     exportedApiTag,
@@ -2509,11 +2412,11 @@ export const act8: Act<DockerWorld, LumenEvent> = {
   epilogue: teamMission(wikiClose),
   closing: [
     lucia(
-      'Arrancaste hace nueve días mirando `docker ps`, y hoy ordenaste el disco de prod sin tirar ni una versión 🙌',
+      'Arrancaste hace nueve días mirando `docker ps`, y hoy ordenaste el disco de prod sin tirar nada que hiciera falta 🙌',
     ),
     lucia(
       'Ya sos parte del equipo de verdad. Mañana, deploy de la v2.2: con `--wait`, sin `down`, y con backup antes 😉',
     ),
   ].map(inTeam),
-  estimatedMinutes: 23,
+  estimatedMinutes: 25,
 };
