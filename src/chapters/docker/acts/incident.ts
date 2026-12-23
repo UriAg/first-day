@@ -255,16 +255,6 @@ export function envLookAt(ctx: LumenCtx, index: number, name: string): EnvLook |
 export const isEnvLook = (ctx: LumenCtx, name: string): boolean =>
   envLookAt(ctx, ctx.events.length - 1, name) !== null;
 
-/** The environment looks at `name` in this mission. */
-export function envLooksInMission(ctx: LumenCtx, name: string): EnvLook[] {
-  const out: EnvLook[] = [];
-  for (let i = missionStart(ctx); i < ctx.events.length; i++) {
-    const found = envLookAt(ctx, i, name);
-    if (found) out.push(found);
-  }
-  return out;
-}
-
 /** A `docker exec` (any command) or a `docker inspect` showing the environment, on `name`. */
 export function lookedInside(e: LumenEvent, ctx: LumenCtx, name: string): boolean {
   const l = look(e, ctx.world);

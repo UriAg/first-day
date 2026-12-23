@@ -10,12 +10,10 @@ import {
   type ChatMessage,
   type Guard,
   type Mission,
-  type Option,
   type Reaction,
 } from '../../../engine';
-import type { DockerWorld } from '../../../simulators/docker';
-import { simulatorMessage } from '../../../simulators/shell';
-import { caro, lucia, type LumenEvent } from '../events';
+import { asMap, type DockerWorld } from '../../../simulators/docker';
+import { caro, inTickets, lucia, type LumenEvent } from '../events';
 import { MANUAL } from '../manual';
 import { NEW_PAYMENT_KEY, NEW_SMTP_PASSWORD } from '../world/effects';
 import { act2World } from '../world/act2';
@@ -31,7 +29,6 @@ import {
   commandBefore,
   composeLogsOf,
   envLookAt,
-  envLooksInMission,
   envOf,
   firstRestartInPlace,
   forceRecreatesAll,
@@ -52,19 +49,22 @@ import {
   type LumenCtx,
 } from './incident';
 import {
-  composeCall,
-  dockerCall,
-  dockerCalls,
-  hasShort,
-  namesTheFile,
-  pipelines,
-  rawWords,
-} from './lines';
-import { PROJECT, PROJECT_DIR, isLook, look, names, resolveContainer } from './look';
-import { dockerOnNotebook } from './shared';
+  STOPPED,
+  brokenFile,
+  emptyVariable,
+  envValue,
+  evidenceGuard,
+  isSave,
+  opensInEditor,
+  PROJECT_FILES,
+  resolvedServices,
+} from './edits';
+import { composeCall, dockerCall, dockerCalls, hasShort, namesTheFile, pipelines } from './lines';
+import { PROJECT, PROJECT_DIR, isLook, listingShows, look, names, resolveContainer } from './look';
+import { printed } from './resources';
+import { closingThenWait, dockerOnNotebook, nextCommandOr45s } from './shared';
 
 type LumenMission = Mission<DockerWorld, LumenEvent>;
-type LumenOption = Option<DockerWorld, LumenEvent>;
 type LumenReaction = Reaction<DockerWorld, LumenEvent>;
 type LumenGuard = Guard<DockerWorld, LumenEvent>;
 
@@ -74,9 +74,6 @@ const CHALLENGE = 'M2.challenge';
 const current = (ctx: LumenCtx) => ctx.events.length - 1;
 
 // --- Guards (script: "Act 2 conventions", "Guards") --------------------------------------------
-
-/** What the Terminal prints instead of running the line (outside the story). */
-export const STOPPED = simulatorMessage('Lucía te frenó antes de que corriera: no se ejecutó.');
 
 const DOWN = lucia(
   '¡Pará! `down` frena y borra todos los contenedores del proyecto, base incluida, y la tienda queda caída hasta que todo vuelva a subir. Regla de oro número 3 de la wiki 😉',
@@ -159,6 +156,26 @@ export const outsideIncidentGuard = (
 
 const outsideIncident = outsideIncidentGuard();
 
+const UNKNOWN_CAUSE = ['M2.1', 'M2.2'];
+
+/** 4. The evidence (D250): nothing takes `lumen-api` away before the cause is known. */
+const apiEvidence = evidenceGuard({
+  id: 'api-evidence',
+  service: 'api',
+  missions: UNKNOWN_CAUSE,
+  also: (line, ctx) =>
+    dockerCalls(line).some((words) => {
+      const compose = composeCall(words);
+      if (compose) return compose.sub === 'rm' && compose.services.includes('api');
+      const call = dockerCall(words);
+      return (
+        call?.sub === 'rm' &&
+        call.group === '' &&
+        call.operands.some((ref) => resolveContainer(ctx.world, ref)?.name === API)
+      );
+    }),
+});
+
 /** In M2.3 only, `down` gets one more line (a mission guard, checked before the act's). */
 const composeDownInM23: LumenGuard = {
   ...composeDown,
@@ -167,29 +184,6 @@ const composeDownInM23: LumenGuard = {
 };
 
 // --- Act-wide reactions (script: "Act-wide reactions") -----------------------------------------
-
-export const EDITORS = ['nano', 'vim', 'vi', 'sed', 'tee'];
-const isEnvPath = (word: string) => word === '.env' || word.endsWith('/.env');
-
-/** Any line that runs an editor with `.env` among its arguments, or redirects to it. */
-const editsEnv: LumenReaction = {
-  id: 'edits-env',
-  once: 'mission',
-  when: (e) =>
-    e.type === 'shell.line' &&
-    e.place !== 'container' &&
-    (rawWords(e.line).some((w) => EDITORS.includes(w[0] ?? '') && w.slice(1).some(isEnvPath)) ||
-      />>?\s*\S*\.env(\s|$)/.test(e.line)),
-  say: (ctx) => [
-    ctx.mission === 'M2.1' || ctx.mission === 'M2.2'
-      ? lucia(
-          'Pará, que todavía no sabemos qué pasa 🙂 Primero entendamos; los cambios los hago yo.',
-        )
-      : lucia(
-          'El `.env` ya lo edité yo 🙂 No hace falta tocarlo: lo que falta es que el contenedor lo tome.',
-        ),
-  ],
-};
 
 /** `lumen-web` or `lumen-api` not running for 30 seconds in a row. */
 export const storeDown: LumenReaction = {
@@ -270,20 +264,73 @@ export const containerAsService: LumenReaction = {
   say: [lucia('Compose habla en servicios, no en contenedores: el de la API es `api`.')],
 };
 
-/** M2.1 and M2.2 only: `lumen-api` restarted in place or recreated before M2.3. Once per act. */
+/** M2.1 and M2.2 only: `lumen-api` restarted in place (guard 4 stops a recreation). Once per act. */
 const tooEarly: LumenReaction = {
   id: 'too-early',
-  when: (e, ctx) => {
-    const touched =
-      ((e.type === 'container.restarted' || e.type === 'container.started') && e.name === API) ||
-      (e.type === 'container.recreated' && e.name === API);
-    // `up -d --force-recreate` with no names only gets "Recreated everything".
-    return touched && !forceRecreatesAll(commandBefore(ctx, current(ctx)));
-  },
+  when: (e) =>
+    (e.type === 'container.restarted' || e.type === 'container.started') && e.name === API,
   say: [
     lucia('Pará, que todavía no sabemos qué pasa 🙂 Reiniciar a ciegas puede tapar la evidencia.'),
   ],
 };
+
+/** The two secrets Lucía writes, and the service that takes each one. */
+const PAYMENT = {
+  key: 'PAYMENT_API_KEY',
+  service: 'api',
+  value: NEW_PAYMENT_KEY,
+  effects: ['env.payment-key', 'compose.payment-key'],
+};
+const SMTP = {
+  key: 'SMTP_PASSWORD',
+  service: 'worker',
+  value: NEW_SMTP_PASSWORD,
+  effects: ['env.smtp-password', 'compose.smtp-password'],
+};
+
+/** What `.env` says, and what the service would get (the user may write it in `compose.yaml`). */
+function secretInFiles(ctx: LumenCtx, { key, service }: typeof PAYMENT): (string | undefined)[] {
+  const model = resolvedServices(ctx).find((s) => s.name === service);
+  const inService = model && asMap(model.config.environment)[key];
+  return [
+    envValue(ctx, key),
+    ...(model ? [inService == null ? undefined : String(inService)] : []),
+  ];
+}
+
+/** A save changed a secret Lucía had written: she sets the line back at once. */
+const putBack = (
+  id: string,
+  secrets: (typeof PAYMENT)[],
+  during: (mission: string) => boolean,
+): LumenReaction => ({
+  id,
+  once: false,
+  when: (e, ctx) =>
+    during(ctx.mission ?? '') &&
+    isSave(e, PROJECT_FILES, 'prod') &&
+    secrets.some((secret) => secretInFiles(ctx, secret).some((v) => v !== secret.value)),
+  effects: secrets.flatMap((secret) => secret.effects),
+  say: [lucia('Ese valor lo da el proveedor, no se inventa: lo volví a dejar como estaba 🙂')],
+});
+
+const madeUpSecret: LumenReaction[] = [
+  {
+    id: 'made-up-key',
+    when: (e, ctx) =>
+      UNKNOWN_CAUSE.includes(ctx.mission ?? '') &&
+      isSave(e, PROJECT_FILES, 'prod') &&
+      secretInFiles(ctx, PAYMENT).some((v) => v !== undefined && v !== ''),
+    say: [
+      lucia(
+        'Esa key no se inventa: la da el proveedor. Cuando sepamos qué pasa, pongo yo la buena.',
+      ),
+    ],
+  },
+  // Every time, so the mission can always be completed.
+  putBack('key-put-back', [PAYMENT], (mission) => ![...UNKNOWN_CAUSE, CHALLENGE].includes(mission)),
+  putBack('secrets-put-back', [PAYMENT, SMTP], (mission) => mission === CHALLENGE),
+];
 
 // --- M2.1 ---------------------------------------------------------------------------------------
 
@@ -296,6 +343,7 @@ const readApiError: LumenReaction = {
 };
 const readKey = (mission: string) => `${mission}:read-api-error`;
 
+const readTheError = (ctx: LumenCtx) => ctx.fired.includes(readKey('M2.1'));
 const reproduced = happened<DockerWorld, LumenEvent>((e) => isCheckout(e, 500), 'mission');
 
 const m21: LumenMission = {
@@ -313,63 +361,28 @@ const m21: LumenMission = {
     ),
   ],
   goal: 'Reproducí el error del ticket en la tienda y buscá en los logs de la API qué pasa.',
-  questions: [
-    {
-      id: 'm21-found',
-      ask: [lucia('¿Qué encontraste?')],
-      gate: (ctx) => reproduced(ctx) && ctx.fired.includes(readKey('M2.1')),
-      askWhenOpen: true,
-      disabledText:
-        'Vas a poder responder cuando lo hayas reproducido en la tienda y lo hayas visto en los logs.',
-      options: [
-        {
-          id: 'missing-key',
-          text: 'A la API le falta la key de pagos: `PAYMENT_API_KEY is not set`',
-          correct: true,
-          reply: [
-            lucia(
-              'Eso. Y mirá este detalle: `lumen-api` está `(healthy)` desde anoche. Raro, ¿no?',
-            ),
-          ],
-        },
-        {
-          id: 'nginx-502',
-          text: 'nginx no le llega a la API: es un 502',
-          reply: [
-            lucia(
-              'nginx le llega bien: en su log el checkout sale con 500, no con 502. El 500 lo devuelve la API. ¿Qué dice ella?',
-            ),
-          ],
-        },
-        {
-          id: 'db-down',
-          text: 'La base de datos no responde',
-          reply: [
-            lucia(
-              'Si fuera la base, tampoco cargaría el catálogo, y carga. Mirá la línea `ERROR` de la API: ¿qué nombra?',
-            ),
-          ],
-        },
-        {
-          id: 'not-found-404',
-          text: 'La ruta del checkout no existe: es un 404',
-          reply: [
-            lucia(
-              'Un 404 sería «no encontré esa ruta». Acá la API la encontró y falló adentro: fijate el status en la línea del `POST /checkout`.',
-            ),
-          ],
-        },
-      ],
-    },
-  ],
+  // Reproduced and read, in any order.
+  complete: (ctx) => reproduced(ctx) && readTheError(ctx),
   hints: [
     'Un error que ve el cliente casi siempre deja rastro en los logs del servicio que lo atendió. Primero hacé que te pase a vos; después buscá el rastro.',
     'Abrí https://lumen.example, entrá a un producto y tocá «Comprar». Después, en prod-01: `docker logs lumen-api --since 10m` (lo de los últimos 10 minutos).',
-    'La compra falla con «No pudimos procesar tu pago». En `docker logs lumen-api --since 10m` hay dos líneas por cada intento: `ERROR [CheckoutService] PAYMENT_API_KEY is not set`, en rojo, y `POST /checkout 500`. La API no tiene la key del proveedor de pagos. Respuesta: «A la API le falta la key de pagos».',
+    'La compra falla con «No pudimos procesar tu pago». En `docker logs lumen-api --since 10m` hay dos líneas por cada intento: `ERROR [CheckoutService] PAYMENT_API_KEY is not set`, en rojo, y `POST /checkout 500`. La API no tiene la key del proveedor de pagos.',
   ],
   reactions: [
     readApiError,
     tooEarly,
+    {
+      id: 'm21-half',
+      holds: (ctx) => reproduced(ctx) !== readTheError(ctx),
+      for: 45_000,
+      say: (ctx) => [
+        lucia(
+          reproduced(ctx)
+            ? 'Falla, sí. ¿Qué anotó la API en ese momento?'
+            : 'Ese error, ¿es el del cliente? Probá comprar vos en la tienda.',
+        ),
+      ],
+    },
     {
       id: 'm21-only-nginx',
       when: (e, ctx) =>
@@ -394,7 +407,11 @@ const m21: LumenMission = {
       ],
     },
   ],
-  closing: [],
+  closing: [
+    lucia(
+      'Ahí está: a la API le falta la key de pagos. Y `lumen-api` está `(healthy)` desde anoche. Raro, ¿no?',
+    ),
+  ],
   manual: ['searching-logs'],
 };
 
@@ -479,160 +496,154 @@ const lookedInsideApi = happened<DockerWorld, LumenEvent>(
   'mission',
 );
 
-/** `docker compose config` against project lumen, in this mission. */
+/** An environment that lists the key with nothing after it (also in `inspect`'s array). */
+const EMPTY_KEY = /PAYMENT_API_KEY=(?=[\s"\]]|$)/;
+
+/**
+ * How this mission's Terminal showed the empty variable in `lumen-api`: in a list of variables,
+ * or as the blank line of `printenv PAYMENT_API_KEY`. `echo` does not tell empty from missing.
+ */
+function sawEmpty(ctx: LumenCtx): 'list' | 'blank' | undefined {
+  for (let i = missionStart(ctx); i < ctx.events.length; i++) {
+    const e = ctx.events[i];
+    if (e?.type !== 'terminal.output' || e.line === null) continue;
+    const from = ctx.events.findLastIndex((x, at) => at < i && x.type === 'shell.line');
+    if (from < missionStart(ctx)) continue;
+    const looks = ctx.events.slice(from, i).some((_, at) => envLookAt(ctx, from + at, API));
+    if (!looks) continue;
+    const text = printed(e);
+    if (EMPTY_KEY.test(text)) return 'list';
+    if (/printenv\s+PAYMENT_API_KEY/.test(e.line) && /^\r?\n$/.test(text)) return 'blank';
+  }
+  return undefined;
+}
+
+/** `docker compose config` against project lumen: it prints the values already filled in. */
 const composeConfig = happened<DockerWorld, LumenEvent>((e, ctx) => {
   const l = look(e, ctx.world);
   return l?.kind === 'compose config' && l.project === PROJECT && l.event.exitCode === 0;
-}, 'mission');
+});
 
-const readCompose = (ctx: LumenCtx) =>
-  ctx.missionEvents.some((e) => readsFile(e, COMPOSE_FILE)) || composeConfig(ctx);
-/** `compose config` prints the values already filled in from the `.env`. */
+/** A project file read at any point of the act (opening it in the editor counts). */
+const readFileInAct = (ctx: LumenCtx, path: string, shows = '') =>
+  ctx.events.some((e, i) => {
+    if (e.type !== 'shell.line') return false;
+    if (e.place === 'server' && opensInEditor(e.line, e.cwd, path)) return true;
+    if (!readsFile(e, path)) return false;
+    const output = ctx.events.slice(i + 1).find((x) => x.type === 'terminal.output');
+    return shows === '' || (output !== undefined && printed(output).includes(shows));
+  });
+
+const readCompose = (ctx: LumenCtx) => readFileInAct(ctx, COMPOSE_FILE);
+/** The key's line of `.env` on screen, or what Compose fills in from it. */
 const readEnv = (ctx: LumenCtx) =>
-  ctx.missionEvents.some((e) => readsFile(e, ENV_FILE)) || composeConfig(ctx);
+  readFileInAct(ctx, ENV_FILE, 'PAYMENT_API_KEY') || composeConfig(ctx);
 
-const SOURCE_ASK = '¿Y de dónde sale ese valor?';
-
-/**
- * Lucía already said the value comes from the `.env` («¿Y qué hay ahí?»): «Está escrita en el
- * `compose.yaml`» was picked since the question was last asked (restarting the act asks again).
- */
-const pointedToEnv = (ctx: LumenCtx): boolean => {
-  const transcript = ctx.transcript ?? [];
-  const asked = transcript.findLastIndex((e) => e.kind === 'message' && e.text === SOURCE_ASK);
-  return transcript
-    .slice(asked + 1)
-    .some(
-      (e) => e.kind === 'answer' && e.questionId === 'm22-source' && e.optionId === 'compose-yaml',
-    );
-};
-
-const ENV_EMPTY_REPLY = lucia(
-  '¡Bien visto! El `compose.yaml` tiene un hueco, `${PAYMENT_API_KEY}`, y Compose lo llena con lo que dice el `.env`. Si ahí está vacía, al contenedor le llega vacía.',
-);
-
-/** «¿Y de dónde sale ese valor?» */
-const whereFrom: LumenOption[] = [
-  {
-    id: 'env-empty',
-    text: 'Del `.env` de `/srv/lumen`, y ahí la línea está vacía',
-    when: readEnv,
-    correct: true,
-    reply: [ENV_EMPTY_REPLY],
-  },
-  {
-    id: 'compose-yaml',
-    text: 'Está escrita en el `compose.yaml`',
-    when: readCompose,
-    reply: [
-      lucia(
-        'El `compose.yaml` dice `PAYMENT_API_KEY: ${PAYMENT_API_KEY}`: el `${…}` es un hueco que Compose llena con lo que encuentra en el `.env` de la misma carpeta. ¿Y qué hay ahí?',
-      ),
-    ],
-  },
-  {
-    id: 'image',
-    text: 'Viene adentro de la imagen',
-    when: readEnv,
-    reply: [
-      lucia(
-        'La imagen trae algunas, como `NODE_ENV` o `PATH`, pero no secretos: la misma imagen corre en todos lados. Esta se la pone Compose al contenedor. Mirá el `compose.yaml`.',
-      ),
-    ],
-  },
-  {
-    id: 'env-fine',
-    text: 'Del `.env`, y ahí la key está bien',
-    when: readEnv,
-    reply: [lucia('Mirá de nuevo el `.env`: ¿qué hay después de `PAYMENT_API_KEY=`?')],
-  },
-];
-
-/** «¿Y qué hay ahí?», after «Está escrita en el `compose.yaml`»: the same ids, other words. */
-const whatIsInEnv: LumenOption[] = [
-  {
-    id: 'env-empty',
-    text: 'La línea de la key está vacía: `PAYMENT_API_KEY=`',
-    correct: true,
-    reply: [ENV_EMPTY_REPLY],
-  },
-  {
-    id: 'env-fine',
-    text: 'La key está, con su valor',
-    reply: [lucia('Mirá de nuevo: ¿qué hay después de `PAYMENT_API_KEY=`?')],
-  },
-];
+const SOURCE_ASK = '¿Dónde hay que arreglarlo?';
 
 const m22: LumenMission = {
   id: 'M2.2',
   title: 'Confirmá la hipótesis',
   type: 'answer',
   trigger: [
-    lucia('Bueno, hipótesis: a la API le falta la key.'),
     lucia(
-      'Confirmala: fijate si la variable está en el contenedor y, si no está bien, de dónde la tendría que sacar.',
+      'El log dice que falta. Confirmalo: fijate si la variable está en el contenedor y, si no está bien, de dónde la tendría que sacar.',
     ),
   ],
   goal: 'Fijate si `lumen-api` tiene la key de pagos y de dónde la tendría que sacar.',
   questions: [
     {
-      id: 'm22-has-key',
-      ask: [lucia('¿La API tiene la key de pagos?')],
-      gate: lookedInsideApi,
-      askWhenOpen: true,
-      disabledText: 'Vas a poder responder cuando lo hayas mirado adentro del contenedor.',
+      id: 'm22-source',
+      ask: [lucia(SOURCE_ASK)],
+      // Right after the takeaway, once the empty variable was on screen.
+      askWhen: (ctx) => sawEmpty(ctx) !== undefined,
+      asking: (ctx) => [
+        lucia(
+          sawEmpty(ctx) === 'blank'
+            ? 'Una línea en blanco: está, pero vacía. Si no existiera, `printenv` no imprimiría nada. Para la app es lo mismo que no tenerla.'
+            : 'Está, pero vacía. Para la app es lo mismo que no tenerla.',
+        ),
+        lucia(SOURCE_ASK),
+      ],
+      gate: (ctx) => sawEmpty(ctx) !== undefined && readEnv(ctx),
+      disabledText:
+        'Vas a poder responder cuando hayas mirado de dónde sale la variable en el server.',
       options: [
         {
-          id: 'empty',
-          text: 'No: la variable está, pero vacía',
+          id: 'env',
+          text: 'En el `.env`',
           correct: true,
           reply: [
             lucia(
-              'Exacto: `PAYMENT_API_KEY=` y nada más. Para la app, vacía es lo mismo que no tenerla: por eso dice «is not set».',
+              '¡Bien visto! El `compose.yaml` tiene un hueco, `${PAYMENT_API_KEY}`, y Compose lo llena con lo que dice el `.env`. Si ahí está vacía, al contenedor le llega vacía.',
             ),
           ],
         },
         {
-          id: 'present',
-          text: 'Sí: `PAYMENT_API_KEY` aparece en el contenedor',
-          reply: [lucia('Aparece, sí… ¿pero qué tiene después del `=`?')],
+          id: 'compose-yaml',
+          text: 'En el `compose.yaml`',
+          reply: [
+            lucia(
+              'Ahí dice `PAYMENT_API_KEY: ${PAYMENT_API_KEY}`: el `${…}` es un hueco, y está bien así. ¿De qué archivo lo llena Compose?',
+            ),
+          ],
         },
         {
-          id: 'missing',
-          text: 'No: la variable no existe en el contenedor',
-          reply: (ctx) => {
-            const looks = envLooksInMission(ctx, API);
-            const onlySingle = looks.length > 0 && looks.every((l) => l.single);
-            return [
-              lucia(
-                onlySingle
-                  ? 'Con eso solo no se nota la diferencia, es verdad: imprime una línea en blanco. Probá `printenv` sin nombre y buscala en la lista.'
-                  : 'Casi. Si no existiera, no aparecería en la lista, y aparece: `PAYMENT_API_KEY=`, sin nada después del igual. Existe, pero vacía.',
-              ),
-            ];
-          },
+          id: 'image',
+          text: 'En la imagen',
+          reply: [
+            lucia(
+              'La imagen trae algunas, como `NODE_ENV` o `PATH`, pero no secretos: la misma imagen corre en todos lados. Esta se la pone Compose al contenedor. Mirá el `compose.yaml`.',
+            ),
+          ],
         },
       ],
-    },
-    {
-      id: 'm22-source',
-      ask: [lucia(SOURCE_ASK)],
-      // Each option appears with the file it comes from (teaching principle 12). After «Está
-      // escrita en el `compose.yaml`», Lucía asks what is in the `.env`: the options answer that.
-      gate: (ctx) => (pointedToEnv(ctx) ? readEnv(ctx) : readCompose(ctx) || readEnv(ctx)),
-      disabledText: (ctx) =>
-        pointedToEnv(ctx)
-          ? 'Vas a poder responder cuando hayas mirado el `.env` de `/srv/lumen`.'
-          : 'Vas a poder responder cuando hayas mirado de dónde sale la variable en el server.',
-      options: (ctx) => (pointedToEnv(ctx) ? whatIsInEnv : whereFrom),
     },
   ],
   hints: [
     'Hay que mirar dos lugares: lo que el contenedor tiene ahora y lo que se le quiso dar. Lo que se le da a cada servicio está en el `compose.yaml`, y la wiki dice dónde viven los secretos en Lumen.',
     '`docker exec lumen-api printenv | grep PAYMENT` muestra la variable adentro del contenedor. Después, en `/srv/lumen`: `cat compose.yaml` (¿de dónde dice que sale?) y `cat .env`.',
-    'Adentro del contenedor está `PAYMENT_API_KEY=`, vacía. El `compose.yaml` dice `PAYMENT_API_KEY: ${PAYMENT_API_KEY}`: Compose completa ese hueco con el `.env` de la carpeta del proyecto. Y en `/srv/lumen/.env` la línea es `PAYMENT_API_KEY=`, sin valor. Respuestas: «No: la variable está, pero vacía» y «Del `.env` de `/srv/lumen`, y ahí la línea está vacía».',
+    'Adentro del contenedor está `PAYMENT_API_KEY=`, vacía. El `compose.yaml` dice `PAYMENT_API_KEY: ${PAYMENT_API_KEY}`: Compose completa ese hueco con el `.env` de la carpeta del proyecto. Y en `/srv/lumen/.env` la línea es `PAYMENT_API_KEY=`, sin valor. Respuesta: «En el `.env`».',
   ],
-  reactions: [shWithoutIt, tooEarly],
+  reactions: [
+    shWithoutIt,
+    tooEarly,
+    {
+      id: 'm22-echo',
+      when: (e, ctx) =>
+        e.type === 'shell.line' &&
+        e.container === API &&
+        /^echo\s+["']?\$\{?PAYMENT_API_KEY\}?["']?\s*$/.test(e.line.trim()) &&
+        sawEmpty(ctx) === undefined,
+      say: [
+        lucia(
+          'Con `echo` no se nota si está vacía o si no existe. Buscala en la lista completa de variables.',
+        ),
+      ],
+    },
+    {
+      id: 'm22-only-the-file',
+      holds: (ctx) =>
+        !lookedInsideApi(ctx) &&
+        sawEmpty(ctx) === undefined &&
+        ctx.missionEvents.some(
+          (e) =>
+            e.type === 'shell.line' &&
+            [COMPOSE_FILE, ENV_FILE].some(
+              (path) =>
+                readsFile(e, path) || (e.place === 'server' && opensInEditor(e.line, e.cwd, path)),
+            ),
+        ),
+      for: 45_000,
+      say: [lucia('Eso dicen los archivos. ¿Y el contenedor, qué tiene?')],
+    },
+    {
+      id: 'm22-only-compose',
+      holds: (ctx) => sawEmpty(ctx) !== undefined && readCompose(ctx) && !readEnv(ctx),
+      for: 45_000,
+      say: [lucia('Ahí hay un hueco, `${PAYMENT_API_KEY}`. ¿De dónde sale lo que va adentro?')],
+    },
+  ],
   closing: [],
   manual: ['env-from-compose'],
   mapReveal: ['env-file'],
@@ -692,7 +703,7 @@ const m23: LumenMission = {
   id: 'M2.3',
   title: 'Hacé que la tome',
   type: 'repair',
-  effects: ['env.payment-key'],
+  effects: PAYMENT.effects,
   trigger: [
     lucia(
       '¡Ahí está! 🤦‍♀️ Ayer a la tarde rotamos la key del proveedor de pagos: nos dio una nueva y dimos de baja la vieja.',
@@ -706,7 +717,7 @@ const m23: LumenMission = {
     {
       // Branch B: asked as soon as the API is recreated with the change without a restart first.
       id: 'm23-restart',
-      ask: [lucia('¡Bien! Mucha gente prueba primero con `restart`. ¿Hubiera funcionado?')],
+      ask: [lucia('¡Bien! ¿Con un `restart` también la tomaba?')],
       askWhenOpen: true,
       gate: (ctx) => apiRecreated(ctx) && !restartedFirst(ctx),
       // Branch A: the user already saw the restart fail; there is nothing to ask.
@@ -714,7 +725,7 @@ const m23: LumenMission = {
       options: [
         {
           id: 'same-container',
-          text: 'No: arranca el mismo contenedor, que ya tiene sus variables',
+          text: 'No, seguía vacía',
           correct: true,
           reply: [
             lucia(
@@ -723,29 +734,20 @@ const m23: LumenMission = {
           ],
         },
         {
-          id: 'reads-once',
-          text: 'No: la API lee el `.env` solo la primera vez que arranca',
-          reply: [
-            lucia(
-              'Casi: la API nunca lee el `.env`. Lo lee Compose, y se lo pasa al contenedor cuando lo crea.',
-            ),
-          ],
-        },
-        {
           id: 'rereads',
-          text: 'Sí: `restart` vuelve a leer el `.env`',
+          text: 'Sí, relee el `.env`',
           reply: [
             lucia(
-              '`docker restart` no lee ningún archivo. `docker compose restart` sí lee el `compose.yaml` y el `.env`, pero solo para saber qué contenedores son del proyecto: los reinicia tal como están, sin aplicar nada.',
+              '`docker restart` no lee ningún archivo: arranca el mismo contenedor, con las variables que ya tenía. ¿Y cuál tenía?',
             ),
           ],
         },
         {
-          id: 'not-healthy',
-          text: 'No: `restart` no espera a que esté `healthy`',
+          id: 'compose-restart',
+          text: 'Sí, con `compose restart`',
           reply: [
             lucia(
-              'Es cierto que no espera, pero eso no tiene que ver con la key: el contenedor arranca con las mismas variables que tenía.',
+              '`docker compose restart` sí lee el `compose.yaml` y el `.env`, pero solo para saber qué contenedores son del proyecto: los reinicia tal como están, sin aplicar nada.',
             ),
           ],
         },
@@ -807,47 +809,51 @@ const m23: LumenMission = {
 
 // --- M2.4 ---------------------------------------------------------------------------------------
 
+/**
+ * A purchase from the store that went through: a 201 needs the key, so it can only come after the
+ * recreation (act scope: one made while waiting at the end of M2.3 counts).
+ */
+const paid = happened<DockerWorld, LumenEvent>((e) => isStorePurchase(e, 201));
+
+const M24_PAID = 'm24-paid';
+const M24_MINUTE = 'm24-minute';
+/** Lucía's closing: the user's next command, or 10 s after Caro's line (D238). */
+const afterPaid = nextCommandOr45s('m24', (ctx) => ctx.fired.includes(M24_PAID), 10_000);
+
+/** A command on `lumen-api` in this mission: a listing, `printenv`, its logs, its ficha. */
+const lookedAtApi = happened<DockerWorld, LumenEvent>((e, ctx) => {
+  const l = look(e, ctx.world);
+  return l !== null && (listingShows(l) || names(l, API));
+}, 'mission');
+
 const m24: LumenMission = {
   id: 'M2.4',
   title: 'Cerrá el ticket',
   type: 'verify',
-  // Caro's line is the question itself.
-  trigger: [],
-  goal: 'Probá una compra en la tienda y contale a Caro si ya se puede pagar.',
-  questions: [
-    {
-      id: 'm24-paid',
-      ask: [caro('¿Cómo va lo del #1042? Me siguen escribiendo 😬 ¿Ya se puede pagar?')],
-      // A 201 needs the key, so it can only come after the recreation (act scope: a purchase
-      // made while waiting at the end of M2.3 counts).
-      gate: happened((e) => isStorePurchase(e, 201)),
-      disabledText: 'Vas a poder responder cuando hayas probado una compra en la tienda.',
-      options: [
-        {
-          id: 'bought',
-          text: 'Sí: hice una compra y salió confirmada',
-          correct: true,
-          reply: [caro('¡Genial! Le aviso al cliente y cierro el #1042 🎉 ¡Gracias!')],
-        },
-        {
-          id: 'healthy',
-          text: 'Sí: `lumen-api` está `healthy`',
-          reply: [caro('Ni idea qué es healthy 😅 ¿Pero se puede pagar?')],
-        },
-        {
-          id: 'printenv',
-          text: 'Sí: `printenv` muestra la key en el contenedor',
-          reply: [caro('Eso no lo entiendo 🙈 ¿Probaste pagar?')],
-        },
-      ],
-    },
-  ],
+  trigger: [caro('¿Cómo va lo del #1042? Me siguen escribiendo 😬 ¿Ya se puede pagar?')],
+  goal: 'Probá una compra en la tienda, como un cliente.',
+  complete: afterPaid.done,
   hints: [
     'Que el contenedor tenga la key no prueba que el cliente pueda pagar. Probalo como lo haría él.',
     'En el Navegador, https://lumen.example: entrá a un producto y tocá «Comprar». Si querés el rastro, `docker logs lumen-api --tail 5`.',
-    'La compra sale confirmada, con un número de pedido, y en `docker logs lumen-api --tail 5` aparecen `Order … paid` y `POST /checkout 201`. Respondele a Caro: «Sí: hice una compra y salió confirmada».',
+    'La compra sale confirmada, con un número de pedido, y en `docker logs lumen-api --tail 5` aparecen `Order … paid` y `POST /checkout 201`.',
   ],
   reactions: [
+    {
+      id: M24_PAID,
+      holds: paid,
+      say: [
+        inTickets(lucia('Caro, ya se puede pagar: lo probamos con una compra.')),
+        caro('¡Me avisa el cliente que ya pudo! Cierro el #1042 🎉'),
+      ],
+    },
+    ...afterPaid.reactions,
+    { id: M24_MINUTE, holds: (ctx) => !paid(ctx), for: 60_000, say: [] },
+    {
+      id: 'm24-looked-did-not-buy',
+      holds: (ctx) => ctx.fired.includes(M24_MINUTE) && !paid(ctx) && lookedAtApi(ctx),
+      say: [lucia('El contenedor está bien. ¿Y el cliente, puede pagar?')],
+    },
     {
       id: 'm24-tested-from-server',
       when: (e, ctx) =>
@@ -876,23 +882,6 @@ const m24: LumenMission = {
 
 const workerRecreated = recreatedWithChange('worker', 'SMTP_PASSWORD', NEW_SMTP_PASSWORD);
 
-/** The challenge's options: the same four, whether predicted or told after the fact. */
-const challengeOptions = (none: string) => [
-  {
-    id: 'worker',
-    text: 'Solo `lumen-worker`',
-    correct: true,
-    reply: [] as ChatMessage[],
-  },
-  {
-    id: 'api-worker',
-    text: '`lumen-api` y `lumen-worker`',
-    reply: [lucia('¿Seguro? Fijate qué usa cada uno.')],
-  },
-  { id: 'all', text: 'Todos los contenedores', reply: [lucia('¿Todos usan esa línea?')] },
-  { id: 'none', text: none, reply: [] as ChatMessage[] },
-];
-
 /** A command that named the API: `docker restart lumen-api`, `up -d api`, `rm -f lumen-api`… */
 const namesTheApi = (e: LumenEvent, ctx: LumenCtx): boolean => {
   if (e.type !== 'command.executed' || e.exitCode !== 0) return false;
@@ -915,25 +904,46 @@ const namesTheApi = (e: LumenEvent, ctx: LumenCtx): boolean => {
   );
 };
 
-const predict = challengeOptions('Ninguno: alcanza con reiniciar el worker');
-predict[0] = { ...predict[0], reply: [lucia('Anotado. Dale.')] } as (typeof predict)[number];
-predict[3] = {
-  ...predict[3],
-  reply: [lucia('¿Con un `restart` la toma?')],
-} as (typeof predict)[number];
+const APPLIED_BEFORE = 'ch-applied-before';
+const predicted = answered<DockerWorld, LumenEvent>('ch-predict');
+
+/** The worker that has the new password came from an `up` that recreated everyone. */
+const recreatedByForce = (ctx: LumenCtx): boolean =>
+  forceRecreatesAll(
+    commandBefore(
+      ctx,
+      ctx.events.findLastIndex((e) => e.type === 'container.created' && e.name === WORKER),
+    ),
+  );
+
+/** The closing line, then the act's, on the next command or 10 s later (D238). */
+const afterKeys = closingThenWait(
+  'ch-keys',
+  (ctx) => workerRecreated(ctx) && (predicted(ctx) || ctx.fired.includes(APPLIED_BEFORE)),
+  (ctx) =>
+    // Everyone was recreated: "only the worker" would not be what happened.
+    !predicted(ctx) && recreatedByForce(ctx)
+      ? []
+      : [
+          lucia(
+            'Eso 👌 `SMTP_PASSWORD` la usa solo el worker, así que era el único que había que recrear.',
+          ),
+        ],
+  10_000,
+);
 
 const challenge: LumenMission = {
   id: CHALLENGE,
   title: 'La otra key',
   type: 'challenge',
-  effects: ['env.smtp-password'],
+  effects: SMTP.effects,
   trigger: [
     lucia(
       'Una más y terminamos. El proveedor de mail nos pidió rotar la contraseña: ya puse la nueva `SMTP_PASSWORD` en el `.env`.',
     ),
   ],
   goal: 'Aplicá la contraseña nueva del mail al servicio que la usa. Sin ayuda.',
-  complete: workerRecreated,
+  complete: afterKeys.complete,
   questions: [
     {
       id: 'ch-predict',
@@ -943,18 +953,27 @@ const challenge: LumenMission = {
           'Aplicala vos, sin ayudita. Y como dice la wiki, antes de tocar: ¿qué se va a recrear?',
         ),
       ],
-      // Applied before warning: the prediction is lost (the Compose output showed it).
+      // Applied before warning: withdrawn (Compose's output already showed it).
       skip: workerRecreated,
-      options: predict,
-    },
-    {
-      // "Applied before warning": the question stays open, told after the fact.
-      id: 'ch-recreated',
-      ask: [lucia('¡Epa, me tenías que avisar antes! 😅 Igual contame: ¿qué se recreó?')],
-      askWhenOpen: true,
-      gate: workerRecreated,
-      skip: answered('ch-predict'),
-      options: challengeOptions('Ninguno'),
+      options: [
+        {
+          id: 'worker',
+          text: 'Solo el worker',
+          correct: true,
+          reply: [lucia('Anotado. Dale.')],
+        },
+        {
+          id: 'api-worker',
+          text: 'La API y el worker',
+          reply: [lucia('¿Seguro? Fijate qué usa cada uno.')],
+        },
+        { id: 'all', text: 'Todo el proyecto', reply: [lucia('¿Todos usan esa línea?')] },
+        {
+          id: 'none',
+          text: 'Nada, se reinicia',
+          reply: [lucia('¿Con un `restart` la toma?')],
+        },
+      ],
     },
   ],
   hints: [
@@ -974,12 +993,14 @@ const challenge: LumenMission = {
         (isRestartInPlace(e, ctx, API) && e.type === 'container.restarted'),
       say: [lucia('Eso tocó la API, y esa variable no la usa. ¿Quién manda los mails?')],
     },
+    {
+      id: APPLIED_BEFORE,
+      holds: (ctx) => workerRecreated(ctx) && !predicted(ctx),
+      say: [lucia('La próxima, primero avisá 😉')],
+    },
+    ...afterKeys.reactions,
   ],
-  closing: [
-    lucia(
-      'Eso 👌 `SMTP_PASSWORD` la usa solo el worker, así que era el único que había que recrear.',
-    ),
-  ],
+  closing: [],
 };
 
 // --- The act ------------------------------------------------------------------------------------
@@ -1026,14 +1047,16 @@ export const act2: Act<DockerWorld, LumenEvent> = {
   mapStart: ['all'],
   reactions: [
     dockerOnNotebook,
-    editsEnv,
     storeDown,
     removedStateless,
     recreatedEverything,
     wrongFolder,
     containerAsService,
+    ...madeUpSecret,
+    brokenFile,
+    emptyVariable([PAYMENT.key, SMTP.key]),
   ],
-  guards: [composeDown, upAttached, outsideIncident],
+  guards: [composeDown, upAttached, outsideIncident, apiEvidence],
   missions: [m21, m22, m23, m24],
   challenge,
   closing: [
@@ -1045,5 +1068,5 @@ export const act2: Act<DockerWorld, LumenEvent> = {
       'Y lo del `restart`: esa trampa nos pasó a todos 😅 Sumalo a la lista de la wiki: el runbook dice `restart`, pero para un cambio en el `.env` es `docker compose up -d`.',
     ),
   ],
-  estimatedMinutes: 20,
+  estimatedMinutes: 17,
 };

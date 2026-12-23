@@ -118,7 +118,9 @@ export { containerView, readInContainer, volumeFiles, volumeFilesOf } from './co
 export { STDIN_NOT_A_TERMINAL } from './exec';
 export { containerStats, type StatsRow } from './stats';
 export { publishedRequest, type Origin, type PublishedRequest } from './host';
-export { parseDotenv } from './compose';
+export { parseDotenv } from './compose-vars';
+export { composeFileError, ramInBytes } from './compose-validate';
+export { asMap, parseYaml, type Yaml, type YamlMap } from './yaml';
 export {
   parseFlags,
   type CommandSpec,

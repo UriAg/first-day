@@ -1,0 +1,3 @@
+$ docker compose config --quiet
+validating /srv/lumen/compose.yaml: services.api.environment.logging must be a boolean, null, number or string
+exit 1

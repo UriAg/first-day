@@ -8,6 +8,7 @@ import { M94 } from '../acts/act9';
 import { dockerChapter } from '../index';
 import { lumenMap } from '../map';
 import { eventsOn } from '../map6';
+import { COMPOSE_PATH, MEM_LIMITS, addMemLimits } from '../world/effects';
 import { playAll, reach9, startAct9, type Play } from './harness';
 
 const map = (play: Play) =>
@@ -103,10 +104,23 @@ describe('Act 9 on the Map', { timeout: 30_000 }, () => {
     expect(memory(play)?.segments.find((s) => s.label === 'recos')).toBeUndefined();
   });
 
-  it('the ceilings line once M9.4 is done', () => {
-    const before = playAll(reach9(M94), ['docker stats --no-stream']);
-    expect(memory(before)?.marker).toBeUndefined();
-    const after = playAll(reach9('M9.challenge'), ['docker stats --no-stream']);
-    expect(memory(after)?.marker?.label).toBe('techos: 3.1 GB');
+  it('the ceilings line: the sum of the user’s file, once the limits are applied and seen', () => {
+    const start = playAll(reach9(M94), [
+      'cd /srv/lumen',
+      { edit: [COMPOSE_PATH, (c) => addMemLimits(c, { ...MEM_LIMITS, api: '1g' })] },
+      { wait: 9_000 },
+      'docker stats --no-stream',
+    ]);
+    expect(memory(start)?.marker).toBeUndefined();
+    const applied = playAll(start, [
+      'docker compose up -d --no-deps web api worker recos',
+      { wait: 6_000 },
+    ]);
+    expect(memory(applied)?.marker).toBeUndefined();
+    // Before Nico's lines, and so before the mission closes.
+    const seen = playAll(applied, ['docker stats --no-stream']);
+    expect(memory(seen)?.marker).toEqual({ label: 'techos: 3.4 GB', value: 3456 * 2 ** 20 });
+    const canonical = playAll(reach9('M9.challenge'), ['docker stats --no-stream']);
+    expect(memory(canonical)?.marker?.label).toBe('techos: 2.9 GB');
   });
 });

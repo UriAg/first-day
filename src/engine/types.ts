@@ -148,7 +148,8 @@ export interface Question<W, E extends EngineEvent> {
   askWhen?: Condition<W, E>;
   /**
    * The question is not needed when this holds as it comes up (another path made it moot): it is
-   * not asked and counts as done. Checked while it is the current question.
+   * not asked and counts as done. Checked while it is the current question, so one already asked
+   * is withdrawn as soon as this holds (the user did it instead of answering).
    */
   skip?: Condition<W, E>;
 }
@@ -171,6 +172,11 @@ export interface Reaction<W, E extends EngineEvent> {
   holds?: Condition<W, E>;
   /** With `holds`: milliseconds of the chapter's clock it must hold in a row. */
   for?: number;
+  /**
+   * With `for`: the wait starts over when this value changes while `holds` still does (another
+   * save of the same file).
+   */
+  since?: (ctx: Ctx<W, E>) => string | number;
   say: Say<W, E>;
   /** How often it may fire: once per act (default), once per mission, or every time. */
   once?: 'act' | 'mission' | false;
@@ -189,6 +195,8 @@ export interface Guard<W, E extends EngineEvent> {
   id: string;
   matches: (line: string, ctx: Ctx<W, E>) => boolean;
   say: ChatMessage[];
+  /** What it says instead when that depends on the line or the moment. */
+  saying?: (line: string, ctx: Ctx<W, E>) => ChatMessage[];
   /** What the terminal prints instead of running the line (outside the story). */
   notice?: string;
 }

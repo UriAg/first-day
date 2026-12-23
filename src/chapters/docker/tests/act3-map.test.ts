@@ -7,7 +7,7 @@ import { revealed } from '../../../engine';
 import { dockerChapter } from '../index';
 import { lumenMap } from '../map';
 import { dockerPlayground } from '../playground';
-import { playAll, reach3, startAct3, type Play } from './harness';
+import { playAll, reach3, setWorkerMemory, startAct3, type Play } from './harness';
 
 const map = (play: Play) =>
   lumenMap({
@@ -64,7 +64,7 @@ describe('Act 3 on the Map', () => {
   it('M3.4: after the recreation the memory bar says the new limit', () => {
     const play = playAll(reach3('M3.4'), [
       'cd /srv/lumen',
-      'cat compose.yaml',
+      setWorkerMemory('512m'),
       'docker compose up -d worker',
       'docker stats --no-stream',
     ]);
@@ -75,7 +75,12 @@ describe('Act 3 on the Map', () => {
   it('M3.4: the queue counter, and the emails flowing out to SMTP', () => {
     let play = playAll(reach3('M3.4'), ['docker exec lumen-redis redis-cli llen queue:emails']);
     expect(badge(play, 'lumen-redis', 'queue:emails')?.icon).toBe('queue:emails · 287');
-    play = playAll(play, ['cd /srv/lumen', 'docker compose up -d worker', { wait: 90_000 }]);
+    play = playAll(play, [
+      'cd /srv/lumen',
+      setWorkerMemory('512m'),
+      'docker compose up -d worker',
+      { wait: 90_000 },
+    ]);
     const m = map(play);
     expect(m.nodes.find((n) => n.kind === 'external')?.label).toBe('✉ smtp.lumen.example');
     expect(m.edges.find((e) => e.id === 'smtp')?.flow).toBeGreaterThan(0);
@@ -94,7 +99,6 @@ describe('Act 3 on the Map', () => {
     });
     play = playAll(play, [
       'docker ps',
-      { answer: ['m35-who', 'lumen-web'] },
       'docker rm status',
       'docker run -d --name status -p 8080:80 nginx',
       { visit: 'http://prod-01.lumen.example:8080' },

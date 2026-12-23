@@ -1,29 +1,26 @@
 /**
- * What Compose checks before it uses a compose file (script D247, section 7's "Compose validation
- * errors", C9-E2): the YAML must parse, then it must fit the Compose schema. Every Compose
- * command that reads the file runs these checks first and stops with exit 1 on the first error.
+ * What Compose checks before it uses a compose file (script D247 and D251). Every Compose command
+ * that reads the file runs these checks first and stops with exit 1 on the first error. The texts
+ * and their line numbers are Compose v5.8.1's (reference/outputs/edit-*.txt).
  *
- * - **YAML** (go-yaml v3, as compose-go reads it): `failed to parse <path>: yaml: line <N>:
- *   <message>`. The parser here is strict about what a nano-edited compose file gets wrong
- *   (indentation that matches no level, a value that continues on a deeper line with a `:`, a key
- *   without `:`, a tab in the indentation, an unclosed quote, a key written twice), and the line
- *   number follows go-yaml's rule: scanner errors name the problem's line; parser errors name the
- *   line **before** the block that could not go on (its 0-based start line). YAML it does not model
- *   (anchors, tags, block scalars, multi-line flow collections, several documents) answers the
- *   simulator's honest message instead of a guess.
- * - **Schema** (compose-go's JSON schema and its error formatter): `validating <path>: <path in the
- *   file> <message>`, the most specific error first. Modeled: the root keys, each service's keys,
- *   `environment` (a mapping of scalars or a list of strings), `mem_limit` (a number or a
- *   string), `logging` (`driver`, and `options` of scalars that are not booleans), `deploy` and
+ * - **YAML**: `failed to parse <path>: yaml: line <N>: <message>`. The parser here is strict about
+ *   what a nano-edited compose file gets wrong (indentation that matches no level, a value that
+ *   continues on a deeper line with a `:`, a key without `:`, a tab in the indentation, an unclosed
+ *   quote, a key written twice). The line is where the reader stopped, not always where the mistake
+ *   is: a key without its `:` is noticed on the next line. YAML it does not model (anchors, tags,
+ *   block scalars, multi-line flow collections, several documents) answers the simulator's honest
+ *   message instead of a guess.
+ * - **`services` is a mapping of mappings**: checked before the schema (compose-go's `extends`
+ *   step), so without the `validating` prefix.
+ * - **Schema**: `validating <path>: <path in the file> <message>`, the most specific error first.
+ *   Modeled: the root keys, `networks` and `volumes`, each service's keys, `environment` (a mapping
+ *   of scalars or a list of strings), a service's `networks`, `mem_limit` (a number or a string),
+ *   `logging` (`driver`, and `options` of scalars that are not booleans), `deploy` and
  *   `deploy.resources` (`limits`/`reservations`, `memory` only as a string).
- * - **After the schema** (compose-go's transform, on the interpolated file; see `sizeErrors`): sizes
- *   that do not parse, and `mem_limit` against `deploy.resources.limits.memory`.
- *
- * TODO(reference): C9-E2, the inner go-yaml messages and their line numbers, the spacing after
- * `validating <path>:` for a root-level error, and the forms marked below.
+ * - **After the schema**, on the interpolated file: see `modelError`.
  */
 import { simulatorMessage } from '../shell';
-import { asMap, type YamlMap } from './yaml';
+import { asList, asMap, type Yaml, type YamlMap } from './yaml';
 
 // --- YAML ---
 
@@ -41,22 +38,30 @@ interface Line {
   text: string;
 }
 
-/** A YAML error, as go-yaml writes it after `yaml: `. */
-class YamlError extends Error {}
+/** A YAML error, as go-yaml writes it after `yaml: `: the line where it stopped reading. */
+class YamlError extends Error {
+  constructor(
+    readonly line: number,
+    message: string,
+  ) {
+    super(`line ${line}: ${message}`);
+  }
+}
 /** YAML the simulator does not model: the honest message. */
 class Unsupported extends Error {}
-
-/** A scanner error names the problem's line (go-yaml adds one to its 0-based mark). */
-const scannerError = (line: number, message: string) => new YamlError(`line ${line}: ${message}`);
-
-/**
- * A parser error names its context's 0-based line (the start of the block that could not go on),
- * or, when that is the file's first line, the problem's 0-based line; no line if both are 0.
- */
-function parserError(contextLine: number, problemLine: number, message: string): YamlError {
-  const line = contextLine - 1 || problemLine - 1;
-  return new YamlError(line > 0 ? `line ${line}: ${message}` : message);
+/** A quote that does not close on its line: it swallows the lines up to the next one like it. */
+class OpenQuote extends Error {
+  constructor(
+    readonly line: number,
+    readonly quote: string,
+  ) {
+    super();
+  }
 }
+
+const EXPECTED_KEY = 'did not find expected key';
+const EXPECTED_ITEM = "did not find expected '-' indicator";
+const NESTED_MAPPING = 'mapping values are not allowed in this context';
 
 const unsupported = (what: string) =>
   new Unsupported(
@@ -125,7 +130,7 @@ function splitKey(text: string): [string, string] | null {
     return [unquoteText(text.slice(0, end + 1)), after.slice(after.indexOf(':') + 1)];
   }
   for (let i = 0; i < text.length; i++) {
-    if (text[i] === ':' && (i === text.length - 1 || text[i + 1] === ' '))
+    if (text[i] === ':' && (i === text.length - 1 || /[ \t]/.test(text[i + 1] ?? '')))
       return [text.slice(0, i).trimEnd(), text.slice(i + 1)];
   }
   return null;
@@ -157,9 +162,8 @@ function flowItems(inner: string): string[] {
 function scalarNode(text: string, line: number): YNode {
   if (text.startsWith('"') || text.startsWith("'")) {
     const end = quoteEnd(text);
-    if (end < 0) throw scannerError(line, 'found unexpected end of stream');
-    if (text.slice(end + 1).trim() !== '')
-      throw parserError(line, line, 'did not find expected key');
+    if (end < 0) throw new OpenQuote(line, text[0] ?? '');
+    if (text.slice(end + 1).trim() !== '') throw new YamlError(line, EXPECTED_KEY);
     return { kind: 'scalar', line, value: unquoteText(text), type: 'str', plain: false };
   }
   return { kind: 'scalar', line, value: text, type: resolve(text), plain: true };
@@ -185,7 +189,9 @@ function inlineValue(text: string, line: number): YNode {
     return { kind: 'map', line, entries };
   }
   if (!t.startsWith('"') && !t.startsWith("'") && splitKey(t))
-    throw scannerError(line, 'mapping values are not allowed in this context');
+    throw new YamlError(line, NESTED_MAPPING);
+  if (isSeqItem(t))
+    throw new YamlError(line, 'block sequence entries are not allowed in this context');
   return scalarNode(t, line);
 }
 
@@ -193,41 +199,47 @@ class Parser {
   private i = 0;
   readonly duplicates: { line: number; key: string; first: number }[] = [];
 
-  constructor(private readonly lines: Line[]) {}
+  constructor(
+    private readonly lines: Line[],
+    /** The file's lines as written: a key without its `:` is noticed on the next one. */
+    private readonly raw: string[],
+  ) {}
 
   parse(): YNode | undefined {
     const first = this.lines[0];
     if (!first) return undefined;
-    if (this.lines.length === 1 && !isSeqItem(first.text) && !splitKey(first.text))
-      throw unsupported('un archivo que es un solo valor');
-    const root = this.block(first.indent, false);
+    const root = this.block(first.indent, -1, false);
     const left = this.lines[this.i];
-    if (left) throw parserError(0, left.n, 'did not find expected <document start>');
+    if (left) throw new YamlError(left.n, 'did not find expected <document start>');
+    if (root.kind === 'scalar') throw unsupported('un archivo que es un solo valor');
     return root;
   }
 
-  private block(indent: number, compact: boolean): YNode {
+  /** The value that starts on the current line, inside a block at `parent`. */
+  private block(indent: number, parent: number, compact: boolean): YNode {
     const line = this.lines[this.i] as Line;
-    return isSeqItem(line.text) ? this.seq(indent, line.n, compact) : this.map(indent, line.n);
+    if (isSeqItem(line.text)) return this.seq(indent, line.n, compact);
+    if (splitKey(line.text) || line.text.startsWith('? ')) return this.map(indent, line.n);
+    // A plain text on its own line (a first key without its `:` reads as one).
+    this.i++;
+    return this.continuation(inlineValue(line.text, line.n), parent, EXPECTED_KEY);
   }
 
   /** What comes after a key or a `-` with nothing on its line. */
   private nested(indent: number, line: number, sameIndentSeq: boolean): YNode {
     const next = this.lines[this.i];
-    if (next && next.indent > indent) return this.block(next.indent, false);
+    if (next && next.indent > indent) return this.block(next.indent, indent, false);
     if (sameIndentSeq && next && next.indent === indent && isSeqItem(next.text))
       return this.seq(indent, next.n, true);
     return { kind: 'scalar', line, value: '', type: 'null', plain: true };
   }
 
   /** Deeper lines after a value on its own line: a plain one goes on, anything else is an error. */
-  private continuation(value: YNode, indent: number, context: number): YNode {
+  private continuation(value: YNode, indent: number, expected: string): YNode {
     let current = value;
     for (let next = this.lines[this.i]; next && next.indent > indent; next = this.lines[this.i]) {
-      if (current.kind !== 'scalar' || !current.plain)
-        throw parserError(context, next.n, 'did not find expected key');
-      if (splitKey(next.text))
-        throw scannerError(next.n, 'mapping values are not allowed in this context');
+      if (current.kind !== 'scalar' || !current.plain) throw new YamlError(next.n, expected);
+      if (splitKey(next.text)) throw new YamlError(next.n, NESTED_MAPPING);
       const text = `${current.value} ${next.text}`;
       current = { ...current, value: text, type: resolve(text) };
       this.i++;
@@ -235,20 +247,32 @@ class Parser {
     return current;
   }
 
+  /**
+   * A text where a key must be, without its `:`. The reader goes on over deeper lines (the text
+   * could continue there) and complains where it stops: the next line, or the file's end.
+   */
+  private missingColon(line: Line): never {
+    const quote = line.text[0] ?? '';
+    if (/["']/.test(quote) && quoteEnd(line.text) < 0) throw new OpenQuote(line.n, quote);
+    let at = line.n;
+    for (; at < this.raw.length; at++) {
+      const text = stripComment(this.raw[at] ?? '');
+      const continues =
+        text.length - text.trimStart().length > line.indent && !splitKey(text.trim());
+      if ((this.raw[at] ?? '').trim() && !continues) break;
+    }
+    throw new YamlError(Math.min(at + 1, this.raw.length), "could not find expected ':'");
+  }
+
   private map(indent: number, start: number): YNode {
     const entries: { key: string; line: number; value: YNode }[] = [];
     const seen = new Map<string, number>();
     for (let line = this.lines[this.i]; line; line = this.lines[this.i]) {
       if (line.indent < indent) break;
-      if (line.indent > indent) throw parserError(start, line.n, 'did not find expected key');
-      if (isSeqItem(line.text)) throw parserError(start, line.n, 'did not find expected key');
+      if (line.indent > indent || isSeqItem(line.text)) throw new YamlError(line.n, EXPECTED_KEY);
       if (line.text.startsWith('? ')) throw unsupported('las claves complejas de YAML (?)');
       const pair = splitKey(line.text);
-      if (!pair) {
-        if (/^["']/.test(line.text) && quoteEnd(line.text) < 0)
-          throw scannerError(line.n, 'found unexpected end of stream');
-        throw scannerError(line.n, "could not find expected ':'");
-      }
+      if (!pair) return this.missingColon(line);
       const [key, rest] = pair;
       const first = seen.get(key);
       if (first !== undefined) this.duplicates.push({ line: line.n, key, first });
@@ -257,7 +281,7 @@ class Parser {
       const value =
         rest.trim() === ''
           ? this.nested(indent, line.n, true)
-          : this.continuation(inlineValue(rest, line.n), indent, start);
+          : this.continuation(inlineValue(rest, line.n), indent, EXPECTED_KEY);
       entries.push({ key, line: line.n, value });
     }
     return { kind: 'map', line: start, entries };
@@ -270,7 +294,8 @@ class Parser {
       if (line.indent > indent || !isSeqItem(line.text)) {
         // A compact list (at its key's indentation) ends where the next key starts.
         if (compact && line.indent === indent) break;
-        throw parserError(start, line.n, "did not find expected '-' indicator");
+        if (line.indent === indent && !splitKey(line.text)) return this.missingColon(line);
+        throw new YamlError(line.n, EXPECTED_ITEM);
       }
       const rest = line.text.slice(1).trimStart();
       const column = indent + (line.text.length - rest.length);
@@ -285,11 +310,39 @@ class Parser {
         items.push(this.map(column, line.n));
       } else {
         this.i++;
-        items.push(this.continuation(inlineValue(rest, line.n), indent, start));
+        items.push(this.continuation(inlineValue(rest, line.n), indent, EXPECTED_ITEM));
       }
     }
     return { kind: 'seq', line: start, items };
   }
+}
+
+/** Whether a line ends in a plain (unquoted) text, which the next line could continue. */
+function endsInPlainText(text: string): boolean {
+  let rest = text;
+  while (isSeqItem(rest)) rest = rest.slice(1).trim();
+  const pair = splitKey(rest);
+  const value = pair ? pair[1].trim() : rest;
+  return value !== '' && !/^["'[{]/.test(value);
+}
+
+/** What go-yaml says of a quote that does not close on its line. */
+function openQuoteError(raw: string[], open: OpenQuote): YamlError | Unsupported {
+  const own = (raw[open.line - 1] ?? '').trim();
+  for (let n = open.line; n < raw.length; n++) {
+    // The text goes on until the next quote like it, wherever that is.
+    const text = raw[n] ?? '';
+    const end = quoteEnd(open.quote + text);
+    if (end < 0) continue;
+    const after = stripComment(text.slice(end)).trim();
+    if (!after || own.includes('[') || own.includes('{') || after.startsWith(':'))
+      return unsupported('un texto entre comillas en varias líneas');
+    return new YamlError(
+      n + 1,
+      isSeqItem(own) && !splitKey(own.slice(1).trim()) ? EXPECTED_ITEM : EXPECTED_KEY,
+    );
+  }
+  return new YamlError(raw.length, 'found unexpected end of stream');
 }
 
 /** The file as go-yaml reads it, or its error after `yaml: `. */
@@ -297,42 +350,54 @@ function parseStrict(
   content: string,
 ):
   { ok: true; root: YNode | undefined } | { ok: false; yaml: string } | { ok: false; sim: string } {
+  const raw = content.split('\n').map((l) => l.replace(/\r$/, ''));
   const lines: Line[] = [];
+  let tab: YamlError | undefined;
   try {
-    const raw = content.split('\n');
+    // Whether the line before ends in a text the next one could continue (a comment ends it).
+    let open = false;
     for (let n = 0; n < raw.length; n++) {
-      const text = stripComment((raw[n] ?? '').replace(/\r$/, '')).replace(/\s+$/, '');
-      if (!text.trim()) continue;
-      const lead = /^[ \t]*/.exec(text)?.[0] ?? '';
-      // A tab can never indent YAML (go-yaml's scanner stops on it).
-      if (lead.includes('\t'))
-        throw scannerError(n + 1, 'found character that cannot start any token');
+      const whole = raw[n] ?? '';
+      const lead = /^[ \t]*/.exec(whole)?.[0] ?? '';
+      const spaces = lead.indexOf('\t');
+      // A tab can never indent YAML; past the indentation of an open text it is just a space.
+      if (spaces >= 0 && !(open && spaces > (lines.at(-1)?.indent ?? 0))) {
+        tab = new YamlError(
+          n + 1,
+          open
+            ? 'found a tab character that violates indentation'
+            : 'found character that cannot start any token',
+        );
+        break;
+      }
+      const text = stripComment(whole).trimEnd();
       const trimmed = text.trim();
-      if (trimmed === '---' && lines.length === 0) continue;
+      if (trimmed) open = endsInPlainText(trimmed);
+      if (text !== whole.trimEnd()) open = false;
+      if (!trimmed || (trimmed === '---' && lines.length === 0)) continue;
       if (trimmed === '---' || trimmed === '...') throw unsupported('varios documentos YAML');
       lines.push({ n: n + 1, indent: lead.length, text: trimmed });
     }
-    const parser = new Parser(lines);
+    const parser = new Parser(lines, raw);
     const root = parser.parse();
-    if (parser.duplicates.length) {
-      // A key twice is a decoding error, reported after the whole file parsed.
-      // TODO(reference): C9-E2, compose-go's form of go-yaml's unmarshal errors.
+    if (tab) throw tab;
+    const twice = parser.duplicates[0];
+    if (twice && root) {
+      // compose-go stops at the first one, inside an error on the line where the file's mapping
+      // starts.
       return {
         ok: false,
-        yaml:
-          'unmarshal errors:\n' +
-          parser.duplicates
-            .map(
-              (d) => `  line ${d.line}: mapping key "${d.key}" already defined at line ${d.first}`,
-            )
-            .join('\n'),
+        yaml: `construct errors: line ${root.line}: line ${twice.line}: mapping key "${twice.key}" already defined at line ${twice.first}`,
       };
     }
     return { ok: true, root };
   } catch (e) {
-    if (e instanceof YamlError) return { ok: false, yaml: e.message };
-    if (e instanceof Unsupported) return { ok: false, sim: e.message };
-    throw e;
+    const error = e instanceof OpenQuote ? openQuoteError(raw, e) : e;
+    // The tab comes first when the reader would have gone past it.
+    if (error instanceof YamlError)
+      return { ok: false, yaml: (tab && error.line >= tab.line ? tab : error).message };
+    if (error instanceof Unsupported) return { ok: false, sim: error.message };
+    throw error;
   }
 }
 
@@ -458,11 +523,37 @@ const DEPLOY_KEYS = [
   'endpoint_mode',
 ];
 
+const NETWORK_KEYS = [
+  'name',
+  'driver',
+  'driver_opts',
+  'ipam',
+  'external',
+  'internal',
+  'enable_ipv4',
+  'enable_ipv6',
+  'attachable',
+  'labels',
+];
+
+const VOLUME_KEYS = ['name', 'driver', 'driver_opts', 'external', 'labels'];
+
+const SERVICE_NETWORK_KEYS = [
+  'aliases',
+  'interface_name',
+  'ipv4_address',
+  'ipv6_address',
+  'link_local_ips',
+  'mac_address',
+  'driver_opts',
+  'gw_priority',
+  'priority',
+];
+
+/** compose-go reports the error with the deepest path. */
 interface SchemaError {
   path: string[];
   message: string;
-  /** compose-go reports the deepest error; an unknown key counts one level deeper. */
-  specificity: number;
 }
 
 type JsonType = 'object' | 'array' | 'string' | 'number' | 'boolean' | 'null';
@@ -488,23 +579,23 @@ class Validator {
 
   private type(node: YNode, path: string[], want: JsonType[]): boolean {
     if (want.includes(typeOf(node))) return true;
-    this.errors.push({
-      path,
-      message: `must be a ${humanType(want)}`,
-      specificity: path.length,
-    });
+    this.errors.push({ path, message: `must be a ${humanType(want)}` });
     return false;
   }
 
   /** Keys the schema does not have (`x-` extensions are always allowed). */
+  private extraKeys(node: YNode, allowed: (key: string) => boolean): string[] {
+    if (node.kind !== 'map') return [];
+    return node.entries.map((e) => e.key).filter((k) => !k.startsWith('x-') && !allowed(k));
+  }
+
+  /** Several extra keys come in no fixed order in Compose; here, sorted. */
   private keys(node: YNode, path: string[], allowed: (key: string) => boolean): void {
-    if (node.kind !== 'map') return;
-    const extra = node.entries.map((e) => e.key).filter((k) => !k.startsWith('x-') && !allowed(k));
+    const extra = this.extraKeys(node, allowed).sort();
     if (!extra.length) return;
     this.errors.push({
       path,
       message: `additional properties ${extra.map((k) => `'${k}'`).join(', ')} not allowed`,
-      specificity: path.length + 1,
     });
   }
 
@@ -515,6 +606,8 @@ class Validator {
   root(node: YNode): void {
     if (!this.type(node, [], ['object'])) return;
     this.keys(node, [], (k) => ROOT_KEYS.includes(k));
+    this.named(node, 'networks', NETWORK_KEYS);
+    this.named(node, 'volumes', VOLUME_KEYS);
     const services = this.entry(node, 'services');
     if (!services || !this.type(services, ['services'], ['object'])) return;
     if (services.kind !== 'map') return;
@@ -522,9 +615,23 @@ class Validator {
     for (const { key, value } of services.entries) this.service(value, ['services', key]);
   }
 
+  /** The root's `networks` and `volumes`: a mapping of names, each with its keys or nothing. */
+  private named(root: YNode, key: string, allowed: string[]): void {
+    const node = this.entry(root, key);
+    if (!node || !this.type(node, [key], ['object']) || node.kind !== 'map') return;
+    for (const { key: name, value } of node.entries) {
+      if (this.type(value, [key, name], ['object', 'null']))
+        this.keys(value, [key, name], (k) => allowed.includes(k));
+    }
+  }
+
   private service(node: YNode, path: string[]): void {
     if (!this.type(node, path, ['object'])) return;
-    this.keys(node, path, (k) => SERVICE_KEYS.has(k));
+    // The schema refuses a service's unknown keys one by one, each at its own path.
+    for (const key of this.extraKeys(node, (k) => SERVICE_KEYS.has(k)))
+      this.errors.push({ path: [...path, key], message: 'false schema' });
+    const networks = this.entry(node, 'networks');
+    if (networks) this.serviceNetworks(networks, [...path, 'networks']);
     const env = this.entry(node, 'environment');
     if (env) this.environment(env, [...path, 'environment']);
     const mem = this.entry(node, 'mem_limit');
@@ -535,13 +642,26 @@ class Validator {
     if (deploy) this.deploy(deploy, [...path, 'deploy']);
   }
 
+  /** A list of names, or a mapping of names, each with its options or nothing. */
+  private serviceNetworks(node: YNode, path: string[]): void {
+    if (node.kind === 'map') {
+      for (const { key, value } of node.entries) {
+        if (this.type(value, [...path, key], ['object', 'null']))
+          this.keys(value, [...path, key], (k) => SERVICE_NETWORK_KEYS.includes(k));
+      }
+    } else if (node.kind === 'seq') {
+      node.items.forEach((item, i) => this.type(item, [...path, String(i)], ['string']));
+      // Compose names only the list here (reference/outputs/edit-net-in-service-empty.txt).
+    } else this.type(node, path, ['array']);
+  }
+
   /** `list_or_dict`: a mapping of scalars, or a list of strings. */
   private environment(node: YNode, path: string[]): void {
     if (node.kind === 'map') {
       for (const { key, value } of node.entries)
         this.type(value, [...path, key], ['string', 'number', 'boolean', 'null']);
     } else if (node.kind === 'seq') {
-      // TODO(reference): C9-E2, the error for an environment list.
+      // TODO(reference): the error for an environment list.
       node.items.forEach((item, i) => this.type(item, [...path, String(i)], ['string']));
     } else this.type(node, path, ['object', 'array']);
   }
@@ -554,7 +674,6 @@ class Validator {
     const options = this.entry(node, 'options');
     if (!options || !this.type(options, [...path, 'options'], ['object', 'null'])) return;
     if (options.kind !== 'map') return;
-    // TODO(reference): C9-E2, an unquoted `compress: true` refused by the schema.
     for (const { key, value } of options.entries)
       this.type(value, [...path, 'options', key], ['string', 'number', 'null']);
   }
@@ -584,6 +703,21 @@ class Validator {
 }
 
 /**
+ * What of `services` is not a mapping (compose-go looks at it for `extends`, before the schema; a
+ * service with nothing under it is left to the schema).
+ */
+function servicesError(root: YNode): string | undefined {
+  if (root.kind !== 'map') return undefined;
+  const services = root.entries.find((e) => e.key === 'services')?.value;
+  if (!services) return undefined;
+  if (services.kind !== 'map') return 'services';
+  const bad = services.entries.find(
+    ({ value }) => value.kind !== 'map' && typeOf(value) !== 'null',
+  );
+  return bad && `services.${bad.key}`;
+}
+
+/**
  * Why Compose would refuse this file before doing anything (the text to print on stderr, with
  * its newline), or undefined when it parses and fits the schema.
  */
@@ -598,18 +732,34 @@ export function composeFileError(path: string, content: string): string | undefi
       `${path} está vacío, y lo que responde Compose a un archivo vacío todavía no está disponible en este escenario`,
     );
   }
+  const notMapping = servicesError(parsed.root);
+  if (notMapping !== undefined) return `${notMapping} must be a mapping\n`;
   const validator = new Validator();
   validator.root(parsed.root);
   let worst: SchemaError | undefined;
-  for (const e of validator.errors) if (!worst || e.specificity > worst.specificity) worst = e;
-  if (!worst) return undefined;
-  // TODO(reference): C9-E2, compose-go joins an empty (root) path and the message with a space,
-  // which may print two spaces after the colon; the script's verified form has one.
-  const where = worst.path.length ? `${worst.path.join('.')} ` : '';
-  return `validating ${path}: ${where}${worst.message}\n`;
+  for (const e of validator.errors) if (!worst || e.path.length > worst.path.length) worst = e;
+  // At the root the path is empty, and its space stays.
+  return worst && `validating ${path}: ${worst.path.join('.')} ${worst.message}\n`;
 }
 
-// --- After the schema: sizes ---
+// --- After the schema ---
+
+/** A size's bytes, or go-units' error (`units.RAMInBytes`, step by step). */
+function parseSize(text: string): { bytes: number } | { error: string } {
+  const invalid = { error: `invalid size: '${text}'` };
+  const at = text.search(/[^0-9. ]*$/);
+  if (at === 0) return invalid;
+  const number = text.slice(0, at).replace(/ $/, '');
+  const suffix = text.slice(at);
+  if (!/^[-+]?(\d+\.?\d*|\.\d+)$/.test(number))
+    return { error: `strconv.ParseFloat: parsing ${JSON.stringify(number)}: invalid syntax` };
+  if (Number(number) < 0) return invalid;
+  if (suffix.length > 3) return { error: `invalid suffix: '${suffix}'` };
+  const lower = suffix.toLowerCase();
+  if (!/^(b|[kmgtp](i?b)?)?$/.test(lower)) return { error: `invalid suffix: '${lower}'` };
+  const power = Math.max(0, ' kmgtp'.indexOf(lower[0] ?? ' '));
+  return { bytes: Math.trunc(Number(number) * 1024 ** power) };
+}
 
 /**
  * docker/go-units `RAMInBytes`, which Compose uses for `mem_limit` and
@@ -617,41 +767,89 @@ export function composeFileError(path: string, content: string): string | undefi
  * `1GiB`, `1024m`, `1073741824`). Undefined for what it refuses.
  */
 export function ramInBytes(text: string): number | undefined {
-  const m = /^(\d+(?:\.\d+)?) ?([kmgtp])?i?b?$/i.exec(text.trim());
-  if (!m) return undefined;
-  const power = ' kmgtp'.indexOf((m[2] ?? ' ').toLowerCase());
-  return Math.round(Number(m[1]) * 1024 ** Math.max(0, power));
+  const size = parseSize(text);
+  return 'bytes' in size ? size.bytes : undefined;
 }
 
+/** The names under a key that takes a list or a mapping (`depends_on`, `networks`). */
+const namesOf = (value: Yaml | undefined): string[] =>
+  Array.isArray(value) ? value.map(String) : Object.keys(asMap(value));
+
 /**
- * Compose's checks on sizes, after interpolation (the file already fits the schema): each
- * `mem_limit` and `deploy.resources.limits.memory` must be a size, and both, when set, must agree.
+ * Compose's checks on the interpolated file, which already fits the schema: first every size must
+ * be one (all the bad ones in one error), then the project must be consistent (what a service
+ * names exists, and its two memory limits agree).
  */
-export function sizeErrors(raw: YamlMap): string | undefined {
-  for (const [name, value] of Object.entries(asMap(raw.services))) {
-    const service = asMap(value);
-    const sizes: Record<string, number | undefined> = {};
-    const memory = asMap(asMap(asMap(service.deploy).resources).limits).memory;
-    for (const [key, v] of [
-      ['mem_limit', service.mem_limit],
-      ['deploy.resources.limits.memory', memory],
+export function modelError(raw: YamlMap): string | undefined {
+  const services = Object.entries(asMap(raw.services)).map(([name, s]) => ({
+    name,
+    config: asMap(s),
+  }));
+  const badSizes: string[] = [];
+  const limits = new Map<string, number[]>();
+  for (const { name, config } of services) {
+    for (const [key, value] of [
+      ['mem_limit', config.mem_limit],
+      [
+        'deploy.resources.limits.memory',
+        asMap(asMap(asMap(config.deploy).resources).limits).memory,
+      ],
     ] as const) {
-      if (v === undefined || v === null) continue;
-      const parsed = ramInBytes(String(v));
-      if (parsed === undefined) {
-        // TODO(reference): compose-go's wrapping of go-units' `invalid size: '<value>'`.
-        return simulatorMessage(
-          `Compose no acepta '${String(v)}' como tamaño en ${key} de ${name} (probá con algo como 512m o 1g); su mensaje exacto todavía no está disponible en este escenario`,
-        );
-      }
-      sizes[key] = parsed;
+      if (value === undefined || value === null) continue;
+      const size = parseSize(String(value));
+      if ('error' in size) badSizes.push(`'services[${name}].${key}' ${size.error}`);
+      else if (size.bytes) limits.set(name, [...(limits.get(name) ?? []), size.bytes]);
     }
-    const a = sizes.mem_limit;
-    const b = sizes['deploy.resources.limits.memory'];
-    if (a !== undefined && b !== undefined && a !== 0 && b !== 0 && a !== b) {
-      // compose-go's consistency check. TODO(reference): capture it on Compose 5.8.
-      return `services.${name}: can't set distinct values on 'mem_limit' and 'deploy.resources.limits.memory': invalid compose project\n`;
+  }
+  if (badSizes.length)
+    return `decoding failed due to the following error(s):\n\n${badSizes.join('\n')}\n`;
+
+  const invalid = (text: string) => `${text}: invalid compose project\n`;
+  for (const { name, config } of services) {
+    if (!config.image && config.build === undefined && config.provider === undefined)
+      return invalid(`service "${name}" has neither an image nor a build context specified`);
+    const network = namesOf(config.networks).find(
+      (n) => n !== 'default' && !(n in asMap(raw.networks)),
+    );
+    if (network !== undefined)
+      return invalid(`service "${name}" refers to undefined network ${network}`);
+    const missing = namesOf(config.depends_on).find((d) => !services.some((s) => s.name === d));
+    if (missing !== undefined)
+      return invalid(`service "${name}" depends on undefined service "${missing}"`);
+    const volume = asList(config.volumes)
+      .map((v) => (typeof v === 'string' && v.includes(':') ? (v.split(':')[0] ?? '') : ''))
+      .find((v) => /^[^./~]/.test(v) && !(v in asMap(raw.volumes)));
+    if (volume !== undefined)
+      return invalid(`service "${name}" refers to undefined volume ${volume}`);
+    const [a, b] = limits.get(name) ?? [];
+    if (a !== undefined && b !== undefined && a !== b)
+      return invalid(
+        `services.${name}: can't set distinct values on 'mem_limit' and 'deploy.resources.limits.memory'`,
+      );
+  }
+  const cycle = dependencyCycle(services);
+  return cycle && `dependency cycle detected: ${cycle.join(' -> ')}\n`;
+}
+
+/** The first loop of `depends_on`, from a service back to itself. */
+function dependencyCycle(
+  services: readonly { name: string; config: YamlMap }[],
+): string[] | undefined {
+  const done = new Set<string>();
+  const visit = (name: string, trail: readonly string[]): string[] | undefined => {
+    if (trail.includes(name)) return [...trail.slice(trail.indexOf(name)), name];
+    if (done.has(name)) return undefined;
+    done.add(name);
+    const config = services.find((s) => s.name === name)?.config ?? {};
+    for (const next of namesOf(config.depends_on).sort()) {
+      const found = visit(next, [...trail, name]);
+      if (found) return found;
     }
+    return undefined;
+  };
+  for (const name of services.map((s) => s.name).sort()) {
+    const found = visit(name, []);
+    if (found) return found;
   }
   return undefined;
 }

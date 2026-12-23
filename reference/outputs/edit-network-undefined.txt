@@ -1,0 +1,3 @@
+$ docker compose config --quiet
+service "worker" refers to undefined network otra: invalid compose project
+exit 1

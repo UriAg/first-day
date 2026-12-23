@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { currentMission, pendingQuestion } from '../../../engine';
+import { currentMission } from '../../../engine';
 import { dockerChapter } from '../index';
 import { playAll, reach, sh, type Play } from './harness';
 
@@ -29,14 +29,6 @@ describe('docker compose config', () => {
     const home = sh(reach('M1.1'), 'docker compose config');
     expect(home.exitCode).toBe(1);
     expect(home.output).toBe('no configuration file provided: not found\n');
-  });
-
-  it('opens the challenge question about the worker', () => {
-    const play = playAll(reach('M1.challenge'), ['cd /srv/lumen', 'docker compose config']);
-    expect(pendingQuestion(dockerChapter, play.state, play.ws.remote.world)).toMatchObject({
-      question: { id: 'r-worker' },
-      open: true,
-    });
   });
 });
 

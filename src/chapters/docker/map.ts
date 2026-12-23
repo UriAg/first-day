@@ -491,7 +491,7 @@ export function lumenMap({
     act6Pieces({ world, events, host, fs, ...(progress ? { progress } : {}) }, nodes, edges);
     if (layers.has('act7')) {
       act7Pieces(
-        { world, events, layers, fs, ...(progress ? { answers: progress.answers } : {}) },
+        { world, events, layers, fs, ...(progress ? { fired: progress.fired } : {}) },
         nodes,
         edges,
         frames,
@@ -521,7 +521,13 @@ export function lumenMap({
     const hostFrame = frames.find((f) => f.kind === 'host');
     if (gauge && hostFrame) hostFrame.gauges = [...(hostFrame.gauges ?? []), gauge];
     // Act 9's memory goes above the disk, and its bars replace Act 3's live ones (D179).
-    if (layers.has('act9')) act9Pieces({ world, events, layers }, nodes, frames);
+    if (layers.has('act9')) {
+      act9Pieces(
+        { world, events, layers, ...(fs ? { fs } : {}), ...(progress ? { progress } : {}) },
+        nodes,
+        frames,
+      );
+    }
   }
 
   return {

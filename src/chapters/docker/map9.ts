@@ -13,13 +13,17 @@
  *   kill once, dimmed (the gauge full to the brim, the victim's box bursting); a "▶ 14:52" chip
  *   replays it.
  * - Local bursts: a cgroup OOM bursts in its box only; the gauge does not move.
- * - The ceilings line ("techos: 3.1 GB"), the file's limits, once M9.4 is done (`act9-ceilings`).
+ * - The ceilings line ("techos: 2.9 GB"): the sum of the limits in the user's file, once they are
+ *   applied and seen (M9.4's handover), or with the layer `act9-ceilings`.
  */
 import type { DockerWorld } from '../../simulators/docker';
 import type { MapFrame, MapGauge, MapGaugeSegment, MapMeter, MapNode } from '../../engine';
 import { printed } from './acts/resources';
-import { DB_MEM_LIMIT, MEM_LIMITS } from './world/effects';
+import type { VirtualFS } from '../../simulators/shell';
+import { M94_HANDOVER, ceilings, inGb, sumOfCeilings } from './acts/act9';
 import type { LumenEvent } from './events';
+import type { MapProgress } from './mapProgress';
+import { COMPOSE_PATH, ENV_PATH, readFile } from './world/effects';
 
 const MIB = 2 ** 20;
 /** A box turns red on growth of this much between two snapshots of the same run… */
@@ -37,6 +41,9 @@ export interface Act9Input {
   /** This host's events (`eventsOn`). */
   events: readonly LumenEvent[];
   layers: ReadonlySet<string>;
+  /** The host's files: the limits are the file's (D242). */
+  fs?: VirtualFS;
+  progress?: MapProgress;
 }
 
 type Stats = Extract<LumenEvent, { type: 'memory.stats' }>;
@@ -130,14 +137,12 @@ function killTime(world: DockerWorld, pid: string): number | undefined {
 
 const clock = (ms: number) => new Date(ms).toISOString().slice(11, 16);
 
-/** The sum of the file's `mem_limit`s (D186), as Lucía writes it. */
-const CEILINGS = [...Object.values(MEM_LIMITS), DB_MEM_LIMIT].reduce(
-  (n, v) => n + Number.parseInt(v, 10) * (v.endsWith('g') ? 1024 : 1) * MIB,
-  0,
-);
+/** The sum of the file's memory limits, whatever the user wrote. */
+const ceilingsOf = (fs: VirtualFS | undefined): number =>
+  fs ? sumOfCeilings(ceilings(readFile(fs, COMPOSE_PATH), readFile(fs, ENV_PATH))) : 0;
 
 export function act9Pieces(
-  { world, events, layers }: Act9Input,
+  { world, events, layers, fs, progress }: Act9Input,
   nodes: MapNode[],
   frames: MapFrame[],
 ): void {
@@ -262,15 +267,15 @@ export function act9Pieces(
       });
     }
   }
+  const shown = layers.has('act9-ceilings') || (progress?.fired.includes(M94_HANDOVER) ?? false);
+  const sum = shown ? ceilingsOf(fs) : 0;
   const gauge: MapGauge = {
     label: `Memoria · ${Math.round(total / 2 ** 30)} GB`,
     total,
     segments,
     free: free ? `${size(free.free)} libres` : 'lo libre, sin medir',
     ...(replay ? { replay } : {}),
-    ...(layers.has('act9-ceilings')
-      ? { marker: { value: CEILINGS, label: 'techos: 3.1 GB' } }
-      : {}),
+    ...(sum > 0 ? { marker: { value: sum, label: `techos: ${inGb(sum)} GB` } } : {}),
   };
   const host = frames.find((f) => f.kind === 'host');
   if (host) host.gauges = [gauge, ...(host.gauges ?? [])];

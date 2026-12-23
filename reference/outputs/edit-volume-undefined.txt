@@ -1,0 +1,3 @@
+$ docker compose config --quiet
+service "db" refers to undefined volume datos: invalid compose project
+exit 1

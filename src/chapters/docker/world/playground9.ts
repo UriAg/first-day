@@ -19,15 +19,16 @@ export const PLAYGROUND9_START = at(18, 16, 30);
 export const PLAYGROUND9_ID = 'playground-act9';
 
 /** Act 9's canonical path (section 12): the times of its steps. */
-// script gap: only the end (16:30) is given; the steps follow each mission's estimated length.
+// The script gives the cap (15:31:04), the limits (15:42), the deploy (15:50) and the end (16:30);
+// the rest fits between them.
 export const ACT9_END = {
-  cap: at(18, 15, 30),
+  cap: at(18, 15, 31, 4),
   edit: at(18, 15, 40),
   limits: at(18, 15, 42),
-  push: at(18, 15, 50),
-  pull: at(18, 15, 55),
-  build: at(18, 15, 56),
-  deploy: at(18, 15, 58),
+  push: at(18, 15, 44),
+  pull: at(18, 15, 47),
+  build: at(18, 15, 48),
+  deploy: at(18, 15, 50),
 };
 
 const to = (m: Machine, t: number): Machine =>
@@ -58,10 +59,8 @@ function playground9Machine(): Machine {
     to(act9Prod(), ACT9_END.cap),
     'docker update --memory 512m --memory-swap 512m lumen-recos',
   );
-  // M9.4: the limits in the file (Lucía's and the user's), applied to the four stateless services.
+  // M9.4: the limits the user writes in the file, applied to the four stateless services.
   m = effect(to(m, ACT9_END.edit), 'compose.mem-limits');
-  // The database's line, the user's (D242): in the file, applied at its next recreation.
-  m = effect(m, 'compose.db-mem-limit');
   m = sh(to(m, ACT9_END.limits), 'cd /srv/lumen');
   m = sh(m, 'docker compose up -d --no-deps web api worker recos');
   // The challenge: Nico's fix, built with its commit and deployed.

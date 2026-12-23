@@ -2,7 +2,7 @@
  * World effects of the chapter's missions (`Mission.effects`): Lucía edits `/srv/lumen/.env` (Act
  * 2) and `/srv/lumen/compose.yaml` (M3.4) from her own session when a trigger fires, before her
  * first line (script: "Act 2 conventions", "World effects at a trigger", "Lucía's two edits", and
- * "World details for Act 3"). The user never edits them. The Wiki's edits (MVP close) are effects
+ * "World details for Act 3"). The user edits both files too (D250). The Wiki's edits (MVP close) are effects
  * too, but of the company's Wiki, not of the server: see wiki.ts.
  *
  * The engine records each effect in the transcript; whoever owns the server's files applies it
@@ -21,8 +21,26 @@ export const NEW_SMTP_PASSWORD = 'demo-smtp-3c6b1e';
 export const ENV_PATH = '/srv/lumen/.env';
 export const COMPOSE_PATH = '/srv/lumen/compose.yaml';
 
-const setVar = (content: string, key: string, value: string) =>
-  content.replace(new RegExp(`^${key}=.*$`, 'm'), `${key}=${value}`);
+/** Sets one line of an env file, whatever else the user changed; a deleted line comes back. */
+const setVar = (content: string, key: string, value: string) => {
+  const line = new RegExp(`^[ \\t]*(export\\s+)?${key}[ \\t]*=.*$`, 'm');
+  if (line.test(content)) return content.replace(line, `${key}=${value}`);
+  return `${content}${content === '' || content.endsWith('\n') ? '' : '\n'}${key}=${value}\n`;
+};
+
+/** A service's variable of `compose.yaml` back to `${KEY}`; a deleted line comes back. */
+const setHole = (content: string, service: string, key: string) => {
+  const from = content.indexOf(`container_name: lumen-${service}\n`);
+  if (from === -1) return content;
+  const next = content.indexOf('container_name:', from + 1);
+  const end = next === -1 ? content.length : next;
+  const block = content.slice(from, end);
+  const line = new RegExp(`^([ \\t]*)${key}[ \\t]*:.*$`, 'm');
+  const fixed = line.test(block)
+    ? block.replace(line, (_, indent: string) => `${indent}${key}: \${${key}}`)
+    : block.replace(/^ {4}environment:\n/m, (m) => `${m}      ${key}: \${${key}}\n`);
+  return content.slice(0, from) + fixed + content.slice(end);
+};
 
 export interface FileEdit {
   path: string;
@@ -41,31 +59,35 @@ export const WORLD_EFFECTS: Record<string, FileEdit> = {
     edit: (c) => setVar(c, 'SMTP_PASSWORD', NEW_SMTP_PASSWORD),
   },
   /**
-   * M3.4's trigger: the worker's `mem_limit: 256m` becomes `512m`; nothing else changes (script:
-   * "World details for Act 3", `compose.yaml`).
+   * Act 2: the service takes the secret from `.env` again, whatever the user wrote instead of
+   * the `${…}` (or if they deleted the line).
+   */
+  'compose.payment-key': { path: COMPOSE_PATH, edit: (c) => setHole(c, 'api', 'PAYMENT_API_KEY') },
+  'compose.smtp-password': {
+    path: COMPOSE_PATH,
+    edit: (c) => setHole(c, 'worker', 'SMTP_PASSWORD'),
+  },
+  /**
+   * The worker's `mem_limit: 256m` becomes `512m`, as the user writes it in M3.4 (D252): for the
+   * snapshots after it and the tests, not a mission's effect.
    */
   'compose.worker-memory': { path: COMPOSE_PATH, edit: raiseWorkerMemory },
-  /**
-   * Act 5: Lucía writes the version in `.env` (script, section 5, "`.env` is not touched in Act
-   * 4"): `c5a09f3` at M5.1's start, back to `4f2a91c` at M5.2's question 2, `d2f6b18` at the
-   * challenge's tag question.
-   */
-  'env.api-tag-c5a09f3': { path: ENV_PATH, edit: (c) => setVar(c, 'API_TAG', 'c5a09f3') },
-  'env.api-tag-4f2a91c': { path: ENV_PATH, edit: (c) => setVar(c, 'API_TAG', '4f2a91c') },
+  /** Act 5's end, for the snapshots after it (the user writes it, v0.19), and M7.1's rollback. */
   'env.api-tag-d2f6b18': { path: ENV_PATH, edit: (c) => setVar(c, 'API_TAG', 'd2f6b18') },
-  /** Act 7: the challenge's tag (M7.1's rollback reuses `env.api-tag-d2f6b18`). */
+  /** Act 7's challenge, as the user writes it: for the snapshots after it and the tests. */
   'env.api-tag-7b3e5a0': { path: ENV_PATH, edit: (c) => setVar(c, 'API_TAG', '7b3e5a0') },
-  /** M7.3: Lucía's `name: lumen` as the file's first line (nothing else, D214). */
+  /**
+   * Act 7's edits of `compose.yaml`, as the user writes them (v0.19): for the snapshots after it
+   * and the tests, not a mission's effects. M7.3: `name: lumen` as the file's first line.
+   */
   'compose.name-lumen': { path: COMPOSE_PATH, edit: nameLumen },
-  /** M7.4's trigger: the top-level block that names the default network, at the file's end. */
+  /** M7.4: the top-level block that names the default network, at the file's end. */
   'compose.network-lumen': { path: COMPOSE_PATH, edit: (c) => nameNetwork(nameLumen(c)) },
-  /** The challenge's trigger: recos in prod's `compose.yaml`, and `RECOS_URL` by its name. */
+  /** The challenge: recos in prod's `compose.yaml`, and `RECOS_URL` by its name. */
   'compose.recos-service': {
     path: COMPOSE_PATH,
     edit: (c) => addRecosService(nameNetwork(nameLumen(c))),
   },
-  /** M8.2's trigger (D247): Lucía only removes `LOG_LEVEL: debug` from `api`. */
-  'compose.no-debug': { path: COMPOSE_PATH, edit: (c) => removeDebug(c) },
   /**
    * The debug removal plus the four `logging` blocks the user writes in M8.2 (D247), as the
    * canonical file reads after a correct edit: for the snapshots after Act 8 (the Playground, Act
@@ -75,51 +97,33 @@ export const WORLD_EFFECTS: Record<string, FileEdit> = {
   /** Act 9's morning (section 12, Thursday 09:58): the v2.2 in `.env`, recos's cache image. */
   'env.api-tag-3d8f0a6': { path: ENV_PATH, edit: (c) => setVar(c, 'API_TAG', '3d8f0a6') },
   'compose.recos-8a4c1f9': { path: COMPOSE_PATH, edit: (c) => setRecosImage(c, '8a4c1f9') },
-  /** Act 9's challenge trigger: Lucía writes the fixed recos's tag before the image exists. */
+  /**
+   * Act 9's edits, as the user writes them (v0.19): for the Playground after it and the tests, not
+   * a mission's effects. The challenge: recos's fixed version.
+   */
   'compose.recos-f2d7a60': { path: COMPOSE_PATH, edit: (c) => setRecosImage(c, 'f2d7a60') },
-  /**
-   * M9.4, after its question: a `mem_limit` for every service but the database, and Lucía's
-   * comment above `services:` (section 12, "Lucía's edit"; D242: the database's line is the
-   * user's). The worker's is unchanged.
-   */
-  'compose.mem-limits': { path: COMPOSE_PATH, edit: (c) => addMemLimits(c, MEM_LIMITS) },
-  /**
-   * The database's `mem_limit` the user writes in M9.4 (D242), as the canonical file reads: for
-   * the Playground after Act 9 and the tests, not a mission's effect.
-   */
-  'compose.db-mem-limit': { path: COMPOSE_PATH, edit: (c) => addDbMemLimit(c) },
+  /** M9.4: a `mem_limit` in every service (the worker keeps its own). */
+  'compose.mem-limits': { path: COMPOSE_PATH, edit: (c) => addMemLimits(c) },
 };
 
 /**
- * M9.4's limits Lucía writes, by service (section 12; D242: without the database's, which the user
- * writes). With the database's 1g the sum is 3,200 MiB, the worker's included.
+ * M9.4's canonical limits, by service (section 12; the hints' values). The user may write others
+ * in each one's range. They sum 2,944 MiB, the worker's included; `migrations` has none.
  */
 export const MEM_LIMITS: Record<string, string> = {
   web: '128m',
   api: '512m',
   worker: '512m',
-  migrations: '256m',
   recos: '512m',
   redis: '256m',
+  db: '1g',
 };
-
-/** The database's limit, agreed in M9.4's question and written by the user (D242). */
-export const DB_MEM_LIMIT = '1g';
-
-/** The user's line in M9.4 (D247): `mem_limit: 1g` under `db`, after its `restart:`. */
-export const addDbMemLimit = (content: string): string =>
-  addMemLimits(content, { db: DB_MEM_LIMIT });
-
-/** Lucía's comment, above `services:`. */
-export const MEM_LIMITS_COMMENT =
-  '# Techos de memoria: lo que usa cada uno en su pico, con margen.\n' +
-  '# La suma (3.1 GB) entra holgada en los 8 GB de prod-01.\n';
 
 /**
  * Each service without a `mem_limit` gets one right after its `restart:` line (section 12: "after
  * `restart:` or where the file has its resource lines"); the worker keeps its own, where it is.
  */
-function addMemLimits(content: string, limits: Record<string, string>): string {
+export function addMemLimits(content: string, limits: Record<string, string> = MEM_LIMITS): string {
   const lines = content.split('\n');
   const limited = new Set<string>();
   let service: string | undefined;
@@ -132,9 +136,6 @@ function addMemLimits(content: string, limits: Record<string, string>): string {
   const out: string[] = [];
   service = undefined;
   for (const line of lines) {
-    if (/^services:$/.test(line) && !content.includes(MEM_LIMITS_COMMENT)) {
-      out.push(...MEM_LIMITS_COMMENT.trimEnd().split('\n'));
-    }
     out.push(line);
     const header = /^ {2}([a-z][\w-]*):$/.exec(line);
     if (header) service = header[1];
@@ -149,7 +150,7 @@ function addMemLimits(content: string, limits: Record<string, string>): string {
 }
 
 /** recos's `image:` line in prod's `compose.yaml`, with another tag. */
-const setRecosImage = (compose: string, tag: string): string =>
+export const setRecosImage = (compose: string, tag: string): string =>
   compose.replace(/^( {4}image: lumen-recos:)\S+$/m, `$1${tag}`);
 
 /** The `logging` block of M8.2's edit, verbatim. */
@@ -176,7 +177,7 @@ export function addLogging(content: string): string {
   return next;
 }
 
-/** Lucía's part of M8.2 (D247): the API's `LOG_LEVEL: debug` out, nothing else. */
+/** The first of M8.2's two edits: the API's `LOG_LEVEL: debug` out, nothing else. */
 const removeDebug = (content: string): string => content.replace(/^ {6}LOG_LEVEL: debug\n/m, '');
 
 /** M7.3's network block (D211): the project's default network gets the fixed name `lumen`. */
@@ -310,7 +311,9 @@ export function applyEffect(fs: VirtualFS, effect: string, now: number): Virtual
     if (!child) return null;
     if (depth === parts.length - 1) {
       if (child.kind !== 'file') return null;
-      const file = { ...child, content: edit.edit(child.content), mtime: now };
+      const content = edit.edit(child.content);
+      if (content === child.content) return dir;
+      const file = { ...child, content, mtime: now };
       return { ...dir, children: { ...dir.children, [name]: file } };
     }
     if (child.kind !== 'dir') return null;

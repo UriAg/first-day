@@ -7,9 +7,9 @@
 import type { Container, DockerWorld, Image } from '../../../simulators/docker';
 import type { LumenEvent } from '../events';
 import { API_DIR, STRAY_ENV, fullSha } from '../world/clone';
-import { API, WORKER, composeLogsOf, logsOf, readsFile, shown, type LumenCtx } from './incident';
+import { API, WORKER, composeLogsOf, logsOf, shown, type LumenCtx } from './incident';
 import { composeCall, dockerCall, dockerCalls, rawWords, type ComposeCall } from './lines';
-import { PROJECT, PROJECT_DIR, listingShows, names } from './look';
+import { PROJECT, listingShows, names } from './look';
 import { lineLooks, printed } from './resources';
 
 /** The commits of the day, short. */
@@ -179,17 +179,6 @@ const API_SERVICES = ['api', 'worker', 'migrations'];
 export const upTouchesApi = (call: ComposeCall): boolean =>
   call.sub === 'up' &&
   (call.services.length === 0 || call.services.some((s) => [...API_SERVICES, 'web'].includes(s)));
-
-/**
- * The `lumen-api` reference a Compose call of the line would use: the variable in front, or the
- * one exported in the session, or what `.env` says (`envTag`).
- */
-export const resolvedRef = (
-  ctx: LumenCtx,
-  run: { prefix?: string },
-  envTag: string,
-  upTo = ctx.events.length,
-): string => apiRef(interpolated(run.prefix ?? exportedTag(ctx, upTo) ?? envTag));
 
 // --- docker run, build, tag -------------------------------------------------------------------------
 
@@ -369,6 +358,10 @@ export interface Inside {
   all: boolean;
   /** `.env` was on screen: in the listing, or its content printed. */
   env: boolean;
+  /** The content of Lucía's August `.env` was printed (a line with a value). */
+  envRead: boolean;
+  /** The words of what ran inside. */
+  words: string[];
   /** `dbpool-lite`'s version on screen (`npm ls`, or its `package.json`). */
   dbpool?: string;
   /** `npm ls` without a package name, or with one. */
@@ -408,6 +401,10 @@ function sessionRun(ctx: LumenCtx, index: number): RunCall | undefined {
   return undefined;
 }
 
+/** A line with a value of Lucía's August `.env` (`DB_PASSWORD=…`) is on screen. */
+export const showsStrayEnv = (text: string): boolean =>
+  STRAY_ENV.split('\n').some((l) => l.includes('=demo-') && text.includes(l));
+
 /** What a `terminal.output` at `index` showed of an image's inside, if it was a look inside. */
 export function insideAt(ctx: LumenCtx, index: number): Inside | null {
   const e = ctx.events[index];
@@ -433,7 +430,8 @@ export function insideAt(ctx: LumenCtx, index: number): Inside | null {
   const text = printed(e);
   const ls = lsOfApp(words, cwd);
   const listedEnv = ls.listed && /(^|\s)\.env(\s|$)/m.test(text);
-  const printedEnv = text.includes(STRAY_ENV.split('\n')[0] ?? '\u0000');
+  const envRead = showsStrayEnv(text);
+  const printedEnv = envRead || text.includes(STRAY_ENV.split('\n')[0] ?? '\u0000');
   const version =
     /dbpool-lite@(\d+\.\d+\.\d+)/.exec(text)?.[1] ??
     (words.some((w) => w.includes('dbpool-lite/package.json'))
@@ -446,6 +444,8 @@ export function insideAt(ctx: LumenCtx, index: number): Inside | null {
     listed: ls.listed,
     all: ls.all,
     env: listedEnv || printedEnv,
+    envRead,
+    words,
     ...(version !== undefined ? { dbpool: version } : {}),
     text,
   };
@@ -476,6 +476,20 @@ export const sawEnvInside = (ctx: LumenCtx, from = 0): boolean =>
 /** "Looked inside" an image built from `short` since `from`: a listing of `/app` on screen. */
 export const lookedInsideOf = (ctx: LumenCtx, short: string, from = 0): boolean =>
   looksInside(ctx, from).some((l) => (l.listed || l.env) && isBuiltFrom(l.image, short));
+
+/**
+ * "Seen without the `.env`" (v0.19): a listing of `/app` with its dotfiles and no `.env`, or a
+ * read of `/app/.env` that failed, inside an image built from `short`, since `from`.
+ */
+export const seenWithoutEnv = (ctx: LumenCtx, short: string, from = 0): boolean =>
+  looksInside(ctx, from).some(
+    (l) =>
+      isBuiltFrom(l.image, short) &&
+      !l.env &&
+      ((l.listed && l.all) ||
+        (l.words.some((w) => /^((\/app|\.)\/)?\.env$/.test(w)) &&
+          l.text.includes('No such file or directory'))),
+  );
 
 /** `dbpool-lite`'s version seen inside an image matching `which` since `from`. */
 export const sawDbpool = (
@@ -561,9 +575,6 @@ export const ECONNREFUSED = 'connect ECONNREFUSED 127.0.0.1:3306';
 /** The API's logs showed v2's `ECONNREFUSED` at `index`. */
 export const showedRefused = (ctx: LumenCtx, index: number): boolean =>
   isApiLogs(ctx, index) && printed(ctx.events[index] as LumenEvent).includes(ECONNREFUSED);
-
-/** A read of `/srv/lumen/.env` (`cat`, `grep`…) at `index`. */
-export const readEnvAt = (e: LumenEvent): boolean => readsFile(e, `${PROJECT_DIR}/.env`);
 
 /** All the text a `terminal.output` showed, raw (for callers that need the colors). */
 export { shown };

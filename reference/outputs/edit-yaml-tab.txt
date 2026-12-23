@@ -1,0 +1,3 @@
+$ docker compose config --quiet
+failed to parse /srv/lumen/compose.yaml: yaml: line 12: found a tab character that violates indentation
+exit 1

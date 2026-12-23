@@ -13,6 +13,7 @@ import {
   observe,
   pendingQuestion,
   requestHint,
+  moreHints,
   shownHints,
   type EngineState,
 } from './engine';
@@ -124,5 +125,20 @@ describe('hintStage: the ladder starts over at each stage', () => {
     // The same stage again does not reset it.
     s = observe(chapter, s, box, [typed('stage-b')]);
     expect(shownHints(chapter, s, box)).toEqual(['b1']);
+  });
+
+  it('a stage with a shorter ladder: nothing more to ask for, no blank hint', () => {
+    const short: typeof chapter = {
+      ...chapter,
+      acts: chapter.acts.map((a) => ({
+        ...a,
+        missions: a.missions.map((m) => ({ ...m, hints: ['a1', () => '', () => ''] })),
+      })),
+    };
+    let s = createEngine(short);
+    expect(moreHints(short, s, box)).toBe(true);
+    s = requestHint(short, s);
+    expect(moreHints(short, s, box)).toBe(false);
+    expect(shownHints(short, requestHint(short, s), box)).toEqual(['a1']);
   });
 });

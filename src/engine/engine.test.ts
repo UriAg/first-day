@@ -185,6 +185,8 @@ describe('engine lifecycle', () => {
     expect(s.actDone).toBe(false);
     expect(s.initial).toEqual({ count: 3 });
     expect(currentMission(flowing, s)?.id).toBe('M1.1');
+    // What the user did before it still counts (D238): the terminal's history does not reset.
+    expect(s.events).toHaveLength(2);
   });
 
   it('a checklist mission closes when every step is done; the act closes after it', () => {
@@ -312,6 +314,30 @@ describe('reactions, guards and hints', () => {
     expect(said(blocked(s, stop?.say ?? [])).at(-1)).toBe('¡Pará!');
   });
 
+  it('a guard whose text depends on the line or the moment says it as it stops', () => {
+    const act = chapter.acts[1];
+    if (!act) throw new Error('no act');
+    const depends: typeof chapter = {
+      ...chapter,
+      acts: chapter.acts.map((a) =>
+        a !== act
+          ? a
+          : {
+              ...a,
+              guards: [
+                {
+                  id: 'depends',
+                  matches: (line) => line.startsWith('rm'),
+                  say: [],
+                  saying: (line) => [lu(`no: ${line}`)],
+                },
+              ],
+            },
+      ),
+    };
+    expect(guard(depends, inAct1(), { count: 5 }, 'rm x')?.say).toEqual([lu('no: rm x')]);
+  });
+
   it('help escalates one level at a time and never past the last one', () => {
     let s = inAct1();
     expect(shownHints(chapter, s)).toEqual([]);
@@ -429,6 +455,14 @@ const timed: Chapter<Clocked, ToyEvent> = {
               say: [lu('¿y? ¿ya anda?')],
             },
             {
+              id: 'saved',
+              holds: happened((e) => e.type === 'typed' && e.line === 'save', 'mission'),
+              since: (ctx) =>
+                ctx.events.findLastIndex((e) => e.type === 'typed' && e.line === 'save'),
+              for: 30_000,
+              say: [lu('¿y el contenedor?')],
+            },
+            {
               id: 'seen',
               when: (e) => e.type === 'typed' && e.line === 'look',
               say: [],
@@ -456,6 +490,19 @@ describe('branches, state reactions and world effects', () => {
     const s = createEngine(timed);
     const kinds = s.transcript.map((e) => (e.kind === 'effect' ? `effect:${e.effect}` : e.kind));
     expect(kinds).toEqual(['effect:edit-file', 'message']);
+  });
+
+  it('the wait starts over when `since` changes', () => {
+    const line = '¿y el contenedor?';
+    let s = observe(timed, createEngine(timed), clocked(1_000), [typedOk('save')]);
+    s = observe(timed, s, clocked(20_000), [typedOk('save')]);
+    s = observe(timed, s, clocked(45_000), []);
+    expect(saidT(s)).not.toContain(line);
+    s = observe(timed, s, clocked(50_000), []);
+    expect(saidT(s).filter((t) => t === line)).toHaveLength(1);
+    s = observe(timed, s, clocked(120_000), [typedOk('save')]);
+    expect(saidT(s).filter((t) => t === line)).toHaveLength(1);
+    expect(Object.keys(s.holding ?? {}).filter((k) => k.startsWith('saved'))).toEqual([]);
   });
 
   it('a state reaction with `for` fires once it held that long in a row', () => {

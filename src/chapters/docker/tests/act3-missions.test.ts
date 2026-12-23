@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import { currentAct, requestHint, shownHints } from '../../../engine';
 import { dockerChapter } from '../index';
-import { COMPOSE_PATH, readFile } from '../world/effects';
+import { COMPOSE_PATH } from '../world/effects';
 import { CHALLENGE, WIKI_CLOSE } from '../acts/act3';
 import {
   EXPECTED3,
@@ -18,7 +18,9 @@ import {
   playAll,
   progressSave,
   reach3,
+  sh,
   saidSince,
+  setWorkerMemory,
   startAct3,
   type Action,
   type Play,
@@ -35,7 +37,7 @@ const OUTSIDE =
   '¡Epa! Eso frena o borra cosas que no tienen nada que ver con este incidente, y algunas después cuesta recuperarlas. Hoy no hace falta 😉';
 const FALLBACK =
   'Lo frenaste antes de que lo viéramos en la ficha. Igual hay pistas: el log se corta sin error y salió con 137. ¿Qué lo mata?';
-const CLEANUP = 'Anda 👌 Ahora borralo, que era una prueba: regla de oro número 4 de la wiki.';
+const CLEANUP = 'Ahora borralo, que era una prueba: regla de oro número 4 de la wiki.';
 const M35_CLOSING =
   'Listo, sin basura 👌 Y quedó claro algo: si un día hace falta una página de mantenimiento en el 80, primero hay que sacar a `lumen-web` de ahí. Eso, cuando pase, lo planeamos juntos 😉';
 
@@ -49,7 +51,6 @@ function after(play: Play, actions: Action[]): { play: Play; said: string[] } {
 const completed = (play: Play, id: string) => play.state.completed.includes(id);
 const worker = (play: Play) =>
   play.ws.remote.world.containers.find((c) => c.name === 'lumen-worker');
-const optionIds = (play: Play) => pending(play)?.options.map((o) => o.id);
 const effects = (play: Play) =>
   play.state.transcript.flatMap((e) => (e.kind === 'effect' ? [e.effect] : []));
 
@@ -63,12 +64,33 @@ function untilRunning(play: Play): Play {
   return next;
 }
 
+const EARLY_EDIT =
+  '¡Pará! El cambio puede estar bien, pero si lo recreás ahora se va la evidencia. Primero, qué pasó.';
+const NOTHING_TO_APPLY =
+  'El `compose.yaml` todavía dice 256 MB: Compose no tiene nada que aplicar.';
+const LOOP =
+  'Ahí está: `lumen-worker` se cae y Docker lo vuelve a arrancar. Es el que manda los mails.';
+const HOW_MANY = ' ¿Cuántas veces van? Docker lo cuenta en su ficha.';
+const OVER_500 = 'Más de 500 veces desde la medianoche 😱 Y nadie se enteró.';
 const MEASURE =
   'Arrancó, y ya está con las facturas. ¿Le alcanza con 512, o va a volver a morir? Medilo ahora, mientras las procesa.';
+const FITS = 'Unos 400 de 512: entra, con margen finito.';
+const SURVIVED =
+  'Terminó las facturas sin morir: entra. Con cuánto margen, no sabemos: el pico no lo medimos.';
 const MAILS_ASK =
-  'Los mails esperan en una cola de Redis, `queue:emails`. Cuando termine las facturas, tiene que empezar a mandarlos. ¿Están saliendo?';
+  'Los mails esperan en la cola a que termine las facturas. Fijate que empiecen a salir.';
+const MAILS_OUT = [
+  'Están saliendo 🎉 Le aviso a Caro.',
+  '¡Ya me están contestando clientes que les llegó el mail! 🙌 Gracias.',
+];
 const UNMEASURED =
   'Ya terminó las facturas. El pico te lo perdiste: fijate al menos si pasó el batch sin morir.';
+const COUNT = "docker inspect -f '{{.RestartCount}}' lumen-worker";
+const UP = 'docker compose up -d worker';
+/** M3.4 in the project's folder. */
+const inM34 = () => playAll(reach3('M3.4'), ['cd /srv/lumen']);
+/** An edit of the project's file. */
+const yaml = (change: (c: string) => string): Action => ({ edit: [COMPOSE_PATH, change] });
 const M35_LINE1 =
   'Otra cosa, por lo de anoche: Caro me preguntó qué ven los clientes si un día se cae la tienda entera. Hoy, un error pelado. Quiero un plan B: una página de mantenimiento.';
 
@@ -90,13 +112,12 @@ describe('Act 3 snapshot (World details for Act 3)', () => {
     expect(missionId(play)).toBe('M3.1');
   });
 
-  it('opens with Caro and Lucía and no question options until the worker is seen', () => {
+  it('opens with Caro and Lucía, and nothing to answer', () => {
     const play = startAct3();
     expect(saidSince(play, 0)).toContain(
       '¡Buen día! 👋 Me están escribiendo clientes que compraron anoche: no les llegó el mail de confirmación. El pago sí salió, eh.',
     );
-    expect(pending(play)?.question.id).toBe('m31-found');
-    expect(pending(play)?.open).toBe(false);
+    expect(pending(play)).toBeUndefined();
   });
 });
 
@@ -117,6 +138,29 @@ describe('Act 3 guards: Lucía stops the whole line before it runs', () => {
     }
     const m32 = reach3('M3.2');
     expect(after(m32, ['docker restart lumen-worker']).said).toEqual([EVIDENCE]);
+  });
+
+  it('a worker stopped by hand is not started before the cause is known', () => {
+    const play = playAll(startAct3(), ['ssh prod-01', 'cd /srv/lumen', 'docker stop lumen-worker']);
+    for (const line of [
+      'docker start lumen-worker',
+      'docker compose start worker',
+      'docker compose up -d',
+    ]) {
+      expect(after(play, [line]).said, line).toEqual([EVIDENCE]);
+    }
+  });
+
+  it('an early edit is not applied, and counts later', () => {
+    const play = playAll(startAct3(), ['ssh prod-01', 'cd /srv/lumen']);
+    // Nothing changed: it runs, and touches nothing.
+    expect(after(play, ['docker compose up -d']).said).toEqual([NOTHING_TO_APPLY]);
+    const edited = after(play, [setWorkerMemory('512m')]);
+    expect(edited.said).toEqual([]);
+    const applied = after(edited.play, ['docker compose up -d']);
+    expect(applied.play.output).toBe(STOPPED);
+    expect(applied.said).toEqual([EARLY_EDIT]);
+    expect(worker(applied.play)?.state.restartCount).toBeGreaterThan(500);
   });
 
   it('the evidence guard is gone from M3.3 on', () => {
@@ -151,74 +195,90 @@ describe('Act 3 guards: Lucía stops the whole line before it runs', () => {
 });
 
 describe('M3.1 — Algo está mal', () => {
-  it('expected path: docker ps, the restart count, two answers', () => {
-    const play = playAll(startAct3(), EXPECTED3['M3.1'] ?? []);
-    expect(completed(play, 'M3.1')).toBe(true);
+  it('expected path: docker ps, then the restart count', () => {
+    const seen = after(startAct3(), ['ssh prod-01', 'docker ps']);
+    expect(seen.said).toEqual([LOOP + HOW_MANY]);
+    const { play, said } = after(seen.play, [COUNT]);
+    expect(said[0]).toBe(OVER_500);
     expect(missionId(play)).toBe('M3.2');
   });
 
-  it('a wrong answer gets its reply and the question stays', () => {
-    const play = playAll(startAct3(), ['ssh prod-01', 'docker ps']);
-    const { play: next, said } = after(play, [{ answer: ['m31-found', 'api'] }]);
+  it('alternatives: a full inspect, or the count alone, say it all at once', () => {
+    for (const line of [
+      'docker inspect lumen-worker',
+      "docker inspect -f '{{.State.Status}} {{.RestartCount}}' lumen-worker",
+      COUNT,
+    ]) {
+      const { play, said } = after(startAct3(), ['ssh prod-01', line]);
+      expect(said.slice(0, 2), line).toEqual([LOOP, OVER_500]);
+      expect(missionId(play), line).toBe('M3.2');
+    }
+  });
+
+  it('caught it `Up`: look at CREATED and STATUS, and look again', () => {
+    const play = untilRunning(playAll(startAct3(), ['ssh prod-01']));
+    const { play: next, said } = after(play, ['docker ps']);
     expect(said).toEqual([
-      'Los mails los manda el worker, lo dice la wiki 😉 Y la API está `healthy`. Mirá bien la lista.',
+      'Mirá CREATED y STATUS de `lumen-worker`: lo crearon ayer y arrancó hace segundos. Volvé a mirar en un ratito.',
     ]);
-    expect(pending(next)?.question.id).toBe('m31-found');
+    expect(after(next, [{ wait: 10_000 }, 'docker ps']).said).toEqual([LOOP + HOW_MANY]);
   });
 
-  it('the count needs the restart count read in the container’s inspect', () => {
-    let play = playAll(startAct3(), [
+  it('already stopped: it is quiet now, and the count still closes the mission', () => {
+    const { play, said } = after(startAct3(), [
       'ssh prod-01',
-      'docker ps',
-      { answer: ['m31-found', 'loop'] },
+      'docker stop lumen-worker',
+      'docker ps -a',
     ]);
-    expect(pending(play)?.open).toBe(false);
-    play = playAll(play, ['docker inspect lumen-worker']);
-    expect(pending(play)?.open).toBe(true);
+    expect(said).toEqual([
+      '`lumen-worker` ahora está quieto, pero algo le pasó anoche. Es el que manda los mails. ¿Cuántas veces lo levantó Docker? Lo cuenta en su ficha.',
+    ]);
+    expect(missionId(playAll(play, [COUNT]))).toBe('M3.2');
   });
 
-  it('«No se puede saber» shows once the user left Charla and came back, before the ficha', () => {
-    let play = playAll(startAct3(), [
-      'ssh prod-01',
-      'docker ps',
-      { answer: ['m31-found', 'loop'] },
+  it('looked at the API: 30 s later, the Wiki says who sends the emails', () => {
+    const play = playAll(startAct3(), ['ssh prod-01', 'docker logs lumen-api --tail 5']);
+    expect(after(play, [{ wait: 31_000 }]).said).toEqual([
+      'La API está bien. Los mails los manda otro: lo dice la wiki 😉',
     ]);
-    expect(pending(play)?.open).toBe(false);
-    play = playAll(play, [{ desk: { type: 'chat.left', question: 'm31-count' } }]);
-    expect(pending(play)?.options.map((o) => o.id)).toEqual(['unknown']);
-    const { said } = after(play, [{ answer: ['m31-count', 'unknown'] }]);
-    expect(said).toEqual(['Docker lo cuenta: está en la ficha del contenedor.']);
-    play = playAll(play, ['docker inspect lumen-worker']);
-    expect(pending(play)?.options.map((o) => o.id)).toEqual([
-      'over-500',
-      'none',
-      'one-two',
-      'unknown',
-    ]);
-  });
-
-  it('leaving Charla on another question does not offer it', () => {
-    const play = playAll(startAct3(), [
-      'ssh prod-01',
-      'docker ps',
-      { desk: { type: 'chat.left', question: 'm31-found' } },
-      { answer: ['m31-found', 'loop'] },
-    ]);
-    expect(pending(play)?.open).toBe(false);
   });
 });
 
 describe('M3.2 — ¿Quién lo mata?', () => {
   it('expected path: logs and OOMKilled true', () => {
-    const play = playAll(reach3('M3.2'), EXPECTED3['M3.2'] ?? []);
-    expect(completed(play, 'M3.2')).toBe(true);
-    expect(missionId(play)).toBe('M3.3');
+    const play = playAll(reach3('M3.2'), (EXPECTED3['M3.2'] ?? []).slice(0, 2));
+    expect(pending(play)?.options.map((o) => o.text)).toEqual([
+      'Su límite de memoria',
+      'La memoria del server',
+      'Un error del código',
+      'Un `docker stop`',
+    ]);
+    const { play: closed, said } = after(play, [{ answer: ['m32-cause', 'limit'] }]);
+    expect(said).toEqual([
+      'Eso: `OOMKilled: true`. Se pasa de su límite, 256 MB, y el kernel lo mata con SIGKILL, la señal 9: 128 + 9 = 137.',
+      'Por eso el log se corta sin error: SIGKILL no le da tiempo a escribir nada.',
+    ]);
+    expect(missionId(playAll(closed, [{ wait: 10_000 }]))).toBe('M3.3');
   });
 
   it('the cause question opens only with the proof', () => {
     const play = playAll(reach3('M3.2'), ['docker logs lumen-worker --tail 30']);
     expect(pending(play)?.question.id).toBe('m32-cause');
     expect(pending(play)?.open).toBe(false);
+  });
+
+  it('only the logs: 60 s later, Lucía points to the ficha', () => {
+    const play = playAll(reach3('M3.2'), ['docker logs lumen-worker --tail 30']);
+    expect(after(play, [{ wait: 61_000 }]).said).toEqual([
+      'El log se corta y no dice por qué. ¿Y Docker, qué anotó de esa muerte?',
+    ]);
+  });
+
+  it('wrong answers get their replies and the question stays', () => {
+    const play = playAll(reach3('M3.2'), (EXPECTED3['M3.2'] ?? []).slice(0, 2));
+    const server = after(play, [{ answer: ['m32-cause', 'server-memory'] }]);
+    expect(server.said).toEqual(['Al server le sobra. ¿Cuánta tiene permitida el worker?']);
+    expect(pending(server.play)?.question.id).toBe('m32-cause');
   });
 
   it('`{{json .State}}` counts as seeing OOMKilled (playtest 2026-12-19)', () => {
@@ -255,17 +315,18 @@ describe('M3.2 — ¿Quién lo mata?', () => {
     const { play: next, said } = after(play, ['docker stop lumen-worker']);
     play = next;
     expect(said).toContain(FALLBACK);
-    expect(pending(play)?.question.id).toBe('m32-cause-fallback');
     expect(pending(play)?.open).toBe(true);
-    const answeredCause = after(play, [{ answer: ['m32-cause-fallback', 'oom'] }]);
+    const answeredCause = after(play, [{ answer: ['m32-cause', 'limit'] }]);
     expect(answeredCause.said[0]).toMatch(/^Eso: con esas pistas, memoria\./);
-    play = playAll(answeredCause.play, [{ answer: ['m32-why', 'sigkill'] }, { wait: 10_000 }]);
+    play = playAll(answeredCause.play, [{ wait: 10_000 }]);
     expect(completed(play, 'M3.2')).toBe(true);
-    // The loop was already cut: M3.3 completes once its line 3 (the variant) is said.
-    play = playAll(play, [{ wait: M33_LINES + 10_000 }]);
+    // Already cut: the variant of M3.3's line 3, its closing 10 s later, and M3.4 10 s after it.
+    play = playAll(play, [{ wait: M33_LINES }, { wait: 10_000 }]);
+    expect(missionId(play)).toBe('M3.3');
+    play = playAll(play, [{ wait: 10_000 }]);
     expect(completed(play, 'M3.3')).toBe(true);
     expect(saidSince(play, 0)).toContain(
-      'Y veo que ya lo frenaste 😉 Le subo la memoria en el `compose.yaml`.',
+      'Y veo que ya lo frenaste 😉 Después le subimos la memoria en el `compose.yaml`.',
     );
     expect(missionId(play)).toBe('M3.4');
   });
@@ -328,7 +389,7 @@ describe('M3.3 — Pará el loop', () => {
   it('`update -m 512m` alone: patched by hand, and the loop ends once a run survives', () => {
     const { play, said } = after(atM33(), ['docker update -m 512m lumen-worker']);
     expect(said[0]).toMatch(/^Eso le cambia la memoria a este contenedor/);
-    expect(said).toContain('Ya lo estoy haciendo yo.');
+    expect(said).toHaveLength(1);
     const later = playAll(play, [{ wait: 90_000 }]);
     expect(completed(later, 'M3.3')).toBe(true);
     expect(saidSince(later, 0).some((t) => t.startsWith('Bueno, con eso dejó de morirse'))).toBe(
@@ -337,10 +398,45 @@ describe('M3.3 — Pará el loop', () => {
   });
 
   it('compose up -d before the change: nothing to apply', () => {
-    const { said } = after(atM33(), ['cd /srv/lumen', 'docker compose up -d worker']);
-    expect(said).toContain(
-      'El `compose.yaml` todavía dice 256 MB: Compose no tiene nada que aplicar.',
-    );
+    const { said } = after(atM33(), ['cd /srv/lumen', UP]);
+    expect(said).toEqual([NOTHING_TO_APPLY]);
+    // Stopped by hand, Compose starts it as it was.
+    const stopped = after(reach3('M3.3'), ['docker stop lumen-worker', 'cd /srv/lumen', UP]);
+    expect(stopped.said).toEqual([
+      NOTHING_TO_APPLY,
+      'Y como estaba frenado, lo arrancó tal cual… y va a volver a morir.',
+    ]);
+  });
+
+  it('recreated before the change: it dies again, and the loop is not cut', () => {
+    const { play, said } = after(atM33(), [
+      'cd /srv/lumen',
+      'docker compose up -d --force-recreate worker',
+    ]);
+    expect(said).toEqual([
+      'Lo recreaste con lo que dice el archivo, que todavía es 256 MB: va a volver a morir. Y los logs de anoche se fueron con el contenedor viejo.',
+    ]);
+    expect(completed(playAll(play, [{ wait: 30_000 }]), 'M3.3')).toBe(false);
+  });
+
+  it('the file edited before the ask: line 3 says so', () => {
+    const { said } = after(reach3('M3.3'), [setWorkerMemory('512m'), { wait: M33_LINES }]);
+    expect(said.at(-1)).toMatch(/^Veo que ya le cambiaste la memoria en el archivo 👌/);
+  });
+
+  it('applied from the file: the loop is cut, and M3.4 opens at the measurement', () => {
+    const { play, said } = after(atM33(), [
+      'cd /srv/lumen',
+      setWorkerMemory('512m'),
+      UP,
+      { wait: 12_000 },
+    ]);
+    expect(said).toEqual([
+      'Bueno, fuiste directo al arreglo: contenedor nuevo, con la memoria del archivo, y sin loop. Los logs de anoche se fueron con el viejo.',
+    ]);
+    const opened = after(play, [{ wait: 13_000 }]);
+    expect(missionId(opened.play)).toBe('M3.4');
+    expect(opened.said).toEqual([MEASURE]);
   });
 
   it('M3.3 hints come in three levels', () => {
@@ -353,154 +449,188 @@ describe('M3.3 — Pará el loop', () => {
 });
 
 describe('M3.4 — Arreglalo de verdad', () => {
-  it('the trigger applies Lucía’s change to compose.yaml', () => {
+  it('opens with the ask: the user edits the file', () => {
     const play = reach3('M3.4');
-    expect(effects(play)).toContain('compose.worker-memory');
-    expect(readFile(play.ws.remote.host.fs, COMPOSE_PATH)).toContain('mem_limit: 512m');
+    expect(saidSince(play, 0).slice(-3)).toEqual([
+      'Subile el límite al worker a `512m` en el `compose.yaml` y aplicalo.',
+      'Se edita con `nano /srv/lumen/compose.yaml`: cambiás el valor, Ctrl+O guarda y Ctrl+X sale.',
+      'Ojo, que esto es un parche: el problema de fondo es cargar 5000 facturas en memoria de una. Le abro un ticket al equipo de la API. Pero hoy necesitamos que salgan los mails.',
+    ]);
+    expect(effects(play)).toEqual([]);
+    expect(pending(play)).toBeUndefined();
   });
 
-  it('expected path: recreated with 512 MiB, emails going out, it fits', () => {
-    const play = playAll(reach3('M3.4'), EXPECTED3['M3.4'] ?? []);
-    expect(completed(play, 'M3.4')).toBe(true);
-    expect(worker(play)?.config.memoryLimit).toBe(536_870_912);
-    expect(worker(play)?.config.restartPolicy.name).toBe('unless-stopped');
-    expect(worker(play)?.state.restartCount).toBe(0);
+  it('expected path: edited, recreated, measured during the batch, the emails going out', () => {
+    const applied = after(inM34(), [setWorkerMemory('512m'), UP]);
+    expect(applied.said).toEqual([]);
+    const asked = after(applied.play, [{ wait: 3_000 }]);
+    expect(asked.said).toEqual([MEASURE]);
+    const measured = after(asked.play, [{ wait: 6_000 }, 'docker stats --no-stream']);
+    expect(measured.said).toEqual([FITS, MAILS_ASK]);
+    const mails = after(measured.play, [{ wait: 40_000 }, 'docker logs lumen-worker']);
+    expect(mails.said).toEqual(MAILS_OUT);
+    const closed = after(mails.play, [{ wait: 10_000 }]);
+    expect(closed.said).toHaveLength(2);
+    expect(missionId(playAll(closed.play, [{ wait: 10_000 }]))).toBe('M3.5');
+    expect(worker(closed.play)?.config.memoryLimit).toBe(536_870_912);
+    expect(worker(closed.play)?.config.restartPolicy.name).toBe('unless-stopped');
+    expect(worker(closed.play)?.state.restartCount).toBe(0);
   });
 
-  it('alternatives: up -d of the whole project, and --force-recreate worker', () => {
-    for (const line of ['docker compose up -d', 'docker compose up -d --force-recreate worker']) {
-      const play = playAll(reach3('M3.4'), ['cd /srv/lumen', line, { wait: 10_000 }]);
-      expect(worker(play)?.config.memoryLimit, line).toBe(536_870_912);
-      expect(pending(play)?.question.id).toBe('m34-fits');
-      expect(pending(playAll(play, ['docker stats --no-stream']))?.open, line).toBe(true);
+  it('any value the batch fits in is accepted, by any Compose route, in the user’s words', () => {
+    for (const [value, line, limit] of [
+      ['600m', 'docker compose up -d', '600'],
+      ['0.5g', 'docker compose up -d --force-recreate worker', '512'],
+      ['1g', 'docker rm -f lumen-worker && docker compose up -d', '1024'],
+    ] as const) {
+      const { play, said } = after(inM34(), [
+        setWorkerMemory(value),
+        line,
+        { wait: 9_000 },
+        'docker stats --no-stream',
+        { wait: 40_000 },
+        'docker logs lumen-worker',
+        { wait: 10_000 },
+      ]);
+      expect(said, value).toContain(`Unos 400 de ${limit}: entra, con margen finito.`);
+      expect(said.at(-1), value).toContain(`con ${limit} compramos tiempo`);
+      expect(missionId(playAll(play, [{ wait: 10_000 }])), value).toBe('M3.5');
     }
   });
 
-  it('the queue going down through redis-cli also opens question 1', () => {
-    let play = playAll(reach3('M3.4'), [
-      'cd /srv/lumen',
-      'docker compose up -d worker',
-      { wait: 10_000 },
+  it('edited before the ask: only the apply is asked', () => {
+    const play = reach3('M3.4', {
+      'M3.3': [setWorkerMemory('512m'), ...(EXPECTED3['M3.3'] ?? [])],
+    });
+    expect(saidSince(play, 0).slice(-2)[0]).toBe('Veo que ya lo cambiaste 👌 Aplicalo.');
+    expect(after(play, ['cd /srv/lumen', UP, { wait: 3_000 }]).said).toEqual([MEASURE]);
+  });
+
+  it('applied without editing: Compose has nothing to apply', () => {
+    expect(after(inM34(), [UP]).said).toContain(NOTHING_TO_APPLY);
+  });
+
+  it('saved, not applied: 30 s later', () => {
+    const play = playAll(inM34(), [setWorkerMemory('512m')]);
+    expect(after(play, [{ wait: 25_000 }]).said).toEqual([]);
+    expect(after(play, [{ wait: 31_000 }]).said).toEqual([
+      'El archivo ya lo dice. ¿Y el contenedor?',
+    ]);
+  });
+
+  it('a new file in another folder', () => {
+    const { said } = after(reach3('M3.4'), [
+      { edit: ['/home/dev/compose.yaml', () => 'services:\n'] },
+    ]);
+    expect(said).toEqual([
+      'Ese `compose.yaml` es nuevo, en otra carpeta. El de la tienda está en `/srv/lumen`.',
+    ]);
+  });
+
+  it('the wrong service, the wrong level and a broken file', () => {
+    const api = after(inM34(), [
+      yaml((c) => c.replace('  api:\n', '  api:\n    mem_limit: 512m\n')),
+    ]);
+    expect(api.said).toEqual(['Eso quedó en `api`. ¿Es el que tenía que cambiar?']);
+    const LEVEL =
+      'Fijate de qué cuelga esa línea: en YAML, los espacios del principio deciden de quién es.';
+    const BROKEN =
+      'Ese archivo así no lo lee Compose. Desde `/srv/lumen`, `docker compose config` te dice qué no entiende, y dónde.';
+    // Under `environment` it is one more variable, and the file is valid.
+    const level = after(inM34(), [
+      yaml((c) => c.replace('    mem_limit: 256m', '      mem_limit: 512m')),
+    ]);
+    expect(level.said).toEqual([LEVEL]);
+    // At the root, Compose refuses the file.
+    const root = after(inM34(), [
+      yaml((c) => c.replace('    mem_limit: 256m\n', '').replace(/^/, 'mem_limit: 512m\n')),
+    ]);
+    expect(root.said).toEqual([BROKEN]);
+    expect(after(root.play, ['docker compose config']).said).toEqual([LEVEL]);
+    expect(after(inM34(), [setWorkerMemory('512mm')]).said).toEqual([BROKEN]);
+  });
+
+  it('no unit, no limit, too low, too much', () => {
+    const bytes = after(inM34(), [setWorkerMemory('512')]);
+    expect(bytes.said).toEqual(['¿512 qué? Sin unidad son bytes.']);
+    expect(sh(bytes.play, UP).output).toContain('Minimum memory limit allowed is 6MB');
+    const none = after(inM34(), [yaml((c) => c.replace(/ *mem_limit: .*\n/, ''))]);
+    expect(none.said).toEqual([
+      'Sin límite, si un día se descontrola se come la memoria de todo el server. Ponele uno.',
+    ]);
+    expect(after(none.play, [UP, { wait: 60_000 }]).said).toEqual([]);
+    const low = after(inM34(), [setWorkerMemory('300m'), UP, { wait: 15_000 }]);
+    expect(low.said).toEqual(['Volvió a morir. ¿Cuánto le dejaste?']);
+    // And from there, the right value closes it.
+    const fixed = after(low.play, [
+      setWorkerMemory('512m'),
+      UP,
+      { wait: 9_000 },
       'docker stats --no-stream',
-      { answer: ['m34-fits', 'fits'] },
     ]);
-    const early = after(play, ['docker exec lumen-redis redis-cli llen queue:emails']);
-    expect(early.said).toEqual([
-      'Todavía está con las facturas: primero termina eso, después los mails. Dale un minuto y mirá de nuevo.',
-    ]);
-    expect(pending(early.play)?.open).toBe(false);
-    play = playAll(early.play, [
-      { wait: 90_000 },
-      'docker compose exec redis redis-cli llen queue:emails',
-    ]);
-    expect(pending(play)?.question.id).toBe('m34-mails');
-    expect(pending(play)?.open).toBe(true);
+    expect(fixed.said).toEqual([MEASURE, FITS, MAILS_ASK]);
+    const high = after(inM34(), [setWorkerMemory('2g'), UP]);
+    expect(high.said).toEqual(['Anda, pero ¿tanto? Quedamos en 512.']);
   });
 
   it('trap: starting the old container brings back 256 MB', () => {
-    const play = reach3('M3.4');
-    const { said } = after(play, ['docker start lumen-worker']);
+    const { said } = after(reach3('M3.4'), ['docker start lumen-worker']);
     expect(said).toContain(
-      'Ese es el contenedor de antes, con 256 MB: el límite nuevo está en el archivo, y le llega solo a un contenedor nuevo. Como la key del martes 😉',
+      'Ese es el contenedor de antes, con 256 MB. El límite va en el archivo, y le llega solo a un contenedor nuevo. Como la key del martes 😉',
     );
   });
 
-  it('D240: the measurement line comes 2 s after the recreation, and a batch snapshot opens it', () => {
-    const applied = after(reach3('M3.4'), ['cd /srv/lumen', 'docker compose up -d worker']);
-    expect(applied.said).not.toContain(MEASURE);
-    const asked = after(applied.play, [{ wait: 3_000 }]);
-    expect(asked.said).toEqual([MEASURE]);
-    expect(pending(asked.play)?.question.id).toBe('m34-fits');
-    expect(pending(asked.play)?.open).toBe(false);
-    const measured = playAll(asked.play, [{ wait: 6_000 }, 'docker stats --no-stream']);
-    expect(pending(measured)?.open).toBe(true);
-    const options = pending(measured)?.options ?? [];
-    expect(options.map((o) => o.id)).toEqual(['fits', 'dies', 'host-limit', 'at-rest']);
-    expect(options[0]?.text).toBe('Le alcanza: con las facturas usa unos 400 de 512');
-    const rest = after(measured, [{ answer: ['m34-fits', 'at-rest'] }]);
-    expect(rest.said).toEqual(['Eso es en reposo. ¿Y mientras procesa las facturas?']);
-    const dies = after(measured, [{ answer: ['m34-fits', 'dies'] }]);
-    expect(dies.said).toEqual([
-      'Mirá la columna MEM % del worker: ¿cuánto dice? Morir es llegar al 100 %.',
+  it('the batch ended unmeasured: a snapshot at rest is not enough, its logs or RestartCount are', () => {
+    const ended = after(inM34(), [setWorkerMemory('512m'), UP, { wait: 45_000 }]);
+    expect(ended.said).toEqual([MEASURE, UNMEASURED]);
+    const rest = after(ended.play, ['docker stats --no-stream']);
+    expect(rest.said).toEqual([]);
+    expect(after(rest.play, [COUNT]).said).toEqual([SURVIVED, MAILS_ASK]);
+    // The logs that show the batch done and the emails: no need to ask for them.
+    const logs = after(playAll(rest.play, [{ wait: 10_000 }]), ['docker logs lumen-worker']);
+    expect(logs.said).toEqual([SURVIVED, ...MAILS_OUT]);
+  });
+
+  it('the emails: too early during the batch, then the queue going down counts too', () => {
+    const play = playAll(inM34(), [
+      setWorkerMemory('512m'),
+      UP,
+      { wait: 9_000 },
+      'docker stats --no-stream',
     ]);
-    const right = after(measured, [{ answer: ['m34-fits', 'fits'] }]);
-    expect(right.said).toEqual([
-      'Eso. Unos 400 de 512: entra, con un margen finito… hasta que un día sean 7000 facturas 😅 Por eso el ticket.',
+    const TOO_EARLY =
+      'Todavía está con las facturas: primero termina eso, después los mails. Dale un minuto y mirá de nuevo.';
+    expect(after(play, ['docker logs lumen-worker']).said).toEqual([TOO_EARLY]);
+    const early = after(play, ['docker exec lumen-redis redis-cli llen queue:emails']);
+    expect(early.said).toEqual([TOO_EARLY]);
+    const later = after(early.play, [
+      { wait: 60_000 },
+      'docker compose exec redis redis-cli llen queue:emails',
+    ]);
+    expect(later.said).toEqual(MAILS_OUT);
+  });
+
+  it('patched by hand first: the new container has no batch, and nothing is a dead end', () => {
+    const play = reach3('M3.4', {
+      'M3.3': [
+        { wait: M33_LINES },
+        'docker update -m 512m lumen-worker',
+        { wait: 120_000 },
+        { wait: 10_000 },
+      ],
+    });
+    const { play: next, said } = after(play, [
+      'cd /srv/lumen',
+      setWorkerMemory('512m'),
+      UP,
+      { wait: 3_000 },
+    ]);
+    expect(said).toEqual([
+      'Arrancó, ahora con la memoria del archivo. Las facturas ya las había terminado el de antes.',
       MAILS_ASK,
     ]);
-    expect(pending(right.play)?.question.id).toBe('m34-mails');
-    expect(pending(right.play)?.open).toBe(false);
-  });
-
-  it('D240: a snapshot at rest alone does not open it; the unmeasured batch is said', () => {
-    const applied = playAll(reach3('M3.4'), ['cd /srv/lumen', 'docker compose up -d worker']);
-    const ended = after(applied, [{ wait: 45_000 }]);
-    expect(ended.said).toContain(UNMEASURED);
-    const rest = playAll(ended.play, ['docker stats --no-stream']);
-    expect(pending(rest)?.question.id).toBe('m34-fits');
-    expect(pending(rest)?.open).toBe(false);
-    expect(pending(rest)?.disabledText).toBe(
-      'Vas a poder responder cuando lo hayas medido con las facturas, o sepas que las terminó sin morir.',
-    );
-    // The proof it finished alive: its logs (`Invoice batch done`).
-    const proof = playAll(rest, ['docker logs lumen-worker']);
-    expect(pending(proof)?.open).toBe(true);
-    const options = pending(proof)?.options ?? [];
-    expect(options.map((o) => o.id)).toEqual(['fits', 'dies', 'host-limit']);
-    expect(options[0]?.text).toBe('Le alcanza: terminó las facturas sin morir');
-    const right = after(proof, [{ answer: ['m34-fits', 'fits'] }]);
-    expect(right.said[0]).toBe(
-      'Eso: entró. Con cuánto margen, no sabemos: el pico era con las facturas, y ese no lo medimos. Por eso el ticket.',
-    );
-  });
-
-  it('D240: the fallback also takes a RestartCount of 0 read after the batch', () => {
-    const play = playAll(reach3('M3.4'), [
-      'cd /srv/lumen',
-      'docker compose up -d worker',
-      { wait: 45_000 },
-      'docker stats --no-stream',
-      "docker inspect -f '{{.RestartCount}}' lumen-worker",
-    ]);
-    expect(pending(play)?.open).toBe(true);
-    // Read before the batch ended, the count proves nothing.
-    const early = playAll(reach3('M3.4'), [
-      'cd /srv/lumen',
-      'docker compose up -d worker',
-      "docker inspect -f '{{.RestartCount}}' lumen-worker",
-      { wait: 45_000 },
-      'docker stats --no-stream',
-    ]);
-    expect(pending(early)?.open).toBe(false);
-  });
-
-  it('question 1 drops «y la cola baja», and its wrong replies point to the logs', () => {
-    const play = playAll(reach3('M3.4'), [
-      'cd /srv/lumen',
-      'docker compose up -d worker',
-      { wait: 10_000 },
-      'docker stats --no-stream',
-      { answer: ['m34-fits', 'fits'] },
-      { wait: 40_000 },
-      'docker logs lumen-worker',
-    ]);
-    expect(pending(play)?.options.map((o) => o.text)).toEqual([
-      'Sí: el worker los está mandando',
-      'Sí: el worker está `Up`',
-      'Sí: ya no dice `Restarting`',
-      'Todavía no: sigue con las facturas',
-    ]);
-    expect(after(play, [{ answer: ['m34-mails', 'not-restarting'] }]).said).toEqual([
-      'Que no se reinicie no quiere decir que mande. ¿Qué dicen sus logs?',
-    ]);
-    expect(after(play, [{ answer: ['m34-mails', 'invoices'] }]).said).toEqual([
-      'Ya las terminó: fijate qué dicen sus logs ahora.',
-    ]);
-    const right = after(play, [{ answer: ['m34-mails', 'sending'] }]);
-    expect(right.said.slice(0, 2)).toEqual([
-      '¡Bien! 🎉 Le aviso a Caro.',
-      '¡Ya me están contestando clientes que les llegó el mail! 🙌 Gracias.',
-    ]);
+    const queue = after(next, ['docker exec lumen-redis redis-cli llen queue:emails']);
+    expect(queue.said).toEqual(MAILS_OUT);
   });
 
   it('the closing after an `update --restart=no` explains it went with the old container', () => {
@@ -528,34 +658,33 @@ describe('M3.4 — Arreglalo de verdad', () => {
 });
 
 describe('M3.5 — Página de mantenimiento', () => {
-  it('branch A: port 80 taken, who holds it, 8080, the page and the cleanup', () => {
-    const before = atM35();
-    let play = playAll(before, ['docker run -d --name status -p 80:80 nginx']);
-    expect(play.exitCode).toBe(125);
-    expect(play.output).toContain('Bind for 0.0.0.0:80 failed: port is already allocated');
-    expect(pending(play)?.question.id).toBe('m35-who');
-    expect(pending(play)?.open).toBe(false);
-    play = playAll(play, ['docker ps']);
-    expect(optionIds(play)).toEqual(['lumen-web', 'status', 'nobody']);
-    const steps = after(play, [
-      { answer: ['m35-who', 'lumen-web'] },
+  const TAKEN =
+    'Uh, cierto 🤦‍♀️ El 80 del server ya lo tiene alguien. Fijate quién, y para la prueba usá otro puerto del server.';
+  const PAGE_A = '¡Anda! El 80 del server es uno solo, y es de `lumen-web`.';
+  const PAGE_B =
+    '¡Anda! Te había dicho el 80, y con ese fallaba: el 80 del server es uno solo, y es de `lumen-web`.';
+  const TEST_PAGE: Action = { visit: 'http://prod-01.lumen.example:8080' };
+
+  it('branch A: port 80 taken, 8080, the page and the cleanup', () => {
+    const failed = after(atM35(), ['docker run -d --name status -p 80:80 nginx']);
+    expect(failed.play.exitCode).toBe(125);
+    expect(failed.play.output).toContain('Bind for 0.0.0.0:80 failed: port is already allocated');
+    expect(failed.said).toEqual([TAKEN]);
+    const seen = after(failed.play, [
+      'docker ps',
       'docker rm status',
       'docker run -d --name status -p 8080:80 nginx',
-      { visit: 'http://prod-01.lumen.example:8080' },
+      TEST_PAGE,
     ]);
-    expect(steps.said).toContain(CLEANUP);
-    expect(completed(steps.play, 'M3.5')).toBe(false);
-    const done = after(steps.play, ['docker rm -f status']);
+    expect(seen.said).toEqual([PAGE_A, CLEANUP]);
+    expect(completed(seen.play, 'M3.5')).toBe(false);
+    const done = after(seen.play, ['docker rm -f status']);
     expect(completed(done.play, 'M3.5')).toBe(true);
     expect(done.said[0]).toBe(M35_CLOSING);
   });
 
   it('branch A: the name is still taken by the Created leftover', () => {
-    const play = playAll(atM35(), [
-      'docker run -d --name status -p 80:80 nginx',
-      'docker ps',
-      { answer: ['m35-who', 'lumen-web'] },
-    ]);
+    const play = playAll(atM35(), ['docker run -d --name status -p 80:80 nginx']);
     const { said } = after(play, ['docker run -d --name status -p 8080:80 nginx']);
     expect(said).toEqual([
       'Ese nombre lo tiene el `status` del intento anterior: quedó `Created`, aunque nunca arrancó. Fijate en `docker ps -a`.',
@@ -565,10 +694,8 @@ describe('M3.5 — Página de mantenimiento', () => {
   it('branch A: another name, then the Created leftover is pointed out', () => {
     let play = playAll(atM35(), [
       'docker run -d --name status -p 80:80 nginx',
-      'docker ps',
-      { answer: ['m35-who', 'lumen-web'] },
       'docker run -d --name status2 -p 8080:80 nginx',
-      { visit: 'http://prod-01.lumen.example:8080' },
+      TEST_PAGE,
       'docker rm -f status2',
     ]);
     expect(completed(play, 'M3.5')).toBe(false);
@@ -578,27 +705,39 @@ describe('M3.5 — Página de mantenimiento', () => {
     expect(completed(play, 'M3.5')).toBe(true);
   });
 
-  it('branch B: 8080 from the start, the question of port 80', () => {
-    const play = playAll(atM35(), ['docker run -d --name status -p 8080:80 nginx']);
-    const seen = after(play, [{ visit: 'http://prod-01.lumen.example:8080' }]);
-    expect(seen.said).toEqual(['¡Anda! Te había dicho el 80, igual. ¿Hubiera funcionado?']);
-    const answered = after(seen.play, [{ answer: ['m35-would-80', 'web-has-80'] }]);
-    expect(answered.said[0]).toMatch(/^Exacto, y bien visto: te lo pedí mal yo/);
-    expect(answered.said).toContain(CLEANUP);
-    const done = playAll(answered.play, ['docker rm -f status']);
-    expect(completed(done, 'M3.5')).toBe(true);
+  it('branch B: 8080 from the start', () => {
+    const { play, said } = after(atM35(), [
+      'docker run -d --name status -p 8080:80 nginx',
+      TEST_PAGE,
+    ]);
+    expect(said).toEqual([PAGE_B, CLEANUP]);
+    expect(completed(playAll(play, ['docker rm -f status']), 'M3.5')).toBe(true);
   });
 
-  it('branch B: cleaned up before answering, the closing says so', () => {
-    const play = playAll(atM35(), [
+  it('already cleaned up when the page is commented: no request, the closing says so', () => {
+    // Faster than Lucía's lines 2 and 3.
+    const play = playAll(reach3('M3.5'), [
       'docker run -d --name status -p 8080:80 nginx',
-      { visit: 'http://prod-01.lumen.example:8080' },
+      TEST_PAGE,
       'docker rm -f status',
     ]);
-    const { play: done, said } = after(play, [{ answer: ['m35-would-80', 'web-has-80'] }]);
+    const { play: done, said } = after(play, [{ wait: M35_LINES }]);
     expect(completed(done, 'M3.5')).toBe(true);
-    expect(said).toContain('Y veo que ya lo borraste 👌');
-    expect(said).toContain(M35_CLOSING);
+    expect(said).not.toContain(CLEANUP);
+    const at = said.indexOf('Y veo que ya lo borraste 👌');
+    expect(said.slice(at - 1, at + 2)).toEqual([
+      PAGE_B,
+      'Y veo que ya lo borraste 👌',
+      M35_CLOSING,
+    ]);
+  });
+
+  it('running and not looked at: 45 s later', () => {
+    const play = playAll(atM35(), ['docker run -d --name status -p 8080:80 nginx']);
+    expect(after(play, [{ wait: 40_000 }]).said).toEqual([]);
+    expect(after(play, [{ wait: 46_000 }]).said).toEqual([
+      'Ya está corriendo. Miralo en el navegador: el nombre del server, dos puntos y el puerto que elegiste.',
+    ]);
   });
 
   it('Browser reactions: localhost and the wrong side of -p, on either name of the server', () => {
@@ -648,61 +787,48 @@ describe('Act 3 challenge — Chequeo de salud', () => {
     expect(saidSince(play, 0)).toContain('Todo sano 👌');
   });
 
-  it('each question needs a look after the trigger', () => {
-    const play = reach3(CHALLENGE);
-    expect(pending(play)?.open).toBe(false);
-    expect(optionIds(playAll(play, ['docker ps']))).toEqual([
-      'none',
-      'lumen-worker',
-      'lumen-api',
-      'lumen-migrations',
+  it('in any order; half of it gets a nudge 30 s later', () => {
+    const state = playAll(reach3(CHALLENGE), ['docker ps']);
+    expect(after(state, [{ wait: 31_000 }]).said).toEqual([
+      'Estado y puertos, bien. ¿Y la memoria?',
     ]);
+    const memory = playAll(reach3(CHALLENGE), [
+      'docker stats --no-stream',
+      { answer: ['h-memory', 'lumen-db'] },
+    ]);
+    expect(after(memory, [{ wait: 31_000 }]).said).toEqual([
+      'Memoria, bien. ¿Y el estado y los puertos?',
+    ]);
+    expect(completed(playAll(memory, ['docker compose -p lumen ps']), CHALLENGE)).toBe(true);
   });
 
   it('the biggest memory is read from the user’s own snapshot', () => {
-    const play = playAll(reach3(CHALLENGE), [
-      'docker ps',
-      { answer: ['h-restarting', 'none'] },
-      'docker stats --no-stream',
-    ]);
+    const play = playAll(reach3(CHALLENGE), ['docker stats --no-stream']);
     const { said } = after(play, [{ answer: ['h-memory', 'lumen-worker'] }]);
     expect(said).toEqual([
-      'Tiene el MEM % más alto, pero es sobre su límite de 512. En MEM USAGE, ¿quién usa más?',
+      'Su MEM % es sobre su propio límite, no sobre todo el server. En MEM USAGE, ¿quién usa más?',
     ]);
+    // A snapshot of one container does not say who uses the most.
+    const one = playAll(reach3(CHALLENGE), ['docker stats --no-stream lumen-db']);
+    expect(pending(one)?.open ?? false).toBe(false);
   });
 
-  it('D244: declared ports are the decoys of question 3; the job reply of question 1', () => {
-    const play = playAll(reach3(CHALLENGE), ['docker ps']);
-    expect(after(play, [{ answer: ['h-restarting', 'lumen-migrations'] }]).said).toEqual([
-      'Ese es un job: terminó con 0, y no vuelve a arrancar. `Exited (0)` es que terminó bien.',
-    ]);
-    const atPorts = playAll(play, [
-      { answer: ['h-restarting', 'none'] },
-      'docker stats --no-stream',
-      { answer: ['h-memory', 'lumen-db'] },
-    ]);
-    expect(optionIds(atPorts)).toEqual(['only-80', '80-8080', 'web-and-api', 'db-and-redis']);
-    expect(after(atPorts, [{ answer: ['h-ports', 'web-and-api'] }]).said).toEqual([
-      'El 3000 de la API está declarado, pero no publicado: no tiene flechita. Mirá bien la columna PORTS.',
-    ]);
-    expect(after(atPorts, [{ answer: ['h-ports', 'db-and-redis'] }]).said).toEqual([
-      'Esos los declara la imagen, pero nadie los conecta al server: sin `0.0.0.0:…->`, no están publicados.',
-    ]);
-  });
-
-  it('a test container on 8080 during the challenge makes «80 y 8080» right', () => {
-    const play = playAll(reach3(CHALLENGE), [
-      'docker run -d --name test -p 8080:80 nginx',
+  it('not sane: a stopped service, or a test container publishing a port; then a new look', () => {
+    const stopped = after(reach3(CHALLENGE), ['docker stop lumen-worker', 'docker ps']);
+    expect(stopped.said).toEqual(['¿Seguro? Mirá bien la columna STATUS.']);
+    const stray = after(reach3(CHALLENGE), [
+      'docker run -d --name test -p 8081:80 nginx',
       'docker ps',
-      { answer: ['h-restarting', 'none'] },
+      'docker ps',
+    ]);
+    expect(stray.said).toEqual(['¿Y ese 8081? Regla 4 😉', '¿Y ese 8081? Regla 4 😉']);
+    const clean = playAll(stray.play, [
+      'docker rm -f test',
       'docker stats --no-stream',
       { answer: ['h-memory', 'lumen-db'] },
     ]);
-    const wrong = after(play, [{ answer: ['h-ports', 'only-80'] }]);
-    expect(wrong.said).toEqual(['Mirá bien la columna PORTS: ¿es el único?']);
-    const right = after(play, [{ answer: ['h-ports', '80-8080'] }]);
-    expect(right.said.slice(0, 2)).toEqual(['Anotado.', '¿Y ese 8080? Regla 4 😉']);
-    expect(completed(right.play, CHALLENGE)).toBe(true);
+    expect(completed(clean, CHALLENGE)).toBe(false);
+    expect(completed(playAll(clean, ['docker ps']), CHALLENGE)).toBe(true);
   });
 });
 
@@ -713,12 +839,12 @@ describe('Act 3 pacing (D238)', () => {
     const opened = after(answered, ['docker ps']);
     expect(missionId(opened.play)).toBe('M3.3');
     expect(opened.said).toHaveLength(1);
-    expect(opened.said[0]).toMatch(/^Eso\. Anoche hubo ofertas/);
+    expect(opened.said[0]).toMatch(/^Anoche hubo ofertas/);
     const line2 = after(opened.play, [{ wait: 9_000 }]);
     expect(line2.said).toHaveLength(1);
     expect(line2.said[0]).toMatch(/^Como el batch quedó sin terminar/);
     const line3 = after(line2.play, [{ wait: 9_000 }]);
-    expect(line3.said[0]).toMatch(/^Le voy a subir la memoria/);
+    expect(line3.said[0]).toMatch(/^Después le subimos la memoria/);
   });
 
   it('M3.4 opens 10 s after M3.3’s closing, M3.5’s line 1 10 s after M3.4’s', () => {
@@ -737,24 +863,33 @@ describe('Act 3 pacing (D238)', () => {
 });
 
 describe('MVP close — the Wiki update', () => {
-  it('Lucía applies W1 and W2, then W3 and W4 with the right answers', () => {
-    const play = playAll(reach3(WIKI_CLOSE), EXPECTED3[WIKI_CLOSE] ?? []);
-    expect(effects(play)).toEqual(
-      expect.arrayContaining(['wiki.w1', 'wiki.w2', 'wiki.w3', 'wiki.w4']),
-    );
-    expect(effects(play).filter((e) => e.startsWith('wiki.'))).toHaveLength(4);
-    expect(play.state.actDone).toBe(true);
-    expect(saidSince(play, 0).slice(-2)).toEqual([
-      'Tres días y ya apagaste dos incendios: un checkout sin key y un worker sin memoria. Y en los dos miraste antes de tocar.',
-      'Primera semana superada, y eso que recién es miércoles 😄',
+  it('Lucía applies W1 to W4 at her message, asks nothing, and the act closes', () => {
+    const opened = reach3(WIKI_CLOSE);
+    expect(effects(opened).filter((e) => e.startsWith('wiki.'))).toEqual([
+      'wiki.w1',
+      'wiki.w2',
+      'wiki.w3',
+      'wiki.w4',
     ]);
-  });
-
-  it('a wrong runbook answer records no edit', () => {
-    const play = reach3(WIKI_CLOSE);
-    const { play: next, said } = after(play, [{ answer: ['w3-runbook', 'restart'] }]);
-    expect(said).toEqual(['Esa fue justo la trampa 😅']);
-    expect(effects(next)).not.toContain('wiki.w3');
+    expect(saidSince(opened, 0).slice(-2)).toEqual([
+      'Todo sano 👌',
+      'La wiki ya está al día: la versión, la ruta y dos filas nuevas en el runbook, con lo que hiciste estos tres días. Mirala si querés.',
+    ]);
+    expect(pending(opened)).toBeUndefined();
+    for (const action of [
+      { wait: 11_000 },
+      'docker ps',
+      {
+        desk: { type: 'browser.visit', url: 'https://wiki.lumen.example/plataforma/onboarding' },
+      },
+    ] as Action[]) {
+      const { play, said } = after(opened, [action]);
+      expect(play.state.actDone).toBe(true);
+      expect(said).toEqual([
+        'Tres días y ya apagaste dos incendios: un checkout sin key y un worker sin memoria. Y en los dos miraste antes de tocar.',
+        'Primera semana superada, y eso que recién es miércoles 😄',
+      ]);
+    }
   });
 
   it('a save of the finished act restores', () => {

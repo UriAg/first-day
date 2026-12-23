@@ -1,0 +1,5 @@
+$ docker compose config --quiet
+decoding failed due to the following error(s):
+
+'services[worker].mem_limit' invalid suffix: 'mm'
+exit 1

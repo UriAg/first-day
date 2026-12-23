@@ -18,6 +18,8 @@ import { serverFiles } from '../world/files';
 import { stagingFor } from '../world/act6';
 import { wikiEditLine, wikiEditsFor, wikiSource } from '../wiki';
 import {
+  DEPLOY7,
+  EDITS7,
   EXPECTED7,
   ROLLBACK7,
   linesSince,
@@ -58,6 +60,7 @@ const options = (play: Play) => {
 const world = (play: Play) => play.ws.remote.world;
 const container = (play: Play, name: string) => world(play).containers.find((c) => c.name === name);
 const file = (play: Play, path: string) => readFile(play.ws.remote.host.fs, path) ?? '';
+const networks = (play: Play) => world(play).networks.map((n) => n.name);
 const strays = (play: Play) =>
   world(play).containers.filter(
     (c) => c.config.labels['com.docker.compose.project.working_dir'] === '/srv/build/lumen',
@@ -185,23 +188,55 @@ describe('Act 7 snapshot', () => {
 });
 
 describe('M7.1 — La tienda no carga', () => {
-  it('expected path: the web back, the rollback, the volume, both answers', () => {
-    const { play, said } = after(reach7(M71), EXPECTED7[M71] ?? []);
-    expect(completed(play, M71)).toBe(true);
-    expect(said).toContain('Volvió 😮‍💨 ¿Por qué se había ido la web, si el deploy ni la nombra?');
-    expect(said).toContain('Ya carga, pero cuando entrás a un producto sale un error 😬');
-    expect(said).toContain(
-      'Si la v2.1 da problemas, volvé a `d2f6b18`, como dice el runbook. Después vemos qué tiene.',
+  const PRODUCTS = 'Ya carga, pero cuando entrás a un producto sale un error 😬';
+  const ASK = 'Volvé la API a `d2f6b18`, la que andaba, y que quede escrito.';
+  const ALREADY = 'Veo que ya lo cambiaste 👌';
+  const OVERRIDE = 'Anda 👌 Pero si mañana alguien hace `up -d`, ¿qué levanta? Que quede escrito.';
+  const BACK = '¡Ahora sí se ven los productos! 🙏';
+  const ORDERS = 'Me pregunta Ventas si con todo esto se perdió algún pedido 😟';
+  const VOLUME = 'Fijate si el volumen de la base es el de siempre.';
+  const CLOSING =
+    'Bien ahí 👏 Tienda arriba, la v2 de nuevo y nada perdido: `down` borró los contenedores, no los volúmenes.';
+  const SAVED = 'El archivo ya lo dice. ¿Y el contenedor?';
+  /** The web answered and the product error seen: the rollback asked. */
+  const asked = () =>
+    playAll(storeRestored(), [{ answer: ['m71-web', 'down-removed'] }, { product: 1042 }]);
+
+  it('expected path: the web back, the rollback written and deployed, the volume seen', () => {
+    const start = reach7(M71);
+    expect(goalOf(dockerChapter, start.state, lumenView(start.ws))).toBe(
+      'Que vuelva la tienda, con la versión que andaba, y fijate si se perdió algún pedido.',
     );
-    expect(said).toContain('Ya cambié el `.env` desde el celu 👍');
-    expect(said).toContain('¡Ahora sí se ven los productos! 🙏');
-    expect(said).toContain('Bien ahí 👏 Tienda arriba, v2 de nuevo, nada perdido.');
-    // `migrations` was created by the plain `up -d`: no parenthesis.
-    expect(said.some((l) => l.includes('`migrations` lo crea'))).toBe(false);
-    expect(effects(play)).toContain('env.api-tag-d2f6b18');
+    const { play, said } = after(start, EXPECTED7[M71] ?? []);
+    expect(completed(play, M71)).toBe(true);
+    const order = [
+      'Volvió 😮‍💨 ¿Por qué se había ido la web, si el deploy ni la nombra?',
+      PRODUCTS,
+      ASK,
+      BACK,
+      ORDERS,
+      VOLUME,
+      'No se perdió ningún pedido, Caro: se guardan aparte.',
+      '¡Uf! Les aviso 🙏',
+      // `migrations` was created by the plain `up -d`: no parenthesis.
+      CLOSING,
+    ].map((l) => said.indexOf(l));
+    expect(order).not.toContain(-1);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(effects(play)).toEqual([]);
     expect(file(play, '/srv/lumen/.env')).toMatch(/^API_TAG=d2f6b18$/m);
     expect(play.state.manual).toContain('compose-down-vs-up');
     expect(missionId(play)).toBe(M72);
+  });
+
+  it('who says it where: Caro and the answer to her in «Tickets», the rest in «Devs»', () => {
+    const start = reach7(M71);
+    const play = playAll(start, EXPECTED7[M71] ?? []);
+    const where = (text: string) => linesSince(play, 0).find((l) => l.text === text)?.to;
+    expect(where(ORDERS)).toBe('tickets');
+    expect(where(VOLUME)).toBe('plataforma');
+    expect(where('No se perdió ningún pedido, Caro: se guardan aparte.')).toBe('tickets');
+    expect(where(CLOSING)).toBe('plataforma');
   });
 
   it('the plain up -d: the orphan warning, then web and migrations created', () => {
@@ -218,135 +253,162 @@ describe('M7.1 — La tienda no carga', () => {
     expect(play.output).toMatch(/GET \/products\/1042 500 \d+ms/);
   });
 
-  it('the product reaction also fires after 20 s of failing pages, without the Browser', () => {
-    const { said } = after(storeRestored(), [
-      { answer: ['m71-web', 'down-removed'] },
-      { wait: 21_000 },
-    ]);
-    expect(said).toContain('Ya carga, pero cuando entrás a un producto sale un error 😬');
-  });
-
-  it('one thing at a time: Caro and the rollback line wait for the «Volvió» answer', () => {
+  it('one thing at a time: Caro waits for the answer, the ask for Caro', () => {
     const before = after(storeRestored(), [{ product: 1042 }, { wait: 30_000 }]);
-    expect(before.said).not.toContain(
-      'Ya carga, pero cuando entrás a un producto sale un error 😬',
-    );
-    expect(before.said.some((l) => l.startsWith('Si la v2.1 da problemas'))).toBe(false);
+    expect(before.said).toEqual([]);
     const { said } = after(before.play, [
       { answer: ['m71-web', 'down-removed'] },
       { wait: 21_000 },
     ]);
-    const caro = said.indexOf('Ya carga, pero cuando entrás a un producto sale un error 😬');
-    const rollback = said.findIndex((l) => l.startsWith('Si la v2.1 da problemas'));
-    expect(caro).toBeGreaterThanOrEqual(0);
-    expect(rollback).toBeGreaterThan(caro);
+    expect(said.slice(-2)).toEqual([PRODUCTS, ASK]);
   });
 
-  it('a past orders count keeps question 2 open while the store takes new orders', () => {
-    let play = playAll(storeRestored(), [
-      { answer: ['m71-web', 'down-removed'] },
-      'docker exec lumen-db sh -c \'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" lumen -e "SELECT COUNT(*) FROM orders"\'',
-    ]);
-    expect(pending(play)?.open).toBe(true);
-    play = playAll(play, [{ wait: 120_000 }, 'docker ps']);
-    expect(pending(play)?.open).toBe(true);
-  });
-
-  it('alternative: API_TAG=d2f6b18 docker compose up -d restores and rolls back in one go', () => {
-    const play = playAll(reach7(M71), [
+  it('.env first and one plain up -d: restores and rolls back in one go; migrations on d2f6b18', () => {
+    const { play, said } = after(reach7(M71), [
       'ssh prod-01',
       'cd /srv/lumen',
-      'API_TAG=d2f6b18 docker compose up -d',
-      'docker compose ps -a',
+      EDITS7.tagV2,
+      'docker compose up -d',
       { answer: ['m71-web', 'down-removed'] },
+      { wait: 10_000 },
       'docker volume ls',
-      { answer: ['m71-orders', 'volume-kept'] },
       { wait: 11_000 },
     ]);
     expect(completed(play, M71)).toBe(true);
+    expect(container(play, 'lumen-migrations')?.image).toBe('lumen-api:d2f6b18');
+    expect(said).toContain(ALREADY);
+    expect(said).not.toContain(ASK);
+    expect(said).not.toContain(PRODUCTS);
+    expect(said).not.toContain(BACK);
   });
 
-  it('alternative: up -d web leaves migrations missing, and the closing says so', () => {
+  it('.env changed before the ask, not deployed: «Veo que ya lo cambiaste», then the container', () => {
+    const { play, said } = after(storeRestored(), [
+      { answer: ['m71-web', 'down-removed'] },
+      EDITS7.tagV2,
+      { product: 1042 },
+      { wait: 31_000 },
+    ]);
+    expect(said).toContain(ALREADY);
+    expect(said).not.toContain(ASK);
+    expect(said).toContain(SAVED);
+    expect(after(play, [{ wait: 31_000 }]).said).not.toContain(SAVED);
+  });
+
+  it('deployed with an override: Lucía asks for the file, and the mission waits for it', () => {
+    const over = after(asked(), [ROLLBACK7, { wait: 60_000 }]);
+    expect(over.said).toContain(OVERRIDE);
+    expect(over.said).not.toContain(ORDERS);
+    const done = after(over.play, [EDITS7.tagV2, { wait: 5_000 }]);
+    expect(done.said).toEqual([ORDERS]);
+    const seen = after(done.play, ['docker volume ls', { wait: 15_000 }]);
+    expect(completed(seen.play, M71)).toBe(true);
+    // The evidence seen within Caro's 4 s: no ask.
+    expect(seen.said).not.toContain(VOLUME);
+  });
+
+  it('up -d web leaves migrations missing (the closing says so); an override before answering', () => {
     const { play, said } = after(reach7(M71), [
       'ssh prod-01',
       'cd /srv/lumen',
       'docker compose up -d web',
-      { answer: ['m71-web', 'down-removed'] },
       ROLLBACK7,
       { wait: 40_000 },
-      'docker volume inspect lumen_dbdata',
-      { answer: ['m71-orders', 'volume-kept'] },
-      { wait: 11_000 },
-    ]);
-    expect(completed(play, M71)).toBe(true);
-    expect(container(play, 'lumen-migrations')).toBeUndefined();
-    expect(said).toContain('(Y `migrations` lo crea el próximo `up -d`, no corre apuro.)');
-  });
-
-  it('alternative: rolling back before restoring the web (Lucía’s v2.1 line is skipped)', () => {
-    const { play, said } = after(reach7(M71), [
-      'ssh prod-01',
-      'cd /srv/lumen',
-      ROLLBACK7,
-      { wait: 40_000 },
-      'docker compose up -d',
       { answer: ['m71-web', 'down-removed'] },
+      EDITS7.tagV2,
+      { wait: 10_000 },
       "docker inspect -f '{{json .Mounts}}' lumen-db",
-      { answer: ['m71-orders', 'volume-kept'] },
       { wait: 11_000 },
     ]);
+    expect(said).toContain(OVERRIDE);
+    expect(said).not.toContain(ASK);
+    expect(said).toContain(
+      `${CLOSING} (Y \`migrations\` lo crea el próximo \`up -d\`, no corre apuro.)`,
+    );
     expect(completed(play, M71)).toBe(true);
-    expect(said.some((l) => l.startsWith('Si la v2.1 da problemas'))).toBe(false);
   });
 
-  it('question 1 waits for the web seen missing: docker ps without -a is not enough', () => {
+  it('evidence of the database seen before Caro asks (an orders count): no ask', () => {
+    const { play, said } = after(asked(), [
+      'docker exec lumen-db sh -c \'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" lumen -e "SELECT COUNT(*) FROM orders"\'',
+      EDITS7.tagV2,
+      DEPLOY7,
+      { wait: 60_000 },
+    ]);
+    expect(said).not.toContain(VOLUME);
+    expect(completed(play, M71)).toBe(true);
+  });
+
+  it('mistakes in .env: the line gone, the v1, a tag with no image, the same version', () => {
+    const tag = (value: string): Action => ({
+      edit: ['/srv/lumen/.env', (c) => c.replace(/^API_TAG=.*$/m, value)],
+    });
+    expect(after(asked(), [tag('')]).said).toEqual([
+      'Sin esa línea usa `latest`, que hoy es la v1: ni siquiera es la que andaba.',
+    ]);
+    expect(after(asked(), [tag('API_TAG=')]).said).toHaveLength(1);
+    for (const v of ['latest', '4f2a91c']) {
+      expect(after(asked(), [tag(`API_TAG=${v}`)]).said, v).toEqual([
+        'Esa es la v1: ni siquiera es la que andaba.',
+      ]);
+    }
+    const none = after(asked(), [tag('API_TAG=d2f6b81'), DEPLOY7]);
+    expect(none.play.exitCode).toBe(1);
+    expect(none.play.output).toContain('pull access denied for lumen-api');
+    expect(none.said).toEqual(['¿Existe esa imagen? Fijate en `docker images`.']);
+    const same = after(asked(), [DEPLOY7]);
+    expect(same.said).toEqual([
+      'Dice `Running` en todo: no cambió nada. ¿Qué versión pide el `.env`?',
+    ]);
+  });
+
+  it('a file Compose cannot read, and a variable left empty: said in «Devs», on save', () => {
+    const play = asked();
+    const since = play.state.transcript.length;
+    const broken = playAll(play, [
+      { edit: ['/srv/lumen/compose.yaml', (c) => c.replace('  api:', ' api:')] },
+    ]);
+    expect(linesSince(broken, since)).toEqual([
+      {
+        from: 'lucia',
+        text: 'Ese archivo así no lo lee Compose. Desde `/srv/lumen`, `docker compose config` te dice qué no entiende, y dónde.',
+        to: 'plataforma',
+      },
+    ]);
+    const empty = after(asked(), [
+      { edit: ['/srv/lumen/.env', (c) => c.replace(/^DB_PASSWORD=.*$/m, 'DB_PASSWORD=')] },
+    ]);
+    expect(empty.said).toEqual(['Ojo: en el `.env` quedó `DB_PASSWORD` sin valor. ¿Quién la usa?']);
+  });
+
+  it('the question waits for the web seen missing: docker ps without -a is not enough', () => {
     let play = playAll(reach7(M71), ['ssh prod-01', 'docker ps']);
     expect(options(play)).toEqual([]);
-    // The gate holds from the full listing on, before the question is even asked.
     play = playAll(play, ['docker ps -a', 'cd /srv/lumen', 'docker compose up -d']);
-    expect(options(play)).toContain('down-removed');
+    expect(options(play)).toEqual(['down-removed', 'v21-died', 'wait-stopped', 'policy']);
   });
 
-  it('wrong answers get their replies and keep the questions', () => {
-    let { play, said } = after(storeRestored(), [{ answer: ['m71-web', 'policy'] }]);
+  it('wrong answers get their replies and keep the question', () => {
+    const { play, said } = after(storeRestored(), [
+      { answer: ['m71-web', 'policy'] },
+      { answer: ['m71-web', 'v21-died'] },
+      { answer: ['m71-web', 'wait-stopped'] },
+    ]);
     expect(said).toEqual([
       'La política de reinicio levanta un contenedor que se cae. A uno que no existe, no.',
+      'Si se hubiera caído, estaría `Exited` en `docker ps -a`. No existía: alguien la borró.',
+      '`--wait` no frena nada, espera. Y a la web ni la miró: no estaba en la lista.',
     ]);
-    ({ play, said } = after(play, [
-      { answer: ['m71-web', 'down-removed'] },
-      ROLLBACK7,
-      { wait: 40_000 },
-      'docker volume ls',
-      { answer: ['m71-orders', 'backup'] },
-    ]));
-    expect(said).toContain('¿Y los de ayer y el finde? 😟');
-    expect(said).toContain(
-      'El backup es del viernes: lo del finde no está ahí. Fijate si el volumen de la base es el mismo.',
-    );
-    expect(pending(play)?.question.id).toBe('m71-orders');
+    expect(pending(play)?.question.id).toBe('m71-web');
   });
 
-  it('question 2 comes after the rollback and Caro’s «¡Ahora sí…», not with the product error', () => {
-    const before = after(storeRestored(), [
-      { answer: ['m71-web', 'down-removed'] },
-      { product: 1042 },
-      { wait: 30_000 },
-    ]);
-    const ASK = 'Me pregunta Ventas si con todo esto se perdió algún pedido 😟';
-    expect(before.said).toContain('Ya carga, pero cuando entrás a un producto sale un error 😬');
-    expect(before.said).not.toContain(ASK);
-    const { said } = after(before.play, [ROLLBACK7, { wait: 40_000 }]);
-    const fixed = said.indexOf('¡Ahora sí se ven los productos! 🙏');
-    expect(fixed).toBeGreaterThanOrEqual(0);
-    expect(said.indexOf(ASK)).toBeGreaterThan(fixed);
-  });
-
-  it('question 2 waits for evidence about the database volume on prod-01', () => {
-    const play = playAll(storeRestored(), [{ answer: ['m71-web', 'down-removed'] }]);
-    expect(options(play)).toEqual([]);
-    expect(pending(play)?.disabledText).toBe(
-      'Vas a poder responder cuando hayas mirado qué pasó con los datos de la base.',
+  it('hints by stage: the web, the version, the volume', () => {
+    expect(hintsNow(reach7(M71))[2]).toContain('Respuesta: «La borró el `down`».');
+    expect(hintsNow(asked())[1]).toBe(
+      '`docker compose config --images` te muestra qué versión armaría Compose. Se cambia con `nano .env`, desde `/srv/lumen`.',
     );
+    const orders = playAll(asked(), [EDITS7.tagV2, DEPLOY7, { wait: 40_000 }]);
+    expect(hintsNow(orders)[1]).toBe('`docker volume inspect lumen_dbdata`: mirá cuándo se creó.');
   });
 
   it('restarting the missing web: Docker does not find it, and Lucía says Compose creates it', () => {
@@ -382,139 +444,278 @@ describe('M7.1 — La tienda no carga', () => {
     const play = playAll(storeRestored(), ['docker stop lumen-web']);
     expect(play.output).toBe(STOPPED);
   });
+
+  it('guard 8: a redirection over .env, with nano as the way', () => {
+    const { play, said } = after(storeRestored(), ['echo "API_TAG=d2f6b18" > .env']);
+    expect(play.output).toBe(STOPPED);
+    expect(said).toEqual(['¡Epa! Eso pisa el archivo entero. Para cambiar una línea, `nano`.']);
+  });
+
+  it('guard 9: another project name, by the file, -p, the prefix, an export or .env', () => {
+    const LINE = 'Con otro nombre, Compose arma otro proyecto. El nuestro es `lumen`.';
+    const cases: Action[][] = [
+      ['docker compose -p tienda up -d'],
+      ['COMPOSE_PROJECT_NAME=tienda docker compose up -d api'],
+      ['export COMPOSE_PROJECT_NAME=tienda', 'docker compose restart'],
+      [
+        { edit: ['/srv/lumen/compose.yaml', (c) => `name: tienda # la nuestra\n${c}`] },
+        'docker compose up -d',
+      ],
+      [
+        { edit: ['/srv/lumen/.env', (c) => `${c}COMPOSE_PROJECT_NAME=tienda\n`] },
+        'docker compose create',
+      ],
+    ];
+    for (const actions of cases) {
+      const { play, said } = after(storeRestored(), actions);
+      expect(play.output, JSON.stringify(actions)).toBe(STOPPED);
+      expect(said, JSON.stringify(actions)).toEqual([LINE]);
+    }
+    // Reading, and the project's own name, run.
+    for (const line of ['docker compose -p tienda ps', 'docker compose -p lumen up -d']) {
+      expect(playAll(storeRestored(), [line]).output, line).not.toBe(STOPPED);
+    }
+  });
+
+  it('guard 10: another network name, at any point of the act', () => {
+    const { play, said } = after(storeRestored(), [
+      {
+        edit: ['/srv/lumen/compose.yaml', (c) => `${c}\nnetworks:\n  default:\n    name: prod\n`],
+      },
+      'docker compose up -d',
+    ]);
+    expect(play.output).toBe(STOPPED);
+    expect(said).toEqual([
+      'El archivo le pone `prod` a la red. La nuestra se va a llamar `lumen`.',
+    ]);
+  });
+
+  it('guard 6 (v0.19): an up that would adopt the stray; a named one without recos runs', () => {
+    const play = playAll(storeRestored(), [EDITS7.recos]);
+    const all = after(play, ['docker compose up -d']);
+    expect(all.play.output).toBe(STOPPED);
+    expect(all.said).toEqual([
+      '¡Esperá! Ese contenedor es la pista de lo que pasó: primero entendamos.',
+    ]);
+    // The API needs it in this file: its deploy brings recos too.
+    expect(playAll(play, [DEPLOY7]).output).toBe(STOPPED);
+    expect(strays(all.play)).toHaveLength(1);
+  });
+});
+
+describe('The network block written early (v0.19)', () => {
+  const A =
+    'Quedó todo frenado y la tienda caída 😬 Compose no pudo borrar `lumen_default`: fijate en el error quién la sigue usando.';
+  const C = 'Dice que arrancó, pero la tienda no trae productos 🤔 ¿Desde la API se llega a `db`?';
+  const DB_WAIT = 'La base tarda unos segundos en parar y volver.';
+
+  it('from M7.1: state A in «Devs», the stray is still evidence, C, and the way out with it attached', () => {
+    const start = playAll(storeRestored(), [{ answer: ['m71-web', 'down-removed'] }]);
+    const since = start.state.transcript.length;
+    let play = playAll(start, [EDITS7.network, 'docker compose up -d']);
+    expect(linesSince(play, since)).toEqual([
+      { from: 'lucia', text: DB_WAIT, to: 'plataforma' },
+      { from: 'lucia', text: A, to: 'plataforma' },
+    ]);
+    let said: string[];
+    ({ play, said } = after(play, ['docker rm -f lumen-recos-1']));
+    expect(play.output).toBe(STOPPED);
+    expect(said).toEqual([
+      '¡Esperá! Ese contenedor es la pista de lo que pasó: primero entendamos. Para levantar prod no hace falta borrarlo.',
+    ]);
+    // A plain up: state C, without the sentence about recos (not lived yet) nor Nico's stray line.
+    ({ play, said } = after(play, ['docker compose up -d', { wait: 11_000 }]));
+    expect(said).toEqual([C]);
+    play = playAll(play, ['docker compose up -d --force-recreate']);
+    expect(storeUp(world(play))).toBe(true);
+    expect(networks(play)).toContain('lumen_default');
+    expect(strays(play)).toHaveLength(1);
+    expect(missionId(play)).toBe(M71);
+  });
+
+  it('Caro writes after 30 s without the store: nobody announced a cut', () => {
+    const { said } = after(storeRestored(), [
+      EDITS7.network,
+      'docker compose up -d',
+      { wait: 31_000 },
+    ]);
+    expect(said).toContain('¿Pasa algo con la tienda? Me escriben clientes que no les carga 😬');
+  });
+
+  it('M7.2 with prod already moved: the failed lookup is the state step, M7.3 opens with its variant', () => {
+    const moved = playAll(reach7(M72), [
+      EDITS7.network,
+      'docker compose up -d',
+      'docker compose up -d --force-recreate',
+      'docker exec lumen-api printenv RECOS_URL',
+    ]);
+    const { play, said } = after(moved, ['docker exec lumen-api getent hosts recos']);
+    expect(said).toEqual([
+      'No resuelve: la API ya está en `lumen` y recos quedó en `lumen_default`. En la misma red, `RECOS_URL` tiene que decir `recos`.',
+      'Y en mi notebook recos corre al lado, sin Docker 😅',
+    ]);
+    const next = after(play, ['docker ps']);
+    expect(missionId(next.play)).toBe(M73);
+    expect(next.said).toEqual([
+      '¿Y por qué estaba en nuestra red? Mirá las labels de recos: de qué proyecto y de qué carpeta dice ser.',
+    ]);
+    // M7.4: the block is there and prod moved; only the old network is left.
+    const m74 = playAll(next.play, [
+      'docker inspect lumen-recos-1',
+      { answer: ['m73-why', 'same-folder'] },
+      { wait: 5_000 },
+      EDITS7.name,
+      { wait: 10_000 },
+    ]);
+    const open = after(m74, ['docker ps', { wait: 10_000 }]);
+    expect(missionId(open.play)).toBe(M74);
+    expect(open.said).toEqual([
+      'Ahora la red, con nombre fijo. Veo que ya lo cambiaste 👌',
+      'Prod ya está en `lumen` 👌 Falta borrar `lumen_default`: fijate quién sigue enchufado ahí.',
+    ]);
+    const done = after(open.play, [
+      { wait: 40_000 },
+      'docker network inspect lumen_default',
+      'docker rm -f lumen-recos-1',
+      'docker network rm lumen_default',
+      { wait: 4_000 },
+      'docker ps',
+    ]);
+    expect(done.said.some((l) => l.includes('fijate qué dice Compose de ella'))).toBe(false);
+    expect(missionId(done.play)).toBe(CHALLENGE7);
+  });
 });
 
 describe('M7.2 — ¿Dónde está recos?', () => {
-  const ASK = '¿Qué tiene que decir `RECOS_URL`?';
+  const LINE3 =
+    'Para la API, `localhost` es ella misma. ¿Y por el nombre `recos` llega? Pedile `/health` desde su contenedor.';
+  const LINE4 =
+    'Ese es el nombre que tiene que decir `RECOS_URL`: el `localhost` lo copié del ejemplo de Nico 🙈 La cambiamos con el deploy.';
+  const NICO = 'Y en mi notebook recos corre al lado, sin Docker 😅';
+  const PRINTENV = 'docker exec lumen-api printenv RECOS_URL';
 
   it('pacing (D238): M7.2 opens on the next command or 10 s after M7.1’s closing', () => {
-    const steps = EXPECTED7[M71] ?? [];
-    const closed = playAll(reach7(M71), steps.slice(0, -1));
+    const closed = playAll(reach7(M71), (EXPECTED7[M71] ?? []).slice(0, -1));
     expect(missionId(closed)).toBe(M71);
     expect(missionId(playAll(closed, ['pwd']))).toBe(M72);
   });
 
-  it('the question is sent only once RECOS_URL was seen, options at once (D243)', () => {
-    const start = reach7(M72);
-    expect(saidSince(start, start.state.transcript.length - 1)).not.toContain(ASK);
-    expect(pending(start)?.asked).toBe(false);
-    const { play, said } = after(start, ['docker exec lumen-api printenv RECOS_URL']);
-    expect(said).toEqual([ASK]);
-    expect(options(play)).toContain('by-name');
-  });
-
-  it('RECOS_URL seen before M7.2: the question follows Nico’s line 4 s later', () => {
-    const steps = EXPECTED7[M71] ?? [];
-    // Seen in M7.1, before Nico's line: `compose.yaml` already says it.
-    const seen = playAll(reach7(M71), [...steps.slice(0, -1), 'grep -n RECOS compose.yaml']);
-    expect(missionId(seen)).toBe(M72);
-    const start = playAll(reach7(M71), [...steps.slice(0, 3), 'grep -n RECOS compose.yaml']);
-    const opened = playAll(start, [...steps.slice(3, -1), { wait: 11_000 }]);
-    expect(missionId(opened)).toBe(M72);
-    expect(pending(opened)?.asked).toBe(false);
-    const { said } = after(opened, [{ wait: 5_000 }]);
-    expect(said).toEqual([ASK]);
-  });
-
-  it('expected path: RECOS_URL, the question, recos answers by name from the API', () => {
+  it('expected path: the value, Lucía’s ask, recos answers by name; no question', () => {
     const start = reach7(M72);
     const opening = saidSince(start, 0);
     expect(opening).toContain('Ahora sí: veamos por qué la v2.1 rompía los productos.');
     expect(opening.some((l) => l.includes('> [Nest] 1  - ') && l.includes('ECONNREFUSED'))).toBe(
       true,
     );
-    const { play, said } = after(start, EXPECTED7[M72] ?? []);
+    expect(pending(start)).toBeUndefined();
+    let { play, said } = after(start, [PRINTENV]);
+    expect(play.output).toBe('http://localhost:4000\n');
+    expect(said).toEqual([LINE3]);
+    ({ play, said } = after(play, ['docker exec lumen-api curl -s http://recos:4000/health']));
     expect(play.output).toBe('{"status":"ok"}');
-    expect(said).toContain(
-      'Pero esperá: recos no está en nuestro `compose.yaml`. ¿Desde adentro de la API, el nombre `recos` resuelve a algo? Pedile `http://recos:4000/health` desde el contenedor de la API, con `curl` o `wget`, que los tiene.',
-    );
+    expect(said).toEqual([LINE4, NICO]);
+    expect(missionId(play)).toBe(M72);
+    ({ play, said } = after(play, ['docker ps']));
     // M7.3 opens with Lucía's single line, a reaction to the state step (D213).
-    expect(said.at(-1)).toBe(
+    expect(said).toEqual([
       'Resuelve 🤔, y en nuestro compose no está. Mirá las labels de recos: de qué proyecto y de qué carpeta dice ser.',
-    );
+    ]);
     expect(completed(play, M72)).toBe(true);
     expect(play.state.manual).toContain('networks-dns');
   });
 
-  it('curl by name, with or without http://, answers from recos and is the state step', () => {
-    for (const url of ['http://recos:4000/health', 'recos:4000/health']) {
-      const play = playAll(reach7(M72), [
-        'docker exec lumen-api printenv RECOS_URL',
-        { answer: ['m72-url', 'by-name'] },
-        `docker exec lumen-api curl -s ${url}`,
-      ]);
-      expect(play.output, url).toBe('{"status":"ok"}');
-      expect(play.exitCode, url).toBe(0);
-      expect(completed(play, M72), url).toBe(true);
+  it('the value seen before M7.2 (the editor counts): line 3 comes 4 s after Nico’s', () => {
+    const steps = EXPECTED7[M71] ?? [];
+    const { play, said } = after(
+      playAll(reach7(M71), [
+        ...steps.slice(0, 3),
+        { edit: ['/srv/lumen/compose.yaml', (c) => c] },
+        ...steps.slice(3),
+      ]),
+      [],
+    );
+    expect(missionId(play)).toBe(M72);
+    expect(said).toEqual([]);
+    expect(saidSince(playAll(play, [{ wait: 5_000 }]), 0).at(-1)).toBe(LINE3);
+  });
+
+  it('every way to see the value counts', () => {
+    for (const line of [
+      'grep -n RECOS compose.yaml',
+      'docker compose config | grep RECOS',
+      "docker inspect -f '{{json .Config.Env}}' lumen-api",
+      'cat compose.yaml',
+    ]) {
+      expect(after(reach7(M72), [line]).said, line).toEqual([LINE3]);
     }
   });
 
-  it('alternative: getent hosts from the API resolves recos', () => {
-    const play = playAll(reach7(M72), [
-      'docker exec lumen-api printenv RECOS_URL',
-      { answer: ['m72-url', 'by-name'] },
+  it('every way to resolve the name is the state step', () => {
+    const seen = playAll(reach7(M72), [PRINTENV]);
+    for (const line of [
+      'docker exec lumen-api curl -s recos:4000/health',
+      'docker exec lumen-api wget -qO- recos:4000/health',
       'docker exec lumen-api getent hosts recos',
-    ]);
-    expect(play.output).toMatch(/^172\.18\.0\.\d+ {8}recos {2}recos\n$/);
-    expect(completed(play, M72)).toBe(true);
-  });
-
-  it('a failed request to localhost is not the state step', () => {
-    const play = playAll(reach7(M72), [
-      'docker exec lumen-api printenv RECOS_URL',
-      { answer: ['m72-url', 'by-name'] },
-      'docker exec lumen-api curl -s localhost:4000/health',
-    ]);
-    expect(completed(play, M72)).toBe(false);
-  });
-
-  it('hints by stage (D208): the URL until the question, then the state step', () => {
-    const before = hintsNow(reach7(M72));
-    expect(before).toEqual([
-      'La API busca recos en la dirección que le da `RECOS_URL`. Pensá a dónde apunta `localhost` cuando lo dice alguien que vive adentro de un contenedor.',
-      '`docker exec lumen-api printenv RECOS_URL`. Después pensá qué nombre tiene recos en la red de Compose.',
-      '`RECOS_URL` dice `http://localhost:4000`: adentro de la API, `localhost` es la API, y ahí no escucha nadie en el 4000 (`ECONNREFUSED 127.0.0.1:4000`). En la red de Compose, a cada servicio se llega por su nombre: `http://recos:4000`. Respuesta: «`http://recos:4000`».',
-    ]);
-    const after = hintsNow(
-      playAll(reach7(M72), [
-        'docker exec lumen-api printenv RECOS_URL',
-        { answer: ['m72-url', 'by-name'] },
-      ]),
-    );
-    expect(after).toEqual([
-      'La duda es si, adentro del contenedor de la API, el nombre `recos` resuelve. La forma más directa de saberlo: pedirle algo por ese nombre, como hace la API.',
-      '`docker exec lumen-api curl -s http://recos:4000/health`. O solo el nombre, sin pedirle nada: `docker exec lumen-api getent hosts recos`.',
-      '`docker exec lumen-api curl -s http://recos:4000/health` contesta `{"status":"ok"}`: desde la API, `recos` existe aunque no esté en nuestro archivo.',
-    ]);
-  });
-
-  it('the IP option is recos’s current address, from state', () => {
-    const play = playAll(reach7(M72), ['docker exec lumen-api printenv RECOS_URL']);
-    const ip = container(play, 'lumen-recos-1')?.ipAddress;
-    const q = pending(play);
-    expect(q?.options.find((o) => o.id === 'by-ip')?.text).toBe(`\`http://${ip}:4000\``);
-  });
-
-  it('alternative: grep in compose.yaml opens the question; nslookup is the state step', () => {
-    let play = playAll(reach7(M72), ['grep -n RECOS compose.yaml']);
-    expect(play.output).toBe('21:      RECOS_URL: http://localhost:4000\n');
-    expect(options(play)).toContain('by-name');
-    play = playAll(play, [
-      { answer: ['m72-url', 'by-name'] },
       'docker exec lumen-api nslookup recos',
-    ]);
-    expect(play.output).toContain('Server:\t\t127.0.0.11');
-    expect(completed(play, M72)).toBe(true);
+      'docker exec lumen-worker getent hosts recos',
+      'docker run --rm --network lumen_default alpine nslookup recos',
+    ]) {
+      expect(after(seen, [line]).said, line).toEqual([LINE4, NICO]);
+    }
+    expect(playAll(seen, ['docker exec lumen-api getent hosts recos']).output).toMatch(
+      /^172\.18\.0\.\d+ {8}recos {2}recos\n$/,
+    );
   });
 
-  it('alternative: from the stray to the API (the other direction) with wget', () => {
-    const play = playAll(reach7(M72), [
-      "docker inspect -f '{{json .Config.Env}}' lumen-api",
-      { answer: ['m72-url', 'by-name'] },
-      'docker exec lumen-recos-1 wget -qO- api:3000/health',
+  it('the name first: Lucía asks for the value, and line 4 waits for it', () => {
+    const first = after(reach7(M72), ['docker exec lumen-api getent hosts recos']);
+    expect(first.said).toEqual(['Por el nombre llega. ¿Y qué dice `RECOS_URL`?']);
+    expect(after(first.play, [PRINTENV]).said).toEqual([LINE4, NICO]);
+  });
+
+  it('RECOS_URL already changed in the file: «Veo que ya lo cambiaste»', () => {
+    const { said } = after(reach7(M72), [
+      { edit: ['/srv/lumen/compose.yaml', (c) => c.replace('localhost:4000', 'recos:4000')] },
+      'docker exec lumen-api curl -s recos:4000/health',
     ]);
-    expect(play.output).toBe('{"status":"ok"}');
-    expect(completed(play, M72)).toBe(true);
+    expect(said.at(-2)).toBe(
+      'Ese es el nombre que tiene que decir `RECOS_URL`: el `localhost` lo copié del ejemplo de Nico 🙈 Veo que ya lo cambiaste 👌',
+    );
+  });
+
+  it('near misses, each with its line: the port, the other direction, the container’s name', () => {
+    const seen = playAll(reach7(M72), [PRINTENV]);
+    const cases: [string, string][] = [
+      [
+        'docker exec lumen-api curl -s http://recos/health',
+        'El nombre lo encontró; ahí no atiende nadie. ¿En qué puerto escucha recos?',
+      ],
+      [
+        'docker exec lumen-recos-1 wget -qO- api:3000/health',
+        'De recos para acá, llega. ¿Y de la API a recos?',
+      ],
+      [
+        'docker exec lumen-api curl -s lumen-recos-1:4000/health',
+        'Ese es el nombre del contenedor. ¿Y por el del servicio, `recos`?',
+      ],
+    ];
+    for (const [line, text] of cases) {
+      const { play, said } = after(seen, [line]);
+      expect(said, line).toEqual([text]);
+      expect(after(play, [line]).said, line).toEqual([]);
+      expect(missionId(play)).toBe(M72);
+    }
+    const local = after(seen, ['docker exec lumen-api curl -s localhost:4000/health']);
+    expect(local.said).toEqual([]);
+  });
+
+  it('hints by stage (D208): the value, then the state step', () => {
+    expect(hintsNow(reach7(M72))[0]).toBe(
+      'La API busca recos en la dirección que le da `RECOS_URL`. Es una variable: ¿dónde se ve qué valor le llegó al contenedor?',
+    );
+    expect(hintsNow(playAll(reach7(M72), [PRINTENV]))[1]).toBe(
+      '`docker exec lumen-api curl -s http://recos:4000/health`. O solo el nombre, sin pedirle nada: `docker exec lumen-api getent hosts recos`.',
+    );
   });
 
   it('localhost from inside: curl exits 7, wget is refused, and recos has no curl', () => {
@@ -544,65 +745,159 @@ describe('M7.2 — ¿Dónde está recos?', () => {
     expect(alpine.said).toEqual([]);
   });
 
-  it('with --network lumen_default the name resolves, and it counts as the state step', () => {
-    const play = playAll(reach7(M72), [
-      'docker exec lumen-api printenv RECOS_URL',
-      { answer: ['m72-url', 'by-name'] },
-      'docker run --rm --network lumen_default alpine nslookup recos',
-    ]);
-    expect(play.output).toContain('Name:\trecos');
-    expect(completed(play, M72)).toBe(true);
-  });
-
-  it('wrong answers: 127.0.0.1 is localhost, the server address goes outside', () => {
-    const play = playAll(reach7(M72), ['docker exec lumen-api printenv RECOS_URL']);
-    const loop = after(play, [{ answer: ['m72-url', 'loopback'] }]);
-    expect(loop.said[0]?.startsWith('Es lo mismo que `localhost`')).toBe(true);
-    const server = after(play, [{ answer: ['m72-url', 'server'] }]);
-    expect(server.said[0]?.startsWith('Eso es el server visto desde afuera')).toBe(true);
-    expect(pending(server.play)?.question.id).toBe('m72-url');
+  it('guard 11: the v2.1 before its turn, by the file or by an override', () => {
+    const START = 'Todavía no: Lucía quiere `d2f6b18` hasta que recos esté en el compose de prod.';
+    const inFile = after(reach7(M72), [EDITS7.tagV21, 'docker compose up -d']);
+    expect(inFile.play.output).toBe(STOPPED);
+    expect(inFile.said).toEqual([`${START} ¿Qué dice el \`.env\`?`]);
+    const over = after(reach7(M72), [`API_TAG=7b3e5a0 ${DEPLOY7}`]);
+    expect(over.play.output).toBe(STOPPED);
+    expect(over.said).toEqual([`${START} ¿Qué versión le estás pasando?`]);
+    const exported = after(reach7(M72), ['export API_TAG=7b3e5a0', DEPLOY7]);
+    expect(exported.play.output).toBe(STOPPED);
+    // An `up` that keeps the API on d2f6b18, or does not touch it, runs.
+    for (const line of [DEPLOY7, 'API_TAG=7b3e5a0 docker compose up -d redis']) {
+      expect(playAll(reach7(M72), [line]).output, line).not.toBe(STOPPED);
+    }
   });
 });
 
 describe('M7.3 — ¿Quién enchufó recos a prod?', () => {
   const QUESTION = '¿Por qué quedó recos en nuestro proyecto?';
+  const ASK =
+    'Que no dependa de la carpeta: fijale el nombre `lumen` al proyecto, en nuestro `compose.yaml`. Nico, ¿hacés lo mismo con el tuyo?';
+  const PUSH =
+    '😳 Entonces el «huérfano» del viernes era nuestra API, y el de hoy, mi recos. Listo, subí el mío con `name: lumen-dev`.';
+  const CLOSING =
+    'Listo el nombre. No hay nada que aplicar: es el mismo que salía de la carpeta. Ya te paso lo que sigue.';
+  /** Answered and asked: the user's turn. */
+  const askedName = () =>
+    playAll(reach7(M73), [
+      'docker inspect lumen-recos-1',
+      { answer: ['m73-why', 'same-folder'] },
+      { wait: 5_000 },
+    ]);
 
-  it('expected path: the network, the stray’s labels, the answer and both names', () => {
-    const { play, said } = after(reach7(M73), EXPECTED7[M73] ?? []);
-    expect(completed(play, M73)).toBe(true);
-    expect(said).toContain(
+  it('expected path: the labels, the answer, the ask, the user’s name, Nico’s push, the wait', () => {
+    let { play, said } = after(reach7(M73), [
+      'docker inspect lumen-recos-1',
+      { answer: ['m73-why', 'same-folder'] },
+    ]);
+    expect(said).toEqual([
+      QUESTION,
       'Eso: sin `name:`, el proyecto sale de la carpeta, y las dos se llaman `lumen`. Mismo proyecto, misma red, y cada lado ve al otro como «huérfano».',
-    );
-    expect(effects(play)).toEqual(
-      expect.arrayContaining(['git.push-5f0d9e3', 'compose.name-lumen']),
-    );
+    ]);
+    expect(play.state.manual).not.toContain('compose-project-name');
+    ({ play, said } = after(play, [{ wait: 5_000 }]));
+    expect(said).toEqual([ASK]);
     expect(play.state.manual).toContain('compose-project-name');
+    ({ play, said } = after(play, [EDITS7.name, { wait: 5_000 }]));
+    expect(said).toEqual([PUSH]);
+    expect(effects(play)).toEqual(['git.push-5f0d9e3']);
+    ({ play, said } = after(play, [{ wait: 5_000 }]));
+    expect(said).toEqual([CLOSING]);
+    expect(missionId(play)).toBe(M73);
+    const compose = file(play, '/srv/lumen/compose.yaml');
+    expect(compose.startsWith('name: lumen\n\n')).toBe(true);
+    expect(compose).not.toMatch(/^networks:$/m);
+    // The name is the folder's: nothing to recreate.
+    expect(plain(playAll(play, [DEPLOY7]).output)).not.toContain('Recreate');
+    play = playAll(play, ['docker ps']);
+    expect(completed(play, M73)).toBe(true);
+    expect(missionId(play)).toBe(M74);
+    const pulled = playAll(play, ['cd /srv/build/lumen', 'git pull', 'head -1 compose.yaml']);
+    expect(pulled.output).toBe('name: lumen-dev\n');
+  });
+
+  it('…or M7.4 20 s after Lucía’s line, if the user runs nothing (D239)', () => {
+    let play = playAll(askedName(), [EDITS7.name, { wait: 10_000 }, { wait: 15_000 }]);
+    expect(missionId(play)).toBe(M73);
+    play = playAll(play, [{ wait: 6_000 }]);
+    expect(missionId(play)).toBe(M74);
+  });
+
+  it('the name is already there: the ask’s variant, then Nico and the closing', () => {
+    const { said } = after(reach7(M73), [
+      EDITS7.name,
+      'docker inspect lumen-recos-1',
+      { answer: ['m73-why', 'same-folder'] },
+      { wait: 15_000 },
+    ]);
+    expect(said.slice(-3)).toEqual([
+      'Veo que ya le fijaste el nombre 👌 Nico, ¿hacés lo mismo con el tuyo?',
+      PUSH,
+      CLOSING,
+    ]);
+  });
+
+  it('Nico pushes 60 s after the ask as an example; the closing waits for the user’s', () => {
+    const late = after(askedName(), [{ wait: 61_000 }]);
+    expect(late.said).toEqual([PUSH]);
+    const { said } = after(late.play, [{ wait: 30_000 }, EDITS7.name, { wait: 5_000 }]);
+    expect(said).toEqual([CLOSING]);
+  });
+
+  it('mistakes: another name, COMPOSE_PROJECT_NAME, the name under a service or services:', () => {
+    const compose = (edit: (c: string) => string): Action => ({
+      edit: ['/srv/lumen/compose.yaml', edit],
+    });
+    const other = after(askedName(), [compose((c) => `name: tienda\n${c}`)]);
+    expect(other.said).toEqual([
+      'Con otro nombre, Compose arma otro proyecto. El nuestro es `lumen`.',
+    ]);
+    const env = after(askedName(), [
+      { edit: ['/srv/lumen/.env', (c) => `${c}COMPOSE_PROJECT_NAME=lumen\n`] },
+    ]);
+    expect(env.said).toEqual([
+      'Eso también lo fija, pero escondido en el `.env`. ¿Y en el `compose.yaml`, a la vista de todos?',
+    ]);
+    for (const [wrong, error] of [
+      [
+        (c: string) => c.replace('  api:\n', '  api:\n    name: lumen\n'),
+        'validating /srv/lumen/compose.yaml: services.api.name false schema',
+      ],
+      [
+        (c: string) => c.replace('services:\n', 'services:\n  name: lumen\n'),
+        'services.name must be a mapping',
+      ],
+    ] as const) {
+      const saved = after(askedName(), [compose(wrong)]);
+      expect(saved.said).toEqual([
+        'Ese archivo así no lo lee Compose. Desde `/srv/lumen`, `docker compose config` te dice qué no entiende, y dónde.',
+      ]);
+      const seen = after(saved.play, ['docker compose config']);
+      expect(seen.play.output).toContain(error);
+      expect(seen.said).toEqual([
+        'Fijate de qué cuelga esa línea: en YAML, los espacios del principio deciden de quién es.',
+      ]);
+    }
   });
 
   it('one opening line; the question is sent on the evidence, with its options (D213)', () => {
     const start = reach7(M73);
-    const opening = saidSince(start, 0);
-    expect(opening.at(-1)).toBe(
-      'Resuelve 🤔, y en nuestro compose no está. Mirá las labels de recos: de qué proyecto y de qué carpeta dice ser.',
-    );
-    expect(opening).not.toContain(QUESTION);
+    expect(saidSince(start, 0)).not.toContain(QUESTION);
     expect(pending(start)?.asked).toBe(false);
     expect(pending(start)?.disabledText).toBeUndefined();
     const { play, said } = after(start, ['docker inspect lumen-recos-1']);
     expect(said).toEqual([QUESTION]);
-    expect(options(play)).toContain('same-project');
+    expect(options(play)).toEqual(['same-folder', 'connect', 'same-network', 'api-image']);
     expect(goalOf(dockerChapter, start.state, lumenView(start.ws))).toBe(
-      'Averiguá por qué recos quedó metido en el proyecto de prod.',
+      'Averiguá por qué recos quedó metido en el proyecto de prod, y que no vuelva a pasar.',
     );
+    expect(after(play, [{ answer: ['m73-why', 'connect'] }]).said).toEqual([
+      'Ni sabía que se podía 😅',
+      'Mirá sus labels: lo creó Compose.',
+    ]);
   });
 
-  it('hint 1 compares the labels with the API’s; hint 2 gives the two ways', () => {
+  it('hints by stage: the labels, then where the name goes', () => {
     const hints = hintsNow(reach7(M73));
     expect(hints[0]).toBe(
       'Las labels de un contenedor dicen de qué proyecto es y desde qué carpeta se levantó, como viste el primer día con la API. Compará las de `lumen-recos-1` con las de `lumen-api`: ¿qué tienen igual y qué distinto?',
     );
-    expect(hints[1]).toBe(
-      '`docker inspect lumen-recos-1` y buscá las labels `com.docker.compose.project` y `com.docker.compose.project.working_dir`. O `docker compose ps` desde `/srv/lumen`: fijate qué servicio aparece que nuestro archivo no tiene.',
+    expect(hints[2]).toContain('Respuesta: «Las dos carpetas se llaman igual».');
+    expect(hintsNow(askedName())[2]).toBe(
+      'La primera línea del archivo: `name: lumen`. Guardá con Ctrl+O y salí con Ctrl+X.',
     );
   });
 
@@ -631,7 +926,7 @@ describe('M7.3 — ¿Quién enchufó recos a prod?', () => {
     expect(options(again.play)).toEqual([]);
     expect(again.said).toEqual([]);
     const container = after(again.play, ['docker inspect lumen-recos-1']);
-    expect(options(container.play)).toContain('same-project');
+    expect(options(container.play)).toContain('same-folder');
   });
 
   it('one reaction in between: the question is not asked twice when it opens (Uri, 2026-12-15)', () => {
@@ -639,7 +934,7 @@ describe('M7.3 — ¿Quién enchufó recos a prod?', () => {
       'docker inspect lumen-recos:dev',
       'docker inspect lumen-recos-1',
     ]);
-    expect(options(play)).toContain('same-project');
+    expect(options(play)).toContain('same-folder');
     expect(said.filter((l) => l === QUESTION)).toHaveLength(1);
   });
 
@@ -649,7 +944,7 @@ describe('M7.3 — ¿Quién enchufó recos a prod?', () => {
     expect(options(image.play)).toEqual([]);
     const id = container(image.play, 'lumen-recos-1')?.id.slice(0, 12) ?? '';
     const byId = playAll(image.play, [`docker inspect ${id}`]);
-    expect(options(byId)).toContain('same-project');
+    expect(options(byId)).toContain('same-folder');
   });
 
   it('after the evidence, an image inspect says nothing', () => {
@@ -666,71 +961,18 @@ describe('M7.3 — ¿Quién enchufó recos a prod?', () => {
     expect(options(play)).toEqual([]);
     play = playAll(play, ['docker compose ls']);
     expect(play.output).toContain('/srv/build/lumen/compose.yaml,/srv/lumen/compose.yaml');
-    expect(options(play)).toContain('same-project');
+    expect(options(play)).toContain('same-folder');
   });
 
   it('alternative: compose ps from /srv/lumen lists the stray as service recos', () => {
     const play = playAll(reach7(M73), ['docker compose ps']);
     expect(play.output).toMatch(/lumen-recos-1 .* recos /);
-    expect(options(play)).toContain('same-project');
-  });
-
-  it('after the answer: name: lumen on top and nothing else (D214), Nico’s commit', () => {
-    // Before the next command, which opens M7.4 and its network block.
-    const play = playAll(reach7(M73), EXPECTED7[M73]?.slice(0, -1) ?? []);
-    const compose = file(play, '/srv/lumen/compose.yaml');
-    expect(compose.startsWith('name: lumen\n\n')).toBe(true);
-    expect(compose).not.toMatch(/^networks:$/m);
-    expect(playAll(play, ['docker compose config --services']).exitCode).toBe(0);
-    const pulled = playAll(play, ['cd /srv/build/lumen', 'git pull', 'head -1 compose.yaml']);
-    expect(pulled.output).toBe('name: lumen-dev\n');
-  });
-
-  it('D220: the close is three messages, the reply, Lucía’s fix and Nico’s line', () => {
-    const { said } = after(reach7(M73), [
-      'docker inspect lumen-recos-1',
-      { answer: ['m73-why', 'same-project'] },
-    ]);
-    expect(said.slice(-3)).toEqual([
-      'Eso: sin `name:`, el proyecto sale de la carpeta, y las dos se llaman `lumen`. Mismo proyecto, misma red, y cada lado ve al otro como «huérfano».',
-      'El arreglo: un `name:` propio en cada `compose.yaml`. Ya le puse `name: lumen` al nuestro; Nico, ¿subís el tuyo?',
-      '😳 Entonces el «huérfano» del viernes era nuestra API, y el de hoy, mi recos. Listo, subí el mío con `name: lumen-dev`.',
-    ]);
-  });
-
-  it('the wait, said (D239): Lucía 4 s after Nico; M7.4 on the next command after it', () => {
-    let play = playAll(reach7(M73), [
-      'docker inspect lumen-recos-1',
-      { answer: ['m73-why', 'same-project'] },
-    ]);
-    expect(missionId(play)).toBe(M73);
-    // A command before Lucía's line does not open M7.4.
-    play = playAll(play, ['docker ps']);
-    expect(missionId(play)).toBe(M73);
-    const said = after(play, [{ wait: 5_000 }]);
-    expect(said.said).toEqual([
-      'Mirá el `compose.yaml` si querés: le agregué el `name:`. Ya te paso lo que sigue.',
-    ]);
-    play = playAll(said.play, ['docker ps']);
-    expect(completed(play, M73)).toBe(true);
-    expect(missionId(play)).toBe(M74);
-  });
-
-  it('…or 20 s after Lucía’s line, if the user runs nothing (D239)', () => {
-    let play = playAll(reach7(M73), [
-      'docker inspect lumen-recos-1',
-      { answer: ['m73-why', 'same-project'] },
-      { wait: 5_000 },
-      { wait: 15_000 },
-    ]);
-    expect(missionId(play)).toBe(M73);
-    play = playAll(play, [{ wait: 6_000 }]);
-    expect(missionId(play)).toBe(M74);
+    expect(options(play)).toContain('same-folder');
   });
 
   it('guard 2 starts with the question: from the repo, a Compose command that changes containers', () => {
     const GUARD2 =
-      '¡Pará! Mi carpeta todavía es el proyecto `lumen`, como prod: ese comando le pega a prod. Primero el `git pull`, que ya le puse nombre propio.';
+      '¡Pará! Mi carpeta todavía es el proyecto `lumen`, como prod: ese comando le pega a prod. Ya le pongo nombre propio y te aviso.';
     const before = after(reach7(M73), ['cd /srv/build/lumen', 'docker compose start']);
     expect(before.play.output).not.toBe(STOPPED);
     const asked = playAll(reach7(M73), ['docker inspect lumen-recos-1']);
@@ -740,12 +982,12 @@ describe('M7.3 — ¿Quién enchufó recos a prod?', () => {
       expect(said, line).toEqual([GUARD2]);
     }
     // Pulled, the repo is project `lumen-dev`: no guard.
-    const pulled = playAll(asked, [
-      { answer: ['m73-why', 'same-project'] },
-      'cd /srv/build/lumen',
-      'git pull',
-      'docker compose ps',
-    ]);
+    const pushed = playAll(askedName(), [EDITS7.name, { wait: 10_000 }]);
+    const { said } = after(pushed, ['cd /srv/build/lumen', 'docker compose up -d']);
+    expect(said.at(-1)).toBe(
+      '¡Pará! Mi carpeta todavía es el proyecto `lumen`, como prod: ese comando le pega a prod. Primero el `git pull`, que ya le puse nombre propio.',
+    );
+    const pulled = playAll(pushed, ['cd /srv/build/lumen', 'git pull', 'docker compose ps']);
     expect(pulled.output).not.toBe(STOPPED);
   });
 
@@ -769,6 +1011,24 @@ describe('M7.3 — ¿Quién enchufó recos a prod?', () => {
       expect(play.output, dir).toBe(STOPPED);
       expect(said[0]?.startsWith('¡Pará! Con dos carpetas en el mismo proyecto')).toBe(true);
     }
+  });
+
+  it('guard 11 from the answer on: recos in the file before its turn', () => {
+    const { play, said } = after(askedName(), [
+      {
+        edit: [
+          '/srv/lumen/compose.yaml',
+          (c) => c.replace('\nvolumes:', '\n  recos:\n    image: lumen-recos:dev\n\nvolumes:'),
+        ],
+      },
+      'docker compose up -d',
+    ]);
+    expect(play.output).toBe(STOPPED);
+    expect(said).toEqual([
+      'recos entra con la v2.1, cuando la red esté lista. Sacalo del archivo por ahora.',
+    ]);
+    // The API does not need it in this file: its deploy leaves the stray alone.
+    expect(playAll(play, [DEPLOY7]).output).not.toBe(STOPPED);
   });
 
   it('network rm runs and Docker refuses; connect is stopped; Compose v1 is not there', () => {
@@ -798,8 +1058,13 @@ describe('M7.4 — La red de prod, con nombre', () => {
       said: linesSince(next, since).flatMap((l) => (l.to === 'tickets' ? [] : [l.text])),
     };
   };
-  const OPENING =
-    'Ya que estamos, le puse nombre fijo a la red, al final del `compose.yaml`. Pasá prod a la red `lumen` y borrá `lumen_default`. Antes, fijate quién más está enchufado ahí.\n> networks:\n>   default:\n>     name: lumen';
+  const BLOCK = '> networks:\n>   default:\n>     name: lumen';
+  const OPENING = `Ahora la red, con nombre fijo. Agregá esto al final del \`compose.yaml\`, al mismo nivel que \`services:\`.\n${BLOCK}`;
+  const LINE2 =
+    'Pasá prod a la red `lumen` y borrá `lumen_default`. Antes, fijate quién más está enchufado ahí.';
+  /** The block in the file, line 2 said and Caro warned: the move. */
+  const moving = (paths: Record<string, Action[]> = {}) =>
+    playAll(reach7(M74, paths), [EDITS7.network, { wait: 9_000 }]);
   const STRAY_LINE =
     'Ese `lumen-recos-1` es mi recos de prueba: borralo nomás 😅 Mientras siga enchufado, la red no se puede borrar.';
   const A_LINE =
@@ -848,7 +1113,6 @@ describe('M7.4 — La red de prod, con nombre', () => {
     const c = container(play, name);
     return c ? networkStatusOf(world(play), c) : undefined;
   };
-  const networks = (play: Play) => world(play).networks.map((n) => n.name);
   const ids = (play: Play) =>
     Object.fromEntries(PROD.map((name) => [name, container(play, name)?.id]));
   const out = (play: Play) => plain(play.output);
@@ -884,26 +1148,33 @@ describe('M7.4 — La red de prod, con nombre', () => {
   const noWait = (said: string[]) => said.filter((l) => l !== DB_WAIT);
 
   it('the wait, said (D239): the first up that stops the database, once', () => {
-    const first = after(reach7(M74), ['docker compose up -d']);
+    const first = after(moving(), ['docker compose up -d']);
     expect(first.said[0]).toBe(DB_WAIT);
     const again = after(first.play, ['docker compose up -d --force-recreate']);
     expect(again.said).not.toContain(DB_WAIT);
-    const read = after(reach7(M74), ['docker network inspect lumen_default']);
+    const read = after(moving(), ['docker network inspect lumen_default']);
     expect(read.said).not.toContain(DB_WAIT);
   });
 
-  it('the trigger: Lucía’s block at the file’s end, one line in «Devs», Caro warned 3 s later', () => {
+  it('the trigger: the block to write; line 2 4 s after the save, Caro warned 3 s later', () => {
     const before = playAll(reach7(M73), EXPECTED7[M73]?.slice(0, -1) ?? []);
-    const since = before.state.transcript.length;
+    let since = before.state.transcript.length;
     const start = playAll(before, ['docker ps']);
     expect(missionId(start)).toBe(M74);
-    expect(effects(start)).toContain('compose.network-lumen');
-    const compose = file(start, '/srv/lumen/compose.yaml');
-    expect(compose.startsWith('name: lumen\n\n')).toBe(true);
-    expect(compose.endsWith('\nnetworks:\n  default:\n    name: lumen\n')).toBe(true);
     expect(linesSince(start, since)).toEqual([{ from: 'lucia', text: OPENING, to: 'plataforma' }]);
-    const warned = playAll(start, [{ wait: 5_000 }]);
-    expect(linesSince(warned, since).slice(1)).toEqual([
+    expect(file(start, '/srv/lumen/compose.yaml')).not.toMatch(/^networks:$/m);
+    expect(goalOf(dockerChapter, start.state, lumenView(start.ws))).toBe(
+      'Ponele nombre a la red en el `compose.yaml`, pasá todo prod a `lumen` y borrá `lumen_default`.',
+    );
+    // Nothing is cut until the file has the block.
+    expect(saidSince(playAll(start, [{ wait: 30_000 }]), start.state.transcript.length)).toEqual(
+      [],
+    );
+    since = start.state.transcript.length;
+    const asked = playAll(start, [EDITS7.network, { wait: 5_000 }]);
+    expect(linesSince(asked, since)).toEqual([{ from: 'lucia', text: LINE2, to: 'plataforma' }]);
+    since = asked.state.transcript.length;
+    expect(linesSince(playAll(asked, [{ wait: 4_000 }]), since)).toEqual([
       {
         from: 'lucia',
         text: 'Caro, en un rato la tienda se corta medio minuto: es a propósito.',
@@ -911,13 +1182,94 @@ describe('M7.4 — La red de prod, con nombre', () => {
       },
       { from: 'caro', text: '¡Dale, gracias por avisar! 👍', to: 'tickets' },
     ]);
-    expect(goalOf(dockerChapter, start.state, lumenView(start.ws))).toBe(
-      'Pasá todo prod a la red `lumen` y borrá `lumen_default`.',
+  });
+
+  it('an up right after the save: line 2 at once, before the state’s line', () => {
+    const { said } = after(reach7(M74), [EDITS7.network, 'docker compose up -d']);
+    expect(said).toEqual([LINE2, 'La base tarda unos segundos en parar y volver.', A_LINE]);
+  });
+
+  it('the block written before M7.4: the opening’s variant, then line 2', () => {
+    const steps = EXPECTED7[M73] ?? [];
+    const before = playAll(
+      reach7(M73),
+      steps.slice(0, -1).map((a) => (a === EDITS7.name ? EDITS7.network : a)),
     );
+    const { said } = after(before, ['docker ps', { wait: 5_000 }]);
+    expect(said).toEqual(['Ahora la red, con nombre fijo. Veo que ya lo cambiaste 👌', LINE2]);
+  });
+
+  it('an up before the block, plain or recreating: it changes no network', () => {
+    for (const line of ['docker compose up -d', 'docker compose up -d --force-recreate']) {
+      const { play, said } = after(reach7(M74), [line]);
+      expect(said, line).toEqual(['¿Ya está el bloque en el archivo?']);
+      expect(networks(play)).not.toContain('lumen');
+    }
+  });
+
+  it('the block in the wrong place: Compose’s error, then the level; the case that changes nothing', () => {
+    const FILE =
+      'Ese archivo así no lo lee Compose. Desde `/srv/lumen`, `docker compose config` te dice qué no entiende, y dónde.';
+    const LEVEL =
+      'Fijate de qué cuelga esa línea: en YAML, los espacios del principio deciden de quién es.';
+    const at = (indent: string) => (c: string) =>
+      `${c.trimEnd()}\n${['networks:', '  default:', '    name: lumen'].map((l) => indent + l).join('\n')}\n`;
+    const cases: [(c: string) => string, string][] = [
+      [at('  '), "volumes.networks additional properties 'default' not allowed"],
+      [at('    '), "volumes.dbdata additional properties 'networks' not allowed"],
+      [
+        (c) =>
+          c.replace('services:\n', 'services:\n  networks:\n    default:\n      name: lumen\n'),
+        'services.networks.default false schema',
+      ],
+      [
+        (c) =>
+          c.replace('  api:\n', '  api:\n    networks:\n      default:\n        name: lumen\n'),
+        "services.api.networks.default additional properties 'name' not allowed",
+      ],
+      [
+        (c) => `${c}\nnetworks:\n  default:\n  name: lumen\n`,
+        'networks.name must be a mapping or null',
+      ],
+      [(c) => `${c}\nnetworks:\ndefault:\n  name: lumen\n`, 'networks must be a mapping'],
+    ];
+    for (const [edit, error] of cases) {
+      const saved = after(reach7(M74), [{ edit: ['/srv/lumen/compose.yaml', edit] }]);
+      expect(saved.said, error).toEqual([FILE]);
+      const seen = after(saved.play, ['docker compose config']);
+      expect(seen.play.output).toContain(error);
+      expect(seen.said, error).toEqual([LEVEL]);
+      expect(after(seen.play, [{ wait: 30_000 }]).said, error).toEqual([]);
+    }
+    const valid = after(reach7(M74), [
+      {
+        edit: [
+          '/srv/lumen/compose.yaml',
+          (c) => c.replace('  api:\n', '  api:\n    networks:\n      default:\n'),
+        ],
+      },
+    ]);
+    expect(valid.said).toEqual([LEVEL]);
+  });
+
+  it('another network name: said on save, and its up is guard 10', () => {
+    const LINE = 'El archivo le pone `lumen-prod` a la red. La nuestra se va a llamar `lumen`.';
+    const saved = after(reach7(M74), [
+      {
+        edit: [
+          '/srv/lumen/compose.yaml',
+          (c) => `${c}\nnetworks:\n  default:\n    name: lumen-prod\n`,
+        ],
+      },
+    ]);
+    expect(saved.said).toEqual([LINE]);
+    const up = after(saved.play, ['docker compose up -d']);
+    expect(up.play.output).toBe(STOPPED);
+    expect(up.said).toEqual([LINE]);
   });
 
   it('expected path: who is plugged in, Nico’s stray out, everything recreated on lumen, without hints', () => {
-    const start = playAll(reach7(M74), [{ wait: 5_000 }]);
+    const start = playAll(moving(), [{ wait: 5_000 }]);
     const before = ids(start);
     // Who is on the old network: prod's five and the stray. Nico waits for the next command.
     let { play, said } = after(start, ['docker network inspect lumen_default']);
@@ -953,14 +1305,14 @@ describe('M7.4 — La red de prod, con nombre', () => {
   });
 
   it('…or 45 s after the closing’s second message', () => {
-    let play = playAll(reach7(M74), (EXPECTED7[M74] ?? []).slice(0, -1));
+    let play = playAll(moving(), (EXPECTED7[M74] ?? []).slice(0, -1));
     expect(missionId(play)).toBe(M74);
     play = playAll(play, [{ wait: 46_000 }]);
     expect(missionId(play)).toBe(CHALLENGE7);
   });
 
   it('Nico’s stray line also comes 15 s after the output that showed it, once', () => {
-    const start = reach7(M74);
+    const start = moving();
     const shown = playAll(start, ['docker network inspect lumen_default', { wait: 10_000 }]);
     expect(saidSince(shown, start.state.transcript.length)).not.toContain(STRAY_LINE);
     const later = after(shown, [{ wait: 6_000 }]);
@@ -970,7 +1322,7 @@ describe('M7.4 — La red de prod, con nombre', () => {
   });
 
   it('migrations: recreated on d2f6b18 in the recreation, and it runs', () => {
-    const play = playAll(reach7(M74), [
+    const play = playAll(moving(), [
       'docker rm -f lumen-recos-1',
       'docker compose up -d --force-recreate',
       { wait: 10_000 },
@@ -989,12 +1341,13 @@ describe('M7.4 — La red de prod, con nombre', () => {
       'cd /srv/lumen',
       'docker compose up -d web',
       { answer: ['m71-web', 'down-removed'] },
-      ROLLBACK7,
-      { wait: 40_000 },
+      EDITS7.tagV2,
+      DEPLOY7,
+      { wait: 45_000 },
       'docker volume inspect lumen_dbdata',
-      { answer: ['m71-orders', 'volume-kept'] },
+      { wait: 11_000 },
     ] satisfies Action[];
-    const start = reach7(M74, { [M71]: m71 });
+    const start = moving({ [M71]: m71 });
     expect(container(start, 'lumen-migrations')).toBeUndefined();
     const { play, said } = after(start, [
       'docker rm -f lumen-recos-1',
@@ -1007,7 +1360,7 @@ describe('M7.4 — La red de prod, con nombre', () => {
   });
 
   it('a stopped stray blocks nothing: --force-recreate is clean; network rm then answers not found', () => {
-    let { play, said } = after(reach7(M74), [
+    let { play, said } = after(moving(), [
       'docker stop lumen-recos-1',
       'docker compose up -d --force-recreate',
     ]);
@@ -1022,13 +1375,13 @@ describe('M7.4 — La red de prod, con nombre', () => {
     );
     expect(play.exitCode).toBe(1);
     // Only the why-now line and the challenge's opening (it was the next command).
-    expect(said).toHaveLength(2);
+    expect(said).toHaveLength(4);
     expect(said[0]).toBe(WHY_NOW);
     expect(said[1]?.startsWith('¡Ya llegué! 🙂')).toBe(true);
   });
 
   it('valid: --force-recreate --wait with the stray gone: the --wait line first, the closing last', () => {
-    const { said } = after(reach7(M74), [
+    const { said } = after(moving(), [
       'docker rm -f lumen-recos-1',
       'docker compose up -d --force-recreate --wait',
       { wait: 40_000 },
@@ -1039,7 +1392,7 @@ describe('M7.4 — La red de prod, con nombre', () => {
   });
 
   it('the trap, stray first then a plain up: state B, B’s three lines, then the recreation', () => {
-    const start = playAll(reach7(M74), [{ wait: 5_000 }, 'docker network inspect lumen_default']);
+    const start = playAll(moving(), [{ wait: 5_000 }, 'docker network inspect lumen_default']);
     const before = ids(start);
     let { play, said } = after(start, ['docker rm -f lumen-recos-1', 'docker compose up -d']);
     // act7-net-14/55: the old network removed, the first start fails, everything stopped.
@@ -1074,7 +1427,7 @@ describe('M7.4 — La red de prod, con nombre', () => {
   });
 
   it('the trap, a plain up first: A, Nico, C, the name that does not resolve, the recreation, the nudge', () => {
-    const start = playAll(reach7(M74), [{ wait: 5_000 }]);
+    const start = playAll(moving(), [{ wait: 5_000 }]);
     let { play, said } = after(start, ['docker compose up -d']);
     // act7-net-53: the removal fails, everything stopped; migrations recreated on `lumen`.
     expect(play.exitCode).toBe(1);
@@ -1116,7 +1469,7 @@ describe('M7.4 — La red de prod, con nombre', () => {
   });
 
   it('Caro waits out the announced cut, then writes on the trap path (after Lucía’s line)', () => {
-    const first = after(reach7(M74), ['docker compose up -d', { wait: 45_000 }]);
+    const first = after(moving(), ['docker compose up -d', { wait: 45_000 }]);
     // Nico's stray line 15 s after the error that listed it; no store-down within the minute.
     expect(noWait(first.said)).toEqual([A_LINE, STRAY_LINE]);
     const since = first.play.state.transcript.length;
@@ -1130,7 +1483,7 @@ describe('M7.4 — La red de prod, con nombre', () => {
   });
 
   it('state C seen in the Browser: C’s line at once, before the 20 s', () => {
-    const play = playAll(reach7(M74), [
+    const play = playAll(moving(), [
       'docker compose up -d',
       'docker rm -f lumen-recos-1',
       'docker compose up -d',
@@ -1141,7 +1494,7 @@ describe('M7.4 — La red de prod, con nombre', () => {
   });
 
   it('alternative: --force-recreate with the stray still attached after A, then the stray, then the network', () => {
-    let { play, said } = after(reach7(M74), [
+    let { play, said } = after(moving(), [
       'docker compose up -d',
       'docker compose up -d --force-recreate',
     ]);
@@ -1158,7 +1511,7 @@ describe('M7.4 — La red de prod, con nombre', () => {
   });
 
   it('docker compose start after state A, the stray gone: C’s line, as after a second up', () => {
-    const { play, said } = after(reach7(M74), [
+    const { play, said } = after(moving(), [
       'docker compose up -d',
       'docker rm -f lumen-recos-1',
       'docker compose start',
@@ -1169,7 +1522,7 @@ describe('M7.4 — La red de prod, con nombre', () => {
   });
 
   it('the logs’ ENOTFOUND in state C gives the follow-up with that name, before C’s line', () => {
-    const { said } = after(reach7(M74), [
+    const { said } = after(moving(), [
       'docker compose up -d',
       'docker rm -f lumen-recos-1',
       'docker compose up -d',
@@ -1187,7 +1540,7 @@ describe('M7.4 — La red de prod, con nombre', () => {
   });
 
   it('--force-recreate with the stray: state D, then the stray out, the recreation, created not started', () => {
-    const start = playAll(reach7(M74), [{ wait: 5_000 }]);
+    const start = playAll(moving(), [{ wait: 5_000 }]);
     const oldApi = container(start, 'lumen-api')?.id.slice(0, 12);
     let { play, said } = after(start, ['docker compose up -d --force-recreate']);
     // act7-net-45/46: exit 1, half recreated, the API's replacement under a temporary name.
@@ -1223,7 +1576,7 @@ describe('M7.4 — La red de prod, con nombre', () => {
   });
 
   it('after D, a plain up: the temporary name (not C), docker start of it, then the recreation', () => {
-    const start = reach7(M74);
+    const start = moving();
     const oldApi = container(start, 'lumen-api')?.id.slice(0, 12);
     const tmp = `${oldApi}_lumen-api`;
     let { play, said } = after(start, [
@@ -1254,7 +1607,7 @@ describe('M7.4 — La red de prod, con nombre', () => {
   });
 
   it('after D, the temporary API removed by hand: the API back, the web still without names', () => {
-    const start = reach7(M74);
+    const start = moving();
     const tmp = `${container(start, 'lumen-api')?.id.slice(0, 12)}_lumen-api`;
     let play = playAll(start, [
       'docker compose up -d --force-recreate',
@@ -1280,7 +1633,7 @@ describe('M7.4 — La red de prod, con nombre', () => {
   });
 
   it('the usual deploy, up -d --wait api worker: its plan stopped, the web on the old network', () => {
-    let { play, said } = after(reach7(M74), ['docker compose up -d --wait api worker']);
+    let { play, said } = after(moving(), ['docker compose up -d --wait api worker']);
     // act7-net-60: exit 1 before any wait; the error lists the web (and the stray).
     expect(play.exitCode).toBe(1);
     expect(out(play)).toContain('name:"lumen-web"');
@@ -1301,7 +1654,7 @@ describe('M7.4 — La red de prod, con nombre', () => {
   });
 
   it('the web cut from the API: nginx answers 502 and logs that api does not resolve (act7-nginx-03)', () => {
-    const { play } = after(reach7(M74), [
+    const { play } = after(moving(), [
       'docker compose up -d --wait api worker',
       { wait: 11_000 },
       { product: 1042 },
@@ -1315,24 +1668,24 @@ describe('M7.4 — La red de prod, con nombre', () => {
   });
 
   it('a named up that stops the web: «Quedó parte de prod frenada»', () => {
-    const { play, said } = after(reach7(M74), ['docker compose up -d web']);
+    const { play, said } = after(moving(), ['docker compose up -d web']);
     expect(play.exitCode).toBe(1);
     expect(container(play, 'lumen-web')?.state.status).toBe('exited');
     expect(noWait(said)).toEqual([NAMED_DOWN_LINE]);
   });
 
   it('network rm before the move lists prod and the stray: Lucía’s line, then Nico’s', () => {
-    const { play, said } = after(reach7(M74), ['docker network rm lumen_default']);
+    const { play, said } = after(moving(), ['docker network rm lumen_default']);
     expect(play.exitCode).toBe(1);
     expect(said).toEqual([STILL_PLUGGED]);
     expect(after(play, ['docker ps']).said).toEqual([STRAY_LINE]);
   });
 
   it('guard 1: down from /srv/lumen, then its M7.4 variant while prod is stopped', () => {
-    const before = after(reach7(M74), ['docker compose down']);
+    const before = after(moving(), ['docker compose down']);
     expect(before.play.output).toBe(STOPPED);
     expect(before.said.at(-1)).toBe('Justo eso fue lo de hoy 😅');
-    const stopped = playAll(reach7(M74), ['docker compose up -d']);
+    const stopped = playAll(moving(), ['docker compose up -d']);
     const { play, said } = after(stopped, ['docker compose down']);
     expect(play.output).toBe(STOPPED);
     expect(said).toEqual([
@@ -1342,20 +1695,20 @@ describe('M7.4 — La red de prod, con nombre', () => {
   });
 
   it('guard 4: network create, connect, the stray’s connect and prune, with M7.4’s texts (Nico)', () => {
-    const create = after(reach7(M74), ['docker network create lumen']);
+    const create = after(moving(), ['docker network create lumen']);
     expect(create.play.output).toBe(STOPPED);
     expect(create.said).toEqual([
       'No hace falta crearla: Compose la crea en el próximo `up`, con el nombre del archivo.',
     ]);
-    const connect = after(reach7(M74), ['docker network connect lumen_default lumen-web']);
+    const connect = after(moving(), ['docker network connect lumen_default lumen-web']);
     expect(connect.play.output).toBe(STOPPED);
     expect(connect.said).toEqual([
       'Eso enchufa a mano y Compose no se entera. El cambio de red tiene que salir de cómo los crea Compose.',
     ]);
-    const stray = after(reach7(M74), ['docker network disconnect lumen_default lumen-recos-1']);
+    const stray = after(moving(), ['docker network disconnect lumen_default lumen-recos-1']);
     expect(stray.play.output).toBe(STOPPED);
     expect(stray.said).toEqual(['Es mi recos de prueba: borralo nomás.']);
-    const prune = after(reach7(M74), ['docker network prune -f']);
+    const prune = after(moving(), ['docker network prune -f']);
     expect(prune.play.output).toBe(STOPPED);
     expect(prune.said).toEqual([
       'Prune borra toda red que no use nadie. Borrala por su nombre: así sabés qué se va.',
@@ -1365,20 +1718,17 @@ describe('M7.4 — La red de prod, con nombre', () => {
   });
 
   it('guard 7: from /srv/lumen while the stray exists, the M7.4 variant', () => {
-    const { play, said } = after(reach7(M74), ['docker compose up -d --remove-orphans']);
+    const { play, said } = after(moving(), ['docker compose up -d --remove-orphans']);
     expect(play.output).toBe(STOPPED);
     expect(said).toEqual([
       '¡Pará! Hoy el único «huérfano» es mi recos, pero esa opción borra lo del otro sin preguntar. Sacalo por su nombre, así sabés qué se va.',
     ]);
-    const repo = after(reach7(M74), [
-      'cd /srv/build/lumen',
-      'docker compose up -d --remove-orphans',
-    ]);
+    const repo = after(moving(), ['cd /srv/build/lumen', 'docker compose up -d --remove-orphans']);
     expect(repo.said[0]?.startsWith('¡Pará! Con dos carpetas en el mismo proyecto')).toBe(true);
   });
 
   it('after the pull, down from the repo removes nothing, and Nico says why', () => {
-    const { play, said } = after(reach7(M74), [
+    const { play, said } = after(moving(), [
       'cd /srv/build/lumen',
       'git pull',
       'docker compose down',
@@ -1395,7 +1745,7 @@ describe('M7.4 — La red de prod, con nombre', () => {
   });
 
   it('no bursts: one line per command on the trap paths, Nico’s apart from Lucía’s', () => {
-    const start = playAll(reach7(M74), [{ wait: 5_000 }]);
+    const start = playAll(moving(), [{ wait: 5_000 }]);
     oneLineEach(start, [
       'docker compose up -d',
       'docker rm -f lumen-recos-1',
@@ -1406,7 +1756,7 @@ describe('M7.4 — La red de prod, con nombre', () => {
       { wait: 31_000 },
       'docker network rm lumen_default',
     ]);
-    oneLineEach(reach7(M74), [
+    oneLineEach(moving(), [
       'docker compose up -d --force-recreate',
       'docker rm -f lumen-recos-1',
       'docker compose up -d',
@@ -1415,8 +1765,11 @@ describe('M7.4 — La red de prod, con nombre', () => {
     ]);
   });
 
-  it('hints: one ladder, from who is plugged in to the commands out of every state', () => {
-    expect(hintsNow(reach7(M74))).toEqual([
+  it('hints by stage: the block, then one ladder for the whole move', () => {
+    expect(hintsNow(reach7(M74))[2]).toBe(
+      'Al final del archivo: `networks:` sin espacios adelante, `default:` con dos y `name: lumen` con cuatro. Si `docker compose config` no se queja, quedó.',
+    );
+    expect(hintsNow(moving())).toEqual([
       'Antes de tocar nada, mirá quién está enchufado a `lumen_default`. Y pensá: a un contenedor que ya existe, ¿le alcanza un `up` para cambiar de red, o hay que crearlo de nuevo?',
       '`docker network inspect lumen_default` te dice quién la usa, y lo de Nico sobra. Después, `up -d` con la opción que recrea aunque nada haya cambiado: está en el Manual, en «Qué hace `docker compose up -d`».',
       '`docker rm -f lumen-recos-1` y, desde `/srv/lumen`, `docker compose up -d --force-recreate`: recrea todos en `lumen`. Si algo queda `Created`, otro `docker compose up -d` lo arranca. Si `lumen_default` sigue ahí, `docker network rm lumen_default`.',
@@ -1434,34 +1787,40 @@ describe('M7.4 — La red de prod, con nombre', () => {
 describe('Act 7 challenge — Recos, ahora sí', () => {
   const CLOSING =
     'Ahora sí 👌 v2.1 con recomendaciones, prod en su red, y cada proyecto en lo suyo.';
+  const CLOSING_NO_DEPENDS =
+    'Ahora sí 👌 Ojo: la API no dice que necesita a recos. Si un día falta, el deploy del runbook no lo va a levantar.';
   const WAIT_LINE =
     'Ese error es de `migrations`, que termina y sale: con `--wait` sin nombres pasa siempre. Lo demás quedó bien.';
   const NUDGE = 'recos ya está. ¿Y la API, en qué versión quedó?';
+  const SEEN = '¡Ya se ven! 🎉';
+  const NEEDS = '¿Compose sabe que la API necesita a recos?';
+  const NICO_ASKS =
+    'Una duda: si levanto mi compose de prueba ahora, con `name: lumen-dev`, ¿le habla a la API de prod?';
+  const COMPOSE = '/srv/lumen/compose.yaml';
 
   const net = (play: Play, name: string) => {
     const c = container(play, name);
     return c ? networkStatusOf(world(play), c) : undefined;
   };
-  const networks = (play: Play) => world(play).networks.map((n) => n.name);
+  /** The canonical compose edit, then changed: a likely mistake. */
+  const recosBut = (change: (c: string) => string): Action[] => [
+    EDITS7.recos,
+    { edit: [COMPOSE, change] },
+  ];
+  const WITHOUT_DEPENDS = (c: string) =>
+    c.replace('      - redis\n      - recos\n', '      - redis\n');
+  /** At the challenge with these edits made and the runbook's deploy done. */
+  const deployed = (edits: Action[] = [EDITS7.recos]) =>
+    playAll(reach7(CHALLENGE7), [EDITS7.tagV21, ...edits, DEPLOY7]);
+  /** The API healthy again (~34 s). */
+  const HEALTHY: Action = { wait: 40_000 };
+  const DONE: Action[] = [
+    { product: 1042 },
+    { wait: 5_000 },
+    { answer: ['ch7-nico', 'own-network'] },
+  ];
 
-  /** After the runbook's deploy, once it is healthy. */
-  const deployed = () =>
-    playAll(reach7(CHALLENGE7), ['docker compose up -d --wait api worker', { wait: 40_000 }]);
-
-  it('Lucía’s edits at the trigger: recos in compose.yaml, RECOS_URL by name, the tag', () => {
-    const play = reach7(CHALLENGE7);
-    const compose = file(play, '/srv/lumen/compose.yaml');
-    expect(compose).toContain('      RECOS_URL: http://recos:4000\n');
-    expect(compose).toContain('      - redis\n      - recos\n');
-    expect(compose).toContain(
-      '  recos:\n    image: lumen-recos:7b3e5a0\n    container_name: lumen-recos\n',
-    );
-    expect(compose.endsWith('\nnetworks:\n  default:\n    name: lumen\n')).toBe(true);
-    expect(file(play, '/srv/lumen/.env')).toMatch(/^API_TAG=7b3e5a0$/m);
-    expect(playAll(play, ['docker compose config --services']).output).toContain('recos');
-  });
-
-  it('the trigger (D215): one line in «Devs», recall only; the guide text', () => {
+  it('the trigger: the task and Nico’s block, no list of changes; the files are the user’s', () => {
     const before = playAll(reach7(M74), (EXPECTED7[M74] ?? []).slice(0, -1));
     const since = before.state.transcript.length;
     const start = playAll(before, ['docker ps']);
@@ -1469,16 +1828,28 @@ describe('Act 7 challenge — Recos, ahora sí', () => {
     expect(linesSince(start, since)).toEqual([
       {
         from: 'lucia',
-        text: '¡Ya llegué! 🙂 Sumé recos a nuestro `compose.yaml`, con la `RECOS_URL` que dijimos, y el `.env` dice `7b3e5a0`. Deployá la v2.1 vos, y fijate en la tienda que salgan las recomendaciones.',
+        text: '¡Ya llegué! 🙂 Hoy sale la v2.1, `7b3e5a0`, con recos adentro de prod. Nico, ¿nos pasás tu servicio?',
+        to: 'plataforma',
+      },
+      {
+        from: 'nico',
+        text: 'Lo armé para el de ustedes, con la imagen de mi prueba 👇\n>   recos:\n>     image: lumen-recos:dev\n>     container_name: lumen-recos\n>     environment:\n>       API_URL: http://api:3000\n>     restart: unless-stopped',
+        to: 'plataforma',
+      },
+      {
+        from: 'lucia',
+        text: 'Sumalo a nuestro compose como un servicio más de prod, deployá la v2.1 y fijate en la tienda que salgan las recomendaciones.',
         to: 'plataforma',
       },
     ]);
     expect(goalOf(dockerChapter, start.state, lumenView(start.ws))).toBe(
-      'Deployá la v2.1 con recos y fijate en la tienda que se vean las recomendaciones.',
+      'Sumá recos al `compose.yaml` de prod, deployá la v2.1 y fijate en la tienda que se vean las recomendaciones.',
     );
+    expect(file(start, COMPOSE)).toContain('RECOS_URL: http://localhost:4000\n');
+    expect(file(start, '/srv/lumen/.env')).toMatch(/^API_TAG=d2f6b18$/m);
   });
 
-  it('expected path, without hints: the runbook’s deploy creates recos on lumen', () => {
+  it('expected path, without hints: four edits, the runbook’s deploy, the store, Nico', () => {
     const start = reach7(CHALLENGE7);
     const db = container(start, 'lumen-db')?.id;
     const { play, said } = after(start, EXPECTED7[CHALLENGE7] ?? []);
@@ -1491,54 +1862,66 @@ describe('Act 7 challenge — Recos, ahora sí', () => {
     expect(container(play, 'lumen-db')?.id).toBe(db);
     expect(networks(play)).not.toContain('lumen_default');
     expect(strays(play)).toHaveLength(0);
-    expect(said).toContain(CLOSING);
-    // Lucía's and Nico's lines go to «Devs», Caro's to «Tickets» (D210).
-    const where = (text: string) =>
-      play.state.transcript.findLast((e) => e.kind === 'message' && e.text.startsWith(text));
-    expect(where('Una duda antes de volver a probar')).toMatchObject({ to: 'plataforma' });
-    expect(where('Me dicen de Ventas')).toMatchObject({ to: 'tickets' });
-    expect(where('Ahora sí 👌')).toMatchObject({ to: 'plataforma' });
+    expect(said).toEqual([
+      SEEN,
+      NICO_ASKS,
+      'Ah, claro: en mi proyecto no hay ninguna `api` 😅',
+      'Eso. Tu archivo no nombra red, así que Compose le crea `lumen-dev_default`. A la nuestra entraría solo si declarara una red llamada `lumen`.',
+      CLOSING,
+      'Ya anoté lo de hoy en la wiki: deployar sin `down`, y un `name:` propio en cada `compose.yaml`. Mirala si querés.',
+    ]);
+    const where = (text: string) => linesSince(play, 0).findLast((l) => l.text === text)?.to;
+    expect(where(SEEN)).toBe('tickets');
+    expect(where(NICO_ASKS)).toBe('plataforma');
+    expect(where(CLOSING)).toBe('plataforma');
   });
 
   it('valid: a plain up -d also recreates migrations on 7b3e5a0; with --wait, its line', () => {
-    const play = playAll(reach7(CHALLENGE7), ['docker compose up -d', { wait: 40_000 }]);
+    const edited = playAll(reach7(CHALLENGE7), [EDITS7.tagV21, EDITS7.recos]);
+    const play = playAll(edited, ['docker compose up -d', { wait: 40_000 }]);
     expect(container(play, 'lumen-migrations')?.image).toBe('lumen-api:7b3e5a0');
     expect(net(play, 'lumen-recos')?.name).toBe('lumen');
-    const waited = after(reach7(CHALLENGE7), ['docker compose up -d --wait', { wait: 40_000 }]);
+    const waited = after(edited, ['docker compose up -d --wait', { wait: 40_000 }]);
     expect(waited.said).toContain(WAIT_LINE);
-    const done = playAll(waited.play, [
-      { product: 1042 },
-      { answer: ['ch7-caro', 'seen'] },
-      { answer: ['ch7-nico', 'own-network'] },
-    ]);
-    expect(completed(done, CHALLENGE7)).toBe(true);
+    expect(completed(playAll(waited.play, DONE), CHALLENGE7)).toBe(true);
+  });
+
+  it('valid: RECOS_URL by the container’s name', () => {
+    const play = playAll(
+      deployed(recosBut((c) => c.replace('http://recos:4000', 'http://lumen-recos:4000'))),
+      [HEALTHY, ...DONE],
+    );
+    expect(completed(play, CHALLENGE7)).toBe(true);
   });
 
   it('partial: up -d recos leaves the API on d2f6b18; Lucía asks about it after 60 s', () => {
-    const play = playAll(reach7(CHALLENGE7), ['docker compose up -d recos']);
-    expect(container(play, 'lumen-recos')).toBeDefined();
+    const { play, said } = after(reach7(CHALLENGE7), [
+      EDITS7.tagV21,
+      EDITS7.recos,
+      'docker compose up -d recos',
+      { wait: 50_000 },
+    ]);
     expect(container(play, 'lumen-api')?.image).toBe('lumen-api:d2f6b18');
-    expect(after(play, [{ wait: 50_000 }]).said).not.toContain(NUDGE);
-    const { play: later, said } = after(play, [{ wait: 62_000 }]);
-    expect(said).toContain(NUDGE);
-    expect(saidSince(later, 0)).not.toContain(
-      'Me dicen de Ventas que hoy salen las recomendaciones 🎉 ¿Ya se ven?',
-    );
+    expect(said).toEqual([]);
+    expect(after(play, [{ wait: 12_000 }]).said).toEqual([NUDGE]);
   });
 
   it('--no-recreate: Lucía says there is no v2.1, and the nudge does not repeat it', () => {
     const { said } = after(reach7(CHALLENGE7), [
+      EDITS7.tagV21,
+      EDITS7.recos,
       'docker compose up -d --no-recreate',
       { wait: 70_000 },
     ]);
-    expect(said).toContain(
+    expect(said).toEqual([
       'Con `--no-recreate`, la API sigue en la versión vieja: así no hay v2.1.',
-    );
-    expect(said).not.toContain(NUDGE);
+    ]);
   });
 
   it('the stray only stopped in M7.4: the deploy adopts it and recreates it as lumen-recos', () => {
     const m74 = [
+      EDITS7.network,
+      { wait: 9_000 },
       'docker stop lumen-recos-1',
       'docker compose up -d --force-recreate',
       { wait: 4_000 },
@@ -1546,61 +1929,210 @@ describe('Act 7 challenge — Recos, ahora sí', () => {
     ] satisfies Action[];
     const start = reach7(CHALLENGE7, { [M74]: m74 });
     expect(strays(start)).toHaveLength(1);
-    const play = playAll(start, ['docker compose up -d --wait api worker']);
+    const play = playAll(start, [EDITS7.tagV21, EDITS7.recos, DEPLOY7]);
     expect(play.output).toMatch(/Container lumen-recos-1 +Recreate/);
     const ready = playAll(play, [{ wait: 40_000 }]);
     expect(strays(ready)).toHaveLength(0);
     expect(net(ready, 'lumen-recos')?.name).toBe('lumen');
-    const done = playAll(ready, [
-      { product: 117 },
-      { answer: ['ch7-caro', 'seen'] },
-      { answer: ['ch7-nico', 'own-network'] },
-    ]);
-    expect(completed(done, CHALLENGE7)).toBe(true);
+    expect(completed(playAll(ready, DONE), CHALLENGE7)).toBe(true);
   });
 
-  it('Caro’s question: sent on the deploy, its options on a product page with recos', () => {
-    const play = deployed();
-    expect(pending(play)?.question.id).toBe('ch7-caro');
-    expect(pending(play)?.asked).toBe(true);
-    expect(pending(play)?.disabledText).toBe(
-      'Vas a poder responder cuando hayas visto lo que ve un cliente.',
-    );
-    expect(options(play)).toEqual([]);
-    const seen = playAll(play, [{ product: 1042 }]);
-    const last = seen.state.events.filter((e) => e.type === 'store.product').at(-1);
-    expect(last).toMatchObject({ status: 200, recommendations: true });
-    expect(options(seen)).toContain('seen');
-  });
-
-  it('Caro’s wrong options: her reply in «Tickets», Lucía’s correction in «Devs»', () => {
-    const play = playAll(deployed(), [{ product: 1042 }]);
-    for (const [option, caroLine, luciaLine] of [
+  it('the block in the wrong place: Compose’s error, then the level', () => {
+    const block =
+      '  recos:\n    image: lumen-recos:7b3e5a0\n    container_name: lumen-recos\n    environment:\n      API_URL: http://api:3000\n    restart: unless-stopped\n';
+    const margin = block.replace(/^ {2}/gm, '');
+    const cases: [(c: string) => string, string][] = [
+      [(c) => `${c}${block}`, 'networks.recos additional properties'],
       [
-        'running',
-        '¿Y eso quiere decir que se ven? 😅',
-        'Que recos ande no dice qué ve un cliente. ¿Lo probaste como lo haría uno?',
+        (c) => c.replace('  dbdata:\n\n', `  dbdata:\n${block}\n`),
+        'volumes.recos additional properties',
       ],
-      [
-        'reaches',
-        '🤔 ¿Eso es que sí?',
-        'Que la API llegue a recos es la mitad. ¿Dónde las vería un cliente?',
-      ],
-    ] as const) {
-      const since = play.state.transcript.length;
-      const next = playAll(play, [{ answer: ['ch7-caro', option] }]);
-      expect(linesSince(next, since)).toEqual([
-        { from: 'caro', text: caroLine, to: 'tickets' },
-        { from: 'lucia', text: luciaLine, to: 'plataforma' },
+      [(c) => `${c}\n${margin}`, " additional properties 'recos' not allowed"],
+    ];
+    for (const [edit, error] of cases) {
+      const saved = after(reach7(CHALLENGE7), [{ edit: [COMPOSE, edit] }]);
+      expect(saved.said, error).toHaveLength(1);
+      expect(saved.said[0]).toContain('Ese archivo así no lo lee Compose.');
+      const seen = after(saved.play, ['docker compose config']);
+      expect(seen.play.output).toContain(error);
+      expect(seen.said, error).toEqual([
+        'Fijate de qué cuelga esa línea: en YAML, los espacios del principio deciden de quién es.',
       ]);
-      expect(pending(next)?.question.id).toBe('ch7-caro');
     }
   });
 
-  it('Nico’s question comes after Caro’s, options at once; each wrong one leaves a doubt and it stays open (D243)', () => {
-    const play = playAll(deployed(), [{ product: 1042 }, { answer: ['ch7-caro', 'seen'] }]);
-    expect(pending(play)?.question.id).toBe('ch7-nico');
-    expect(options(play)).toEqual(['everywhere', 'own-network', 'joins', 'one-project']);
+  it('an undefined service and a duplicate key: Compose’s own text is enough', () => {
+    const cases: [(c: string) => string, string][] = [
+      [
+        (c) =>
+          c.replace('      - db\n      - redis\n', '      - db\n      - redis\n      - recos\n'),
+        'service "api" depends on undefined service "recos": invalid compose project',
+      ],
+      [
+        (c) =>
+          c.replace(
+            '      RECOS_URL: http://localhost:4000\n',
+            '      RECOS_URL: http://localhost:4000\n      RECOS_URL: http://recos:4000\n',
+          ),
+        'mapping key "RECOS_URL" already defined at line',
+      ],
+    ];
+    for (const [edit, error] of cases) {
+      const saved = after(reach7(CHALLENGE7), [{ edit: [COMPOSE, edit] }]);
+      expect(saved.said, error).toHaveLength(1);
+      const seen = after(saved.play, ['docker compose config']);
+      expect(seen.play.output).toContain(error);
+      expect(seen.said, error).toEqual([]);
+    }
+  });
+
+  it('wrong service: the URL or the dependency in the worker', () => {
+    const { said } = after(reach7(CHALLENGE7), [
+      {
+        edit: [
+          COMPOSE,
+          (c) =>
+            c.replace('      SMTP_HOST:', '      RECOS_URL: http://recos:4000\n      SMTP_HOST:'),
+        ],
+      },
+    ]);
+    expect(said).toEqual(['Eso quedó en `worker`. ¿Es el que tenía que cambiar?']);
+  });
+
+  it('Nico’s test image left in: it works, and the mission waits for today’s', () => {
+    const { play, said } = after(reach7(CHALLENGE7), [
+      EDITS7.tagV21,
+      ...recosBut((c) => c.replace('lumen-recos:7b3e5a0', 'lumen-recos:dev')),
+      DEPLOY7,
+      { wait: 15_000 },
+      { product: 1042 },
+      { wait: 10_000 },
+    ]);
+    expect(said).toEqual(['Esa es la de prueba de Nico. ¿Qué commit sale hoy?', SEEN]);
+    const fixed = playAll(play, [
+      { edit: [COMPOSE, (c) => c.replace('lumen-recos:dev', 'lumen-recos:7b3e5a0')] },
+      DEPLOY7,
+      { product: 1042 },
+      { wait: 5_000 },
+    ]);
+    expect(options(fixed)).toContain('own-network');
+  });
+
+  it('no `- recos` with the named deploy: 10 s later Lucía asks; up -d recos gets out', () => {
+    const play = deployed(recosBut(WITHOUT_DEPENDS));
+    expect(container(play, 'lumen-recos')).toBeUndefined();
+    const { play: later, said } = after(play, [{ wait: 60_000 }]);
+    expect(said).toEqual([NEEDS, 'Ya carga, pero cuando entrás a un producto sale un error 😬']);
+    const failed = playAll(later, [{ product: 1042 }, 'docker logs lumen-api --tail 5']);
+    expect(plain(failed.output)).toContain('[RecosClient] getaddrinfo ENOTFOUND recos');
+    expect(plain(failed.output)).toMatch(/GET \/products\/1042 500 \d+ms/);
+    const out = after(later, ['docker compose up -d recos', ...DONE]);
+    expect(completed(out.play, CHALLENGE7)).toBe(true);
+    expect(out.said).toContain(CLOSING_NO_DEPENDS);
+    expect(out.said).not.toContain(CLOSING);
+  });
+
+  it('no `- recos` with a plain up: nothing said until the closing', () => {
+    const { play, said } = after(reach7(CHALLENGE7), [
+      EDITS7.tagV21,
+      ...recosBut(WITHOUT_DEPENDS),
+      'docker compose up -d',
+      { wait: 40_000 },
+      ...DONE,
+    ]);
+    expect(completed(play, CHALLENGE7)).toBe(true);
+    expect(said).not.toContain(NEEDS);
+    expect(said).toContain(CLOSING_NO_DEPENDS);
+  });
+
+  it('the block itself missing: the same question', () => {
+    const { said } = after(reach7(CHALLENGE7), [EDITS7.tagV21, DEPLOY7, { wait: 12_000 }]);
+    expect(said).toEqual([NEEDS]);
+  });
+
+  it('RECOS_URL still localhost, on an IP, or on the wrong port', () => {
+    const url = (value: string) =>
+      recosBut((c) => c.replace('RECOS_URL: http://recos:4000', `RECOS_URL: ${value}`));
+    const local = after(deployed(url('http://localhost:4000')), [{ wait: 12_000 }]);
+    expect(local.said).toEqual(['¿Quién es `localhost` para la API?']);
+    const port = after(deployed(url('http://recos')), [{ wait: 12_000 }]);
+    expect(port.said).toEqual([
+      'Los productos fallan. ¿A qué dirección fue la API? Está en su log.',
+    ]);
+    const ip = container(deployed(), 'lumen-recos')?.ipAddress ?? '';
+    const byIp = after(deployed(url(`http://${ip}:4000`)), [
+      { wait: 12_000 },
+      { product: 1042 },
+      { wait: 10_000 },
+    ]);
+    expect(byIp.said).toEqual([
+      'Anda… hasta que recos se recree y le toque otra IP. ¿Y por el nombre?',
+      SEEN,
+    ]);
+    expect(pending(byIp.play)?.asked).toBe(false);
+  });
+
+  it('tags: the v1 on save, one with no image on the up (recos’s too)', () => {
+    const tag = (value: string): Action => ({
+      edit: ['/srv/lumen/.env', (c) => c.replace(/^API_TAG=.*$/m, value)],
+    });
+    for (const value of ['', 'API_TAG=latest', 'API_TAG=4f2a91c']) {
+      expect(after(reach7(CHALLENGE7), [tag(value)]).said, value).toEqual([
+        'Así sale la v1. ¿Qué commit sale hoy?',
+      ]);
+    }
+    const none = after(reach7(CHALLENGE7), [
+      EDITS7.tagV21,
+      ...recosBut((c) => c.replace('lumen-recos:7b3e5a0', 'lumen-recos:v2.1')),
+      DEPLOY7,
+    ]);
+    expect(none.play.exitCode).toBe(1);
+    expect(none.said).toEqual(['¿Existe esa imagen? Fijate en `docker images`.']);
+  });
+
+  it('deployed with an override: the mission waits for .env', () => {
+    const { play, said } = after(reach7(CHALLENGE7), [
+      EDITS7.recos,
+      `API_TAG=7b3e5a0 ${DEPLOY7}`,
+      HEALTHY,
+      { product: 1042 },
+      { wait: 10_000 },
+    ]);
+    expect(said).toEqual(['Anda 👌 Pero si mañana alguien hace `up -d`, ¿qué levanta?', SEEN]);
+    expect(after(play, [EDITS7.tagV21, { wait: 1_000 }]).said).toEqual([NICO_ASKS]);
+  });
+
+  it('container_name lost: recos runs as lumen-recos-1', () => {
+    const { said } = after(
+      deployed(recosBut((c) => c.replace('    container_name: lumen-recos\n', ''))),
+      [],
+    );
+    expect(said).toEqual([]);
+    const play = deployed(recosBut((c) => c.replace('    container_name: lumen-recos\n', '')));
+    expect(saidSince(play, 0)).toContain(
+      'Quedó como `lumen-recos-1`, no como `lumen-recos`. ¿Qué línea del bloque de Nico falta?',
+    );
+  });
+
+  it('saved and not applied; then nobody looked at the store', () => {
+    const saved = after(reach7(CHALLENGE7), [
+      EDITS7.tagV21,
+      ...recosBut(WITHOUT_DEPENDS),
+      { wait: 31_000 },
+    ]);
+    expect(saved.said).toEqual(['El archivo ya lo dice. ¿Y el contenedor?']);
+    const { said } = after(deployed(), [HEALTHY, { wait: 61_000 }]);
+    expect(said).toEqual(['La v2.1 ya corre. ¿Y en la tienda, se ven?']);
+  });
+
+  it('Nico’s question: 4 s after Caro’s line, options at once; each wrong one leaves a doubt and it stays open (D243)', () => {
+    const seen = playAll(deployed(), [HEALTHY, { product: 1042 }]);
+    expect(pending(seen)?.asked).toBe(false);
+    const play = playAll(seen, [{ wait: 5_000 }]);
+    expect(options(play)).toEqual(['own-network', 'everywhere', 'joins', 'one-project']);
+    expect(hintsNow(play)).toEqual([
+      'Los nombres se resuelven adentro de cada red, y su archivo no nombra ninguna. Respuesta: «No, `api` no existe en su red».',
+    ]);
     const replies: Record<string, string> = {
       everywhere:
         '¿Docker resuelve nombres en todo el server, o adentro de cada red? ¿En qué red va a quedar tu recos?',
@@ -1613,22 +2145,15 @@ describe('Act 7 challenge — Recos, ahora sí', () => {
       const since = play.state.transcript.length;
       const next = playAll(play, [{ answer: ['ch7-nico', option] }]);
       expect(linesSince(next, since)).toEqual([{ from: 'lucia', text, to: 'plataforma' }]);
-      expect(text).not.toContain('lumen-dev_default');
       expect(pending(next)?.question.id).toBe('ch7-nico');
     }
-    const right = after(play, [{ answer: ['ch7-nico', 'own-network'] }]);
-    expect(right.said.slice(0, 2)).toEqual([
-      'Ah, claro: en mi proyecto no hay ninguna `api` 😅',
-      'Eso. Tu archivo no nombra red, así que Compose le crea `lumen-dev_default`. A la nuestra entraría solo si declarara una red llamada `lumen`.',
-    ]);
   });
 
-  it('hints: the runbook’s deploy and a customer’s check', () => {
+  it('hints: concepts and an inventory, no commands', () => {
     const hints = hintsNow(reach7(CHALLENGE7));
-    expect(hints[0]).toBe(
-      'Es un deploy como el del runbook, solo que ahora recos es un servicio más de prod. Y la prueba es la de un cliente.',
-    );
-    expect(hints[2]).toContain('`docker compose up -d --wait api worker` desde `/srv/lumen`');
+    expect(hints[0]).toContain('Primero los archivos, después el deploy');
+    expect(hints[2]?.startsWith('Son cuatro cambios:')).toBe(true);
+    expect(hints.join()).not.toContain('docker compose');
   });
 
   it('guards from the challenge on are Lucía’s; guard 2 stays Nico’s', () => {
@@ -1644,6 +2169,8 @@ describe('Act 7 challenge — Recos, ahora sí', () => {
     }
     const create = after(reach7(CHALLENGE7), ['docker network create lumen-test']);
     expect(create.play.output).toBe(LUCIA_STOPPED);
+    const other = after(reach7(CHALLENGE7), ['docker compose -p otro up -d']);
+    expect(other.play.output).toBe(LUCIA_STOPPED);
   });
 
   it('Nico’s own test from his folder: his line, and he takes it down at the closing', () => {
@@ -1662,11 +2189,11 @@ describe('Act 7 challenge — Recos, ahora sí', () => {
     );
     const done = after(test.play, [
       'cd /srv/lumen',
-      'docker compose up -d --wait api worker',
-      { wait: 40_000 },
-      { product: 1042 },
-      { answer: ['ch7-caro', 'seen'] },
-      { answer: ['ch7-nico', 'own-network'] },
+      EDITS7.tagV21,
+      EDITS7.recos,
+      DEPLOY7,
+      HEALTHY,
+      ...DONE,
     ]);
     expect(completed(done.play, CHALLENGE7)).toBe(true);
     const cleanup = done.said.indexOf('El mío de prueba lo bajo yo 👍');
@@ -1678,24 +2205,24 @@ describe('Act 7 challenge — Recos, ahora sí', () => {
 });
 
 describe('Act 7 close — the Wiki', () => {
-  it('W12 with the right rule; the act closes with the orphan volume', () => {
+  it('W12 at Lucía’s message, nothing asked; the act closes on the next command or 10 s', () => {
     const start = reach7(WIKI7);
-    const wrong = after(start, [{ answer: ['w12-rule', 'remove-orphans'] }]);
-    expect(effects(wrong.play)).not.toContain('wiki.w12');
-    const network = after(start, [{ answer: ['w12-rule', 'network'] }]);
-    expect(pending(start)?.options.find((o) => o.id === 'network')?.text).toBe(
-      'Con la red con nombre fijo ya alcanza',
-    );
-    expect(network.said).toEqual([
-      'Ayuda, pero no alcanza: sin `name:`, otra carpeta `lumen` sigue siendo nuestro proyecto, y para ella nuestros contenedores son sus «huérfanos».',
-    ]);
-    const { play, said } = after(start, EXPECTED7[WIKI7] ?? []);
-    expect(effects(play)).toEqual(
+    expect(effects(start)).toEqual(
       expect.arrayContaining(['wiki.w12', 'wiki.w12-project', 'wiki.w12-recos']),
     );
+    expect(pending(start)).toBeUndefined();
+    expect(goalOf(dockerChapter, start.state, lumenView(start.ws))).toBe(
+      'Lucía actualizó la wiki con lo de hoy.',
+    );
+    expect(playAll(start, ['docker ps']).state.actDone).toBe(true);
+    const { play, said } = after(start, EXPECTED7[WIKI7] ?? []);
     expect(play.state.actDone).toBe(true);
-    expect(said).toContain('Buen trabajo hoy. Y Nico invita las medialunas 🥐');
-    expect(said.some((l) => l.includes('esos 4 quedaron en el viejo'))).toBe(true);
+    expect(said).toHaveLength(3);
+    expect(said[0]).toContain('esos 4 quedaron en el viejo');
+    expect(said.slice(1)).toEqual([
+      'Buen trabajo hoy. Y Nico invita las medialunas 🥐',
+      'Merecido 😅',
+    ]);
     const page = wikiSource(
       wikiEditsFor('act7', [
         { effect: 'wiki.w12', at: 1 },

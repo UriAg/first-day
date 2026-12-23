@@ -1,0 +1,3 @@
+$ docker compose config --quiet
+validating /srv/lumen/compose.yaml: services.networks.default false schema
+exit 1

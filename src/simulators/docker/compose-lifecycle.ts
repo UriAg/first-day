@@ -14,7 +14,7 @@ import { simulatorMessage } from '../shell';
 import { help } from './help';
 import { flagBool, flagValue, parseFlags, type CommandSpec, type ParsedFlags } from './args';
 import type { ComposeOptions } from './commands';
-import { projectVars } from './compose';
+import { projectVars } from './compose-vars';
 import { beginWait, stepWait } from './compose-wait';
 import { resolveCompose } from './commands';
 import {
@@ -42,6 +42,7 @@ import {
   stopPlan,
 } from './daemon';
 import { lookupRegistry } from './pull';
+import { MIN_MEMORY, MIN_MEMORY_ERROR } from './run';
 import { findImage } from './world';
 import { hexId, shortId } from './format';
 import { dropVolumes, isAnonymous } from './volumes';
@@ -628,7 +629,10 @@ export function composeUp(options: ComposeOptions): DockerCommand {
   };
 }
 
-/** Target services whose image is not on the server and the registry refuses (not built here). */
+/**
+ * Target services whose image is not on the server and the registry refuses (not built here): one
+ * entry per service, also when several use the same image (Compose pulls per service).
+ */
 function missingImages(
   world: DockerWorld,
   services: ServiceModel[],
@@ -638,17 +642,16 @@ function missingImages(
     const ref = typeof s.config.image === 'string' ? s.config.image : '';
     if (!ref || s.config.build !== undefined || findImage(world, ref)) continue;
     const found = lookupRegistry(world, ref);
-    if (!found.ok && 'error' in found && !out.some((m) => m.ref === ref)) {
-      out.push({ ref, error: found.error });
-    }
+    if (!found.ok && 'error' in found) out.push({ ref, error: found.error });
   }
   return out;
 }
 
 /**
- * Compose's pull of images that do not exist (C9-15, without a terminal): each image's `Pulling`
- * and `Error` lines, then the daemon's error; about a second; nothing else happens.
- * TODO(reference): the same failure in a terminal (Compose's progress view).
+ * Compose's pull of images that do not exist (C9-15, without a terminal): each service's
+ * `Pulling` and `Error` lines, then the first one's error; about a second; nothing else happens.
+ * TODO(reference): two services with the same missing image (the captures have one), and the same
+ * failure in a terminal (Compose's progress view).
  */
 function pullFailure(out: Out, env: CommandEnv, missing: { ref: string; error: string }[]): number {
   const tl = new Timeline(out.world, env.behaviors, env.shell.fs);
@@ -910,7 +913,8 @@ function up(
   };
 
   /**
-   * The daemon refuses the container Compose asks for (an unknown log option): Compose creates
+   * The daemon refuses the container Compose asks for (an unknown log option, a memory limit
+   * under 6 MB): Compose creates
    * the new container before it stops the old one, so the old one keeps running untouched. The
    * service never converges, so what depends on it is not converged and nothing is started (the
    * services already being recreated finish, and stay `Created`). TODO(reference): C9-E2, the
@@ -918,10 +922,12 @@ function up(
    */
   const refused = (s: ServiceModel, resource: string): boolean => {
     const spec = containerSpec(tl.world, project, s);
+    if (!spec.ok) return false;
+    const { memoryLimit, logConfig } = spec.spec.config;
     const error =
-      spec.ok && spec.spec.config.logConfig
-        ? logConfigError(spec.spec.config.logConfig)
-        : undefined;
+      memoryLimit > 0 && memoryLimit < MIN_MEMORY
+        ? MIN_MEMORY_ERROR
+        : logConfig && logConfigError(logConfig);
     if (error === undefined) return false;
     tl.after(TIMING.create, () => {
       const text = `Error response from daemon: ${error}`;

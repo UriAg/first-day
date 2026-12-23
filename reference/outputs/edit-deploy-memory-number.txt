@@ -1,0 +1,3 @@
+$ docker compose config --quiet
+validating /srv/lumen/compose.yaml: services.db.deploy.resources.limits.memory must be a string
+exit 1

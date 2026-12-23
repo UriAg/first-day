@@ -1,0 +1,3 @@
+$ docker compose config --quiet
+service "api" depends on undefined service "recos": invalid compose project
+exit 1

@@ -30,8 +30,10 @@ import type { CommandEnv, DockerCommand, Out } from './output';
 import { TemplateError, compileTemplate, goJson, goMap, unescapeFormat } from './template';
 import type { Container, DockerWorld, Image } from './types';
 import { findNetwork } from './network-model';
-import { serviceNames } from './yaml';
-import { composeFileError } from './compose-validate';
+import { asMap, parseYaml, serviceNames } from './yaml';
+import { interpolateAll, projectVars } from './compose-vars';
+import { composeFileError, modelError } from './compose-validate';
+import { composeWarning } from './logrus';
 import { commandLine, findContainer, findImage } from './world';
 
 // --- Shared helpers ---
@@ -810,6 +812,22 @@ export function resolveCompose(
     options.projectDirectory !== undefined
       ? normalizePath(options.projectDirectory, shell.cwd, shell.home)
       : fileDir;
+  // Then the project it describes, with its variables in place.
+  if (file) {
+    const missing = new Set<string>();
+    const vars = projectVars(env, dir, options.envFiles);
+    const invalid = modelError(asMap(interpolateAll(parseYaml(file.content), vars, missing)));
+    if (invalid !== undefined) {
+      for (const name of missing)
+        composeWarning(
+          env,
+          out,
+          `The "${name}" variable is not set. Defaulting to a blank string.`,
+        );
+      out.err(invalid);
+      return undefined;
+    }
+  }
   // The project's name, the first that is set: `-p`, `COMPOSE_PROJECT_NAME` (the shell's, or the
   // project's `.env`), the file's top-level `name:`, the folder's name normalized.
   const fromEnv = (): string | undefined => {

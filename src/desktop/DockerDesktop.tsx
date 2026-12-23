@@ -60,6 +60,7 @@ import {
   missionsOf,
   pendingQuestion,
   revealed,
+  moreHints,
   shownHints,
   type Entry,
 } from '../engine';
@@ -732,17 +733,11 @@ export function DockerDesktop({
       reportOne({ type: 'chat.caughtUp' });
   }, [chatInFront, chat.caughtUp, chat.played.length, reportOne]);
 
-  /** The question asked and waiting for an answer (`chat.left` names it). */
-  const askedRef = useRef<string | undefined>(undefined);
   const onFocusChange = useCallback(
     (appId: string | null) => {
       const previous = focusedRef.current;
       focusedRef.current = appId;
       setFocusedApp(appId);
-      // Leaving Charla with a question waiting: the user went to look for the answer.
-      const asked = askedRef.current;
-      if (previous === CHAT_ID && appId !== CHAT_ID && asked)
-        reportOne({ type: 'chat.left', question: asked });
       if (appId === CHAT_ID && previous !== CHAT_ID) {
         setChatOpened(true);
         // Opening Charla shows whoever wrote last, if that conversation has something new.
@@ -754,7 +749,7 @@ export function DockerDesktop({
         setNotifications((prev) => prev.filter((n) => n.appId !== CHAT_ID));
       }
     },
-    [setActiveChat, reportOne],
+    [setActiveChat],
   );
 
   // Entering the Playground, Primer Día says where its strips and buttons are.
@@ -800,10 +795,6 @@ export function DockerDesktop({
   const ctx = context(state, world);
   const steps = mission?.steps?.map((s) => ({ id: s.id, label: s.label, done: s.done(ctx) }));
   const pending = playground ? undefined : pendingQuestion(dockerChapter, state, world);
-  const askedId = pending?.asked ? pending.question.id : undefined;
-  useEffect(() => {
-    askedRef.current = askedId;
-  }, [askedId]);
   // The options show once Lucía has asked (the chat caught up) and the gate holds.
   const caughtUp = chat.caughtUp;
   const question = useMemo(
@@ -1181,7 +1172,7 @@ export function DockerDesktop({
       title: name ? `${number} completo · ${name}` : `${number} completo`,
       // Only this act's lessons: an act also opens the earlier acts' entries at its start.
       learned: actManual(act).flatMap((id) => {
-        const entry = state.manual.includes(id) ? manualEntry(id) : undefined;
+        const entry = state.manual.includes(id) ? manualEntry(id, state.manual) : undefined;
         return entry && entry.act === state.act ? [entry] : [];
       }),
       next: following
@@ -1293,12 +1284,10 @@ export function DockerDesktop({
               }
             }
             hints={shownHints(dockerChapter, state, world)}
-            moreHints={
-              mission !== undefined && (state.hints[mission.id] ?? 0) < mission.hints.length
-            }
+            moreHints={moreHints(dockerChapter, state, world)}
             onHint={hint}
-            manual={(playground ? pg.manual : state.manual).flatMap((id) => {
-              const entry = manualEntry(id);
+            manual={(playground ? pg.manual : state.manual).flatMap((id, _, unlocked) => {
+              const entry = manualEntry(id, unlocked);
               const group = entry && dockerChapter.acts[entry.act]?.title;
               return entry ? [{ ...entry, ...(group ? { group } : {}) }] : [];
             })}
@@ -1361,6 +1350,7 @@ export function DockerDesktop({
       clock,
       activeChat,
       setActiveChat,
+      chat.caughtUp,
       milestone,
       pg,
       pgMilestone,

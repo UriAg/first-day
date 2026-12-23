@@ -88,8 +88,6 @@ describe('Prologue — Primeros pasos', () => {
       '¡Bien! Primera tarea, tranqui.',
       'Para arrancar, fijate qué hay corriendo en prod-01.',
     ]);
-    // One question at a time: Lucía asks once the user has looked.
-    expect(after(go.play, ['docker ps']).said).toEqual(['¿Cuántos contenedores hay corriendo?']);
   });
 
   it('a one-shot `ssh prod-01 <command>` also checks the connection step', () => {
@@ -230,64 +228,66 @@ describe('look: commands read by meaning', () => {
 // --- M1.1 ---------------------------------------------------------------------------------------
 
 describe('M1.1 — ¿Qué hay corriendo?', () => {
-  it('the options appear only after a listing on prod-01', () => {
-    let play = reach('M1.1');
-    expect(isOpen(play)).toBe(false);
-    play = sh(play, 'ls');
-    expect(isOpen(play)).toBe(false);
-    play = sh(play, 'docker ps');
-    expect(isOpen(play)).toBe(true);
-  });
+  const FIVE =
+    'Cinco contenedores corriendo, y solo `lumen-web` tiene un puerto publicado: es la puerta de entrada.';
 
-  it('docker ps on the notebook does not count (and gets the nudge)', () => {
-    const play = sh(reach('M1.1'), 'exit');
-    const { play: next, said } = after(play, ['docker ps']);
-    expect(said).toEqual([NOTEBOOK_NUDGE]);
-    expect(isOpen(next)).toBe(false);
-  });
-
-  it.each([
-    ['one-shot from the notebook', ['exit', 'ssh prod-01 docker ps']],
-    ['an alias', ['docker container ls']],
-    ['any flags', ["docker ps --format '{{.Names}}'"]],
-    ['compose ps from the project', ['cd /srv/lumen', 'docker compose ps']],
-  ])('%s opens the question', (_name, lines) => {
-    expect(isOpen(playAll(reach('M1.1'), lines))).toBe(true);
-  });
-
-  it('wrong answers get their reply; 5 closes the mission', () => {
-    let play = sh(reach('M1.1'), 'docker ps');
-    // Six containers only show up with the stopped ones: the option comes with `ps -a`.
-    const offered = () => pending(play)?.options.map((o) => o.id);
-    expect(offered()).toEqual(['5', '1']);
-    play = sh(play, 'docker ps -a');
-    expect(offered()).toEqual(['5', '6', '1']);
-    play = expectWrong(
-      play,
-      'm11-running',
-      '6',
-      'Seis contenedores hay, sí (y seis servicios en la wiki), pero ¿están todos corriendo? Mirá bien la columna STATUS.',
-    );
-    play = expectWrong(
-      play,
-      'm11-running',
-      '1',
-      '`lumen-web` es el único con un puerto publicado al servidor, pero no el único que corre. Contá las filas de `docker ps`.',
-    );
-    const { play: done, said } = after(play, [{ answer: ['m11-running', '5'] }]);
-    expect(said[0]).toMatch(/^Eso: web, api, worker, redis y db\./);
+  it('asks nothing: the listing brings the takeaway and closes it', () => {
+    const play = reach('M1.1');
+    expect(pending(play)).toBeUndefined();
+    expect(completed(sh(play, 'ls'), 'M1.1')).toBe(false);
+    const { play: done, said } = after(play, ['docker ps']);
+    expect(said[0]).toBe(FIVE);
     expect(completed(done, 'M1.1')).toBe(true);
     expect(done.state.manual).toEqual(
       expect.arrayContaining(['what-is-a-container', 'reading-docker-ps']),
     );
     expect(missionId(done)).toBe('M1.2');
   });
+
+  it('docker ps on the notebook does not count (and gets the nudge)', () => {
+    const play = sh(reach('M1.1'), 'exit');
+    const { play: next, said } = after(play, ['docker ps']);
+    expect(said).toEqual([NOTEBOOK_NUDGE]);
+    expect(completed(next, 'M1.1')).toBe(false);
+  });
+
+  it.each([
+    ['one-shot from the notebook', ['exit', 'ssh prod-01 docker ps']],
+    ['an alias', ['docker container ls']],
+    ['with the stopped ones', ['docker ps -a']],
+    ['any flags', ["docker ps --format '{{.Names}}'"]],
+    ['compose ps from the project', ['cd /srv/lumen', 'docker compose ps']],
+  ])('%s counts', (_name, lines) => {
+    expect(completed(playAll(reach('M1.1'), lines), 'M1.1')).toBe(true);
+  });
+
+  it.each([['docker ps -q'], ['docker ps --filter name=lumen-api'], ['docker ps | grep api']])(
+    '%s did not show the five',
+    (line) => {
+      expect(completed(sh(reach('M1.1'), line), 'M1.1')).toBe(false);
+    },
+  );
+
+  it('listed already in the Prologue: the ask is skipped', () => {
+    const play = playAll(start(), [
+      { desk: { type: 'chat.caughtUp' } },
+      { desk: { type: 'wiki.read', url: WIKI_ONBOARDING_URL } },
+      'ssh prod-01',
+      'docker ps',
+    ]);
+    const { play: go, said } = after(play, EXPECTED['P.2'] ?? []);
+    expect(said.slice(0, 2)).toEqual([
+      '¡Bien! La primera tarea era mirar qué corre, y ya la hiciste 👌',
+      FIVE,
+    ]);
+    expect(missionId(go)).toBe('M1.2');
+  });
 });
 
 // --- M1.2 ---------------------------------------------------------------------------------------
 
 describe('M1.2 — ¿Hay algo que no esté corriendo?', () => {
-  const ASK = '¿Está roto `lumen-migrations`?';
+  const ASK = '¿Qué hacemos con `lumen-migrations`?';
 
   it('the question is sent with its options once lumen-migrations is seen', () => {
     const play = reach('M1.2');
@@ -317,7 +317,7 @@ describe('M1.2 — ¿Hay algo que no esté corriendo?', () => {
   });
 
   it('seen already in M1.1: asked right after the trigger, without waiting for another action', () => {
-    const play = reach('M1.2', { 'M1.1': ['docker ps -a', { answer: ['m11-running', '5'] }] });
+    const play = reach('M1.2', { 'M1.1': ['docker ps -a'] });
     expect(saidSince(play, play.state.transcript.length - 3)).toEqual([
       'Perfecto. Ahora fijate si hay algo que no esté corriendo.',
       'A veces lo que no está corriendo dice más.',
@@ -333,16 +333,16 @@ describe('M1.2 — ¿Hay algo que no esté corriendo?', () => {
     play = expectWrong(
       play,
       'm12-broken',
-      'yes-exited',
+      'why-it-died',
       '`Exited` no quiere decir error: quiere decir que el proceso terminó. Lo importante es el número entre paréntesis, el código de salida. ¿Cuál tiene?',
     );
     play = expectWrong(
       play,
       'm12-broken',
-      'yes-should-be-up',
+      'start-again',
       'No todos los contenedores son para quedarse corriendo. En la wiki, la tabla de servicios dice qué hace `migrations`: ¿se queda corriendo, o hace algo y termina? Y fijate qué número tiene al lado del `Exited`.',
     );
-    const { play: done, said } = after(play, [{ answer: ['m12-broken', 'no-exit-0'] }]);
+    const { play: done, said } = after(play, [{ answer: ['m12-broken', 'nothing'] }]);
     expect(said[0]).toMatch(/^Exacto\. `migrations` corre en cada deploy/);
     expect(completed(done, 'M1.2')).toBe(true);
     expect(done.state.manual).toEqual(
@@ -361,10 +361,10 @@ describe('M1.2 — ¿Hay algo que no esté corriendo?', () => {
 describe('M1.3 — ¿De qué está hecho cada uno?', () => {
   /** Earlier missions by paths that never showed the API's image. */
   const blind = {
-    'M1.1': ["docker ps --format '{{.Names}}'", { answer: ['m11-running', '5'] }] as Action[],
+    'M1.1': ["docker ps --format '{{.Names}}'"] as Action[],
     'M1.2': [
       "docker ps -a --format '{{.Names}} {{.Status}}'",
-      { answer: ['m12-broken', 'no-exit-0'] },
+      { answer: ['m12-broken', 'nothing'] },
     ] as Action[],
   };
 
@@ -422,72 +422,62 @@ describe('M1.3 — ¿De qué está hecho cada uno?', () => {
 // --- M1.4 ---------------------------------------------------------------------------------------
 
 describe('M1.4 — La ficha técnica', () => {
-  it('question 1 opens after an inspect of lumen-api; question 2 right after it', () => {
-    let play = reach('M1.4');
-    expect(isOpen(play)).toBe(false);
-    play = sh(play, 'docker inspect lumen-web');
-    expect(isOpen(play)).toBe(false);
-    play = sh(
-      play,
-      "docker container inspect --format '{{.HostConfig.RestartPolicy.Name}}' lumen-api",
-    );
-    expect(play.output).toBe('unless-stopped\n');
-    expect(isOpen(play)).toBe(true);
-    const q1 = after(play, [{ answer: ['m14-policy', 'unless-stopped'] }]);
-    expect(q1.said).toEqual([
-      'Así es. Si el proceso se muere, Docker la vuelve a arrancar sola. Y si la frenaste a mano, queda frenada, aunque se reinicie el server.',
-      '¿Y cómo está de salud?',
-    ]);
-    expect(pending(q1.play)?.question.id).toBe('m14-health');
-    expect(isOpen(q1.play)).toBe(true);
-  });
+  const POLICY = "docker inspect -f '{{.HostConfig.RestartPolicy.Name}}' lumen-api";
+  const HEALTH = "docker inspect -f '{{.State.Health.Status}}' lumen-api";
+  const CLOSING =
+    '`unless-stopped`: si se muere, Docker la levanta. Y está `healthy`. Si un día queda `unhealthy`, no la reinicia: eso lo miramos nosotros.';
+  const ONE_FIELD =
+    "Con `-f` le pedís un solo campo: `docker inspect -f '{{.State.Health.Status}}' lumen-api`. Lo vas a usar todo el tiempo.";
+  const DUMP = 'Está todo ahí, pero es mucho JSON 😄 ¿Cómo le pedís a `inspect` un solo campo?';
 
-  it('wrong policies and health states get their replies', () => {
-    let play = sh(reach('M1.4'), 'docker inspect lumen-api');
-    play = expectWrong(play, 'm14-policy', 'always', expect.stringMatching(/^Casi\./));
-    play = expectWrong(play, 'm14-policy', 'no', expect.stringMatching(/^Con `no`/));
-    play = expectWrong(play, 'm14-policy', 'on-failure', expect.stringMatching(/^`on-failure`/));
-    play = reply(play, 'm14-policy', 'unless-stopped');
-    play = expectWrong(play, 'm14-health', 'starting', expect.stringMatching(/^`starting`/));
-    play = expectWrong(play, 'm14-health', 'unhealthy', expect.stringMatching(/^Si estuviera/));
-    play = expectWrong(
-      play,
-      'm14-health',
-      'no-healthcheck',
-      expect.stringMatching(/^La API sí tiene/),
-    );
-    const done = reply(play, 'm14-health', 'healthy');
-    expect(completed(done, 'M1.4')).toBe(true);
-    expect(done.state.manual).toEqual(
+  it('the expected path: the dump, one field, and the takeaway', () => {
+    const dump = after(reach('M1.4'), ['docker inspect lumen-api']);
+    expect(dump.said).toEqual([DUMP]);
+    expect(completed(dump.play, 'M1.4')).toBe(false);
+    const { play, said } = after(dump.play, [POLICY]);
+    expect(said[0]).toBe(CLOSING);
+    expect(completed(play, 'M1.4')).toBe(true);
+    expect(play.state.manual).toEqual(
       expect.arrayContaining(['what-inspect-stores', 'healthchecks', 'restart-policies']),
     );
   });
 
-  const LOST =
-    'Es mucho JSON, ¿no? 😄 Con `-f` le pedís a `inspect` un solo campo. Lo vas a usar todo el tiempo.';
-
-  it('lost in the JSON: the second full inspect before answering, once', () => {
-    const first = after(reach('M1.4'), ['docker inspect lumen-api']);
-    // The look opens the question: Lucía asks it then.
-    expect(first.said).toEqual(['¿Qué política de reinicio (restart policy) tiene `lumen-api`?']);
-    const second = after(first.play, ['docker inspect lumen-api']);
-    expect(second.said).toEqual([LOST]);
-    const third = after(second.play, ['docker inspect lumen-api']);
-    expect(third.said).toEqual([]);
+  it.each([
+    [[POLICY, HEALTH]],
+    [[HEALTH, POLICY]],
+    [[POLICY, 'docker ps']],
+    [['docker inspect lumen-api | grep -A2 RestartPolicy', HEALTH]],
+    [["docker inspect -f '{{.HostConfig.RestartPolicy.Name}} {{.State.Health.Status}}' lumen-api"]],
+    [[POLICY, 'docker inspect lumen-api']],
+  ])('%j closes it', (lines) => {
+    const { play, said } = after(reach('M1.4'), lines);
+    expect(completed(play, 'M1.4')).toBe(true);
+    expect(said).toContain(CLOSING);
+    expect(said).not.toContain(ONE_FIELD);
   });
 
-  it('no nudge with -f, nor after answering question 1', () => {
-    const filtered = after(reach('M1.4'), [
-      'docker inspect lumen-api',
-      "docker inspect -f '{{.State.Health.Status}}' lumen-api",
+  it('what was seen before the trigger does not count, nor another container', () => {
+    const play = playAll(reach('M1.4'), [
+      'docker inspect lumen-web',
+      "docker inspect -f '{{.HostConfig.RestartPolicy.Name}}' lumen-worker",
     ]);
-    expect(filtered.said).not.toContain(LOST);
-    const answered = after(reach('M1.4'), [
-      'docker inspect lumen-api',
-      { answer: ['m14-policy', 'unless-stopped'] },
-      'docker inspect lumen-api',
-    ]);
-    expect(answered.said).not.toContain(LOST);
+    expect(completed(play, 'M1.4')).toBe(false);
+  });
+
+  it('only the dump: 45 s later it closes with how to ask for one field', () => {
+    const dump = playAll(reach('M1.4'), ['docker inspect lumen-api', { wait: 40_000 }]);
+    expect(completed(dump, 'M1.4')).toBe(false);
+    const { play, said } = after(dump, [{ wait: 8_000 }]);
+    expect(completed(play, 'M1.4')).toBe(true);
+    expect(said.slice(0, 2)).toEqual([ONE_FIELD, CLOSING]);
+  });
+
+  it('half of it: 30 s with only one of the two, once', () => {
+    const policy = after(reach('M1.4'), [POLICY, { wait: 32_000 }]);
+    expect(policy.said).toEqual(['Eso es si se cae. ¿Y ahora está sana?']);
+    expect(after(policy.play, [{ wait: 60_000 }]).said).toEqual([]);
+    const health = after(reach('M1.4'), ['docker ps', { wait: 32_000 }]);
+    expect(health.said).toEqual(['Sana, sí. ¿Y si se cae, se levanta sola?']);
   });
 });
 
@@ -585,19 +575,16 @@ describe('M1.5 — Escuchá a la app', () => {
 // --- M1.6 ---------------------------------------------------------------------------------------
 
 describe('M1.6 — Adentro del contenedor', () => {
-  const ASK = '¿Qué host de base de datos usa la API?';
+  const ASK = '¿Y por qué no dice `localhost`?';
+  const INSIDE = '`db`. Ahora, la pregunta del millón:';
 
-  it('after the trigger: M1.4’s full inspect does not open it; it has its own disabled text', () => {
+  it('after the trigger: M1.4’s full inspect does not count', () => {
     const play = reach('M1.6');
     expect(saidSince(play, play.state.transcript.length - 3)).toEqual([
       'Ahora quiero saber con qué base de datos habla la API.',
       'Fijate desde adentro.',
     ]);
-    // Asked once the user looked inside, not right after the opening.
     expect(isOpen(play)).toBe(false);
-    expect(pending(play)?.disabledText).toBe(
-      'Vas a poder responder cuando lo hayas mirado desde adentro del contenedor.',
-    );
   });
 
   it.each([
@@ -605,24 +592,41 @@ describe('M1.6 — Adentro del contenedor', () => {
     ['docker exec lumen-api printenv DB_HOST'],
     ['docker exec lumen-worker env'],
     ['docker container exec lumen-api printenv | grep DB'],
-    ["docker inspect -f '{{.Config.Env}}' lumen-worker"],
-    ['docker inspect lumen-api'],
-  ])('%s opens it', (line) => {
-    expect(isOpen(sh(reach('M1.6'), line))).toBe(true);
-  });
-
-  it('an interactive shell inside counts', () => {
-    const play = playAll(reach('M1.6'), ['docker exec -it lumen-api sh']);
+    ["docker exec lumen-api sh -c 'echo $DB_HOST'"],
+    ['docker compose -p lumen exec api printenv DB_HOST'],
+  ])('%s: the takeaway and the question, together', (line) => {
+    const { play, said } = after(reach('M1.6'), [line]);
+    expect(said).toEqual([INSIDE, ASK]);
     expect(isOpen(play)).toBe(true);
-    const inside = sh(play, 'printenv DB_HOST');
-    expect(inside.output).toBe('db\n');
-    expect(sh(inside, 'exit').ws.remote.sessions).toHaveLength(0);
   });
 
-  it('exec into lumen-migrations fails and does not count', () => {
-    const play = sh(reach('M1.6'), 'docker exec lumen-migrations printenv');
-    expect(play.exitCode).not.toBe(0);
+  it.each([["docker inspect -f '{{.Config.Env}}' lumen-worker"], ['docker inspect lumen-api']])(
+    '%s also counts, and Lucía names the way from inside',
+    (line) => {
+      const { play, said } = after(reach('M1.6'), [line]);
+      expect(said).toEqual([
+        '`db`. La sacaste de la ficha, que también vale. Desde adentro es `docker exec lumen-api printenv DB_HOST`; lo vas a usar mucho. Ahora, la pregunta del millón:',
+        ASK,
+      ]);
+      expect(isOpen(play)).toBe(true);
+    },
+  );
+
+  it('an interactive shell counts once the value is on screen', () => {
+    const play = playAll(reach('M1.6'), ['docker exec -it lumen-api sh']);
     expect(isOpen(play)).toBe(false);
+    const inside = after(play, ['printenv DB_HOST']);
+    expect(inside.play.output).toBe('db\n');
+    expect(inside.said).toEqual([INSIDE, ASK]);
+    expect(sh(inside.play, 'exit').ws.remote.sessions).toHaveLength(0);
+  });
+
+  it.each([
+    ['docker exec lumen-api printenv PORT'],
+    ['docker exec lumen-migrations printenv'],
+    ['cat /srv/lumen/compose.yaml'],
+  ])('%s did not show it', (line) => {
+    expect(isOpen(sh(reach('M1.6'), line))).toBe(false);
   });
 
   it('sh without -it: returns at once, and Lucía explains, once', () => {
@@ -630,38 +634,14 @@ describe('M1.6 — Adentro del contenedor', () => {
     expect(first.play.output).toBe('');
     expect(first.said).toEqual([
       'Sin `-it`, `sh` arranca, no tiene teclado del cual leer y termina al toque. Para quedarte adentro: `docker exec -it lumen-api sh`.',
-      ASK,
     ]);
     expect(after(first.play, ['docker exec lumen-worker sh']).said).toEqual([]);
   });
 
-  it('wrong hosts and reasons get their replies; then the mission closes', () => {
+  it('wrong reasons get their replies; then the mission closes', () => {
     let play = sh(reach('M1.6'), 'docker exec lumen-api printenv');
     play = expectWrong(
       play,
-      'm16-db-host',
-      'localhost',
-      expect.stringMatching(/^Mirá bien lo que dice/),
-    );
-    play = expectWrong(
-      play,
-      'm16-db-host',
-      'lumen-db',
-      expect.stringMatching(/^Casi: ese es el nombre/),
-    );
-    play = expectWrong(
-      play,
-      'm16-db-host',
-      'prod-01',
-      expect.stringMatching(/^La base corre en este mismo/),
-    );
-    const right = after(play, [{ answer: ['m16-db-host', 'db'] }]);
-    expect(right.said).toEqual([
-      'Correcto. Ahora, la pregunta del millón:',
-      '¿Y por qué `db` y no `localhost`?',
-    ]);
-    play = expectWrong(
-      right.play,
       'm16-why',
       'other-server',
       expect.stringMatching(/^No, todo corre en prod-01/),
@@ -730,53 +710,72 @@ describe('M1.7 — ¿Quién levantó todo esto?', () => {
 // --- Challenge ----------------------------------------------------------------------------------
 
 describe('Act 1 challenge — El reporte para Lucía', () => {
-  it('each question needs a command after the trigger, even if seen before', () => {
-    let play = reach('M1.challenge');
-    expect(saidSince(play, play.state.transcript.length - 2)).toEqual([
-      'Para cerrar la recorrida, armame un mini reporte. Tres preguntas, sin ayudita 😉',
-      '¿Qué versión corre el worker y cuál es su restart policy?',
+  const FIRST = '¿Qué contenedores no se tocaron en el último deploy?';
+
+  it('asks for the worker, and nothing seen before the trigger counts', () => {
+    const play = reach('M1.challenge');
+    expect(saidSince(play, play.state.transcript.length - 1)).toEqual([
+      'Para cerrar la recorrida, un mini reporte sin ayudita 😉 Fijate con qué imagen y qué política de reinicio corre el worker. Después te hago dos preguntas.',
     ]);
     expect(isOpen(play)).toBe(false);
-    play = sh(play, 'docker inspect lumen-api');
-    expect(isOpen(play)).toBe(false);
-    play = sh(
-      play,
+    expect(after(play, ['docker inspect lumen-api']).said).toEqual([]);
+    const { play: next, said } = after(play, [
       "docker inspect -f '{{.Config.Image}} {{.HostConfig.RestartPolicy.Name}}' lumen-worker",
-    );
-    expect(play.output).toBe('lumen-api:4f2a91c unless-stopped\n');
+    ]);
+    expect(next.output).toBe('lumen-api:4f2a91c unless-stopped\n');
+    expect(said).toEqual(['Anotado.', FIRST]);
+    // Asked, but its options wait for a look at how long each one has been up.
+    expect(isOpen(next)).toBe(false);
+    expect(isOpen(sh(next, 'docker ps'))).toBe(true);
+  });
+
+  it('the image from a listing and the policy from the ficha: the first question opens at once', () => {
+    const { play, said } = after(reach('M1.challenge'), [
+      'docker ps',
+      "docker inspect -f '{{.HostConfig.RestartPolicy.Name}}' lumen-worker",
+    ]);
+    expect(said).toEqual(['Anotado.', FIRST]);
     expect(isOpen(play)).toBe(true);
   });
 
-  it('wrong answers get a brief reply without the answer', () => {
-    let play = sh(reach('M1.challenge'), 'docker inspect lumen-worker');
-    play = expectWrong(
-      play,
-      'r-worker',
-      '9c1d2e0-unless-stopped',
-      'Esa versión está en el server, pero ¿la usa el worker?',
-    );
-    play = expectWrong(
-      play,
-      'r-worker',
-      '4f2a91c-no',
-      'La versión está bien. La política, revisala en el contenedor del worker.',
-    );
-    play = expectWrong(
-      play,
-      'r-worker',
-      'latest-unless-stopped',
-      'La política está bien. ¿`latest` te dice qué versión es? Mirá la imagen con la que se creó el contenedor.',
-    );
-    const q1 = after(play, [{ answer: ['r-worker', '4f2a91c-unless-stopped'] }]);
-    expect(q1.said).toEqual(['Anotado.', '¿Qué contenedores no se tocaron en el último deploy?']);
+  it('half of it: 30 s with only one of the two', () => {
+    expect(after(reach('M1.challenge'), ['docker ps', { wait: 32_000 }]).said).toEqual([
+      'Esa es la mitad. ¿Y la política de reinicio?',
+    ]);
+    const policy = "docker inspect -f '{{.HostConfig.RestartPolicy.Name}}' lumen-worker";
+    expect(after(reach('M1.challenge'), [policy, { wait: 32_000 }]).said).toEqual([
+      'Esa es la mitad. ¿Y la imagen?',
+    ]);
+  });
 
-    play = sh(q1.play, 'docker ps -a');
+  it.each([
+    ['cat /srv/lumen/compose.yaml'],
+    ['nano /srv/lumen/compose.yaml'],
+    ['docker compose -p lumen config'],
+    ['docker compose -f /srv/lumen/compose.yaml config'],
+  ])('%s: the file is not what the container runs', (line) => {
+    const { play, said } = after(reach('M1.challenge'), [line]);
+    if (play.exitCode !== 0) return;
+    expect(said).toEqual([
+      'Eso es lo que pide el archivo. ¿Y el contenedor del worker, con qué corre?',
+    ]);
+    expect(isOpen(play)).toBe(false);
+  });
+
+  it('wrong answers get a brief reply without the answer', () => {
+    let play = playAll(reach('M1.challenge'), ['docker inspect lumen-worker', 'docker ps -a']);
+    expect(pending(play)?.options.map((o) => o.text)).toEqual([
+      '`lumen-redis` y `lumen-db`',
+      'Ninguno, se recrean todos',
+      '`lumen-db` y `lumen-migrations`',
+      '`lumen-web` y `lumen-api`',
+    ]);
     play = expectWrong(play, 'r-untouched', 'none', 'Fijate cuánto hace que está arriba cada uno.');
     play = expectWrong(
       play,
       'r-untouched',
       'migrations',
-      'Ese corrió en el deploy y terminó. Mirá los que siguen `Up`.',
+      '`migrations` corrió en el deploy y terminó. Mirá los que siguen `Up`.',
     );
     play = expectWrong(play, 'r-untouched', 'web-api', 'Mirá la columna STATUS de esos dos.');
     play = reply(play, 'r-untouched', 'redis-db');
@@ -791,7 +790,10 @@ describe('Act 1 challenge — El reporte para Lucía', () => {
       'Compará lo que hay descargado con lo que está corriendo.',
     );
     play = reply(play, 'r-unused', '9c1d2e0');
-    expect(play.state.actDone).toBe(true);
+    // The act closes on the next command, or 10 s later.
+    expect(play.state.actDone).toBe(false);
+    expect(sh(play, 'ls').state.actDone).toBe(true);
+    expect(playAll(play, [{ wait: 11_000 }]).state.actDone).toBe(true);
   });
 
   it.each([
@@ -799,11 +801,8 @@ describe('Act 1 challenge — El reporte para Lucía', () => {
     ['docker inspect lumen-db'],
     ['docker compose -p lumen ps'],
     ['docker container ls'],
-  ])('question 2 opens with %s', (line) => {
-    const play = playAll(reach('M1.challenge'), [
-      'docker inspect lumen-worker',
-      { answer: ['r-worker', '4f2a91c-unless-stopped'] },
-    ]);
+  ])('question 1 opens with %s', (line) => {
+    const play = playAll(reach('M1.challenge'), ['docker inspect lumen-worker']);
     expect(isOpen(play)).toBe(false);
     expect(isOpen(sh(play, line))).toBe(true);
   });
@@ -821,11 +820,29 @@ describe('Act 1 challenge — El reporte para Lucía', () => {
     expect(play.state.finished).toBe(false);
   });
 
-  it('its only help is the conceptual hint of each question', () => {
+  it('its only help is the conceptual hint of what is asked now', () => {
+    const hint = (play: Play) => {
+      const asked = { ...play, state: requestHint(dockerChapter, play.state) };
+      const again = requestHint(dockerChapter, asked.state);
+      return shownHints(dockerChapter, again, play.ws.remote.world);
+    };
     const play = reach('M1.challenge');
-    const mission = dockerChapter.acts[1]?.challenge;
-    expect(mission?.hints).toHaveLength(3);
-    expect(missionId(play)).toBe('M1.challenge');
+    expect(hint(play)).toEqual([expect.stringMatching(/^La versión sale de la imagen/)]);
+    const first = sh(play, 'docker inspect lumen-worker');
+    expect(hint(first)).toEqual([expect.stringMatching(/^Lo que recrea un deploy/)]);
+    const second = playAll(first, ['docker ps', { answer: ['r-untouched', 'redis-db'] }]);
+    expect(hint(second)).toEqual([expect.stringMatching(/^Que una imagen esté descargada/)]);
+  });
+});
+
+describe('Act 1 — the project files are writable, but nothing applies them', () => {
+  it('the first save of either gets one line, once in the act', () => {
+    const save = (play: Play, path: string) =>
+      after(play, [{ edit: [path, (c) => c.replace('256m', '1g') + '\n  : roto'] }]);
+    const first = save(reach('M1.3'), '/srv/lumen/compose.yaml');
+    expect(first.play.exitCode).toBe(0);
+    expect(first.said).toEqual(['Hoy solo miramos 🙂 Dejalo como estaba.']);
+    expect(save(first.play, '/srv/lumen/.env').said).toEqual([]);
   });
 });
 

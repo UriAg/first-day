@@ -57,7 +57,7 @@ describe('Act 8 on the Map', { timeout: 60_000 }, () => {
     ]);
     expect(labels(play)).toContain('carpetas de contenedores');
     expect(labels(play)).not.toContain('logs');
-    // The box does not say which folder is its own until the user tied the ID (question 2).
+    // The box does not say which folder is its own until the user tied the ID (stage C).
     expect(icons(play, 'lumen-api').some((i) => i.startsWith('log · '))).toBe(false);
     play = playAll(play, ['docker ps']);
     expect(icons(play, 'lumen-api').some((i) => /^log · \d/.test(i))).toBe(true);

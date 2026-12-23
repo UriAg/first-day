@@ -209,7 +209,20 @@ export function shownHints<W, E extends EngineEvent>(
   const ctx = context(state, world);
   return mission.hints
     .slice(0, state.hints[mission.id] ?? 0)
-    .map((h: Hint<W, E>) => (typeof h === 'function' ? h(ctx) : h));
+    .map((h: Hint<W, E>) => (typeof h === 'function' ? h(ctx) : h))
+    .filter((text) => text !== '');
+}
+
+/** There is another hint to ask for: a stage with a shorter ladder gives '' past its last one. */
+export function moreHints<W, E extends EngineEvent>(
+  chapter: Chapter<W, E>,
+  state: EngineState<W, E>,
+  world: W = state.initial,
+): boolean {
+  const next = currentMission(chapter, state)?.hints[
+    state.hints[currentMission(chapter, state)?.id ?? ''] ?? 0
+  ];
+  return (typeof next === 'function' ? next(context(state, world)) : (next ?? '')) !== '';
 }
 
 // --- Transitions -------------------------------------------------------------------------------
@@ -397,7 +410,8 @@ function openMission<W, E extends EngineEvent>(
 
 /**
  * Starts an act from its snapshot. `initial` keeps the world the previous act left (an act that
- * flows from the previous one, on the same morning).
+ * flows from the previous one, on the same morning), and with it what the user already did: its
+ * events come before the act's own.
  */
 export function startAct<W, E extends EngineEvent>(
   chapter: Chapter<W, E>,
@@ -414,7 +428,7 @@ export function startAct<W, E extends EngineEvent>(
     question: 0,
     actDone: false,
     initial: initial ?? act.initialState(),
-    events: [],
+    events: initial === undefined ? [] : state.events,
     missionStart: 0,
     answers: {},
     attempts: {},
@@ -577,8 +591,8 @@ function fire<W, E extends EngineEvent>(
   return unlock(say(next, lines(reaction.say, next, world, event)), reaction.unlocks);
 }
 
-const without = (map: Record<string, number>, key: string): Record<string, number> =>
-  Object.fromEntries(Object.entries(map).filter(([k]) => k !== key));
+const without = (map: Record<string, number>, ...keys: string[]): Record<string, number> =>
+  Object.fromEntries(Object.entries(map).filter(([k]) => !keys.includes(k)));
 
 /**
  * State reactions (`holds`): those whose condition holds fire, at once or once it has held for
@@ -595,21 +609,26 @@ function checkStates<W, E extends EngineEvent>(
     if (!reaction.holds) continue;
     const key = firedKey(chapter, next, reaction);
     if (key === null) continue;
-    const holding = next.holding ?? {};
-    if (!reaction.holds(context(next, world))) {
-      if (key in holding) next = { ...next, holding: without(holding, key) };
+    let holding = next.holding ?? {};
+    const held = Object.keys(holding).filter((k) => k === key || k.startsWith(`${key}@`));
+    const ctx = context(next, world);
+    if (!reaction.holds(ctx)) {
+      if (held.length) next = { ...next, holding: without(holding, ...held) };
       continue;
     }
+    // Its timer: one per value of `since`, so a new value starts it over.
+    const timer = reaction.since ? `${key}@${reaction.since(ctx)}` : key;
+    holding = without(holding, ...held.filter((k) => k !== timer));
     const wait = reaction.for ?? 0;
     if (wait > 0) {
-      const since = holding[key];
+      const since = holding[timer];
       if (since === undefined) {
-        next = { ...next, holding: { ...holding, [key]: now } };
+        next = { ...next, holding: { ...holding, [timer]: now } };
         continue;
       }
       if (now - since < wait) continue;
     }
-    if (key in holding) next = { ...next, holding: without(holding, key) };
+    if (held.length) next = { ...next, holding: without(holding, timer) };
     next = fire(next, world, reaction, key);
   }
   return next;
@@ -695,7 +714,8 @@ export function guard<W, E extends EngineEvent>(
     ...(currentAct(chapter, state).guards ?? []),
   ];
   const ctx = context(state, world);
-  return guards.find((g) => g.matches(line, ctx)) ?? null;
+  const stops = guards.find((g) => g.matches(line, ctx));
+  return stops?.saying ? { ...stops, say: stops.saying(line, ctx) } : (stops ?? null);
 }
 
 /** Records the guard's message in the chat (the caller did not run the line). */

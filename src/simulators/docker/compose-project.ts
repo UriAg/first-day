@@ -7,21 +7,12 @@
  * hash of the current file + `.env` on every `up`. A container never re-reads its configuration.
  */
 import { DEFAULT_BRIDGE, behaviorFor } from './daemon';
-import {
-  asList,
-  asMap,
-  interpolateAll,
-  normalizeService,
-  parseYaml,
-  projectVars,
-  type Yaml,
-  type YamlMap,
-} from './compose';
+import { asList, asMap, normalizeService, parseYaml, type Yaml, type YamlMap } from './compose';
+import { interpolateAll, projectVars } from './compose-vars';
 import { resolveCompose, type ComposeOptions } from './commands';
 import { hexId } from './format';
 import type { CommandEnv, Out } from './output';
 import { composeWarning } from './logrus';
-import { sizeErrors } from './compose-validate';
 import { simulatorMessage } from '../shell';
 import type { Container, DockerWorld, Healthcheck, Mount, Network, PortBinding } from './types';
 import { findImage } from './world';
@@ -73,9 +64,9 @@ const isTrue = (value: Yaml | undefined): boolean =>
   typeof value === 'string' && /^(true|yes|on)$/i.test(value);
 
 /**
- * The project's networks that `services` use, or why the file cannot be modelled: Compose's error
- * for a service that names a network the file does not declare, or the simulator's honest
- * message for what it does not model (network options, a service on several networks).
+ * The project's networks that `services` use (`modelError` already refused undeclared ones), or
+ * the simulator's honest message for what it does not model (network options, a service on several
+ * networks).
  */
 export function projectNetworks(
   project: string,
@@ -104,13 +95,6 @@ export function projectNetworks(
     }
     const key = s.network;
     if (networks.some((n) => n.key === key)) continue;
-    if (key !== 'default' && !(key in declared)) {
-      // compose-go's validation. TODO(reference): capture it on Compose 5.8.
-      return {
-        ok: false,
-        error: `service "${s.name}" refers to undefined network ${key}: invalid compose project\n`,
-      };
-    }
     const config = asMap(declared[key]);
     const unsupported = Object.keys(config).filter((k) => !NETWORK_KEYS.includes(k));
     if (
@@ -218,19 +202,6 @@ export function loadProject(
   );
   for (const name of missing)
     composeWarning(env, out, `The "${name}" variable is not set. Defaulting to a blank string.`);
-  const invalid = sizeErrors(
-    asMap(
-      interpolateAll(
-        parseYaml(resolved.file.content),
-        projectVars(env, resolved.dir, options.envFiles),
-        new Set(),
-      ),
-    ),
-  );
-  if (invalid !== undefined) {
-    out.err(invalid);
-    return undefined;
-  }
   if (networkError !== undefined) {
     out.err(networkError);
     return undefined;

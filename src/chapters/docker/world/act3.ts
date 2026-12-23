@@ -52,7 +52,7 @@ export const BATCH_INVOICES = 5000;
 /** Pending confirmation emails at 09:00: every paid order since midnight (script value). */
 export const EMAILS_AT_START = 287;
 
-/** The Playground's canonical M3.4: Lucía's edit and `docker compose up -d worker`. */
+/** The Playground's canonical M3.4: the user's edit and `docker compose up -d worker`. */
 export const WEDNESDAY = {
   composeEdit: PLAYGROUND_COMPOSE_MTIME,
   workerUp: at(10, 9, 12),
@@ -64,7 +64,7 @@ const to = (m: Machine, t: number): Machine =>
 /** A line run in prod-01's shell without a terminal (as Compose's plain output). */
 const sh = (m: Machine, line: string): Machine => run(m, line, {}, { tty: false }).machine;
 
-/** The server's disk gets one of Lucía's edits at the machine's time. */
+/** The server's disk gets an edit (Lucía's or the user's) at the machine's time. */
 const edit = (m: Machine, effect: string): Machine => ({
   ...m,
   host: { ...m.host, fs: applyEffect(m.host.fs, effect, m.world.now) },

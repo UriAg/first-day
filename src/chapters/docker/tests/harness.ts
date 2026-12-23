@@ -51,7 +51,15 @@ import { act2World } from '../world/act2';
 import { act3World } from '../world/act3';
 import { browseServer, storeProduct } from '../browser';
 import { act4World, act5World } from '../world/act4';
-import { addDbMemLimit, addLogging, applyEffect, applyWorldEffect } from '../world/effects';
+import {
+  ENV_PATH,
+  WORLD_EFFECTS,
+  addLogging,
+  addMemLimits,
+  applyEffect,
+  applyWorldEffect,
+  setRecosImage,
+} from '../world/effects';
 import { act6Prod, applyStagingEffect, isStagingEffect, stagingHost } from '../world/act6';
 import { act7Prod, staging7Host } from '../world/act7';
 import {
@@ -457,26 +465,19 @@ export const EXPECTED: Record<string, Action[]> = {
     { desk: { type: 'guide.tab', tab: 'manual' } },
   ],
   'P.2': [{ answer: ['p-ready', 'yes'] }],
-  'M1.1': ['docker ps', { answer: ['m11-running', '5'] }],
-  'M1.2': ['docker ps -a', { answer: ['m12-broken', 'no-exit-0'] }],
+  'M1.1': ['docker ps'],
+  'M1.2': ['docker ps -a', { answer: ['m12-broken', 'nothing'] }],
   'M1.3': ['docker images', { answer: ['m13-version', '4f2a91c'] }],
   'M1.4': [
     'docker inspect lumen-api',
     "docker inspect -f '{{.HostConfig.RestartPolicy.Name}}' lumen-api",
-    { answer: ['m14-policy', 'unless-stopped'] },
-    "docker inspect -f '{{.State.Health.Status}}' lumen-api",
-    { answer: ['m14-health', 'healthy'] },
   ],
   'M1.5': [
     'docker logs lumen-api --tail 20',
     'docker logs -f lumen-api',
     { browse: ['/', '/api/products'] },
   ],
-  'M1.6': [
-    'docker exec lumen-api printenv',
-    { answer: ['m16-db-host', 'db'] },
-    { answer: ['m16-why', 'own-localhost'] },
-  ],
+  'M1.6': ['docker exec lumen-api printenv', { answer: ['m16-why', 'own-localhost'] }],
   'M1.7': [
     "docker inspect -f '{{json .Config.Labels}}' lumen-api",
     'cd /srv/lumen',
@@ -485,11 +486,12 @@ export const EXPECTED: Record<string, Action[]> = {
   ],
   'M1.challenge': [
     'docker inspect lumen-worker',
-    { answer: ['r-worker', '4f2a91c-unless-stopped'] },
     'docker ps',
     { answer: ['r-untouched', 'redis-db'] },
     'docker images',
     { answer: ['r-unused', '9c1d2e0'] },
+    // The act closes on the next command or 10 s later (D238).
+    { wait: 10_000 },
   ],
 };
 
@@ -513,19 +515,13 @@ export function reach(id: string, paths: Record<string, Action[]> = {}): Play {
 
 /** The expected path of each Act 2 mission, as the script gives it. */
 export const EXPECTED2: Record<string, Action[]> = {
-  'M2.1': [
-    'ssh prod-01',
-    'buy',
-    'docker logs lumen-api --since 10m',
-    { answer: ['m21-found', 'missing-key'] },
-  ],
+  'M2.1': ['ssh prod-01', 'buy', 'docker logs lumen-api --since 10m'],
   'M2.2': [
     'docker exec lumen-api printenv | grep PAYMENT',
-    { answer: ['m22-has-key', 'empty'] },
     'cd /srv/lumen',
     'cat compose.yaml',
     'cat .env',
-    { answer: ['m22-source', 'env-empty'] },
+    { answer: ['m22-source', 'env'] },
   ],
   // Branch B, the correct path (`cd /srv/lumen` already done), and its follow-up question.
   'M2.3': ['docker compose up -d', { answer: ['m23-restart', 'same-container'] }],
@@ -533,9 +529,10 @@ export const EXPECTED2: Record<string, Action[]> = {
     { wait: 5_000 },
     'buy',
     'docker logs lumen-api --tail 5',
-    { answer: ['m24-paid', 'bought'] },
+    // Lucía's closing: 10 s after Caro's line, or the next command (D238).
+    { wait: 10_000 },
   ],
-  'M2.challenge': [{ answer: ['ch-predict', 'worker'] }, 'docker compose up -d'],
+  'M2.challenge': [{ answer: ['ch-predict', 'worker'] }, 'docker compose up -d', { wait: 10_000 }],
 };
 
 const ORDER2 = Object.keys(EXPECTED2);
@@ -566,21 +563,23 @@ export const startAct3 = (): Play =>
 export const M33_LINES = 17_000;
 export const M35_LINES = 17_000;
 
+/** The worker's `mem_limit` in the server's file, as the user writes it in M3.4. */
+export const setWorkerMemory = (value: string): Action => ({
+  edit: [
+    '/srv/lumen/compose.yaml',
+    (c: string) => c.replace(/mem_limit: .*/, () => `mem_limit: ${value}`),
+  ],
+});
+const RAISE_MEMORY = setWorkerMemory('512m');
+
 /** The expected path of each Act 3 mission, as the script gives it. */
 export const EXPECTED3: Record<string, Action[]> = {
-  'M3.1': [
-    'ssh prod-01',
-    'docker ps',
-    { answer: ['m31-found', 'loop'] },
-    "docker inspect -f '{{.RestartCount}}' lumen-worker",
-    { answer: ['m31-count', 'over-500'] },
-  ],
+  'M3.1': ['ssh prod-01', 'docker ps', "docker inspect -f '{{.RestartCount}}' lumen-worker"],
   'M3.2': [
     'docker logs lumen-worker --tail 30',
     "docker inspect -f '{{.State.OOMKilled}}' lumen-worker",
-    { answer: ['m32-cause', 'oom'] },
-    { answer: ['m32-why', 'sigkill'] },
-    // M3.3 opens on the next command or 10 s after the last reply (D238).
+    { answer: ['m32-cause', 'limit'] },
+    // M3.3 opens on the next command or 10 s after the closing (D238).
     { wait: 10_000 },
   ],
   'M3.3': [
@@ -589,17 +588,17 @@ export const EXPECTED3: Record<string, Action[]> = {
     'docker update --restart=no lumen-worker',
     { wait: 10_000 },
   ],
-  // D240: measured during the batch, then the emails.
+  // The user edits the file (D252); measured during the batch (D240), then the emails.
   'M3.4': [
     'cd /srv/lumen',
-    'cat compose.yaml',
+    RAISE_MEMORY,
     'docker compose up -d worker',
     { wait: 10_000 },
     'docker stats --no-stream',
-    { answer: ['m34-fits', 'fits'] },
     { wait: 40_000 },
     'docker logs lumen-worker',
-    { answer: ['m34-mails', 'sending'] },
+    // The closing 10 s after Caro's line, and M3.5 10 s after it (D238).
+    { wait: 10_000 },
     { wait: 10_000 },
   ],
   // Branch A, the intuitive path, and the cleanup.
@@ -607,23 +606,13 @@ export const EXPECTED3: Record<string, Action[]> = {
     { wait: M35_LINES },
     'docker run -d --name status -p 80:80 nginx',
     'docker ps',
-    { answer: ['m35-who', 'lumen-web'] },
     'docker rm status',
     'docker run -d --name status -p 8080:80 nginx',
     { visit: 'http://prod-01.lumen.example:8080' },
     'docker rm -f status',
   ],
-  'M3.challenge': [
-    'docker ps',
-    { answer: ['h-restarting', 'none'] },
-    'docker stats --no-stream',
-    { answer: ['h-memory', 'lumen-db'] },
-    { answer: ['h-ports', 'only-80'] },
-  ],
-  'M3.wiki': [
-    { answer: ['w3-runbook', 'compose-up'] },
-    { answer: ['w4-restarting', 'look-then-cut'] },
-  ],
+  'M3.challenge': ['docker ps', 'docker stats --no-stream', { answer: ['h-memory', 'lumen-db'] }],
+  'M3.wiki': [{ wait: 11_000 }],
 };
 
 const ORDER3 = Object.keys(EXPECTED3);
@@ -679,7 +668,7 @@ export const EXPECTED4: Record<string, Action[]> = {
     'git pull',
     'docker build -t lumen-api:b81e4d7 .',
     'docker images lumen-api',
-    { answer: ['m41-why-commit', 'commit-stays'] },
+    { answer: ['m41-why-commit', 'can-move'] },
     // M4.2 (Nico) opens on the next command or 10 s after the closing (D238).
     { wait: 10_000 },
   ],
@@ -688,10 +677,12 @@ export const EXPECTED4: Record<string, Action[]> = {
     'cat .gitignore',
     'docker history lumen-api:b81e4d7',
     'docker run --rm lumen-api:b81e4d7 ls -la /app',
-    // D237: the user names what should not be there.
-    { answer: ['m42-env', 'env'] },
+    // v0.19: Lucía asks what the file has, and the user reads it.
     'docker run --rm lumen-api:b81e4d7 cat /app/.env',
+    // Each question on the next command or 10 s after Nico's line (D238).
+    { wait: 10_000 },
     { answer: ['m42-rm', 'copy-layer'] },
+    { wait: 10_000 },
     { answer: ['m42-rotate', 'rotate'] },
     'docker rmi lumen-api:b81e4d7',
     // The challenge opens on the next command or 10 s after the closing (D238).
@@ -701,35 +692,38 @@ export const EXPECTED4: Record<string, Action[]> = {
     'git pull',
     'docker build -t lumen-api:c5a09f3 .',
     'docker run --rm lumen-api:c5a09f3 ls -la /app',
-    { answer: ['ch4-tag', 'c5a09f3'] },
   ],
-  'M4.close': ['cat .dockerignore', 'cat Dockerfile', { answer: ['m4-keep-out', 'both'] }],
+  'M4.close': ['cat .dockerignore', 'cat Dockerfile'],
 };
 
 /** M5.3's opening lines, all said (D238). */
 export const M53_LINES = 30_000;
+
+/** `API_TAG` written in `.env`, as the user edits its line. */
+export const setTag = (tag: string) => (content: string) =>
+  /^API_TAG=/m.test(content)
+    ? content.replace(/^API_TAG=.*$/m, `API_TAG=${tag}`)
+    : `${content.trimEnd()}\nAPI_TAG=${tag}\n`;
 
 /** The expected path of each Act 5 mission, as the script gives it. */
 export const EXPECTED5: Record<string, Action[]> = {
   'M5.1': [
     'ssh prod-01',
     'cd /srv/lumen',
-    'cat .env',
+    // v0.19: the user writes the version.
+    { edit: [ENV_PATH, setTag('c5a09f3')] },
     'docker compose up -d --wait api worker',
     { wait: 100_000 },
     'docker ps',
     { answer: ['m51-state', 'v2-unhealthy'] },
+    // State step: the ECONNREFUSED line on screen.
     'docker logs lumen-api --tail 20',
-    // D237: the user reads where it wants to connect.
-    { answer: ['m51-logs', 'localhost'] },
   ],
   'M5.2': [
     'API_TAG=4f2a91c docker compose up -d --wait api worker',
     { wait: 40_000 },
     'docker compose config --images',
-    { answer: ['m52-next-up', 'v2-broken'] },
-    { answer: ['m52-fix', 'env'] },
-    'docker compose config --images',
+    { edit: [ENV_PATH, setTag('4f2a91c')] },
     // M5.3 opens on the next command or 10 s after the closing (D238).
     { wait: 10_000 },
   ],
@@ -742,7 +736,8 @@ export const EXPECTED5: Record<string, Action[]> = {
     'docker history lumen-api:c5a09f3',
     { answer: ['m53-why-v1', 'cache'] },
     'cat /srv/build/lumen/api/Dockerfile',
-    { answer: ['m53-lockfile', 'lockfile-ci'] },
+    // The closing 4 s after Nico's line; the challenge, on the next command or 10 s later.
+    { wait: 15_000 },
   ],
   'M5.challenge': [
     'cd /srv/build/lumen/api',
@@ -750,17 +745,14 @@ export const EXPECTED5: Record<string, Action[]> = {
     'docker build -t lumen-api:d2f6b18 .',
     'docker run --rm lumen-api:d2f6b18 ls -la /app',
     'docker run --rm lumen-api:d2f6b18 npm ls dbpool-lite',
-    { answer: ['ch5-tag', 'd2f6b18'] },
     'cd /srv/lumen',
+    { edit: [ENV_PATH, setTag('d2f6b18')] },
     'docker compose up -d --wait api worker',
     { wait: 40_000 },
     'buy',
-    { answer: ['ch5-caro', 'bought'] },
   ],
-  'M5.wiki': [
-    { answer: ['w7-deploy', 'commit-env-wait'] },
-    { answer: ['w8-unhealthy', 'previous-commit'] },
-  ],
+  // Nothing is asked: the act closes on the next command or 10 s later.
+  'M5.wiki': [{ wait: 11_000 }],
 };
 
 function reachIn(
@@ -830,11 +822,11 @@ export const EXPECTED6: Record<string, Action[]> = {
   // 10 s.
   'M6.1': [
     'ssh staging-01',
+    // State step (v0.19): the init lines on screen.
     'docker logs lumen-db',
-    { answer: ['m61-report', 'fresh-start'] },
     'docker volume ls',
     'docker volume inspect lumen_dbdata',
-    { answer: ['m61-volume', 'new'] },
+    { answer: ['m61-volume', 'deleted'] },
     { wait: 11_000 },
     { wait: 11_000 },
     "docker inspect -f '{{json .Mounts}}' lumen-db",
@@ -855,7 +847,8 @@ export const EXPECTED6: Record<string, Action[]> = {
     'ls -lh /srv/backups',
     'head -5 /srv/backups/lumen-2025-12-12.sql',
     'tail -1 /srv/backups/lumen-2025-12-12.sql',
-    { answer: ['m62-where', 'outside'] },
+    { answer: ['m62-where', 'recreated'] },
+    { wait: 11_000 },
     { wait: 11_000 },
     { wait: 11_000 },
   ],
@@ -871,7 +864,6 @@ export const EXPECTED6: Record<string, Action[]> = {
     // The store keeps selling meanwhile: prod's count is higher than the backup's.
     { wait: 55_000 },
     COUNT6('lumen-db'),
-    { answer: ['m63-snapshot', 'at-backup'] },
     'docker rm -f restore-test',
     'docker volume rm restore_test',
     'docker volume ls',
@@ -886,9 +878,8 @@ export const EXPECTED6: Record<string, Action[]> = {
     STAGING_RESTORE6,
     { wait: 5_000 },
     COUNT6('lumen-db'),
-    { answer: ['ch6-caro', 'restored'] },
   ],
-  'M6.wiki': [{ answer: ['w10-backup', 'exec-dump'] }],
+  'M6.wiki': [{ wait: 11_000 }],
 };
 
 /** Act 6 positioned at the start of a mission, the previous ones by their expected paths. */
@@ -918,8 +909,24 @@ export const startAct7 = (): Play =>
     exitCode: 0,
   });
 
-/** The rollback of M7.1 (Act 5's form). */
-export const ROLLBACK7 = 'API_TAG=d2f6b18 docker compose up -d --wait api worker';
+/** The API's deploy of the runbook (W7). */
+export const DEPLOY7 = 'docker compose up -d --wait api worker';
+/** The rollback of M7.1 with an override (Act 5's form): `.env` still says the v2.1. */
+export const ROLLBACK7 = `API_TAG=d2f6b18 ${DEPLOY7}`;
+
+/** The user's edits of Act 7 (v0.19), as the canonical files read after each. */
+const userEdit = (effect: string): Action => {
+  const edit = WORLD_EFFECTS[effect];
+  if (!edit) throw new Error(`no such edit: ${effect}`);
+  return { edit: [edit.path, edit.edit] };
+};
+export const EDITS7 = {
+  tagV2: userEdit('env.api-tag-d2f6b18'),
+  tagV21: userEdit('env.api-tag-7b3e5a0'),
+  name: userEdit('compose.name-lumen'),
+  network: userEdit('compose.network-lumen'),
+  recos: userEdit('compose.recos-service'),
+};
 
 /** The expected path of each Act 7 mission, as the script gives it. */
 export const EXPECTED7: Record<string, Action[]> = {
@@ -931,45 +938,55 @@ export const EXPECTED7: Record<string, Action[]> = {
     { answer: ['m71-web', 'down-removed'] },
     { product: 1042 },
     'docker logs lumen-api --tail 20',
-    ROLLBACK7,
-    { wait: 40_000 },
+    EDITS7.tagV2,
+    DEPLOY7,
+    // The ~34 s of `--wait`, Caro's question about the orders and Lucía's ask, 4 s apart.
+    { wait: 45_000 },
     'docker volume inspect lumen_dbdata',
-    { answer: ['m71-orders', 'volume-kept'] },
     // M7.2 on the next command or 10 s after the closing (D238).
     { wait: 11_000 },
   ],
   'M7.2': [
     'docker exec lumen-api printenv RECOS_URL',
-    { answer: ['m72-url', 'by-name'] },
     'docker exec lumen-api curl -s http://recos:4000/health',
+    // M7.3 on the next command or 10 s after Nico's line (D238).
+    { wait: 11_000 },
   ],
-  // Lucía's «Ya te paso lo que sigue» 4 s after Nico; M7.4 on the next command (D239).
+  // Lucía's ask 4 s after her reply; Nico's push 4 s after the save; the closing 4 s after it; M7.4
+  // on the next command (D239).
   'M7.3': [
     'docker network inspect lumen_default',
     'docker inspect lumen-recos-1',
-    { answer: ['m73-why', 'same-project'] },
+    { answer: ['m73-why', 'same-folder'] },
     { wait: 5_000 },
+    EDITS7.name,
+    { wait: 10_000 },
     'docker ps',
   ],
-  // The canonical path (D223): who is on the old network, Nico's stray out, then every container
-  // recreated on `lumen` (Compose removes `lumen_default`). The closing's two messages are 3 s
-  // apart; the challenge opens on the next command.
+  // The canonical path (D223): the block, who is on the old network, Nico's stray out, then every
+  // container recreated on `lumen` (Compose removes `lumen_default`). The closing's two messages
+  // are 3 s apart; the challenge opens on the next command.
   'M7.4': [
+    EDITS7.network,
+    // Line 2 (4 s) and the heads-up to Caro (3 s more).
+    { wait: 9_000 },
     'docker network inspect lumen_default',
     'docker rm -f lumen-recos-1',
     'docker compose up -d --force-recreate',
     { wait: 4_000 },
     'docker ps',
   ],
-  // D215: the runbook's deploy creates recos as a dependency of the API, on `lumen`.
+  // The four edits, then the runbook's deploy: recos is created as a dependency of the API (D215).
   'M7.challenge': [
-    'docker compose up -d --wait api worker',
+    EDITS7.tagV21,
+    EDITS7.recos,
+    DEPLOY7,
     { wait: 40_000 },
     { product: 1042 },
-    { answer: ['ch7-caro', 'seen'] },
+    { wait: 5_000 },
     { answer: ['ch7-nico', 'own-network'] },
   ],
-  'M7.wiki': [{ answer: ['w12-rule', 'name-no-down'] }],
+  'M7.wiki': [{ wait: 11_000 }],
 };
 
 /** Act 7 positioned at the start of a mission, the previous ones by their expected paths. */
@@ -1019,23 +1036,17 @@ export const EXPECTED8: Record<string, Action[]> = {
   'M8.1': [
     'ssh prod-01',
     'df -h',
+    // Each stage's evidence brings Lucía's next line (v0.19).
     'docker system df',
-    // Lucía's step line is a question (D237); line 4 8 s after its reply (D231).
-    { answer: ['m81-system-df', 'few-gb'] },
-    { wait: 9_000 },
     'sudo du -h -d 1 /var/lib/docker/containers',
-    // Question 1 on the folder seen; its stage-C reply asks question 2.
-    { answer: ['m81-found', 'heavy'] },
     'docker ps',
-    { answer: ['m81-which', 'lumen-api'] },
     'sudo du -ah /var/lib/docker/containers',
-    { answer: ['m81-cause', 'api-log'] },
-    // Nico, 8 s later; M8.2 opens on the next command (D231).
+    // Nico, 8 s after the takeaway; M8.2 opens on the next command (D231).
     { wait: 9_000 },
     'cd /srv/lumen',
   ],
   'M8.2': [
-    // Line 2, 8 s after line 1; the user writes the four `logging` blocks (D247).
+    // Line 2, 8 s after line 1; the user takes the debug out and writes the four blocks (D252).
     { wait: 9_000 },
     { edit: ['/srv/lumen/compose.yaml', addLogging] },
     'docker compose up -d',
@@ -1074,9 +1085,11 @@ export const EXPECTED8: Record<string, Action[]> = {
     'y',
     'docker images lumen-api',
     { answer: ['ch8-rollback', 'kept'] },
+    // The closing 3 s after the reply; the Wiki 10 s after it.
     { wait: 3_000 },
+    { wait: 11_000 },
   ],
-  'M8.wiki': [{ answer: ['w14-disk', 'measure'] }, { answer: ['w15-logging', 'logging'] }],
+  'M8.wiki': [{ wait: 11_000 }],
 };
 
 /** Act 8 positioned at the start of a mission, the previous ones by their expected paths. */
@@ -1110,9 +1123,10 @@ export const EXPECTED9: Record<string, Action[]> = {
     { answer: ['m91-why', 'memory-forgotten'] },
   ],
   'M9.2': [
+    // The kill line is the gate (v0.19): the takeaway, and 4 s later who died.
     'sudo journalctl -k | grep -i oom',
-    { answer: ['m92-kernel', 'biggest'] },
-    // Question 2 is sent on this command (D221).
+    { wait: 5_000 },
+    // The question is sent on this command.
     'free -h',
     { answer: ['m92-slow', 'one-memory'] },
     // M9.3 on the next command or 10 s after the reply (D238).
@@ -1121,8 +1135,9 @@ export const EXPECTED9: Record<string, Action[]> = {
   'M9.3': [
     'docker stats --no-stream',
     { wait: 30_000 },
+    // Seen growing: the takeaway, and Lucía's request 4 s later.
     'docker stats --no-stream',
-    { answer: ['m93-again', 'growing'] },
+    { wait: 5_000 },
     'docker update --memory 512m --memory-swap 512m lumen-recos',
     // The kernel kills it on the spot; Docker brings it back with the limit a moment later.
     { wait: 3_000 },
@@ -1131,9 +1146,8 @@ export const EXPECTED9: Record<string, Action[]> = {
   ],
   'M9.4': [
     'docker stats --no-stream',
-    { answer: ['m94-db', '1g'] },
-    // The user writes the database's line (D247); Lucía's two lines, 8 s apart.
-    { edit: ['/srv/lumen/compose.yaml', addDbMemLimit] },
+    // The user writes every limit (v0.19); Lucía's two lines, 8 s apart.
+    { edit: ['/srv/lumen/compose.yaml', (c) => addMemLimits(c)] },
     { wait: 9_000 },
     'docker compose up -d --no-deps web api worker recos',
     { wait: 6_000 },
@@ -1146,17 +1160,20 @@ export const EXPECTED9: Record<string, Action[]> = {
     'git pull',
     'cd recos',
     'docker build -t lumen-recos:f2d7a60 .',
+    // recos's version is the user's to change (v0.19).
+    { edit: ['/srv/lumen/compose.yaml', (c) => setRecosImage(c, 'f2d7a60')] },
     'cd /srv/lumen',
     'docker compose up -d recos',
     { wait: 3_000 },
     'docker stats --no-stream',
     { wait: 30_000 },
     'docker stats --no-stream',
-    'sudo journalctl -k | grep -i oom',
-    { answer: ['ch9-recos', 'still'] },
+    // «La memoria, quieta 👌», and Nico's question 4 s later.
+    { wait: 5_000 },
     { answer: ['ch9-limit', 'keep'] },
   ],
-  'M9.wiki': [{ answer: ['w16-runbook', 'measure'] }],
+  // Lucía's two lines, and the act's last ones 10 s later (nothing asked, D258).
+  'M9.wiki': [{ wait: 11_000 }],
 };
 
 /** Act 9 positioned at the start of a mission, the previous ones by their expected paths. */

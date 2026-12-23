@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { lumenBehaviors } from '../apps/lumen';
 import { BROWSER_ERRORS, browseServer, isServerUrl, parseUrl } from '../browser';
-import { MANUAL } from '../manual';
+import { MANUAL, manualEntry } from '../manual';
 import { PLAYGROUND_IDEAS, PLAYGROUND_INTRO, dockerPlayground } from '../playground';
 import { editedAgo, wikiEditLine, wikiSource, WIKI_EDITS, MVP_WIKI_EFFECTS } from '../wiki';
 import { act3World } from '../world/act3';
@@ -101,6 +101,16 @@ describe('Browser on prod-01 (M3.5)', () => {
     const status = result?.world.containers.find((c) => c.name === 'status');
     expect(status?.logs.some((l) => l.text.includes('"GET / HTTP/1.1" 200 896'))).toBe(true);
     expect(browseServer(ran.world, 'https://prod-01.lumen.example:8080')?.page.outcome).toBe('tls');
+  });
+});
+
+describe('Manual', () => {
+  it('`compose-up` names the editor from M3.4 on', () => {
+    const nano = 'En el server podés editar un archivo con `nano';
+    expect(manualEntry('compose-up', ['compose-up'])?.body).not.toContain(nano);
+    expect(manualEntry('compose-up', ['compose-up'])?.body).toMatch(/con `up -d` alcanza\.$/);
+    expect(manualEntry('compose-up', ['compose-up', 'docker-update'])?.body).toContain(nano);
+    expect(manualEntry('compose-up')?.body).toContain(nano);
   });
 });
 

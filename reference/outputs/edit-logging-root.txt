@@ -1,0 +1,3 @@
+$ docker compose config --quiet
+validating /srv/lumen/compose.yaml:  additional properties 'logging' not allowed
+exit 1

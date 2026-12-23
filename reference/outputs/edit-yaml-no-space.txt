@@ -1,0 +1,3 @@
+$ docker compose config --quiet
+failed to parse /srv/lumen/compose.yaml: yaml: line 13: could not find expected ':'
+exit 1
