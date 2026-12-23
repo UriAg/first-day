@@ -5,7 +5,7 @@
  * block maps, block lists, flow lists and quoted strings, and nothing else is needed here.
  */
 import { writtenBy } from './logs';
-import { lookup, simulatorMessage } from '../shell';
+import { simulatorMessage } from '../shell';
 import { flagBool, flagValue, flagValues, parseFlags, type CommandSpec } from './args';
 import {
   LOGS_SPEC,
@@ -17,10 +17,11 @@ import {
   type ComposeOptions,
 } from './commands';
 import { STDIN_NOT_A_TERMINAL, exec } from './exec';
-import type { CommandEnv, DockerCommand, Out } from './output';
+import type { DockerCommand, Out } from './output';
 import { composeWarning } from './logrus';
 import { composeServices } from './compose-project';
-import { ramInBytes, sizeErrors } from './compose-validate';
+import { ramInBytes } from './compose-validate';
+import { interpolateAll, projectVars } from './compose-vars';
 import type { Container } from './types';
 
 // --- Shared ---
@@ -186,75 +187,7 @@ export function composeExec(options: ComposeOptions): DockerCommand {
 // --- docker compose config ---
 
 export { asList, asMap, parseYaml, type Yaml, type YamlMap } from './yaml';
-import { asList, asMap, parseYaml, unquote, type Yaml, type YamlMap } from './yaml';
-
-/**
- * Variables for interpolation: the project directory's `.env` (or the `--env-file` files, read
- * from the current folder), overridden by the shell's environment.
- */
-export function projectVars(
-  env: CommandEnv,
-  dir: string,
-  envFiles?: string[],
-): Record<string, string> {
-  const { shell } = env;
-  const paths = envFiles?.length ? envFiles : [`${dir === '/' ? '' : dir}/.env`];
-  const vars: Record<string, string> = {};
-  for (const path of paths) {
-    const found = lookup(shell.fs, shell.cwd, path, shell.user);
-    if (found.ok && found.node.kind === 'file')
-      Object.assign(vars, parseDotenv(found.node.content));
-  }
-  return { ...vars, ...shell.env };
-}
-
-/** `KEY=VALUE` lines of a `.env`, as Compose reads them. */
-export function parseDotenv(text: string): Record<string, string> {
-  const vars: Record<string, string> = {};
-  for (const raw of text.split('\n')) {
-    const line = raw.trim();
-    if (!line || line.startsWith('#')) continue;
-    const at = line.indexOf('=');
-    if (at <= 0) continue;
-    vars[
-      line
-        .slice(0, at)
-        .replace(/^export\s+/, '')
-        .trim()
-    ] = unquote(line.slice(at + 1));
-  }
-  return vars;
-}
-
-/** `${VAR}`, `${VAR:-default}`, `${VAR-default}`, `$VAR` and `$$`, as Compose interpolates. */
-function interpolate(text: string, vars: Record<string, string>, missing: Set<string>): string {
-  return text.replace(
-    /\$\$|\$\{([A-Za-z_][A-Za-z0-9_]*)(?:(:?-)([^}]*))?\}|\$([A-Za-z_][A-Za-z0-9_]*)/g,
-    (match, braced?: string, op?: string, fallback?: string, bare?: string) => {
-      if (match === '$$') return '$';
-      const name = braced ?? bare ?? '';
-      const value = vars[name];
-      if (op === ':-') return value ? value : (fallback ?? '');
-      if (op === '-') return value ?? fallback ?? '';
-      if (value === undefined) missing.add(name);
-      return value ?? '';
-    },
-  );
-}
-
-export function interpolateAll(
-  value: Yaml,
-  vars: Record<string, string>,
-  missing: Set<string>,
-): Yaml {
-  if (typeof value === 'string') return interpolate(value, vars, missing);
-  if (Array.isArray(value)) return value.map((v) => interpolateAll(v, vars, missing));
-  if (value && typeof value === 'object')
-    return Object.fromEntries(
-      Object.entries(value).map(([k, v]) => [k, interpolateAll(v, vars, missing)]),
-    );
-  return value;
-}
+import { asList, asMap, parseYaml, type Yaml, type YamlMap } from './yaml';
 
 /** `256m` → bytes, as Compose writes `mem_limit` (go-units `RAMInBytes`; see `ramInBytes`). */
 export function bytes(text: string): string {
@@ -519,11 +452,6 @@ export function composeConfig(options: ComposeOptions): DockerCommand {
     const raw = asMap(interpolateAll(parseYaml(file.content), vars, missing));
     for (const name of missing)
       composeWarning(env, out, `The "${name}" variable is not set. Defaulting to a blank string.`);
-    const invalid = sizeErrors(raw);
-    if (invalid !== undefined) {
-      out.err(invalid);
-      return 1;
-    }
 
     const services = asMap(raw.services);
     const volumes = asMap(raw.volumes);

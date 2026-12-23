@@ -21,16 +21,17 @@ import {
 } from '../../../engine';
 import {
   MIB,
+  asMap,
   containerMemory,
   parseRam,
   pressureOf,
+  ramInBytes,
   type Container,
   type DockerWorld,
   type Image,
+  type YamlMap,
 } from '../../../simulators/docker';
 // script gap (missing export): the simulator's size parser is not in its index.
-import { ramInBytes } from '../../../simulators/docker/compose-validate';
-import { asMap, type YamlMap } from '../../../simulators/docker/yaml';
 import { lumenBehaviors } from '../apps/lumen';
 import {
   TEAM,

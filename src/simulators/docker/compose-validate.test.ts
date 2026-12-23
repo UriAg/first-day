@@ -3,11 +3,13 @@
  * user edited, the sizes Compose accepts, `logging:` and the daemon's refusal of an unknown log
  * option, and a named `up` that recreates diverged dependencies (M9.4, D242).
  */
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { writeFile } from '../shell';
 import { COMPOSE_YAML, composeMachine } from './fixture-compose';
 import { COMPOSE_YAML as STAGING_YAML, stagingMachine } from './fixture-mysql';
 import { composeFileError, ramInBytes } from './compose-validate';
+import { parseDotenv } from './compose-vars';
 import { advance, run, type Machine } from './machine';
 
 const PATH = '/srv/lumen/compose.yaml';
@@ -27,6 +29,8 @@ const withFile = (m: Machine, content: string): Machine => ({
   host: { ...m.host, fs: writeFile(m.host.fs, PATH, content) },
 });
 
+const UP = 'docker compose up -d';
+
 const byName = (m: Machine, name: string) => m.world.containers.find((c) => c.name === name);
 
 /** The fixture's file with `lines` added under `service:` (at the level of its `image:`). */
@@ -45,6 +49,90 @@ const LOGGING = `    logging:
         max-file: '3'
 `;
 
+/** The file of reference/capture-compose-errors.sh, and its edits. */
+const BASE = `services:
+  api:
+    image: lumen-api:\${API_TAG:-latest}
+    environment:
+      DB_HOST: db
+      RECOS_URL: http://localhost:4000
+    depends_on:
+      - db
+    restart: unless-stopped
+  worker:
+    image: lumen-api:\${API_TAG:-latest}
+    mem_limit: 256m
+  db:
+    image: mysql:8.0
+    volumes:
+      - dbdata:/var/lib/mysql
+volumes:
+  dbdata:
+`;
+const NET = 'networks:\n  default:\n    name: lumen\n';
+const RECOS =
+  'recos:\n  image: lumen-recos:dev\n  container_name: lumen-recos\n  environment:\n    API_URL: http://api:3000\n  restart: unless-stopped\n';
+const pad = (text: string, by: number) => text.replace(/^(?=.)/gm, ' '.repeat(by));
+const swap = (from: string, to: string) => BASE.replace(from, () => to);
+const before = (line: string, text: string) => swap(`\n${line}\n`, `\n${text}${line}\n`);
+const after = (line: string, text: string) => swap(`${line}\n`, `${line}\n${text}`);
+
+const EDITS: Record<string, string> = {
+  'net-root-ok': BASE + NET,
+  'net-under-volumes': BASE + pad(NET, 2),
+  'net-under-dbdata': BASE + pad(NET, 4),
+  'net-under-services': before('volumes:', pad(NET, 2)),
+  'net-in-service': before('  db:', pad(NET, 4)),
+  'net-in-service-default-only': before('  db:', '    networks:\n      default:\n'),
+  'net-name-level': `${BASE}networks:\n  default:\n  name: lumen\n`,
+  'net-default-root': `${BASE}networks:\ndefault:\n  name: lumen\n`,
+  'name-ok': `name: lumen\n${BASE}`,
+  'name-in-service': after('  api:', '    name: lumen\n'),
+  'name-under-services': after('services:', '  name: lumen\n'),
+  'recos-root': BASE + RECOS,
+  'recos-under-volumes': BASE + pad(RECOS, 2),
+  'recos-under-networks': BASE + NET + pad(RECOS, 2),
+  'depends-on-undefined': after('      - db', '      - recos\n'),
+  'duplicate-key': after(
+    '      RECOS_URL: http://localhost:4000',
+    '      RECOS_URL: http://recos:4000\n',
+  ),
+  'mem-no-unit': swap('mem_limit: 256m', 'mem_limit: 512'),
+  'mem-bad-unit': swap('mem_limit: 256m', 'mem_limit: 512mm'),
+  'yaml-less-indent': swap('    mem_limit: 256m', '   mem_limit: 512m'),
+  'yaml-more-indent': swap('    mem_limit: 256m', '      mem_limit: 512m'),
+  'yaml-no-space': swap('mem_limit: 256m', 'mem_limit:512m'),
+  'yaml-tab': swap('    mem_limit: 256m', '\tmem_limit: 512m'),
+  'logging-root': `${BASE}logging:\n  driver: json-file\n`,
+  'logging-in-environment': after(
+    '      DB_HOST: db',
+    '      logging:\n        driver: json-file\n',
+  ),
+  'mem-under-deploy': after('  db:', '    deploy:\n      mem_limit: 1g\n'),
+  'deploy-memory-number': after(
+    '  db:',
+    '    deploy:\n      resources:\n        limits:\n          memory: 1073741824\n',
+  ),
+};
+
+/** Compose lists several extra keys in no fixed order: compared sorted. */
+const sortKeys = (text: string) =>
+  text.replace(/(?<=additional properties )'.*'(?= not allowed)/, (keys) =>
+    keys.split(', ').sort().join(', '),
+  );
+
+describe('a compose.yaml edited badly gets the real answer (reference/outputs/edit-*.txt)', () => {
+  it.each(Object.entries(EDITS))('%s', (name, file) => {
+    const capture = readFileSync(`reference/outputs/edit-${name}.txt`, 'utf8')
+      .replace(/\r\n/g, '\n')
+      .split('\n');
+    const r = plain(withFile(composeMachine(), file), (capture[0] ?? '').replace(/^\$ /, ''));
+    expect(sortKeys(`${r.stdout}${r.stderr}exit ${r.exitCode}\n`)).toBe(
+      sortKeys(capture.slice(1).join('\n')),
+    );
+  });
+});
+
 describe('YAML errors: a file that does not parse stops every Compose command', () => {
   it('a block indented one space too far after a value: mapping values are not allowed', () => {
     const file = under(COMPOSE_YAML, 'api', '     logging:\n       driver: json-file\n');
@@ -54,38 +142,64 @@ describe('YAML errors: a file that does not parse stops every Compose command', 
     );
   });
 
-  it('a key that dedents to no level: did not find expected key, on the line before its block', () => {
+  it('a key that dedents to no level: did not find expected key, on its own line', () => {
     const file = under(COMPOSE_YAML, 'api', '   logging:\n');
-    // Indentation 3 is no level: the block that cannot go on is the services' mapping (indent 2),
-    // which starts at `web:` on line 2; go-yaml names its 0-based line.
+    const line = file.split('\n').indexOf('   logging:') + 1;
     expect(composeFileError(PATH, file)).toBe(
-      `failed to parse ${PATH}: yaml: line 1: did not find expected key\n`,
+      `failed to parse ${PATH}: yaml: line ${line}: did not find expected key\n`,
     );
   });
 
-  it("a key without its colon: could not find expected ':'", () => {
+  it("a key without its colon: could not find expected ':', on the line after it", () => {
     const file = under(COMPOSE_YAML, 'api', '    logging\n');
-    const line = file.split('\n').indexOf('    logging') + 1;
+    const line = file.split('\n').indexOf('    logging') + 2;
     expect(composeFileError(PATH, file)).toBe(
       `failed to parse ${PATH}: yaml: line ${line}: could not find expected ':'\n`,
     );
   });
 
-  it('a tab in the indentation: found character that cannot start any token', () => {
-    const file = under(COMPOSE_YAML, 'api', '\tlogging:\n');
-    const line = file.split('\n').indexOf('\tlogging:') + 1;
+  it('a key without its colon at the end of the file: the line is the end', () => {
+    expect(composeFileError(PATH, 'services:\n  a:\n    image: x\n    mem_limit:1g\n')).toBe(
+      `failed to parse ${PATH}: yaml: line 5: could not find expected ':'\n`,
+    );
+  });
+
+  it('a first key without its colon reads as a text, and the next key cannot follow it', () => {
+    expect(composeFileError(PATH, `${BASE}networks:\n  default\n    name: lumen\n`)).toBe(
+      `failed to parse ${PATH}: yaml: line 21: mapping values are not allowed in this context\n`,
+    );
+    expect(composeFileError(PATH, `${BASE}networks:\n  default\n`)).toBe(
+      `validating ${PATH}: networks must be a mapping\n`,
+    );
+  });
+
+  it('a quote that never closes swallows the rest of the file: the line is the end', () => {
+    expect(composeFileError(PATH, "services:\n  a:\n    image: 'x\n    tty: true\n")).toBe(
+      `failed to parse ${PATH}: yaml: line 5: found unexpected end of stream\n`,
+    );
+  });
+
+  it('a quote that does not close ends at the next one: the error is there', () => {
+    expect(
+      composeFileError(PATH, "services:\n  a:\n    image: 'x\n    command: 'node a.js'\n"),
+    ).toBe(`failed to parse ${PATH}: yaml: line 4: did not find expected key\n`);
+  });
+
+  it('a tab where a key starts: found character that cannot start any token', () => {
+    const file = after('    environment:', '\tlogging: x\n');
+    const line = file.split('\n').indexOf('\tlogging: x') + 1;
     expect(composeFileError(PATH, file)).toBe(
       `failed to parse ${PATH}: yaml: line ${line}: found character that cannot start any token\n`,
     );
   });
 
-  it('the same key twice in a service: the unmarshal error names both lines', () => {
+  it('the same key twice in a service: the error names both lines', () => {
     const file = under(under(COMPOSE_YAML, 'api', LOGGING), 'api', LOGGING);
     const lines = file.split('\n');
     const first = lines.indexOf('    logging:') + 1;
     const second = lines.indexOf('    logging:', first) + 1;
     expect(composeFileError(PATH, file)).toBe(
-      `failed to parse ${PATH}: yaml: unmarshal errors:\n  line ${second}: mapping key "logging" already defined at line ${first}\n`,
+      `failed to parse ${PATH}: yaml: construct errors: line 1: line ${second}: mapping key "logging" already defined at line ${first}\n`,
     );
   });
 
@@ -121,7 +235,7 @@ describe('YAML errors: a file that does not parse stops every Compose command', 
 describe('schema errors (compose-go): the most specific one, exit 1', () => {
   it('logging at the top level: additional properties not allowed at the root', () => {
     expect(composeFileError(PATH, `${COMPOSE_YAML}logging:\n  driver: json-file\n`)).toBe(
-      `validating ${PATH}: additional properties 'logging' not allowed\n`,
+      `validating ${PATH}:  additional properties 'logging' not allowed\n`,
     );
   });
 
@@ -176,7 +290,7 @@ describe('schema errors (compose-go): the most specific one, exit 1', () => {
   it('a misspelled service key is refused too', () => {
     const file = under(COMPOSE_YAML, 'api', '    mem-limit: 1g\n');
     expect(composeFileError(PATH, file)).toBe(
-      `validating ${PATH}: services.api additional properties 'mem-limit' not allowed\n`,
+      `validating ${PATH}: services.api.mem-limit false schema\n`,
     );
   });
 
@@ -187,7 +301,7 @@ describe('schema errors (compose-go): the most specific one, exit 1', () => {
       'docker compose up -d',
     );
     expect(r.exitCode).toBe(1);
-    expect(r.stderr).toBe(`validating ${PATH}: additional properties 'logging' not allowed\n`);
+    expect(r.stderr).toBe(`validating ${PATH}:  additional properties 'logging' not allowed\n`);
   });
 });
 
@@ -236,15 +350,81 @@ describe('memory limits from the file', () => {
     expect(db?.config.memoryLimit).toBe(0);
   });
 
-  it('a size Compose would refuse stops the up honestly, without a fake limit', () => {
+  it('a memory limit under 6 MB (no unit means bytes): the daemon refuses the create', () => {
+    const m = stagingMachine();
+    const r = plain(
+      withFile(m, under(STAGING_YAML, 'db', '    mem_limit: 512\n')),
+      'docker compose up -d db',
+    );
+    expect(r.exitCode).toBe(1);
+    expect(r.stderr).not.toContain('Recreated');
+    expect(
+      r.stderr.endsWith('\nError response from daemon: Minimum memory limit allowed is 6MB\n'),
+    ).toBe(true);
+    expect(byName(r.machine, 'lumen-db')).toEqual(byName(m, 'lumen-db'));
+  });
+
+  it('a size Compose refuses stops the up before it touches anything', () => {
     const m = stagingMachine();
     const r = plain(
       withFile(m, under(STAGING_YAML, 'db', '    mem_limit: 1 gigabyte\n')),
       'docker compose up -d',
     );
     expect(r.exitCode).toBe(1);
-    expect(r.stderr).toMatch(/^simulador: /);
+    expect(r.stderr).toBe(
+      "decoding failed due to the following error(s):\n\n'services[db].mem_limit' invalid suffix: 'gigabyte'\n",
+    );
     expect(byName(r.machine, 'lumen-db')?.id).toBe(byName(m, 'lumen-db')?.id);
+  });
+});
+
+describe('a project that does not hold together', () => {
+  it('every Compose command refuses it, not only up', () => {
+    const m = withFile(composeMachine(), after('      - db', '      - recos\n'));
+    for (const line of [
+      'docker compose ps',
+      'docker compose logs api',
+      'docker compose restart api',
+      'docker compose up -d',
+    ])
+      expect(plain(m, line).stderr, line).toBe(
+        'service "api" depends on undefined service "recos": invalid compose project\n',
+      );
+  });
+
+  it('a service needs an image, and its named volumes must be declared', () => {
+    expect(
+      plain(withFile(composeMachine(), before('volumes:', '  recos:\n    tty: true\n')), UP).stderr,
+    ).toBe(
+      'service "recos" has neither an image nor a build context specified: invalid compose project\n',
+    );
+    expect(plain(withFile(composeMachine(), swap('\n  dbdata:', '\n  data:')), UP).stderr).toBe(
+      'service "db" refers to undefined volume dbdata: invalid compose project\n',
+    );
+  });
+});
+
+describe('.env', () => {
+  it('a comment after a value is not part of it', () => {
+    expect(
+      parseDotenv(`A=1f2e # new\nB="x # y" # z\nC=a#b\nD='q'\nE= # empty\nF="it's"\n`),
+    ).toEqual({ A: '1f2e', B: 'x # y', C: 'a#b', D: 'q', E: '', F: "it's" });
+  });
+});
+
+describe('an image nobody has', () => {
+  it('each service that uses it prints its own pull and its own error; then one error', () => {
+    const m = withFile(composeMachine(), BASE.replaceAll('${API_TAG:-latest}', 'typo'));
+    const r = plain(m, UP);
+    const error =
+      "pull access denied for lumen-api, repository does not exist or may require 'docker login'";
+    expect(r.exitCode).toBe(1);
+    expect(r.stderr).toBe(
+      ' Image lumen-api:typo Pulling \n'.repeat(2) +
+        ` Image lumen-api:typo Error ${error}\n`.repeat(2) +
+        `Error response from daemon: ${error}\n`,
+    );
+    expect(r.machine.world.containers).toEqual(m.world.containers);
   });
 });
 

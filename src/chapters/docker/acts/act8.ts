@@ -23,7 +23,9 @@ import {
   type TranscriptEntry,
 } from '../../../engine';
 import {
+  asMap,
   cacheRecords,
+  composeFileError,
   composePlan,
   createMachine,
   freeBytes,
@@ -31,16 +33,16 @@ import {
   imageUsage,
   isAnonymous,
   logDiskBytes,
+  parseYaml,
   usersOf,
   volumeSize,
   type Container,
   type DockerWorld,
   type Image,
+  type YamlMap,
 } from '../../../simulators/docker';
 import { createShell, normalizePath } from '../../../simulators/shell';
 // script gap (missing export): the simulator's compose-file checks are not in its index.
-import { composeFileError } from '../../../simulators/docker/compose-validate';
-import { asMap, parseYaml, type YamlMap } from '../../../simulators/docker/yaml';
 import { lumenBuildHooks } from '../apps/build';
 import { DEBUG_LOG_RATE, lumenBehaviors } from '../apps/lumen';
 import { TEAM, caro, inTeam, lucia, nico, teamMission, type LumenEvent } from '../events';
