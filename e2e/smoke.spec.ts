@@ -67,3 +67,29 @@ test('jumping to Act 3 opens its day with Caro writing', async ({ page }) => {
   await page.getByRole('button', { name: /Abrir Charla/ }).click();
   await expect(notifications).toContainText('Caro', { timeout: 30_000 });
 });
+
+test('nano takes the keyboard, saves with Ctrl+O and closes with Ctrl+X', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Docker' }).click();
+  await page.getByRole('button', { name: 'Empezar', exact: true }).click();
+  await page.getByRole('button', { name: 'Iniciar sesión' }).click();
+  await page.getByRole('button', { name: 'Abrir Terminal' }).click();
+  await expect(terminalText(page)).toContainText('$');
+  await page.locator('.console').click();
+  await run(page, 'nano notas.txt');
+  const editor = page.getByRole('dialog', { name: /^Editor:/ });
+  await expect(editor).toBeVisible();
+  // A click on its bars, or a script that goes for the shell behind, does not take the keyboard.
+  await editor.getByText('GNU nano 7.2').click();
+  await page.evaluate(() =>
+    document.querySelector<HTMLElement>('.console .xterm-helper-textarea')?.focus(),
+  );
+  await page.keyboard.type('hola');
+  await expect(editor.getByRole('textbox')).toHaveValue('hola');
+  await page.keyboard.press('Control+O');
+  await expect(editor.getByRole('status')).toContainText('Wrote 1 line');
+  await page.keyboard.press('Control+X');
+  await expect(editor).toBeHidden();
+  await run(page, 'cat notas.txt');
+  await expect(terminalText(page)).toContainText('hola');
+});

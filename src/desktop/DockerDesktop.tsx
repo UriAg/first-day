@@ -418,6 +418,12 @@ export function DockerDesktop({
     storage: storage(),
   });
   const { state, answer, hint, restart, next } = missions;
+  // Coming back with the act complete: the catalog's button already said "Empezar el Acto N".
+  const comeBack = useRef(state.actDone && !state.finished && !playground);
+  useEffect(() => {
+    if (comeBack.current) next();
+    comeBack.current = false;
+  }, [next]);
   // In the Playground nothing reaches the engine: no missions, reactions or guards. The world
   // still changes on its own, so each tick redraws.
   const [, setPlaygroundTick] = useState(0);
@@ -1251,6 +1257,14 @@ export function DockerDesktop({
             activeId={activeChat}
             onSelect={setActiveChat}
             onOpenLink={(url) => openLink(url, ctx)}
+            onward={
+              actCard?.next.onNext && !actCard.next.end && chat.caughtUp
+                ? {
+                    label: `${actCard.title.split(' · ')[0]}. Empezar el ${actCard.next.label}`,
+                    onClick: actCard.next.onNext,
+                  }
+                : undefined
+            }
           />
         ),
       },

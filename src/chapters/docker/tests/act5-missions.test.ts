@@ -236,6 +236,21 @@ describe('M5.2 — Volvé a la v1', () => {
     expect(effects(play)).toContain('env.api-tag-4f2a91c');
   });
 
+  it('the user writes the v1 in .env: no question assumes the file still says the v2 (D248)', () => {
+    const play = reach5(M52);
+    const fixed = after(play, [
+      { edit: [ENV_PATH, (c) => c.replace('API_TAG=c5a09f3', 'API_TAG=4f2a91c')] },
+      'cd /srv/lumen',
+      'docker compose up -d --wait api worker',
+      { wait: 60_000 },
+    ]);
+    expect(fixed.said.some((l) => l.includes('lo dejaste escrito en el `.env`'))).toBe(true);
+    expect(fixed.said.some((l) => l.includes('¿qué versión de la API levanta?'))).toBe(false);
+    expect(fixed.said.some((l) => l.includes('el `.env` dice la v2'))).toBe(false);
+    expect(completed(fixed.play, M52)).toBe(true);
+    expect(effects(fixed.play)).not.toContain('env.api-tag-4f2a91c');
+  });
+
   it('question 1 needs a check without the override; an export does not count', () => {
     const back = playAll(reach5(M52), [ROLLBACK, { wait: 40_000 }]);
     const withPrefix = playAll(back, ['API_TAG=4f2a91c docker compose config --images']);

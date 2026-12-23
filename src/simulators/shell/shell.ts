@@ -64,7 +64,7 @@ const BUILTINS = new Map<string, Builtin>([
   ['truncate', truncate],
 ]);
 
-/** Text editors: not simulated; the user is told how to read a file instead. */
+/** Text editors: all open the terminal's nano-like editor. */
 const EDITORS = new Set(['nano', 'vi', 'vim']);
 
 /** Names of the builtins, for Tab completion. */

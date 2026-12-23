@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PROGRESS_KEY } from '../engine';
 import { App } from './App';
@@ -143,6 +143,28 @@ describe('Primer Día catalog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Docker' }));
     expect(screen.getByRole('button', { name: 'Seguir en el Acto 1' })).toBeInTheDocument();
     expect(screen.queryByRole('list', { name: 'Escritorio' })).not.toBeInTheDocument();
+  });
+  it('a complete act: the catalog names the next one, and going on starts it (D249)', () => {
+    start();
+    fireEvent.click(screen.getByRole('button', { name: 'Menú de aplicaciones' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
+    const file = JSON.parse(localStorage.getItem(PROGRESS_KEY) ?? '{}') as {
+      chapters: Record<string, { engine: { act: number; actDone: boolean } }>;
+    };
+    const docker = file.chapters['docker'];
+    if (!docker) throw new Error('no saved progress');
+    Object.assign(docker.engine, { act: 1, actDone: true });
+    localStorage.setItem(PROGRESS_KEY, JSON.stringify(file));
+    // The page opens again with that save.
+    cleanup();
+    render(<App desktops={DESKTOPS} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Docker' }));
+    expect(screen.getByText('Acto 1 completo. Sigue')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Empezar el Acto 2' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Iniciar sesión' }));
+    wait(1000);
+    const saved = JSON.parse(localStorage.getItem(PROGRESS_KEY) ?? '{}') as typeof file;
+    expect(saved.chapters['docker']?.engine).toMatchObject({ act: 2, actDone: false });
   });
   it('coming back to a started course, the clock goes on from where it was left', () => {
     start();
