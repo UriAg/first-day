@@ -526,7 +526,7 @@ describe('The network block written early (v0.19)', () => {
     // A plain up: state C, without the sentence about recos (not lived yet) nor Nico's stray line.
     ({ play, said } = after(play, ['docker compose up -d', { wait: 11_000 }]));
     expect(said).toEqual([C]);
-    ({ play, said } = after(play, ['docker compose up -d --force-recreate']));
+    play = playAll(play, ['docker compose up -d --force-recreate']);
     expect(storeUp(world(play))).toBe(true);
     expect(networks(play)).toContain('lumen_default');
     expect(strays(play)).toHaveLength(1);
@@ -2023,6 +2023,9 @@ describe('Act 7 challenge — Recos, ahora sí', () => {
     expect(container(play, 'lumen-recos')).toBeUndefined();
     const { play: later, said } = after(play, [{ wait: 60_000 }]);
     expect(said).toEqual([NEEDS, 'Ya carga, pero cuando entrás a un producto sale un error 😬']);
+    const failed = playAll(later, [{ product: 1042 }, 'docker logs lumen-api --tail 5']);
+    expect(plain(failed.output)).toContain('[RecosClient] getaddrinfo ENOTFOUND recos');
+    expect(plain(failed.output)).toMatch(/GET \/products\/1042 500 \d+ms/);
     const out = after(later, ['docker compose up -d recos', ...DONE]);
     expect(completed(out.play, CHALLENGE7)).toBe(true);
     expect(out.said).toContain(CLOSING_NO_DEPENDS);
