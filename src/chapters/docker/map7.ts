@@ -8,7 +8,7 @@
  * - The stray box: Nico's container (project `lumen`, folder `/srv/build/lumen`) outside the
  *   project frame, from its first listing. Once its labels were seen, a red chip with its project
  *   and folder, and the project frame's title says it spans two folders.
- * - `RECOS_URL`: the API's value once read; after M7.2's question (`act7-dns`), the red
+ * - `RECOS_URL`: the API's value once read; from M7.2's line 3 on, the red
  *   "`localhost` = la API misma".
  * - DNS arrows: the last line's name resolutions from inside a container, dotted, to the box the
  *   name led to (its current IP); on the default bridge, a grey "sin DNS".
@@ -47,8 +47,8 @@ export interface Act7Input {
   events: readonly LumenEvent[];
   layers: ReadonlySet<string>;
   fs: VirtualFS;
-  /** The act's answers so far (M7.2's question reveals where `localhost` points). */
-  answers?: Readonly<Record<string, unknown>>;
+  /** The reactions fired so far (M7.2's line 3 reveals where `localhost` points). */
+  fired?: readonly string[];
 }
 
 type Line = Extract<LumenEvent, { type: 'shell.line' }>;
@@ -98,7 +98,7 @@ const isStray = (labels: Record<string, string>) =>
   labels['com.docker.compose.project.working_dir'] === NICO_DIR;
 
 export function act7Pieces(
-  { world, events, layers, fs, answers = {} }: Act7Input,
+  { world, events, layers, fs, fired = [] }: Act7Input,
   nodes: MapNode[],
   edges: MapEdge[],
   frames: MapFrame[],
@@ -188,8 +188,9 @@ export function act7Pieces(
       ...(api.badges ?? []),
       { icon: `RECOS_URL=${value}`, label: 'RECOS_URL de la API', tone: 'muted' },
     ];
+    // Lucía's line 3 said it (or the mission is over).
     if (
-      (layers.has('act7-dns') || answers['m72-url'] !== undefined) &&
+      (layers.has('act7-dns') || fired.includes('m72-line3')) &&
       /localhost|127\.0\.0\.1/.test(value)
     ) {
       api.badges.push({

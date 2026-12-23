@@ -65,7 +65,7 @@ volumes:
     const icons = () => node(play, 'lumen-api')?.badges?.map((b) => b.icon) ?? [];
     expect(icons()).toContain('RECOS_URL=http://localhost:4000');
     expect(icons()).not.toContain('↺ localhost = la API misma');
-    play = playAll(play, [{ answer: ['m72-url', 'by-name'] }]);
+    play = playAll(play, [{ wait: 5_000 }]);
     expect(icons()).toContain('↺ localhost = la API misma');
     play = playAll(play, ['docker exec lumen-api getent hosts recos']);
     const arrow = map(play).edges.find((e) => e.id.startsWith('dns:'));

@@ -72,13 +72,7 @@ export const WORLD_EFFECTS: Record<string, FileEdit> = {
    * snapshots after it and the tests, not a mission's effect.
    */
   'compose.worker-memory': { path: COMPOSE_PATH, edit: raiseWorkerMemory },
-  /**
-   * Act 5: Lucía writes the version in `.env` (script, section 5, "`.env` is not touched in Act
-   * 4"): `c5a09f3` at M5.1's start, back to `4f2a91c` at M5.2's question 2, `d2f6b18` at the
-   * challenge's tag question.
-   */
-  'env.api-tag-c5a09f3': { path: ENV_PATH, edit: (c) => setVar(c, 'API_TAG', 'c5a09f3') },
-  'env.api-tag-4f2a91c': { path: ENV_PATH, edit: (c) => setVar(c, 'API_TAG', '4f2a91c') },
+  /** Act 5's end, for the snapshots after it (the user writes it, v0.19), and M7.1's rollback. */
   'env.api-tag-d2f6b18': { path: ENV_PATH, edit: (c) => setVar(c, 'API_TAG', 'd2f6b18') },
   /** Act 7's challenge, as the user writes it: for the snapshots after it and the tests. */
   'env.api-tag-7b3e5a0': { path: ENV_PATH, edit: (c) => setVar(c, 'API_TAG', '7b3e5a0') },

@@ -51,7 +51,14 @@ import { act2World } from '../world/act2';
 import { act3World } from '../world/act3';
 import { browseServer, storeProduct } from '../browser';
 import { act4World, act5World } from '../world/act4';
-import { addDbMemLimit, addLogging, applyEffect, applyWorldEffect } from '../world/effects';
+import {
+  ENV_PATH,
+  WORLD_EFFECTS,
+  addDbMemLimit,
+  addLogging,
+  applyEffect,
+  applyWorldEffect,
+} from '../world/effects';
 import { act6Prod, applyStagingEffect, isStagingEffect, stagingHost } from '../world/act6';
 import { act7Prod, staging7Host } from '../world/act7';
 import {
@@ -691,27 +698,31 @@ export const EXPECTED4: Record<string, Action[]> = {
 /** M5.3's opening lines, all said (D238). */
 export const M53_LINES = 30_000;
 
+/** `API_TAG` written in `.env`, as the user edits its line. */
+export const setTag = (tag: string) => (content: string) =>
+  /^API_TAG=/m.test(content)
+    ? content.replace(/^API_TAG=.*$/m, `API_TAG=${tag}`)
+    : `${content.trimEnd()}\nAPI_TAG=${tag}\n`;
+
 /** The expected path of each Act 5 mission, as the script gives it. */
 export const EXPECTED5: Record<string, Action[]> = {
   'M5.1': [
     'ssh prod-01',
     'cd /srv/lumen',
-    'cat .env',
+    // v0.19: the user writes the version.
+    { edit: [ENV_PATH, setTag('c5a09f3')] },
     'docker compose up -d --wait api worker',
     { wait: 100_000 },
     'docker ps',
     { answer: ['m51-state', 'v2-unhealthy'] },
+    // State step: the ECONNREFUSED line on screen.
     'docker logs lumen-api --tail 20',
-    // D237: the user reads where it wants to connect.
-    { answer: ['m51-logs', 'localhost'] },
   ],
   'M5.2': [
     'API_TAG=4f2a91c docker compose up -d --wait api worker',
     { wait: 40_000 },
     'docker compose config --images',
-    { answer: ['m52-next-up', 'v2-broken'] },
-    { answer: ['m52-fix', 'env'] },
-    'docker compose config --images',
+    { edit: [ENV_PATH, setTag('4f2a91c')] },
     // M5.3 opens on the next command or 10 s after the closing (D238).
     { wait: 10_000 },
   ],
@@ -724,7 +735,8 @@ export const EXPECTED5: Record<string, Action[]> = {
     'docker history lumen-api:c5a09f3',
     { answer: ['m53-why-v1', 'cache'] },
     'cat /srv/build/lumen/api/Dockerfile',
-    { answer: ['m53-lockfile', 'lockfile-ci'] },
+    // The closing 4 s after Nico's line; the challenge, on the next command or 10 s later.
+    { wait: 15_000 },
   ],
   'M5.challenge': [
     'cd /srv/build/lumen/api',
@@ -732,17 +744,14 @@ export const EXPECTED5: Record<string, Action[]> = {
     'docker build -t lumen-api:d2f6b18 .',
     'docker run --rm lumen-api:d2f6b18 ls -la /app',
     'docker run --rm lumen-api:d2f6b18 npm ls dbpool-lite',
-    { answer: ['ch5-tag', 'd2f6b18'] },
     'cd /srv/lumen',
+    { edit: [ENV_PATH, setTag('d2f6b18')] },
     'docker compose up -d --wait api worker',
     { wait: 40_000 },
     'buy',
-    { answer: ['ch5-caro', 'bought'] },
   ],
-  'M5.wiki': [
-    { answer: ['w7-deploy', 'commit-env-wait'] },
-    { answer: ['w8-unhealthy', 'previous-commit'] },
-  ],
+  // Nothing is asked: the act closes on the next command or 10 s later.
+  'M5.wiki': [{ wait: 11_000 }],
 };
 
 function reachIn(
@@ -900,8 +909,24 @@ export const startAct7 = (): Play =>
     exitCode: 0,
   });
 
-/** The rollback of M7.1 (Act 5's form). */
-export const ROLLBACK7 = 'API_TAG=d2f6b18 docker compose up -d --wait api worker';
+/** The API's deploy of the runbook (W7). */
+export const DEPLOY7 = 'docker compose up -d --wait api worker';
+/** The rollback of M7.1 with an override (Act 5's form): `.env` still says the v2.1. */
+export const ROLLBACK7 = `API_TAG=d2f6b18 ${DEPLOY7}`;
+
+/** The user's edits of Act 7 (v0.19), as the canonical files read after each. */
+const userEdit = (effect: string): Action => {
+  const edit = WORLD_EFFECTS[effect];
+  if (!edit) throw new Error(`no such edit: ${effect}`);
+  return { edit: [edit.path, edit.edit] };
+};
+export const EDITS7 = {
+  tagV2: userEdit('env.api-tag-d2f6b18'),
+  tagV21: userEdit('env.api-tag-7b3e5a0'),
+  name: userEdit('compose.name-lumen'),
+  network: userEdit('compose.network-lumen'),
+  recos: userEdit('compose.recos-service'),
+};
 
 /** The expected path of each Act 7 mission, as the script gives it. */
 export const EXPECTED7: Record<string, Action[]> = {
@@ -913,45 +938,55 @@ export const EXPECTED7: Record<string, Action[]> = {
     { answer: ['m71-web', 'down-removed'] },
     { product: 1042 },
     'docker logs lumen-api --tail 20',
-    ROLLBACK7,
-    { wait: 40_000 },
+    EDITS7.tagV2,
+    DEPLOY7,
+    // The ~34 s of `--wait`, Caro's question about the orders and Lucía's ask, 4 s apart.
+    { wait: 45_000 },
     'docker volume inspect lumen_dbdata',
-    { answer: ['m71-orders', 'volume-kept'] },
     // M7.2 on the next command or 10 s after the closing (D238).
     { wait: 11_000 },
   ],
   'M7.2': [
     'docker exec lumen-api printenv RECOS_URL',
-    { answer: ['m72-url', 'by-name'] },
     'docker exec lumen-api curl -s http://recos:4000/health',
+    // M7.3 on the next command or 10 s after Nico's line (D238).
+    { wait: 11_000 },
   ],
-  // Lucía's «Ya te paso lo que sigue» 4 s after Nico; M7.4 on the next command (D239).
+  // Lucía's ask 4 s after her reply; Nico's push 4 s after the save; the closing 4 s after it; M7.4
+  // on the next command (D239).
   'M7.3': [
     'docker network inspect lumen_default',
     'docker inspect lumen-recos-1',
-    { answer: ['m73-why', 'same-project'] },
+    { answer: ['m73-why', 'same-folder'] },
     { wait: 5_000 },
+    EDITS7.name,
+    { wait: 10_000 },
     'docker ps',
   ],
-  // The canonical path (D223): who is on the old network, Nico's stray out, then every container
-  // recreated on `lumen` (Compose removes `lumen_default`). The closing's two messages are 3 s
-  // apart; the challenge opens on the next command.
+  // The canonical path (D223): the block, who is on the old network, Nico's stray out, then every
+  // container recreated on `lumen` (Compose removes `lumen_default`). The closing's two messages
+  // are 3 s apart; the challenge opens on the next command.
   'M7.4': [
+    EDITS7.network,
+    // Line 2 (4 s) and the heads-up to Caro (3 s more).
+    { wait: 9_000 },
     'docker network inspect lumen_default',
     'docker rm -f lumen-recos-1',
     'docker compose up -d --force-recreate',
     { wait: 4_000 },
     'docker ps',
   ],
-  // D215: the runbook's deploy creates recos as a dependency of the API, on `lumen`.
+  // The four edits, then the runbook's deploy: recos is created as a dependency of the API (D215).
   'M7.challenge': [
-    'docker compose up -d --wait api worker',
+    EDITS7.tagV21,
+    EDITS7.recos,
+    DEPLOY7,
     { wait: 40_000 },
     { product: 1042 },
-    { answer: ['ch7-caro', 'seen'] },
+    { wait: 5_000 },
     { answer: ['ch7-nico', 'own-network'] },
   ],
-  'M7.wiki': [{ answer: ['w12-rule', 'name-no-down'] }],
+  'M7.wiki': [{ wait: 11_000 }],
 };
 
 /** Act 7 positioned at the start of a mission, the previous ones by their expected paths. */

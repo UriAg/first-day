@@ -214,7 +214,7 @@ const CLOSES: { before: string[]; effects: string[]; at: number }[] = [
   },
 ];
 
-/** Act 7's close: the user's rule 3 and Lucía's two lines, together (section 10, W12). */
+/** Act 7's close: Lucía's rule 3 and her two other lines, together (section 10, W12). */
 export const W12_EFFECTS = ['wiki.w12', 'wiki.w12-project', 'wiki.w12-recos'];
 
 /** Act 9's close (W16–W17): not on the page before it. */

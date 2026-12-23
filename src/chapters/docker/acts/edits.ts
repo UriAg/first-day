@@ -343,7 +343,7 @@ export const wrongService = (
 });
 
 /** Every path of a YAML document where `key` is. */
-function pathsOf(node: Yaml | undefined, key: string, prefix: string[] = []): string[][] {
+export function pathsOf(node: Yaml | undefined, key: string, prefix: string[] = []): string[][] {
   if (Array.isArray(node)) return node.flatMap((v, i) => pathsOf(v, key, [...prefix, String(i)]));
   return Object.entries(asMap(node)).flatMap(([k, v]) => [
     ...(k === key ? [[...prefix, k]] : []),

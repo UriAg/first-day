@@ -491,7 +491,7 @@ export function lumenMap({
     act6Pieces({ world, events, host, fs, ...(progress ? { progress } : {}) }, nodes, edges);
     if (layers.has('act7')) {
       act7Pieces(
-        { world, events, layers, fs, ...(progress ? { answers: progress.answers } : {}) },
+        { world, events, layers, fs, ...(progress ? { fired: progress.fired } : {}) },
         nodes,
         edges,
         frames,

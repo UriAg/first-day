@@ -701,7 +701,8 @@ export function guard<W, E extends EngineEvent>(
     ...(currentAct(chapter, state).guards ?? []),
   ];
   const ctx = context(state, world);
-  return guards.find((g) => g.matches(line, ctx)) ?? null;
+  const stops = guards.find((g) => g.matches(line, ctx));
+  return stops?.saying ? { ...stops, say: stops.saying(line, ctx) } : (stops ?? null);
 }
 
 /** Records the guard's message in the chat (the caller did not run the line). */

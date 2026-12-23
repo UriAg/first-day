@@ -314,6 +314,30 @@ describe('reactions, guards and hints', () => {
     expect(said(blocked(s, stop?.say ?? [])).at(-1)).toBe('¡Pará!');
   });
 
+  it('a guard whose text depends on the line or the moment says it as it stops', () => {
+    const act = chapter.acts[1];
+    if (!act) throw new Error('no act');
+    const depends: typeof chapter = {
+      ...chapter,
+      acts: chapter.acts.map((a) =>
+        a !== act
+          ? a
+          : {
+              ...a,
+              guards: [
+                {
+                  id: 'depends',
+                  matches: (line) => line.startsWith('rm'),
+                  say: [],
+                  saying: (line) => [lu(`no: ${line}`)],
+                },
+              ],
+            },
+      ),
+    };
+    expect(guard(depends, inAct1(), { count: 5 }, 'rm x')?.say).toEqual([lu('no: rm x')]);
+  });
+
   it('help escalates one level at a time and never past the last one', () => {
     let s = inAct1();
     expect(shownHints(chapter, s)).toEqual([]);
