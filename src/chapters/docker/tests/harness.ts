@@ -54,10 +54,11 @@ import { act4World, act5World } from '../world/act4';
 import {
   ENV_PATH,
   WORLD_EFFECTS,
-  addDbMemLimit,
   addLogging,
+  addMemLimits,
   applyEffect,
   applyWorldEffect,
+  setRecosImage,
 } from '../world/effects';
 import { act6Prod, applyStagingEffect, isStagingEffect, stagingHost } from '../world/act6';
 import { act7Prod, staging7Host } from '../world/act7';
@@ -821,11 +822,11 @@ export const EXPECTED6: Record<string, Action[]> = {
   // 10 s.
   'M6.1': [
     'ssh staging-01',
+    // State step (v0.19): the init lines on screen.
     'docker logs lumen-db',
-    { answer: ['m61-report', 'fresh-start'] },
     'docker volume ls',
     'docker volume inspect lumen_dbdata',
-    { answer: ['m61-volume', 'new'] },
+    { answer: ['m61-volume', 'deleted'] },
     { wait: 11_000 },
     { wait: 11_000 },
     "docker inspect -f '{{json .Mounts}}' lumen-db",
@@ -846,7 +847,8 @@ export const EXPECTED6: Record<string, Action[]> = {
     'ls -lh /srv/backups',
     'head -5 /srv/backups/lumen-2025-12-12.sql',
     'tail -1 /srv/backups/lumen-2025-12-12.sql',
-    { answer: ['m62-where', 'outside'] },
+    { answer: ['m62-where', 'recreated'] },
+    { wait: 11_000 },
     { wait: 11_000 },
     { wait: 11_000 },
   ],
@@ -862,7 +864,6 @@ export const EXPECTED6: Record<string, Action[]> = {
     // The store keeps selling meanwhile: prod's count is higher than the backup's.
     { wait: 55_000 },
     COUNT6('lumen-db'),
-    { answer: ['m63-snapshot', 'at-backup'] },
     'docker rm -f restore-test',
     'docker volume rm restore_test',
     'docker volume ls',
@@ -877,9 +878,8 @@ export const EXPECTED6: Record<string, Action[]> = {
     STAGING_RESTORE6,
     { wait: 5_000 },
     COUNT6('lumen-db'),
-    { answer: ['ch6-caro', 'restored'] },
   ],
-  'M6.wiki': [{ answer: ['w10-backup', 'exec-dump'] }],
+  'M6.wiki': [{ wait: 11_000 }],
 };
 
 /** Act 6 positioned at the start of a mission, the previous ones by their expected paths. */
@@ -1123,9 +1123,10 @@ export const EXPECTED9: Record<string, Action[]> = {
     { answer: ['m91-why', 'memory-forgotten'] },
   ],
   'M9.2': [
+    // The kill line is the gate (v0.19): the takeaway, and 4 s later who died.
     'sudo journalctl -k | grep -i oom',
-    { answer: ['m92-kernel', 'biggest'] },
-    // Question 2 is sent on this command (D221).
+    { wait: 5_000 },
+    // The question is sent on this command.
     'free -h',
     { answer: ['m92-slow', 'one-memory'] },
     // M9.3 on the next command or 10 s after the reply (D238).
@@ -1134,8 +1135,9 @@ export const EXPECTED9: Record<string, Action[]> = {
   'M9.3': [
     'docker stats --no-stream',
     { wait: 30_000 },
+    // Seen growing: the takeaway, and Lucía's request 4 s later.
     'docker stats --no-stream',
-    { answer: ['m93-again', 'growing'] },
+    { wait: 5_000 },
     'docker update --memory 512m --memory-swap 512m lumen-recos',
     // The kernel kills it on the spot; Docker brings it back with the limit a moment later.
     { wait: 3_000 },
@@ -1144,9 +1146,8 @@ export const EXPECTED9: Record<string, Action[]> = {
   ],
   'M9.4': [
     'docker stats --no-stream',
-    { answer: ['m94-db', '1g'] },
-    // The user writes the database's line (D247); Lucía's two lines, 8 s apart.
-    { edit: ['/srv/lumen/compose.yaml', addDbMemLimit] },
+    // The user writes every limit (v0.19); Lucía's two lines, 8 s apart.
+    { edit: ['/srv/lumen/compose.yaml', (c) => addMemLimits(c)] },
     { wait: 9_000 },
     'docker compose up -d --no-deps web api worker recos',
     { wait: 6_000 },
@@ -1159,17 +1160,20 @@ export const EXPECTED9: Record<string, Action[]> = {
     'git pull',
     'cd recos',
     'docker build -t lumen-recos:f2d7a60 .',
+    // recos's version is the user's to change (v0.19).
+    { edit: ['/srv/lumen/compose.yaml', (c) => setRecosImage(c, 'f2d7a60')] },
     'cd /srv/lumen',
     'docker compose up -d recos',
     { wait: 3_000 },
     'docker stats --no-stream',
     { wait: 30_000 },
     'docker stats --no-stream',
-    'sudo journalctl -k | grep -i oom',
-    { answer: ['ch9-recos', 'still'] },
+    // «La memoria, quieta 👌», and Nico's question 4 s later.
+    { wait: 5_000 },
     { answer: ['ch9-limit', 'keep'] },
   ],
-  'M9.wiki': [{ answer: ['w16-runbook', 'measure'] }],
+  // Lucía's two lines, and the act's last ones 10 s later (nothing asked, D258).
+  'M9.wiki': [{ wait: 11_000 }],
 };
 
 /** Act 9 positioned at the start of a mission, the previous ones by their expected paths. */

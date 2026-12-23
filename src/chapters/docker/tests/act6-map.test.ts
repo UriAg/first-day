@@ -44,18 +44,18 @@ describe('Act 6 on the Map', () => {
   });
 
   it("M6.1: the fresh start, the volume's age, the mount's path, and the ghost after Nico", () => {
-    const reportedPlay = playAll(reach6('M6.1'), (EXPECTED6['M6.1'] ?? []).slice(0, 3));
+    const reportedPlay = playAll(reach6('M6.1'), (EXPECTED6['M6.1'] ?? []).slice(0, 2));
     expect(
       node(reportedPlay, 'staging', 'lumen-db')?.badges?.some(
         (b) => b.icon === 'arrancó de cero · hoy temprano',
       ),
     ).toBe(true);
-    const play = playAll(reportedPlay, (EXPECTED6['M6.1'] ?? []).slice(3, 5));
+    const play = playAll(reportedPlay, (EXPECTED6['M6.1'] ?? []).slice(2, 4));
     const volume = node(play, 'staging', 'volume:lumen_dbdata');
     expect(volume?.badges?.some((b) => b.icon.startsWith('creado hace '))).toBe(true);
     expect(node(play, 'staging', 'ghost:lumen_dbdata')).toBeUndefined();
 
-    const answered = playAll(play, (EXPECTED6['M6.1'] ?? []).slice(5));
+    const answered = playAll(play, (EXPECTED6['M6.1'] ?? []).slice(4));
     expect(node(answered, 'staging', 'ghost:lumen_dbdata')).toMatchObject({ struck: true });
     const mount = map(answered, 'staging').edges.find(
       (e) => e.from === 'lumen-db' && e.label === '/var/lib/mysql',

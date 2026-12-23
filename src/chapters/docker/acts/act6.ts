@@ -1,6 +1,6 @@
 /**
  * Act 6 — "¿Dónde están los pedidos?". Source of truth: chapters/docker/script.md, section 9:
- * "Act 6 conventions (engine)" (two hosts, guards 1–6, act-wide reactions), the "Executable
+ * "Act 6 conventions (engine)" (two hosts, guards 1–7, act-wide reactions), the "Executable
  * detail" of M6.1–M6.3, the challenge and the act close (the Wiki update, W9–W11).
  *
  * Two servers: every state condition says on which host it is checked (see `servers.ts`). The
@@ -16,11 +16,11 @@ import { envVars } from '../world/base';
 import { readFile } from '../world/effects';
 import { act6World } from '../world/act6';
 import { composeCalls, storeDown, upAttached } from './act2';
-import { EDITORS, PROJECT_FILES, STOPPED } from './edits';
+import { EDITORS, PROJECT_FILES, STOPPED, brokenFile, emptyVariable, evidenceGuard } from './edits';
 import { theStore } from './act3';
 import { rollbackImages } from './act4';
 import { lineOf, normalizeRef, resolveImage, wrote } from './images';
-import { DB, REDIS, missionStart, type LumenCtx } from './incident';
+import { DB, REDIS, composeLogsOf, logsOf, missionStart, type LumenCtx } from './incident';
 import { composeCall, dockerCall, dockerCalls, hasShort, rawWords } from './lines';
 import { resolveContainer } from './look';
 import { printed } from './resources';
@@ -259,7 +259,7 @@ export const overwritesProjectFile: LumenGuard = {
   id: 'overwrites-project-file',
   matches: (line, ctx) =>
     redirectTargets(line, ctx).some((p) => PROJECT_FILES.includes(p) || inSeed(p)),
-  say: [lucia('¡Epa! Eso pisa el archivo. El `.env` y el `compose.yaml` los toco yo 🙂')],
+  say: [lucia('¡Epa! Eso pisa el archivo entero. Para cambiar una línea, `nano`.')],
   notice: STOPPED,
 };
 
@@ -355,7 +355,7 @@ export const volumeInUse: LumenReaction = {
 
 /**
  * An editor on the project folder's other files (staging's seed; `.env` and `compose.yaml` are the
- * user's to edit, D250). Once per mission.
+ * user's to edit, D250). Once per mission. Acts 8 and 9 (Act 6 has no such line since v0.19).
  */
 export const editsFiles: LumenReaction = {
   id: 'edits-files',
@@ -380,12 +380,12 @@ export const editsFiles: LumenReaction = {
 
 // --- M6.1 -----------------------------------------------------------------------------------------
 
-/** Question 1: the user's report of what MySQL's logs say (D198). */
-export const M61_REPORT = 'm61-report';
-/** Question 2: the user's report of when the volume was created. */
-export const M61_VOLUME = 'm61-volume';
+/** The first report, a state step (v0.19): the init lines seen; the Map's chip comes with it. */
+export const M61_FRESH_START = 'm61-fresh-start';
+/** The question: what happened to yesterday's volume. */
+const M61_VOLUME = 'm61-volume';
 
-const reported = (ctx: LumenCtx) => ctx.answers[M61_REPORT] !== undefined;
+const reported = (ctx: LumenCtx) => fired(ctx, M61_FRESH_START);
 const volumeReported = (ctx: LumenCtx) => ctx.answers[M61_VOLUME] !== undefined;
 
 /** `CreatedAt` as `docker volume inspect` prints it. */
@@ -406,11 +406,11 @@ const seenOnStaging = (ctx: LumenCtx, match: (text: string, line: string) => boo
     return s?.host === 'staging' && s.line !== null && match(s.text, s.line);
   });
 
-/** Question 1's gate: on staging-01, one of MySQL's init lines (the log only, D198). */
+/** The state step: on staging-01, one of MySQL's init lines was seen (the log only, D198). */
 const sawInit = (ctx: LumenCtx): boolean =>
   seenOnStaging(ctx, (text) => INIT_LINES.some((l) => text.includes(l)));
 
-/** Question 2's gate: on staging-01, `lumen_dbdata`'s `CreatedAt` (a `volume inspect`). */
+/** The question's evidence: on staging-01, `lumen_dbdata`'s `CreatedAt` (a `volume inspect`). */
 function sawCreatedAt(ctx: LumenCtx): boolean {
   const volume = serverView(ctx, 'staging')?.world.volumes.find((v) => v.name === 'lumen_dbdata');
   if (!volume) return false;
@@ -421,6 +421,63 @@ function sawCreatedAt(ctx: LumenCtx): boolean {
       text.includes(stamp) && (text.includes('lumen_dbdata') || line.includes('lumen_dbdata')),
   );
 }
+
+/** 7. The evidence (v0.19): a recreated `lumen-db` logs no init, so line 5's lead goes with it. */
+const freshStartEvidence: LumenGuard = (() => {
+  const guard = evidenceGuard({
+    id: 'm61-evidence',
+    service: 'db',
+    host: 'staging',
+    missions: [M61],
+  });
+  return { ...guard, matches: (line, ctx) => !sawInit(ctx) && guard.matches(line, ctx) };
+})();
+
+/** The line reads `lumen-db`'s log (any filter after it), and does not follow it. */
+const readsDbLog = (ctx: LumenCtx, line: string): boolean => {
+  const world = serverView(ctx, 'staging')?.world;
+  return (
+    world !== undefined &&
+    dockerCalls(line).some(
+      (w) =>
+        (logsOf(w, world, DB) || composeLogsOf(w, 'db')) &&
+        !w.some((a) => a === '--follow' || /^-[a-z]*f/.test(a)),
+    )
+  );
+};
+
+const LOG_END = 'm61-log-end';
+const LOG_EMPTY = 'm61-log-empty';
+
+/** The log read without its init lines, or a filter that printed nothing: one line, once. */
+const logWithoutInit: LumenReaction[] = [
+  {
+    id: LOG_END,
+    when: (e, ctx) => {
+      if (e.type !== 'terminal.output' || fired(ctx, LOG_EMPTY) || sawInit(ctx)) return false;
+      const s = screen(ctx, ctx.events.length - 1);
+      return s?.host === 'staging' && s.line !== null && readsDbLog(ctx, s.line);
+    },
+    say: [lucia('Eso es el final. Lo que hizo al arrancar está al principio.')],
+  },
+  {
+    id: LOG_EMPTY,
+    // A line that printed nothing leaves no output event: the last thing that happened is the line.
+    holds: (ctx) => {
+      if (fired(ctx, LOG_END) || sawInit(ctx)) return false;
+      const at = ctx.events.findLastIndex((e) => e.type === 'shell.line');
+      const e = ctx.events[at];
+      return (
+        e?.type === 'shell.line' &&
+        lineHost(e) === 'staging' &&
+        readsDbLog(ctx, e.line) &&
+        !ctx.events.slice(at).some((x) => x.type === 'terminal.output')
+      );
+    },
+    for: 1_000,
+    say: [lucia('Así no ves cómo arrancó: eso está al principio del log.')],
+  },
+];
 
 const SEED_LOG = 'running /docker-entrypoint-initdb.d/01-catalogo.sql';
 const SEED_COMPOSE = './seed:/docker-entrypoint-initdb.d:ro';
@@ -466,8 +523,8 @@ const MOUNT_BEFORE = 'm61-mount-seen-before';
 /** A mission after another one's closing, or a split block, waits for the next command or 10 s (D238). */
 const NEXT_OR = 10_000;
 
-// M6.1's pacing (D238): question 1's reply carries lines 6–7; lines 8–9 come on the next command
-// or 10 s after; question 2's reply carries line 10; lines 11–12 and Nico's «Tickets» line on the
+// M6.1's pacing (D238): lines 6–7 come with the init lines; lines 8–9 on the next command or 10 s
+// after; the question's reply carries line 10; lines 11–12 and Nico's «Tickets» line on the
 // next command or 10 s; Caro's «Tickets» line and line 13 (two messages) on the next one.
 const M61_LINE_8 = 'm61-line-8';
 /** Lines 11–12 (Nico owns the `down -v`): the Map's ghost volume appears with them. */
@@ -475,7 +532,7 @@ export const M61_NICO = 'm61-nico';
 const M61_LINE_13 = 'm61-line-13';
 const M61_LINES_14_15 = 'm61-lines-14-15';
 
-const afterReport = nextCommandOr45s('m61-report', reported, NEXT_OR);
+const afterReport = nextCommandOr45s('m61-fresh-start', reported, NEXT_OR);
 const afterVolume = nextCommandOr45s('m61-volume', volumeReported, NEXT_OR);
 const afterNico = nextCommandOr45s('m61-nico', (ctx) => fired(ctx, M61_NICO), NEXT_OR);
 const line13Said = (ctx: LumenCtx) => fired(ctx, M61_LINE_13);
@@ -498,13 +555,21 @@ const mountSeenBefore: LumenReaction = {
   say: [],
 };
 
-/** Manual: `volumes-and-data` with Lucía's line 7, `volume-lifecycle` with her line 10. */
-const volumesManual: LumenReaction = {
-  id: 'm61-volumes-manual',
-  holds: reported,
+/** Lines 6 and 7: what the user saw, and where the data lives (`volumes-and-data` with line 7). */
+const freshStart: LumenReaction = {
+  id: M61_FRESH_START,
+  holds: sawInit,
   unlocks: ['volumes-and-data'],
-  say: [],
+  say: [
+    lucia(
+      'Ahí está: arrancó de cero, como si fuera la primera vez. O sea que no encontró sus datos.',
+    ),
+    lucia(
+      'Es que los datos de la base no viven en el contenedor: viven en un **volumen**. Es un espacio en el disco del server que maneja Docker y que se monta adentro del contenedor; acá, en `/var/lib/mysql`, donde MySQL guarda todo.',
+    ),
+  ],
 };
+/** Manual: `volume-lifecycle` with Lucía's line 10. */
 const lifecycleManual: LumenReaction = {
   id: 'm61-lifecycle-manual',
   holds: volumeReported,
@@ -544,12 +609,12 @@ const M61_HINTS: [string, string, string][] = [
   [
     'Si los pedidos desaparecieron, empezá por la base: sus logs cuentan cómo arrancó esta vez.',
     'En staging-01 (`ssh staging-01` desde tu notebook): `docker logs lumen-db`. Las primeras líneas, las de `[Entrypoint]`, dicen qué hizo MySQL al arrancar.',
-    'Los logs de `lumen-db` en staging empiezan hoy temprano con `Initializing database files`, `Creating database lumen`…: MySQL arrancó bien, pero inicializó una base nueva. Respuesta: «MySQL arrancó bien, pero de cero: hoy temprano inicializó una base nueva».',
+    'Los logs de `lumen-db` en staging empiezan hoy temprano con `Initializing database files`, `Creating database lumen`…: MySQL arrancó bien, pero inicializó una base nueva. Con verlas alcanza.',
   ],
   [
     'Si MySQL arrancó de cero, no encontró sus datos. ¿Es el mismo volumen de ayer?',
     'En staging-01: `docker volume ls`, y después `docker volume inspect lumen_dbdata`. Mirá `CreatedAt`.',
-    '`lumen_dbdata` se creó hoy temprano, a la misma hora en que MySQL inicializó la base: el volumen de ayer ya no existe. Respuesta: «Es nuevo: se creó hoy temprano, a la misma hora en que MySQL arrancó de cero».',
+    '`lumen_dbdata` se creó hoy temprano, a la misma hora en que MySQL inicializó la base: el volumen de ayer ya no existe. Respuesta: «Alguien lo borró».',
   ],
   [
     'Lucía quiere que veas cómo llega la carpeta del seed a la base: qué tiene montado `lumen-db`.',
@@ -565,19 +630,24 @@ const m61Hint =
   (ctx: LumenCtx): string =>
     M61_HINTS[m61Stage(ctx)]?.[level] ?? '';
 
-const BIND_MOUNT =
-  'Eso es un **bind mount**. Se parece a un volumen, pero la carpeta es tuya, no de Docker: Docker no la maneja ni la borra nunca. Por eso el `down -v` no la tocó.';
-
 /** Lines 8 to 13, in blocks of at most three (D238). */
 const m61Paced: LumenReaction[] = [
   ...afterReport.reactions,
   {
     id: M61_LINE_8,
     holds: afterReport.done,
-    say: [
+    say: (ctx) => [
       lucia(
         'Lo importante es que el volumen **sobrevive al contenedor**: si el contenedor se borra o se recrea, el volumen sigue ahí, con todo adentro. Anoche la base de prod se recreó y no perdió nada por eso.',
       ),
+      // Line 9 is the next step's ask (D237: the commands are hint 2's).
+      ...(sawCreatedAt(ctx)
+        ? []
+        : [
+            lucia(
+              'Fijate si el volumen de la base de staging es el de ayer: Docker sabe cuándo creó cada uno.',
+            ),
+          ]),
     ],
   },
   ...afterVolume.reactions,
@@ -621,11 +691,14 @@ const m61Lines1415: LumenReaction = {
     return [
       lucia(
         mounts
-          ? `Ahí está: además del volumen (\`"Type":"volume"\`, en \`/var/lib/mysql\`), tiene montada la carpeta \`/srv/lumen/seed\` del server en \`/docker-entrypoint-initdb.d\`: \`"Type":"bind"\`. ${BIND_MOUNT}`
-          : `Ahí está, abajo de \`volumes:\` en \`db\`: además de \`dbdata\`, el volumen, la línea \`./seed:/docker-entrypoint-initdb.d:ro\` monta la carpeta \`seed\` del server adentro de la base. ${BIND_MOUNT}`,
+          ? 'Ahí está: además del volumen, tiene montada la carpeta `/srv/lumen/seed` del server en `/docker-entrypoint-initdb.d`. Es el `"Type":"bind"`: un **bind mount**.'
+          : 'Ahí está, abajo de `volumes:` en `db`: además del volumen, `./seed:/docker-entrypoint-initdb.d:ro` monta la carpeta `seed` del server. Eso es un **bind mount**.',
       ),
       lucia(
-        `Sirve para darle al contenedor archivos que querés tener a mano en el server: configuración, scripts, o este catálogo. Nico la montó en \`/docker-entrypoint-initdb.d\`, que es donde la imagen de MySQL busca qué correr cuando arranca con la base vacía. Por eso hoy, al arrancar de cero, cargó los productos sola.${
+        'Se parece a un volumen, pero la carpeta es tuya, no de Docker: no la maneja ni la borra nunca. Por eso el `down -v` no la tocó.',
+      ),
+      lucia(
+        `Sirve para darle archivos del server al contenedor. En esa ruta la imagen de MySQL busca qué correr cuando arranca con la base vacía: por eso hoy cargó los productos sola.${
           seedLog
             ? ' Es la línea `running /docker-entrypoint-initdb.d/01-catalogo.sql` que viste en los logs.'
             : ''
@@ -680,6 +753,8 @@ const m61: LumenMission = {
     lucia(
       '¿Me lo mirás vos? Fijate por qué se borraron los pedidos. Staging está en otro server, `staging-01`: entrás como a prod, con `ssh staging-01` desde tu notebook.',
     ),
+    // Line 5 is the first step's ask: Lucía waits, with no timed line after it.
+    lucia('Yo arrancaría por la base: fijate en sus logs qué hizo al arrancar.'),
   ],
   goal: (ctx) =>
     line13Said(ctx)
@@ -687,79 +762,18 @@ const m61: LumenMission = {
       : 'Averiguá en staging por qué se borraron los pedidos de Caro.',
   questions: [
     {
-      id: M61_REPORT,
-      // Line 5 is the ask: Lucía waits for the user's report (D198).
-      ask: [
-        lucia(
-          'Yo arrancaría por la base: fijate en sus logs cómo arrancó. Avisame cuando veas algo.',
-        ),
-      ],
-      gate: sawInit,
-      disabledText: 'Vas a poder contarle cuando hayas mirado los logs de la base de staging.',
-      options: [
-        {
-          id: 'fresh-start',
-          text: 'MySQL arrancó bien, pero de cero: hoy temprano inicializó una base nueva',
-          correct: true,
-          reply: [
-            lucia(
-              'Eso: arrancó de cero, como si fuera la primera vez. O sea que no encontró sus datos.',
-            ),
-            lucia(
-              'Es que los datos de la base no viven en el contenedor: viven en un **volumen**. Es un espacio en el disco del server que maneja Docker y que se monta adentro del contenedor; acá, en `/var/lib/mysql`, donde MySQL guarda todo.',
-            ),
-            // Lines 8–9 on the next command or 10 s (D238).
-          ],
-        },
-        {
-          id: 'error',
-          text: 'MySQL tiró un error al arrancar y perdió los datos',
-          reply: [
-            lucia(
-              '¿Dónde ves un error? No hay ningún `[ERROR]`: los `[Warning]` son avisos de configuración, no fallas. Fijate qué dice que hizo al arrancar: las líneas `[Entrypoint]`.',
-            ),
-          ],
-        },
-        {
-          id: 'nothing',
-          text: 'Nada raro: arrancó y quedó lista',
-          reply: [
-            lucia(
-              'Quedó lista, sí. Pero mirá lo que hizo antes: `Initializing database files`, `Creating database lumen`… Eso no lo hace en cada arranque.',
-            ),
-          ],
-        },
-        {
-          id: 'restart',
-          text: 'Se reinició, y al reiniciarse se borran los datos',
-          reply: [
-            lucia(
-              'Reiniciar no borra datos: la base de prod se recreó anoche y tiene todo. Lo raro es otra cosa: fijate qué dice que hizo al arrancar.',
-            ),
-          ],
-        },
-      ],
-    },
-    {
       id: M61_VOLUME,
-      // Line 9 is the ask, right after line 8 (D237: the commands are hint 2's now).
-      ask: [
-        lucia(
-          'Fijate si el volumen de la base de staging es el de ayer: Docker sabe cuándo creó cada uno. Contame.',
-        ),
-      ],
-      askWhen: (ctx) => fired(ctx, M61_LINE_8),
-      gate: sawCreatedAt,
-      disabledText:
-        'Vas a poder contarle cuando sepas cuándo se creó el volumen de la base de staging.',
+      ask: [lucia('¿Qué pasó con el volumen de ayer?')],
+      // Sent with its options open: it does not exist before its evidence.
+      askWhen: (ctx) => fired(ctx, M61_LINE_8) && sawCreatedAt(ctx),
       options: [
         {
-          id: 'new',
-          text: 'Es nuevo: se creó hoy temprano, a la misma hora en que MySQL arrancó de cero',
+          id: 'deleted',
+          text: 'Alguien lo borró',
           correct: true,
           reply: [
             lucia(
-              'Eso: el volumen de ayer, con los pedidos adentro, ya no existe. Alguien lo borró, y al levantar la base Docker creó uno nuevo, vacío.',
+              'Eso: este es de hoy temprano. El de ayer, con los pedidos adentro, ya no existe, y al levantar la base Docker creó uno nuevo, vacío.',
             ),
             lucia(
               'Hay un comando que hace justo eso: `docker compose down -v`. `down` baja y borra los contenedores del proyecto; la `-v` no es «verbose», es «volúmenes»: se lleva también los suyos. Y no pregunta.',
@@ -768,25 +782,20 @@ const m61: LumenMission = {
           ],
         },
         {
-          id: 'yesterday',
-          text: 'Es el de ayer: los pedidos se borraron adentro',
-          reply: [lucia('Mirá bien `CreatedAt`: es de hoy, no de ayer.')],
-        },
-        {
-          id: 'recreated',
-          text: 'Recrearon el contenedor de la base, y el volumen se fue con él',
+          id: 'mysql-emptied',
+          text: 'MySQL lo vació',
           reply: [
             lucia(
-              'Recrear el contenedor no toca su volumen: es lo que pasó anoche en prod, y está todo. A este volumen lo borró alguien.',
+              'MySQL no crea ni borra volúmenes: eso lo hace Docker. Y mirá `CreatedAt`: este volumen es de hoy, no el de ayer vaciado.',
             ),
           ],
         },
         {
-          id: 'mysql-emptied',
-          text: 'MySQL lo vació al arrancar',
+          id: 'recreated',
+          text: 'Se fue con el contenedor',
           reply: [
             lucia(
-              'MySQL no crea ni borra volúmenes: eso lo hace Docker. MySQL encontró uno vacío y arrancó de cero.',
+              'Recrear el contenedor no toca su volumen: es lo que pasó anoche en prod, y está todo. ¿Qué más pudo pasar?',
             ),
           ],
         },
@@ -800,7 +809,8 @@ const m61: LumenMission = {
   reactions: [
     wrongHost,
     anonymousInspect,
-    volumesManual,
+    ...logWithoutInit,
+    freshStart,
     lifecycleManual,
     ...m61Paced,
     mountSeenNow,
@@ -835,7 +845,7 @@ function listsBackups(ctx: LumenCtx, index: number, host: HostKey = 'prod'): boo
 
 // M6.2 since v0.17 (D241): the task and MySQL's ready part, then the user's first try; `sh -c` is
 // explained on the empty password, `>` on the dump on screen, the writable layer on the file left
-// inside (or line 8 after the first valid dump).
+// inside (or in the question's reply, v0.19).
 const M62_LINE_4 = 'm62-line-4';
 const M62_LINE_5 = 'm62-line-5';
 const M62_WORKED = 'm62-worked';
@@ -850,9 +860,9 @@ const INSIDE_2 = 'dump-inside-2';
 const TYPING = 4_000;
 const READING = 8_000;
 
-/** Line 8: where a `>` inside the quotes would have written; the writable layer is named (D200). */
+/** Line 8: who wrote the file. What would happen inside is the question's (v0.19). */
 const LINE_8 = lucia(
-  'Y fijate que el `>` quedó afuera de las comillas. Adentro, lo hubiera hecho el shell del contenedor, y el archivo quedaría en su **capa de escritura**: la que se va con él cuando se recrea.',
+  'Y fijate que el `>` quedó afuera de las comillas: el archivo lo escribió tu shell, en prod-01.',
 );
 
 /** Lines 4 and 5 (D241): MySQL's part ready, then the task. Nothing on how to run it inside. */
@@ -874,7 +884,7 @@ const m62Lines45: LumenReaction[] = [
     for: READING,
     say: [
       lucia(
-        'La contraseña no la escribas: ya la tiene la base, en `$MYSQL_ROOT_PASSWORD`. Probá, y contame qué pesa el archivo.',
+        'La contraseña no la escribas: ya la tiene la base, en `$MYSQL_ROOT_PASSWORD`. Probá, y fijate cuánto pesa el archivo.',
       ),
     ],
   },
@@ -974,7 +984,7 @@ const backupsEmpty: LumenReaction = {
 
 /**
  * …or a valid dump of prod-01 already there: at the first listing, or, if the folder was never
- * listed, as soon as the user looked at one. Only line 8 follows (the writable layer is named).
+ * listed, as soon as the user looked at one. Line 8 and the question follow.
  */
 const backupAlreadyDone: LumenReaction = {
   id: ALREADY_DONE,
@@ -1011,7 +1021,7 @@ const dumpInside: LumenReaction = {
   id: INSIDE,
   holds: (ctx) => prodLayerDumps(ctx).length > 0 && backupsOn(ctx, 'prod').length === 0,
   for: 15_000,
-  // D241: when it fires first, it is the line that names the writable layer (line 8 is skipped).
+  // D241: when it fires first, it names the writable layer: line 8 and the question are skipped.
   say: [
     lucia(
       'Ese archivo quedó adentro del contenedor, en su **capa de escritura**: la que se va con él cuando se recrea. El `up -d` de anoche lo hubiera borrado.',
@@ -1319,10 +1329,13 @@ const worked: LumenReaction = {
   },
 };
 
-/** Line 8, 4 s after the «worked» line, unless the inside-the-container reaction named the layer. */
+/**
+ * Line 8, 4 s after the «worked» line, unless the inside-the-container reaction named the layer.
+ * With a copy made by `docker cp` there is no `>` outside to talk about.
+ */
 const line8: LumenReaction = {
   id: M62_LINE_8,
-  holds: (ctx) => fired(ctx, M62_WORKED) && !fired(ctx, INSIDE),
+  holds: (ctx) => fired(ctx, M62_WORKED) && !fired(ctx, INSIDE) && backupLine(ctx) !== undefined,
   for: TYPING,
   say: [LINE_8],
 };
@@ -1337,7 +1350,20 @@ const askAfterLine8: LumenReaction = {
 
 /** The question, after the first valid dump (D241): 4 s after line 8, or right after «worked». */
 const askNow = (ctx: LumenCtx): boolean =>
-  fired(ctx, M62_ASK) || (fired(ctx, M62_WORKED) && fired(ctx, INSIDE) && !fired(ctx, M62_LINE_8));
+  fired(ctx, M62_ASK) ||
+  (fired(ctx, M62_WORKED) && !fired(ctx, M62_LINE_8) && backupLine(ctx) === undefined);
+
+/** Answered, or skipped: the inside-the-container reaction told it on the user's own file. */
+const whereDone = (ctx: LumenCtx): boolean =>
+  answered('m62-where')(ctx) || (fired(ctx, INSIDE) && fired(ctx, M62_WORKED));
+
+/** Nothing left but the look at the backup, 20 s later. */
+const notLookedYet: LumenReaction = {
+  id: 'm62-not-looked',
+  holds: (ctx) => whereDone(ctx) && backupsOn(ctx, 'prod').length > 0 && !backedUp(ctx),
+  for: 20_000,
+  say: [lucia('¿Y cuánto pesa? Un backup de 0 bytes también es un archivo.')],
+};
 
 /** 90 s after line 5 with no dump attempt: a concrete doubt, not the answer (D241). */
 const idleNudge: LumenReaction = {
@@ -1351,12 +1377,15 @@ const idleNudge: LumenReaction = {
   ],
 };
 
+/** The closing waits for the next command or 10 s after the question's last reply (D238). */
+const afterWhere = nextCommandOr45s('m62-where', whereDone, NEXT_OR);
+
 /** The closing's first line, then the second on the next command or 10 s, then M6.3 (D238). */
 const M62_CLOSING_2 = 'm62-closing-2';
 const closeM62 = (() => {
   const first = closingThenWait(
     'm62',
-    (ctx) => backedUp(ctx) && answered('m62-where')(ctx),
+    (ctx) => backedUp(ctx) && whereDone(ctx) && afterWhere.done(ctx),
     () => [
       lucia('Primer backup de Lumen 🎉 Y que viva en `/srv/backups`, con la fecha en el nombre.'),
     ],
@@ -1366,6 +1395,7 @@ const closeM62 = (() => {
   return {
     complete: after.done,
     reactions: [
+      ...afterWhere.reactions,
       ...first.reactions,
       {
         id: M62_CLOSING_2,
@@ -1397,45 +1427,35 @@ const m62: LumenMission = {
   questions: [
     {
       id: 'm62-where',
-      ask: [
-        lucia(
-          '¿Por qué el backup va en `/srv/backups` y no adentro del contenedor, al lado de los datos?',
-        ),
-      ],
-      // Asked after the first valid dump (D241), and open at once: it is about why, and what the
-      // user heard so far answers it (Uri's playtest, 2026-12-14).
+      ask: [lucia('¿Y si lo dejabas en `/tmp` de `lumen-db`?')],
+      // Asked after the first valid dump (D241), and open at once: M6.1's volume answers it.
       askWhen: askNow,
+      skip: (ctx) => fired(ctx, INSIDE),
       options: [
         {
-          id: 'faster',
-          text: 'Para que `mysqldump` corra más rápido',
-          reply: [lucia('Tarda lo mismo: lo que cambia es dónde termina el archivo.')],
-        },
-        {
-          id: 'outside',
-          text: 'Para que no se pierda con lo que protege: el contenedor o el volumen',
+          id: 'recreated',
+          text: 'Se iba al recrearla',
           correct: true,
           reply: [
             lucia(
-              'Eso. En la capa se va con el próximo `up -d` que recree la base; en `/var/lib/mysql`, con el volumen. Un backup que muere con los datos no es un backup.',
+              'Eso. Cae en su **capa de escritura**, la que se va con el contenedor cuando se recrea. El `up -d` de anoche lo hubiera borrado.',
+            ),
+            lucia(
+              'Por eso va afuera de lo que protege: en `/var/lib/mysql` se iría con el volumen.',
             ),
           ],
         },
         {
-          id: 'space',
-          text: 'Porque adentro del contenedor no hay lugar',
-          reply: [
-            lucia(
-              'Lugar hay: la capa de escritura crece lo que haga falta. El problema es que se va con el contenedor.',
-            ),
-          ],
+          id: 'in-volume',
+          text: 'Quedaba en el volumen',
+          reply: [lucia('El volumen está montado en `/var/lib/mysql`. ¿`/tmp` está ahí adentro?')],
         },
         {
-          id: 'mysql-deletes',
-          text: 'Porque en `/var/lib/mysql` MySQL lo borraría al arrancar',
+          id: 'restart',
+          text: 'Se iba con un `restart`',
           reply: [
             lucia(
-              'MySQL no lo borraría. Pero `/var/lib/mysql` es el volumen: un `down -v` como el de hoy se lo lleva junto con la base.',
+              'Un `restart` es el mismo contenedor, con todo lo suyo. ¿Cuándo deja de ser el mismo?',
             ),
           ],
         },
@@ -1452,7 +1472,7 @@ const m62: LumenMission = {
         left ? ` Y el de adentro: \`docker exec lumen-db rm ${left}\`.` : ''
       }`;
     },
-    "`docker exec lumen-db sh -c '…mysqldump…'` corre el dump adentro: las comillas simples hacen que `$MYSQL_ROOT_PASSWORD` se lea adentro del contenedor, donde existe. El `>` afuera de las comillas lo ejecuta tu shell, así que el archivo queda en `/srv/backups` del server. Sin `-t`, el warning de la contraseña sale por pantalla y no entra al archivo. Con `ls -lh` ves que pesa unos 46 MB, y `head` empieza con `-- MySQL dump`. Respuesta: «Para que no se pierda con lo que protege: el contenedor o el volumen».",
+    "`docker exec lumen-db sh -c '…mysqldump…'` corre el dump adentro: las comillas simples hacen que `$MYSQL_ROOT_PASSWORD` se lea adentro del contenedor, donde existe. El `>` afuera de las comillas lo ejecuta tu shell, así que el archivo queda en `/srv/backups` del server. Sin `-t`, el warning de la contraseña sale por pantalla y no entra al archivo. Con `ls -lh` ves que pesa unos 46 MB, y `head` empieza con `-- MySQL dump`. En `/tmp` del contenedor hubiera quedado en su capa de escritura. Respuesta: «Se iba al recrearla».",
   ],
   reactions: [
     backupAlreadyDone,
@@ -1477,6 +1497,7 @@ const m62: LumenMission = {
     line8,
     askAfterLine8,
     idleNudge,
+    notLookedYet,
     ...closeM62.reactions,
   ],
   closing: [],
@@ -1543,6 +1564,42 @@ const countedProd: LumenReaction = {
     return count?.host === 'prod' && count.container === DB;
   },
   say: [],
+};
+
+const COUNTS = 'm63-counts';
+
+/** Prod's latest count on screen is higher than the restored one's. */
+function prodHasMore(ctx: LumenCtx): boolean {
+  let prod = 0;
+  let restored = 0;
+  for (const i of missionIndexes(ctx)) {
+    const count = ordersCountAt(ctx, i);
+    if (count?.host !== 'prod') continue;
+    if (count.container === DB) prod = count.value;
+    else restored = count.value;
+  }
+  return prod > restored;
+}
+
+/** The two counts on screen: a state step (v0.19, no question). */
+const bothCounted: LumenReaction = {
+  id: COUNTS,
+  holds: (ctx) => fired(ctx, COUNT_RESTORE) && fired(ctx, COUNT_PROD),
+  say: (ctx) => [
+    lucia(
+      prodHasMore(ctx)
+        ? 'Prod tiene más: un backup es una foto. Lo que entró después no está.'
+        : 'Por ahora dan lo mismo: un backup es una foto, y todavía no entró nada nuevo. Lo que entre después no va a estar.',
+    ),
+    lucia('Por eso se hacen seguido: cuánto podés perder es lo que pasa entre uno y otro.'),
+  ],
+};
+
+const howManyRestored: LumenReaction = {
+  id: 'how-many-restored',
+  holds: (ctx) => fired(ctx, COUNT_PROD) && restoredOnProd(ctx) && !fired(ctx, COUNT_RESTORE),
+  for: 60_000,
+  say: [lucia('¿Y en la de prueba?')],
 };
 
 const howManyProd: LumenReaction = {
@@ -1669,13 +1726,23 @@ const notLoadedYet: LumenReaction = {
 const testCleaned = (ctx: LumenCtx) =>
   restoreContainers(ctx).length === 0 && testVolumesLeft(ctx).length === 0;
 
-/** After the question: the container is gone and a volume of the test is not, 30 s later. */
+/** The cleanup, on the next command or 10 s after the counts' lines (D238), unless it is done. */
+const afterCounts = nextCommandOr45s('m63-counts', (ctx) => fired(ctx, COUNTS), NEXT_OR);
+const cleanUp: LumenReaction = {
+  id: 'm63-clean-up',
+  holds: (ctx) => afterCounts.done(ctx) && !testCleaned(ctx),
+  say: [
+    lucia(
+      'Anduvo 🙌 Ahora, regla 4: que no quede nada de la prueba. Ni el contenedor ni su volumen.',
+    ),
+  ],
+};
+
+/** After the counts: the container is gone and a volume of the test is not, 30 s later. */
 const volumeLeft: LumenReaction = {
   id: 'volume-left',
   holds: (ctx) =>
-    answered('m63-snapshot')(ctx) &&
-    restoreContainers(ctx).length === 0 &&
-    testVolumesLeft(ctx).length > 0,
+    fired(ctx, COUNTS) && restoreContainers(ctx).length === 0 && testVolumesLeft(ctx).length > 0,
   for: 30_000,
   say: (ctx) => [
     testVolumesLeft(ctx).some((v) => !v.anonymous)
@@ -1805,11 +1872,7 @@ const m63Steps: LumenReaction[] = [
 /** The closing once clean, then the challenge on the next command or 10 s (D238). */
 const closeM63 = closingThenWait(
   'm63',
-  (ctx) =>
-    answered('m63-snapshot')(ctx) &&
-    restoredOnProd(ctx) &&
-    fired(ctx, COUNT_RESTORE) &&
-    testCleaned(ctx),
+  (ctx) => fired(ctx, COUNTS) && restoredOnProd(ctx) && testCleaned(ctx),
   () => [lucia('Impecable. Ahora sabemos que el backup vuelve.')],
   NEXT_OR,
 );
@@ -1830,57 +1893,6 @@ const m63: LumenMission = {
     ),
   ],
   goal: 'Restaurá el backup en un MySQL de prueba, contá los pedidos ahí y en prod, y después borrá el contenedor y el volumen de la prueba.',
-  questions: [
-    {
-      id: 'm63-snapshot',
-      ask: [lucia('Prod tiene más pedidos que la restaurada. ¿Qué pedidos tiene el backup?')],
-      // Asked once the restored count is on screen (her question states that prod has more).
-      askWhen: (ctx) => fired(ctx, COUNT_RESTORE),
-      gate: (ctx) => fired(ctx, COUNT_RESTORE) && fired(ctx, COUNT_PROD),
-      disabledText:
-        'Vas a poder responder cuando hayas contado los pedidos en la restaurada y en prod.',
-      options: [
-        {
-          id: 'auto',
-          text: 'Todos: el backup se va actualizando solo',
-          reply: [
-            lucia(
-              'Ojalá 😅 Es un archivo: lo que se escribió cuando corrió `mysqldump`, y nada más.',
-            ),
-          ],
-        },
-        {
-          id: 'at-backup',
-          text: 'Los que había cuando hice el backup',
-          correct: true,
-          reply: [
-            lucia(
-              'Eso: un backup es una foto. Lo que entró después no está. Por eso se hacen seguido: cuánto podés perder es lo que pasa entre uno y otro.',
-            ),
-            lucia(
-              'Anduvo 🙌 Ahora, regla 4: que no quede nada de la prueba. Ni el contenedor ni su volumen.',
-            ),
-          ],
-        },
-        {
-          id: 'unfinished',
-          text: 'Faltan algunos: el restore no terminó',
-          reply: [
-            lucia('Terminó: salió con 0. La diferencia son los pedidos que entraron después.'),
-          ],
-        },
-        {
-          id: 'test-db',
-          text: 'Los mismos que prod: la diferencia es de la base de prueba',
-          reply: [
-            lucia(
-              'La de prueba tiene exactamente lo que dice el archivo. La diferencia está en el tiempo.',
-            ),
-          ],
-        },
-      ],
-    },
-  ],
   complete: closeM63.complete,
   hints: [
     'Para probar un backup, cargalo en una base que no sea la de prod, con la misma versión de MySQL. Y antes de cargar, esperá a que esté lista.',
@@ -1890,18 +1902,22 @@ const m63: LumenMission = {
         ? `${RUN_TEST}; ${restoreLine(path)}`
         : `Primero necesitás el backup: el de recién ya no está en \`/srv/backups\`. Hacelo de nuevo como en la misión anterior, y después: ${RUN_TEST}; ${restoreLine('/srv/backups/lumen-2025-12-12.sql')}`;
     },
-    'Con el MySQL de prueba listo, `docker exec -i` le pasa el archivo al `mysql` de adentro (sin `-i` no le llega nada; con `-t` Docker se niega). El conteo da los pedidos del momento del backup: prod tiene más, los que entraron después. Respuesta: «Los que había cuando hice el backup». Al final, `docker rm -f restore-test` y `docker volume rm restore_test`.',
+    'Con el MySQL de prueba listo, `docker exec -i` le pasa el archivo al `mysql` de adentro (sin `-i` no le llega nada; con `-t` Docker se niega). El conteo da los pedidos del momento del backup: prod tiene más, los que entraron después. Al final, `docker rm -f restore-test` y `docker volume rm restore_test`.',
   ],
   reactions: [
     countedRestore,
     countedProd,
+    bothCounted,
     howManyProd,
+    howManyRestored,
     noIRan,
     noI,
     notLoadedYet,
     unquoted,
     uninitialized,
     misspelledImage,
+    ...afterCounts.reactions,
+    cleanUp,
     volumeLeft,
     pruneKeptNamed,
     ...m63Steps,
@@ -1983,6 +1999,32 @@ const countedStaging: LumenReaction = {
   say: [],
 };
 
+const CARO_ASKS = 'ch6-caro-asks';
+const CARO_ANSWERED = 'ch6-caro-answered';
+
+/** Her orders are back: Caro asks, the count is seen, and Lucía answers her in «Tickets». */
+const caroSteps: LumenReaction[] = [
+  {
+    id: CARO_ASKS,
+    holds: (ctx) => restoredOnStaging(ctx) && !fired(ctx, COUNT_STAGING),
+    say: [caro('¿Ya están mis pedidos? 👀')],
+  },
+  {
+    id: 'ch6-not-counted',
+    holds: (ctx) => fired(ctx, CARO_ASKS) && !fired(ctx, COUNT_STAGING),
+    for: 60_000,
+    say: [lucia('¿Y cuántos hay? Contalos antes de decirle que sí.')],
+  },
+  {
+    id: CARO_ANSWERED,
+    holds: (ctx) => fired(ctx, COUNT_STAGING) && restoredOnStaging(ctx),
+    say: [
+      inTickets(lucia('Caro, ya está: los recuperamos de un backup.')),
+      caro('¡Están los 12! 🙌 La próxima, avísenme antes 😅'),
+    ],
+  },
+];
+
 const insideOnStaging: LumenReaction = {
   id: 'dump-inside-staging',
   holds: (ctx) =>
@@ -2056,53 +2098,11 @@ const challenge: LumenMission = {
     ),
   ],
   goal: 'Que los pedidos de Caro sobrevivan a lo de Nico.',
-  questions: [
-    {
-      id: 'ch6-caro',
-      ask: [caro('¿Ya están mis pedidos?')],
-      askWhen: restoredOnStaging,
-      gate: (ctx) => fired(ctx, COUNT_STAGING),
-      disabledText:
-        'Vas a poder responder cuando hayas contado los pedidos en la base de staging, después del restore.',
-      options: [
-        {
-          id: 'restored',
-          text: 'Sí: los 12, recuperados del backup',
-          correct: true,
-          reply: [caro('¡Genial! 🙌 La próxima, avísenme antes de borrar staging 😅')],
-        },
-        // Caro is Support: she answers in her own terms, and the correction is Lucía's, in
-        // «Devs» (D202).
-        {
-          id: 'untouched',
-          text: 'Sí: el `down -v` de Nico no los tocó',
-          reply: [
-            caro(
-              '¿No los tocó? 🤔 Pero esta mañana, cuando Nico probó lo suyo, desaparecieron todos…',
-            ),
-            lucia(
-              'Caro tiene razón: el `down -v` se llevó el volumen entero, como a la mañana. Si están, es por otra cosa.',
-            ),
-          ],
-        },
-        {
-          id: 'mysql-alone',
-          text: 'Sí: MySQL los recuperó solo del volumen viejo',
-          reply: [
-            caro('¿Solos? 😮 O sea que si borran de nuevo, ¿vuelven solos otra vez?'),
-            lucia(
-              'Ojo: el volumen viejo ya no existe, el `down -v` lo borró. Lo que los trajo de vuelta fue otra cosa.',
-            ),
-          ],
-        },
-      ],
-    },
-  ],
-  complete: restoredOnStaging,
+  complete: (ctx) => fired(ctx, CARO_ANSWERED),
   hints: [
     'Antes de que Nico borre, los pedidos tienen que quedar en algún lado que su `down -v` no toque. Después, de vuelta adentro.',
     'Es lo mismo que hiciste con prod, pero en staging-01: un backup a un archivo del server, y después del borrado, restaurarlo en la base nueva.',
-    'En staging-01: `docker exec lumen-db sh -c \'mysqldump --single-transaction -uroot -p"$MYSQL_ROOT_PASSWORD" --databases lumen\' > /srv/backups/staging.sql`. Cuando Nico termine y MySQL esté listo, `docker exec -i lumen-db sh -c \'mysql -uroot -p"$MYSQL_ROOT_PASSWORD"\' < /srv/backups/staging.sql`, y contá los pedidos. Respuesta para Caro: «Sí: los 12, recuperados del backup».',
+    'En staging-01: `docker exec lumen-db sh -c \'mysqldump --single-transaction -uroot -p"$MYSQL_ROOT_PASSWORD" --databases lumen\' > /srv/backups/staging.sql`. Cuando Nico termine y MySQL esté listo, `docker exec -i lumen-db sh -c \'mysql -uroot -p"$MYSQL_ROOT_PASSWORD"\' < /srv/backups/staging.sql`, y contá los pedidos.',
   ],
   reactions: [
     nicoAsks,
@@ -2110,6 +2110,7 @@ const challenge: LumenMission = {
     restoredStaging,
     nicoNudge,
     countedStaging,
+    ...caroSteps,
     insideOnStaging,
     prodInstead,
     tooEarly,
@@ -2119,48 +2120,27 @@ const challenge: LumenMission = {
 
 // --- Act close: the Wiki update -------------------------------------------------------------------
 
+const opensWiki = (e: LumenEvent): boolean =>
+  (e.type === 'browser.visit' || e.type === 'wiki.read') && e.url.startsWith(LUMEN.sites.wiki);
+
+/** The act's last lines: on the next command, on opening the Wiki, or 10 s after the line. */
+const afterWiki = nextCommandOr45s('m6-wiki', () => true, NEXT_OR);
+
 const wikiClose: LumenMission = {
   id: WIKI6,
   title: 'La wiki',
-  type: 'answer',
-  // W9 and W11 are applied at Lucía's first message.
-  effects: ['wiki.w9', 'wiki.w11'],
+  type: 'tour',
+  // W9 to W11, applied at her message; nothing is asked (v0.19).
+  effects: ['wiki.w9', 'wiki.w10', 'wiki.w11'],
   trigger: [
-    lucia('Antes de irnos, la wiki. Lo de la regla 3 y los backups lo escribo yo.'),
-    lucia('El runbook, vos.'),
+    lucia(
+      'La wiki ya está al día: la regla 3, el runbook del backup, y que los backups automáticos nos faltan.',
+    ),
   ],
-  goal: 'Ayudala a Lucía a sumar a la wiki lo que aprendiste hoy.',
-  questions: [
-    {
-      id: 'w10-backup',
-      ask: [lucia('En el runbook: ¿cómo se hace un backup de la base?')],
-      options: [
-        {
-          id: 'tmp',
-          text: '`mysqldump` adentro del contenedor, en `/tmp`',
-          reply: [lucia('Y se va con el próximo `up -d` que recree la base.')],
-        },
-        {
-          id: 'exec-dump',
-          text: '`docker exec … mysqldump` a un archivo en `/srv/backups`, y probarlo en un MySQL aparte',
-          correct: true,
-          effects: ['wiki.w10'],
-          // D245: «Y sin `-t`» named a flag most paths never met.
-          reply: [lucia('Eso. Y probarlo es lo que lo convierte en backup.')],
-        },
-        {
-          id: 'copy-volume',
-          text: 'Copiar la carpeta del volumen, `/var/lib/docker/volumes/lumen_dbdata`',
-          reply: [
-            lucia(
-              'Con la base andando, copiar sus archivos te da un backup a medio escribir. `mysqldump` es consistente.',
-            ),
-          ],
-        },
-      ],
-    },
-  ],
+  goal: 'Lucía actualizó la wiki con lo de hoy.',
+  complete: (ctx) => afterWiki.done(ctx) || ctx.missionEvents.some(opensWiki),
   hints: [],
+  reactions: afterWiki.reactions,
   closing: [],
 };
 
@@ -2210,7 +2190,8 @@ export const act6: Act<DockerWorld, LumenEvent> = {
     literalPasswordElsewhere,
     rootPasswordOtherUser,
     volumeInUse,
-    editsFiles,
+    brokenFile,
+    emptyVariable(),
     storeDown,
   ],
   // First match answers: each host's form before the general one.
@@ -2226,6 +2207,7 @@ export const act6: Act<DockerWorld, LumenEvent> = {
     restoreIntoProd,
     dumpIntoSeed,
     overwritesProjectFile,
+    freshStartEvidence,
   ],
   // M6.1 and the challenge are talks with Caro and Nico: they happen in the team's channel.
   missions: [teamMission(m61), m62, m63],
@@ -2237,5 +2219,5 @@ export const act6: Act<DockerWorld, LumenEvent> = {
     ),
     lucia('El lunes sale la v2.1 con recomendaciones. Buen finde 🙂'),
   ],
-  estimatedMinutes: 26,
+  estimatedMinutes: 25,
 };

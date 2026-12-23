@@ -20,7 +20,7 @@
 import { humanDuration, volumeFiles, type DockerWorld } from '../../simulators/docker';
 import { nodeAt, type VirtualFS } from '../../simulators/shell';
 import type { MapBadge, MapEdge, MapNode } from '../../engine';
-import { M61_NICO, M61_REPORT } from './acts/act6';
+import { M61_FRESH_START, M61_NICO } from './acts/act6';
 import {
   countShown,
   dumpsOn,
@@ -186,9 +186,9 @@ export function act6Pieces(
     }
   }
 
-  // --- A fresh start: what the user reported from the logs (M6.1's question 1, D198) ---
+  // --- A fresh start: what the user saw in the logs (M6.1's line 6, D198) ---
   const db = nodes.find((n) => n.id === 'lumen-db');
-  if (host === 'staging' && db && progress?.answers[M61_REPORT] !== undefined) {
+  if (host === 'staging' && db && progress?.fired.includes(M61_FRESH_START)) {
     const chip = 'arrancó de cero · hoy temprano';
     db.badges = [...(db.badges ?? []), { icon: chip, label: chip, tone: 'muted' }];
   }
