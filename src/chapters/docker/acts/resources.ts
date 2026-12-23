@@ -12,19 +12,20 @@ import {
   commandBefore,
   composeLogsOf,
   idAt,
-  idAtMissionStart,
   logsOf,
-  missionStart,
   readsFile,
   shown,
   type LumenCtx,
 } from './incident';
+import { asMap } from '../../../simulators/docker';
+import { composeNow, envNow, opensInEditor, resolvedServices, sizeOf } from './edits';
 import { composeCall, dockerCall, dockerCalls } from './lines';
 import { PROJECT, flagValue, listingShows, look, names, showsField, type Look } from './look';
 
-/** The worker's limit in the act's snapshot (256 MiB) and after Lucía's change (512 MiB). */
+/** The worker's limit in the act's snapshot (256 MiB). */
 export const MEMORY_BEFORE = 268_435_456;
-export const MEMORY_AFTER = 536_870_912;
+/** The batch's peak (402 MiB): with this limit or less, the kernel kills the worker. */
+const BATCH_NEEDS = 402 * 1024 * 1024;
 /** A run this long with a raised limit means the batch fits: the loop stopped on its own. */
 const SURVIVED = 10_000;
 
@@ -42,36 +43,61 @@ export const workerOf = (world: DockerWorld): Container | undefined =>
 
 // --- The loop ----------------------------------------------------------------------------------
 
-export type LoopCut = 'removed' | 'stopped' | 'policy' | 'memory';
+/** The worker's memory limit in the files now, in bytes; 0: none; null: Compose cannot read them. */
+export function workerFileLimit(ctx: LumenCtx): number | null {
+  const key = `${composeNow(ctx) ?? ''}\0${JSON.stringify(envNow(ctx))}`;
+  let limit = limitCache.get(key);
+  if (limit === undefined) {
+    const config = resolvedServices(ctx).find((s) => s.name === 'worker')?.config;
+    const deployed = asMap(asMap(asMap(config?.deploy).resources).limits).memory;
+    const asked = deployed ?? config?.mem_limit;
+    // A size Compose cannot read (`512mm`) is no limit of the file's: it refuses the file.
+    limit = !config ? null : asked === undefined || asked === null ? 0 : (sizeOf(asked) ?? null);
+    if (limitCache.size > 64) limitCache.clear();
+    limitCache.set(key, limit);
+  }
+  return limit;
+}
+const limitCache = new Map<string, number | null>();
+
+/** The files give the worker a limit the batch fits in (more than 402 MiB). */
+export const fileLimitFits = (ctx: LumenCtx): boolean => (workerFileLimit(ctx) ?? 0) > BATCH_NEEDS;
+
+/** The worker is another container than the act's first one. */
+export const replacedWorker = (ctx: LumenCtx): boolean => {
+  const w = workerOf(ctx.world);
+  return w !== undefined && w.id !== workerOf(ctx.initial)?.id;
+};
+
+export type LoopCut = 'removed' | 'stopped' | 'policy' | 'memory' | 'file';
 
 /**
  * "Loop cut" (conventions): Docker will not restart the worker again. Its policy is `no` (a
  * restart already scheduled does not undo it), or the user stopped it and it is not running, or
- * it was removed, or it ran 10 s in a row with a limit raised by `docker update`. Null while it
- * still loops. The first cause that holds, in that order of precedence: removed, stopped, policy,
- * memory.
+ * it was removed, or it ran 10 s in a row with a raised limit: by `docker update` (`memory`) or
+ * recreated from the edited `compose.yaml` (`file`). Null while it still loops. The first cause
+ * that holds, in this order: removed, stopped, policy, file, memory.
  */
-export function loopCut(world: DockerWorld): LoopCut | null {
-  const w = workerOf(world);
+export function loopCut(ctx: LumenCtx): LoopCut | null {
+  const w = workerOf(ctx.world);
   if (!w) return 'removed';
   const alive = w.state.status === 'running' || w.state.status === 'restarting';
   if (w.state.manuallyStopped && !alive) return 'stopped';
   if (w.config.restartPolicy.name === 'no') return 'policy';
-  if (
-    w.config.memoryLimit > MEMORY_BEFORE &&
-    w.state.status === 'running' &&
-    world.now - w.state.startedAt >= SURVIVED
-  )
-    return 'memory';
+  // 0: no limit at all, as if it were raised.
+  const raised = w.config.memoryLimit === 0 || w.config.memoryLimit > MEMORY_BEFORE;
+  if (raised && w.state.status === 'running' && ctx.world.now - w.state.startedAt >= SURVIVED)
+    return replacedWorker(ctx) && w.config.memoryLimit === workerFileLimit(ctx) ? 'file' : 'memory';
   return null;
 }
 
 /** The worker still dies and comes back (its policy restarts it). */
-export const loops = (world: DockerWorld): boolean => loopCut(world) === null;
+export const loops = (ctx: LumenCtx): boolean => loopCut(ctx) === null;
 
 /**
  * "Worker applied" (conventions): running (not restarting), Compose's labels of project `lumen`
- * and service `worker`, another container than at the mission's start, and 512 MiB.
+ * and service `worker`, another container than at the act's start, and the memory limit the file
+ * has now, which the batch fits in.
  */
 export function workerApplied(ctx: LumenCtx): boolean {
   const w = workerOf(ctx.world);
@@ -80,8 +106,9 @@ export function workerApplied(ctx: LumenCtx): boolean {
     w.state.status === 'running' &&
     w.config.labels['com.docker.compose.project'] === PROJECT &&
     w.config.labels['com.docker.compose.service'] === 'worker' &&
-    w.id !== idAtMissionStart(ctx, WORKER) &&
-    w.config.memoryLimit === MEMORY_AFTER
+    replacedWorker(ctx) &&
+    fileLimitFits(ctx) &&
+    w.config.memoryLimit === workerFileLimit(ctx)
   );
 }
 
@@ -134,7 +161,7 @@ function templateValue(format: string, field: string, line: string): string | un
 function inspectedValue(
   ctx: LumenCtx,
   index: number,
-  field: 'OOMKilled' | 'ExitCode' | 'RestartCount',
+  field: 'OOMKilled' | 'ExitCode' | 'RestartCount' | 'Restarting' | 'Status',
   path: string,
 ): string | undefined {
   const e = ctx.events[index];
@@ -175,6 +202,19 @@ function listedWorker(ctx: LumenCtx, index: number, ...fields: string[]): string
     .find((row) => row.includes(WORKER));
 }
 
+/** The output at `index` showed the worker `Restarting`: in a listing, or in its `State`. */
+export const showedRestarting = (ctx: LumenCtx, index: number): boolean =>
+  /restarting/i.test(listedWorker(ctx, index, '.Status', '.State') ?? '') ||
+  inspectedValue(ctx, index, 'Restarting', '.State.Restarting') === 'true' ||
+  inspectedValue(ctx, index, 'Status', '.State.Status') === 'restarting';
+
+/** The worker's `RestartCount` was printed at some point in the act. */
+export function sawRestartCount(ctx: LumenCtx): boolean {
+  for (const { i } of outputs(ctx))
+    if (inspectedValue(ctx, i, 'RestartCount', '.RestartCount') !== undefined) return true;
+  return false;
+}
+
 /** A 137 seen for the worker: `Restarting (137)`/`Exited (137)` in a listing, or its `ExitCode`. */
 export function saw137(ctx: LumenCtx): boolean {
   for (const { i } of outputs(ctx)) {
@@ -188,6 +228,12 @@ export function saw137(ctx: LumenCtx): boolean {
 export function readMemoryLimit(ctx: LumenCtx): boolean {
   return ctx.events.some((e) => {
     if (readsFile(e, COMPOSE_FILE)) return true;
+    if (
+      e.type === 'shell.line' &&
+      e.place === 'server' &&
+      opensInEditor(e.line, e.cwd, COMPOSE_FILE)
+    )
+      return true;
     const l = look(e, ctx.world);
     if (!l || l.event.exitCode !== 0) return false;
     if (l.kind === 'compose config' && l.project === PROJECT) return true;
@@ -209,6 +255,12 @@ function isWorkerLogs(ctx: LumenCtx, index: number): boolean {
   );
 }
 
+/** The worker's logs were on screen, after `from`. */
+export function sawWorkerLogs(ctx: LumenCtx, from: number): boolean {
+  for (const { i } of outputs(ctx, from)) if (isWorkerLogs(ctx, i)) return true;
+  return false;
+}
+
 /** A read of the worker's logs in the act showed a run cut with no error (the batch, then a start). */
 export function sawCutRun(ctx: LumenCtx): boolean {
   for (const { e, i } of outputs(ctx)) {
@@ -220,10 +272,16 @@ export function sawCutRun(ctx: LumenCtx): boolean {
   return false;
 }
 
-/** The worker's logs, after `from`, showed a confirmation email going out. */
+/**
+ * The worker's logs, after `from`, showed a confirmation email going out after the batch (the
+ * snapshot's log also has the ones of the day before).
+ */
 export function sawEmailsSent(ctx: LumenCtx, from: number): boolean {
   for (const { e, i } of outputs(ctx, from)) {
-    if (isWorkerLogs(ctx, i) && /Sent \d+ order confirmation email/.test(printed(e))) return true;
+    if (!isWorkerLogs(ctx, i)) continue;
+    const text = printed(e);
+    if (/Sent \d+ order confirmation email/.test(text.slice(text.lastIndexOf('[InvoiceJob]') + 1)))
+      return true;
   }
   return false;
 }
@@ -438,6 +496,3 @@ export function workerUpdates(
   });
   return out;
 }
-
-/** The current mission started at this index (for reading what happened since). */
-export const since = missionStart;

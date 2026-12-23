@@ -7,7 +7,13 @@ import type { DockerWorld } from '../../../simulators/docker';
 import { act1World } from '../world/act1';
 import { WIKI_ONBOARDING_URL } from '../wiki';
 import { lucia, ranLine, type LumenEvent } from '../events';
-import { dockerOnNotebook, firstConnection, neverComposeDown, readOnly } from './shared';
+import {
+  dockerOnNotebook,
+  firstConnection,
+  neverComposeDown,
+  onlyLooking,
+  readOnly,
+} from './shared';
 
 /** Item 4: an SSH connection to prod-01, interactive or one-shot. */
 const connected = any<DockerWorld, LumenEvent>(
@@ -22,7 +28,7 @@ export const prologue: Act<DockerWorld, LumenEvent> = {
   transition: [],
   manual: ['what-is-docker'],
   flowsIntoNext: true,
-  reactions: [dockerOnNotebook, firstConnection],
+  reactions: [dockerOnNotebook, firstConnection, onlyLooking],
   guards: [neverComposeDown, readOnly],
   missions: [
     {

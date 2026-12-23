@@ -28,6 +28,20 @@ const setVar = (content: string, key: string, value: string) => {
   return `${content}${content === '' || content.endsWith('\n') ? '' : '\n'}${key}=${value}\n`;
 };
 
+/** A service's variable of `compose.yaml` back to `${KEY}`; a deleted line comes back. */
+const setHole = (content: string, service: string, key: string) => {
+  const from = content.indexOf(`container_name: lumen-${service}\n`);
+  if (from === -1) return content;
+  const next = content.indexOf('container_name:', from + 1);
+  const end = next === -1 ? content.length : next;
+  const block = content.slice(from, end);
+  const line = new RegExp(`^([ \\t]*)${key}[ \\t]*:.*$`, 'm');
+  const fixed = line.test(block)
+    ? block.replace(line, (_, indent: string) => `${indent}${key}: \${${key}}`)
+    : block.replace(/^ {4}environment:\n/m, (m) => `${m}      ${key}: \${${key}}\n`);
+  return content.slice(0, from) + fixed + content.slice(end);
+};
+
 export interface FileEdit {
   path: string;
   edit: (content: string) => string;
@@ -45,8 +59,17 @@ export const WORLD_EFFECTS: Record<string, FileEdit> = {
     edit: (c) => setVar(c, 'SMTP_PASSWORD', NEW_SMTP_PASSWORD),
   },
   /**
-   * M3.4's trigger: the worker's `mem_limit: 256m` becomes `512m`; nothing else changes (script:
-   * "World details for Act 3", `compose.yaml`).
+   * Act 2: the service takes the secret from `.env` again, whatever the user wrote instead of
+   * the `${…}` (or if they deleted the line).
+   */
+  'compose.payment-key': { path: COMPOSE_PATH, edit: (c) => setHole(c, 'api', 'PAYMENT_API_KEY') },
+  'compose.smtp-password': {
+    path: COMPOSE_PATH,
+    edit: (c) => setHole(c, 'worker', 'SMTP_PASSWORD'),
+  },
+  /**
+   * The worker's `mem_limit: 256m` becomes `512m`, as the user writes it in M3.4 (D252): for the
+   * snapshots after it and the tests, not a mission's effect.
    */
   'compose.worker-memory': { path: COMPOSE_PATH, edit: raiseWorkerMemory },
   /**
@@ -314,7 +337,9 @@ export function applyEffect(fs: VirtualFS, effect: string, now: number): Virtual
     if (!child) return null;
     if (depth === parts.length - 1) {
       if (child.kind !== 'file') return null;
-      const file = { ...child, content: edit.edit(child.content), mtime: now };
+      const content = edit.edit(child.content);
+      if (content === child.content) return dir;
+      const file = { ...child, content, mtime: now };
       return { ...dir, children: { ...dir.children, [name]: file } };
     }
     if (child.kind !== 'dir') return null;

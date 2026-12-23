@@ -38,6 +38,7 @@ import { act4World, act5World } from '../world/act4';
 import { playground8StagingHost } from '../world/act8';
 import {
   edit,
+  reach3,
   sh,
   startAct2,
   startAct3,
@@ -168,7 +169,8 @@ describe('the common reactions', () => {
 
   it('saved, not applied: holds from the save to the deploy', () => {
     const reaction = savedNotApplied({ id: 'x', ready: () => true, services: ['worker'] });
-    const start = onProd(startAct3());
+    // After the evidence guard's missions.
+    const start = sh(reach3('M3.3'), 'cd /srv/lumen');
     const holds = (p: Play) => reaction.holds?.(ctxOf(p)) ?? false;
     expect(holds(start)).toBe(false);
     const saved = wrote(start, '256m', '512m');

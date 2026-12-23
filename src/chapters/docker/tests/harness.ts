@@ -457,26 +457,19 @@ export const EXPECTED: Record<string, Action[]> = {
     { desk: { type: 'guide.tab', tab: 'manual' } },
   ],
   'P.2': [{ answer: ['p-ready', 'yes'] }],
-  'M1.1': ['docker ps', { answer: ['m11-running', '5'] }],
-  'M1.2': ['docker ps -a', { answer: ['m12-broken', 'no-exit-0'] }],
+  'M1.1': ['docker ps'],
+  'M1.2': ['docker ps -a', { answer: ['m12-broken', 'nothing'] }],
   'M1.3': ['docker images', { answer: ['m13-version', '4f2a91c'] }],
   'M1.4': [
     'docker inspect lumen-api',
     "docker inspect -f '{{.HostConfig.RestartPolicy.Name}}' lumen-api",
-    { answer: ['m14-policy', 'unless-stopped'] },
-    "docker inspect -f '{{.State.Health.Status}}' lumen-api",
-    { answer: ['m14-health', 'healthy'] },
   ],
   'M1.5': [
     'docker logs lumen-api --tail 20',
     'docker logs -f lumen-api',
     { browse: ['/', '/api/products'] },
   ],
-  'M1.6': [
-    'docker exec lumen-api printenv',
-    { answer: ['m16-db-host', 'db'] },
-    { answer: ['m16-why', 'own-localhost'] },
-  ],
+  'M1.6': ['docker exec lumen-api printenv', { answer: ['m16-why', 'own-localhost'] }],
   'M1.7': [
     "docker inspect -f '{{json .Config.Labels}}' lumen-api",
     'cd /srv/lumen',
@@ -485,11 +478,12 @@ export const EXPECTED: Record<string, Action[]> = {
   ],
   'M1.challenge': [
     'docker inspect lumen-worker',
-    { answer: ['r-worker', '4f2a91c-unless-stopped'] },
     'docker ps',
     { answer: ['r-untouched', 'redis-db'] },
     'docker images',
     { answer: ['r-unused', '9c1d2e0'] },
+    // The act closes on the next command or 10 s later (D238).
+    { wait: 10_000 },
   ],
 };
 
@@ -513,19 +507,13 @@ export function reach(id: string, paths: Record<string, Action[]> = {}): Play {
 
 /** The expected path of each Act 2 mission, as the script gives it. */
 export const EXPECTED2: Record<string, Action[]> = {
-  'M2.1': [
-    'ssh prod-01',
-    'buy',
-    'docker logs lumen-api --since 10m',
-    { answer: ['m21-found', 'missing-key'] },
-  ],
+  'M2.1': ['ssh prod-01', 'buy', 'docker logs lumen-api --since 10m'],
   'M2.2': [
     'docker exec lumen-api printenv | grep PAYMENT',
-    { answer: ['m22-has-key', 'empty'] },
     'cd /srv/lumen',
     'cat compose.yaml',
     'cat .env',
-    { answer: ['m22-source', 'env-empty'] },
+    { answer: ['m22-source', 'env'] },
   ],
   // Branch B, the correct path (`cd /srv/lumen` already done), and its follow-up question.
   'M2.3': ['docker compose up -d', { answer: ['m23-restart', 'same-container'] }],
@@ -533,9 +521,10 @@ export const EXPECTED2: Record<string, Action[]> = {
     { wait: 5_000 },
     'buy',
     'docker logs lumen-api --tail 5',
-    { answer: ['m24-paid', 'bought'] },
+    // Lucía's closing: 10 s after Caro's line, or the next command (D238).
+    { wait: 10_000 },
   ],
-  'M2.challenge': [{ answer: ['ch-predict', 'worker'] }, 'docker compose up -d'],
+  'M2.challenge': [{ answer: ['ch-predict', 'worker'] }, 'docker compose up -d', { wait: 10_000 }],
 };
 
 const ORDER2 = Object.keys(EXPECTED2);
@@ -566,21 +555,23 @@ export const startAct3 = (): Play =>
 export const M33_LINES = 17_000;
 export const M35_LINES = 17_000;
 
+/** The worker's `mem_limit` in the server's file, as the user writes it in M3.4. */
+export const setWorkerMemory = (value: string): Action => ({
+  edit: [
+    '/srv/lumen/compose.yaml',
+    (c: string) => c.replace(/mem_limit: .*/, () => `mem_limit: ${value}`),
+  ],
+});
+const RAISE_MEMORY = setWorkerMemory('512m');
+
 /** The expected path of each Act 3 mission, as the script gives it. */
 export const EXPECTED3: Record<string, Action[]> = {
-  'M3.1': [
-    'ssh prod-01',
-    'docker ps',
-    { answer: ['m31-found', 'loop'] },
-    "docker inspect -f '{{.RestartCount}}' lumen-worker",
-    { answer: ['m31-count', 'over-500'] },
-  ],
+  'M3.1': ['ssh prod-01', 'docker ps', "docker inspect -f '{{.RestartCount}}' lumen-worker"],
   'M3.2': [
     'docker logs lumen-worker --tail 30',
     "docker inspect -f '{{.State.OOMKilled}}' lumen-worker",
-    { answer: ['m32-cause', 'oom'] },
-    { answer: ['m32-why', 'sigkill'] },
-    // M3.3 opens on the next command or 10 s after the last reply (D238).
+    { answer: ['m32-cause', 'limit'] },
+    // M3.3 opens on the next command or 10 s after the closing (D238).
     { wait: 10_000 },
   ],
   'M3.3': [
@@ -589,17 +580,17 @@ export const EXPECTED3: Record<string, Action[]> = {
     'docker update --restart=no lumen-worker',
     { wait: 10_000 },
   ],
-  // D240: measured during the batch, then the emails.
+  // The user edits the file (D252); measured during the batch (D240), then the emails.
   'M3.4': [
     'cd /srv/lumen',
-    'cat compose.yaml',
+    RAISE_MEMORY,
     'docker compose up -d worker',
     { wait: 10_000 },
     'docker stats --no-stream',
-    { answer: ['m34-fits', 'fits'] },
     { wait: 40_000 },
     'docker logs lumen-worker',
-    { answer: ['m34-mails', 'sending'] },
+    // The closing 10 s after Caro's line, and M3.5 10 s after it (D238).
+    { wait: 10_000 },
     { wait: 10_000 },
   ],
   // Branch A, the intuitive path, and the cleanup.
@@ -607,23 +598,13 @@ export const EXPECTED3: Record<string, Action[]> = {
     { wait: M35_LINES },
     'docker run -d --name status -p 80:80 nginx',
     'docker ps',
-    { answer: ['m35-who', 'lumen-web'] },
     'docker rm status',
     'docker run -d --name status -p 8080:80 nginx',
     { visit: 'http://prod-01.lumen.example:8080' },
     'docker rm -f status',
   ],
-  'M3.challenge': [
-    'docker ps',
-    { answer: ['h-restarting', 'none'] },
-    'docker stats --no-stream',
-    { answer: ['h-memory', 'lumen-db'] },
-    { answer: ['h-ports', 'only-80'] },
-  ],
-  'M3.wiki': [
-    { answer: ['w3-runbook', 'compose-up'] },
-    { answer: ['w4-restarting', 'look-then-cut'] },
-  ],
+  'M3.challenge': ['docker ps', 'docker stats --no-stream', { answer: ['h-memory', 'lumen-db'] }],
+  'M3.wiki': [{ wait: 11_000 }],
 };
 
 const ORDER3 = Object.keys(EXPECTED3);

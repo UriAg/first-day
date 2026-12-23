@@ -397,7 +397,8 @@ function openMission<W, E extends EngineEvent>(
 
 /**
  * Starts an act from its snapshot. `initial` keeps the world the previous act left (an act that
- * flows from the previous one, on the same morning).
+ * flows from the previous one, on the same morning), and with it what the user already did: its
+ * events come before the act's own.
  */
 export function startAct<W, E extends EngineEvent>(
   chapter: Chapter<W, E>,
@@ -414,7 +415,7 @@ export function startAct<W, E extends EngineEvent>(
     question: 0,
     actDone: false,
     initial: initial ?? act.initialState(),
-    events: [],
+    events: initial === undefined ? [] : state.events,
     missionStart: 0,
     answers: {},
     attempts: {},

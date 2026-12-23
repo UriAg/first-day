@@ -44,7 +44,28 @@ const MIGRATIONS_LINE =
 const RECREATED_ALL =
   'Anduvo, pero recreaste todos los contenedores, base incluida. En prod, cuanto menos toques, mejor: `up -d` sin `--force-recreate` recrea solo lo que cambió.';
 const TOUCHED_API = 'Eso tocó la API, y esa variable no la usa. ¿Quién manda los mails?';
-const APPLIED_BEFORE = '¡Epa, me tenías que avisar antes! 😅 Igual contame: ¿qué se recreó?';
+const APPLIED_BEFORE = 'La próxima, primero avisá 😉';
+const EVIDENCE =
+  '¡Pará! El cambio puede estar bien, pero si lo recreás ahora se va la evidencia. Primero, qué pasó.';
+const FOUND =
+  'Ahí está: a la API le falta la key de pagos. Y `lumen-api` está `(healthy)` desde anoche. Raro, ¿no?';
+const EMPTY = 'Está, pero vacía. Para la app es lo mismo que no tenerla.';
+const SOURCE = '¿Dónde hay que arreglarlo?';
+const PUT_BACK = 'Ese valor lo da el proveedor, no se inventa: lo volví a dejar como estaba 🙂';
+const MADE_UP =
+  'Esa key no se inventa: la da el proveedor. Cuando sepamos qué pasa, pongo yo la buena.';
+const ONLY_WORKER =
+  'Eso 👌 `SMTP_PASSWORD` la usa solo el worker, así que era el único que había que recrear.';
+const ACT_CLOSE = [
+  'Listo, las dos keys aplicadas.',
+  'Hoy hiciste un incidente completo: lo reprodujiste, encontraste la causa en los logs, la confirmaste adentro del contenedor, aplicaste el arreglo tocando solo lo necesario y lo verificaste como el cliente.',
+  'Y lo del `restart`: esa trampa nos pasó a todos 😅 Sumalo a la lista de la wiki: el runbook dice `restart`, pero para un cambio en el `.env` es `docker compose up -d`.',
+];
+const COMPOSE = '/srv/lumen/compose.yaml';
+/** Writes a value on a line of the server's `.env`. */
+const setEnv = (key: string, value: string): Action => ({
+  edit: [ENV_PATH, (c: string) => c.replace(new RegExp(`^${key}=.*$`, 'm'), `${key}=${value}`)],
+});
 
 /** Runs the actions and returns what the characters said meanwhile. */
 function after(play: Play, actions: Action[]): { play: Play; said: string[] } {
@@ -86,8 +107,8 @@ describe('Act 2 snapshot (World details for Act 2)', () => {
       'Ticket #1042: un cliente no puede pagar. Elige el producto, toca «Comprar» y le sale «No pudimos procesar tu pago». Ya van tres reclamos iguales desde anoche 😬',
       'Antes que nada, reproducilo vos en la tienda. Después fijate en los logs de la API qué pasa cuando alguien compra.',
     ]);
-    // «¿Qué encontraste?» waits until the user reproduced it and read the logs.
-    expect(pending(play)?.asked).toBe(false);
+    // Nothing to answer: the state closes the mission.
+    expect(pending(play)).toBeUndefined();
     // Every Prologue and Act 1 entry is there from the start.
     const entries = MANUAL.filter((e) => e.act <= 1).map((e) => e.id);
     expect(act?.manual).toEqual(entries);
@@ -212,32 +233,27 @@ describe('Act 2 guards: Lucía stops the whole line before it runs', () => {
 // --- M2.1 --------------------------------------------------------------------------------------
 
 describe('M2.1 — Reproducilo', () => {
-  it('expected path: buy, read the API logs, answer', () => {
-    let play = playAll(reach2('M2.1'), ['ssh prod-01']);
-    expect(pending(play)?.open).toBe(false);
-    play = buy(play);
-    expect(pending(play)?.open).toBe(false);
-    play = sh(play, 'docker logs lumen-api --since 10m');
-    expect(play.output).toContain('PAYMENT_API_KEY is not set');
-    expect(pending(play)?.open).toBe(true);
-    const { play: done, said } = after(play, [{ answer: ['m21-found', 'missing-key'] }]);
-    expect(said[0]).toBe(
-      'Eso. Y mirá este detalle: `lumen-api` está `(healthy)` desde anoche. Raro, ¿no?',
-    );
-    expect(completed(done, 'M2.1')).toBe(true);
+  it('expected path: buy and read the API logs; Lucía names the cause', () => {
+    const play = buy(playAll(reach2('M2.1'), ['ssh prod-01']));
+    expect(completed(play, 'M2.1')).toBe(false);
+    const { play: done, said } = after(play, ['docker logs lumen-api --since 10m']);
+    expect(done.output).toContain('PAYMENT_API_KEY is not set');
+    expect(said[0]).toBe(FOUND);
     expect(missionId(done)).toBe('M2.2');
   });
 
   it('reading the logs before reproducing is not enough: the failure has to happen to you', () => {
     const play = playAll(reach2('M2.1'), ['ssh prod-01', 'docker logs lumen-api --tail 50']);
-    expect(pending(play)?.open).toBe(false);
-    expect(pending(buy(play))?.open).toBe(true);
+    expect(completed(play, 'M2.1')).toBe(false);
+    expect(completed(buy(play), 'M2.1')).toBe(true);
   });
 
   for (const [name, actions] of [
     ['--tail 50', ['buy', 'docker logs lumen-api --tail 50']],
     ['compose logs api', ['buy', 'cd /srv/lumen', 'docker compose logs api']],
+    ['compose logs of every service', ['buy', 'cd /srv/lumen', 'docker compose logs']],
     ['2>&1 | grep -i error', ['buy', 'docker logs lumen-api 2>&1 | grep -i error']],
+    ['logs -f while buying', ['docker logs -f lumen-api', 'buy']],
     [
       'reproduced with curl from inside lumen-web',
       [
@@ -248,16 +264,75 @@ describe('M2.1 — Reproducilo', () => {
   ] as [string, Action[]][]) {
     it(`alternative path: ${name}`, () => {
       const play = playAll(reach2('M2.1'), ['ssh prod-01', ...actions]);
-      expect(pending(play)?.open).toBe(true);
-      expect(completed(reply(play, 'm21-found', 'missing-key'), 'M2.1')).toBe(true);
+      expect(completed(play, 'M2.1')).toBe(true);
     });
   }
 
-  it('alternative path: logs -f while buying', () => {
-    let play = playAll(reach2('M2.1'), ['ssh prod-01', 'docker logs -f lumen-api']);
-    expect(pending(play)?.open).toBe(false);
-    play = buy(play);
-    expect(pending(play)?.open).toBe(true);
+  it('half of it: 45 s later, Lucía asks for the other half', () => {
+    const bought = playAll(reach2('M2.1'), ['ssh prod-01', 'buy']);
+    expect(after(bought, [{ wait: 40_000 }]).said).toEqual([]);
+    expect(after(bought, [{ wait: 46_000 }]).said).toEqual([
+      'Falla, sí. ¿Qué anotó la API en ese momento?',
+    ]);
+    const read = playAll(reach2('M2.1'), ['ssh prod-01', 'docker logs lumen-api --tail 50']);
+    expect(after(read, [{ wait: 46_000 }]).said).toEqual([
+      'Ese error, ¿es el del cliente? Probá comprar vos en la tienda.',
+    ]);
+  });
+
+  it('the evidence: nothing takes the API away before the cause is known', () => {
+    const at = playAll(reach2('M2.1'), ['ssh prod-01', 'cd /srv/lumen']);
+    for (const line of [
+      'docker rm -f lumen-api',
+      'docker compose rm -sf api',
+      'docker compose up -d --force-recreate',
+      'docker compose up -d --force-recreate api',
+      'PAYMENT_API_KEY=demo docker compose up -d',
+    ]) {
+      const { play, said } = after(at, [line]);
+      expect(play.output, line).toBe(STOPPED);
+      expect(said, line).toEqual([EVIDENCE]);
+    }
+    // A plain `up -d` changes nothing, and runs.
+    const plainUp = after(at, ['docker compose up -d']);
+    expect(plainUp.play.exitCode).toBe(0);
+    expect(plainUp.said).toEqual([]);
+  });
+
+  it('a made-up key: Lucía says who gives it, and applying it is stopped', () => {
+    const at = playAll(reach2('M2.1'), ['ssh prod-01', 'cd /srv/lumen']);
+    const edited = after(at, [setEnv('PAYMENT_API_KEY', 'inventada')]);
+    expect(edited.said).toEqual([MADE_UP]);
+    const applied = after(edited.play, ['docker compose up -d']);
+    expect(applied.play.output).toBe(STOPPED);
+    expect(applied.said).toEqual([EVIDENCE]);
+    // Her edit at M2.3 replaces it.
+    const later = playAll(applied.play, [
+      'buy',
+      'docker logs lumen-api --tail 5',
+      'docker exec lumen-api printenv',
+      'cat .env',
+      { answer: ['m22-source', 'env'] },
+    ]);
+    expect(missionId(later)).toBe('M2.3');
+    expect(envFile(later)).toContain(`PAYMENT_API_KEY=${NEW_PAYMENT_KEY}\n`);
+  });
+
+  it('a made-up key written in the compose.yaml is replaced too', () => {
+    const at = playAll(reach2('M2.1'), ['ssh prod-01', 'cd /srv/lumen']);
+    const edited = after(at, [
+      { edit: [COMPOSE, (c) => c.replace('${PAYMENT_API_KEY}', 'inventada')] },
+    ]);
+    expect(edited.said).toEqual([MADE_UP]);
+    const later = playAll(edited.play, [
+      'buy',
+      'docker logs lumen-api --tail 5',
+      'docker exec lumen-api printenv',
+      'cat .env',
+      { answer: ['m22-source', 'env'] },
+      'docker compose up -d',
+    ]);
+    expect(envOf(later, 'lumen-api', 'PAYMENT_API_KEY')).toBe(NEW_PAYMENT_KEY);
   });
 
   it('only nginx: Lucía points to the API', () => {
@@ -281,30 +356,6 @@ describe('M2.1 — Reproducilo', () => {
     expect(said).toContain(
       'Ojo: esas líneas rojas pasaron sin filtrar. Los errores salen por stderr, y el `|` solo le pasa stdout al `grep`. Si agregás `2>&1` antes del `|`, filtra todo.',
     );
-  });
-
-  it('wrong answers get their replies and the mission stays open', () => {
-    let play = playAll(reach2('M2.1'), ['ssh prod-01', 'buy', 'docker logs lumen-api --tail 5']);
-    const replies: [string, string][] = [
-      [
-        'nginx-502',
-        'nginx le llega bien: en su log el checkout sale con 500, no con 502. El 500 lo devuelve la API. ¿Qué dice ella?',
-      ],
-      [
-        'db-down',
-        'Si fuera la base, tampoco cargaría el catálogo, y carga. Mirá la línea `ERROR` de la API: ¿qué nombra?',
-      ],
-      [
-        'not-found-404',
-        'Un 404 sería «no encontré esa ruta». Acá la API la encontró y falló adentro: fijate el status en la línea del `POST /checkout`.',
-      ],
-    ];
-    for (const [option, text] of replies) {
-      const r = after(play, [{ answer: ['m21-found', option] }]);
-      expect(r.said[0]).toBe(text);
-      play = r.play;
-    }
-    expect(completed(play, 'M2.1')).toBe(false);
   });
 
   it('restarting the API before understanding: too early, and the restart happens', () => {
@@ -343,109 +394,97 @@ describe('M2.2 — Confirmá la hipótesis', () => {
     expect(missionId(play)).toBe('M2.3');
   });
 
-  it('the questions wait for a look inside and for the source', () => {
+  it('the takeaway brings the question; its options wait for the source', () => {
     let play = reach2('M2.2');
-    expect(pending(play)?.question.id).toBe('m22-has-key');
+    expect(pending(play)?.asked).toBe(false);
+    const r = after(play, ['docker exec lumen-api printenv']);
+    expect(r.said).toEqual([EMPTY, SOURCE]);
+    play = r.play;
     expect(pending(play)?.open).toBe(false);
-    play = sh(play, 'docker exec lumen-api printenv');
-    expect(play.output).toMatch(/^PAYMENT_API_KEY=$/m);
-    expect(pending(play)?.open).toBe(true);
-    play = reply(play, 'm22-has-key', 'empty');
-    expect(pending(play)?.question.id).toBe('m22-source');
-    expect(pending(play)?.open).toBe(false);
-    // Each option appears with the file it comes from.
-    const offered = () => pending(play)?.options.map((o) => o.id);
     play = playAll(play, ['cat /srv/lumen/compose.yaml']);
-    expect(pending(play)?.open).toBe(true);
-    expect(offered()).toEqual(['compose-yaml']);
-    play = playAll(play, ['cat /srv/lumen/.env']);
-    expect(offered()).toEqual(['env-empty', 'compose-yaml', 'image', 'env-fine']);
-  });
-
-  it('after «Está escrita en el compose.yaml», the options answer «¿Y qué hay ahí?»', () => {
-    let play = playAll(reach2('M2.2'), [
-      'docker exec lumen-api printenv',
-      { answer: ['m22-has-key', 'empty'] },
-      'cat /srv/lumen/compose.yaml',
-      { answer: ['m22-source', 'compose-yaml'] },
-    ]);
-    // It waits for the .env, and then asks about it, not about the source again.
     expect(pending(play)?.open).toBe(false);
     play = playAll(play, ['cat /srv/lumen/.env']);
-    expect(pending(play)?.options.map((o) => [o.id, o.text])).toEqual([
-      ['env-empty', 'La línea de la key está vacía: `PAYMENT_API_KEY=`'],
-      ['env-fine', 'La key está, con su valor'],
+    expect(pending(play)?.options.map((o) => o.text)).toEqual([
+      'En el `.env`',
+      'En el `compose.yaml`',
+      'En la imagen',
     ]);
-    expect(completed(reply(play, 'm22-source', 'env-empty'), 'M2.2')).toBe(true);
   });
 
-  it('the .env alone offers the .env answers; compose config offers them all', () => {
-    const base = reply(
-      sh(reach2('M2.2'), 'docker exec lumen-api printenv'),
-      'm22-has-key',
-      'empty',
-    );
-    const envOnly = playAll(base, ['cat /srv/lumen/.env']);
-    expect(pending(envOnly)?.options.map((o) => o.id)).toEqual(['env-empty', 'image', 'env-fine']);
-    const config = playAll(base, ['cd /srv/lumen', 'docker compose config']);
-    expect(pending(config)?.options).toHaveLength(4);
+  it('the .env read first: the question arrives with its options', () => {
+    const play = playAll(reach2('M2.2'), [
+      'cat /srv/lumen/.env',
+      'docker exec lumen-api printenv | grep PAYMENT',
+    ]);
+    expect(pending(play)?.open).toBe(true);
   });
 
-  for (const [name, look] of [
-    ['inspect -f Config.Env', "docker inspect -f '{{.Config.Env}}' lumen-api"],
-    ['exec -it sh and printenv', 'docker exec -it lumen-api sh'],
-  ] as [string, string][]) {
+  for (const [name, actions] of [
+    ['inspect -f Config.Env', ["docker inspect -f '{{.Config.Env}}' lumen-api"]],
+    ['inspect', ['docker inspect lumen-api']],
+    ['exec -it sh and printenv', ['docker exec -it lumen-api sh', 'printenv']],
+    ['compose exec', ['cd /srv/lumen', 'docker compose exec api env']],
+  ] as [string, Action[]][]) {
     it(`alternative look inside: ${name}`, () => {
-      let play = sh(reach2('M2.2'), look);
-      if (look.endsWith(' sh')) play = sh(play, 'printenv');
-      expect(pending(play)?.open).toBe(true);
+      expect(after(reach2('M2.2'), actions).said).toEqual([EMPTY, SOURCE]);
     });
   }
 
-  it('a cd earlier on the same line counts for the relative paths after it', () => {
-    const play = playAll(reach2('M2.2'), [
-      'docker exec lumen-api printenv',
-      { answer: ['m22-has-key', 'empty'] },
-      'cd /srv/lumen; grep PAYMENT .env && grep -n -B2 PAYMENT compose.yaml',
+  it('printenv PAYMENT_API_KEY alone: the blank line explained', () => {
+    const { play, said } = after(reach2('M2.2'), [
+      'docker exec lumen-api printenv PAYMENT_API_KEY',
     ]);
-    expect(pending(play)?.open).toBe(true);
-  });
-
-  it('alternative source: grep on .env with the compose.yaml read', () => {
-    const play = playAll(reach2('M2.2'), [
-      'docker exec lumen-api printenv',
-      { answer: ['m22-has-key', 'empty'] },
-      'cat /srv/lumen/compose.yaml',
-      'grep PAYMENT /srv/lumen/.env',
-    ]);
-    expect(pending(play)?.open).toBe(true);
-    expect(completed(reply(play, 'm22-source', 'env-empty'), 'M2.2')).toBe(true);
-  });
-
-  it('alternative source: docker compose config prints the empty value', () => {
-    const play = playAll(reach2('M2.2'), [
-      'docker exec lumen-api printenv',
-      { answer: ['m22-has-key', 'empty'] },
-      'cd /srv/lumen',
-      'docker compose config',
-    ]);
-    expect(play.output).toMatch(/PAYMENT_API_KEY: ""/);
-    expect(pending(play)?.open).toBe(true);
-  });
-
-  it('"missing" after printenv PAYMENT_API_KEY alone: the blank line explains itself', () => {
-    const play = sh(reach2('M2.2'), 'docker exec lumen-api printenv PAYMENT_API_KEY');
     expect(play.output).toBe('\n');
-    const { said } = after(play, [{ answer: ['m22-has-key', 'missing'] }]);
-    expect(said[0]).toBe(
-      'Con eso solo no se nota la diferencia, es verdad: imprime una línea en blanco. Probá `printenv` sin nombre y buscala en la lista.',
-    );
+    expect(said).toEqual([
+      'Una línea en blanco: está, pero vacía. Si no existiera, `printenv` no imprimiría nada. Para la app es lo mismo que no tenerla.',
+      SOURCE,
+    ]);
   });
 
-  it('"missing" after the full list', () => {
-    const play = sh(reach2('M2.2'), 'docker exec lumen-api printenv');
-    const { said } = after(play, [{ answer: ['m22-has-key', 'missing'] }]);
-    expect(said[0]).toMatch(/^Casi\. Si no existiera/);
+  for (const [name, actions] of [
+    ['grep on .env', ['grep PAYMENT /srv/lumen/.env']],
+    ['a cd earlier on the same line', ['cd /srv/lumen; grep PAYMENT .env']],
+    ['the editor', ['nano /srv/lumen/.env']],
+    ['docker compose config', ['cd /srv/lumen', 'docker compose config']],
+  ] as [string, Action[]][]) {
+    it(`alternative source: ${name}`, () => {
+      const play = playAll(reach2('M2.2'), ['docker exec lumen-api printenv', ...actions]);
+      expect(pending(play)?.open).toBe(true);
+      expect(completed(reply(play, 'm22-source', 'env'), 'M2.2')).toBe(true);
+    });
+  }
+
+  it('wrong answers get their replies and the mission stays open', () => {
+    const play = playAll(reach2('M2.2'), ['docker exec lumen-api printenv', 'cat /srv/lumen/.env']);
+    const yaml = after(play, [{ answer: ['m22-source', 'compose-yaml'] }]);
+    expect(yaml.said[0]).toMatch(/^Ahí dice `PAYMENT_API_KEY: /);
+    const image = after(yaml.play, [{ answer: ['m22-source', 'image'] }]);
+    expect(image.said[0]).toMatch(/^La imagen trae algunas/);
+    expect(completed(image.play, 'M2.2')).toBe(false);
+  });
+
+  it('echo does not tell empty from missing', () => {
+    const { said } = after(reach2('M2.2'), [
+      'docker exec -it lumen-api sh',
+      'echo $PAYMENT_API_KEY',
+    ]);
+    expect(said).toEqual([
+      'Con `echo` no se nota si está vacía o si no existe. Buscala en la lista completa de variables.',
+    ]);
+  });
+
+  it('only the files, or only the compose.yaml: 45 s later, Lucía points to the other half', () => {
+    const file = playAll(reach2('M2.2'), ['cat /srv/lumen/.env']);
+    expect(after(file, [{ wait: 46_000 }]).said).toEqual([
+      'Eso dicen los archivos. ¿Y el contenedor, qué tiene?',
+    ]);
+    const hole = playAll(reach2('M2.2'), [
+      'docker exec lumen-api printenv',
+      'cat /srv/lumen/compose.yaml',
+    ]);
+    expect(after(hole, [{ wait: 46_000 }]).said).toEqual([
+      'Ahí hay un hueco, `${PAYMENT_API_KEY}`. ¿De dónde sale lo que va adentro?',
+    ]);
   });
 
   it('sh without -it gets the M1.6 reaction', () => {
@@ -477,7 +516,7 @@ describe('M2.3 — Hacé que la tome', () => {
       .map((c) => c.name);
     expect(changed).toEqual(['lumen-api']);
     expect(envOf(up, 'lumen-api', 'PAYMENT_API_KEY')).toBe(NEW_PAYMENT_KEY);
-    expect(said).toEqual(['¡Bien! Mucha gente prueba primero con `restart`. ¿Hubiera funcionado?']);
+    expect(said).toEqual(['¡Bien! ¿Con un `restart` también la tomaba?']);
     expect(completed(up, 'M2.3')).toBe(false);
     const done = after(up, [{ answer: ['m23-restart', 'same-container'] }]);
     expect(done.said).toEqual([
@@ -620,32 +659,73 @@ describe('M2.3 — Hacé que la tome', () => {
     );
   });
 
+  it('a changed key is put back every time, and the mission can be completed', () => {
+    let play = inProject('M2.3');
+    for (const action of [
+      setEnv('PAYMENT_API_KEY', 'otra'),
+      setEnv('PAYMENT_API_KEY', ''),
+      { edit: [ENV_PATH, (c: string) => c.replace(/^PAYMENT_API_KEY=.*\n/m, '')] } as Action,
+      {
+        edit: [COMPOSE, (c: string) => c.replace('${PAYMENT_API_KEY}', 'fija')],
+      } as Action,
+    ]) {
+      const r = after(play, [action]);
+      expect(r.said).toEqual([PUT_BACK]);
+      expect(envFile(r.play)).toContain(`PAYMENT_API_KEY=${NEW_PAYMENT_KEY}\n`);
+      play = r.play;
+    }
+    play = sh(play, 'docker compose up -d');
+    expect(envOf(play, 'lumen-api', 'PAYMENT_API_KEY')).toBe(NEW_PAYMENT_KEY);
+  });
+
+  it('a compose.yaml that does not parse is said on the save', () => {
+    const r = after(inProject('M2.3'), [{ edit: [COMPOSE, (c) => c.replace('  api:', ' api:')] }]);
+    expect(r.said).toHaveLength(1);
+    expect(sh(r.play, 'docker compose up -d').exitCode).not.toBe(0);
+  });
+
   it('wrong follow-up answers keep the question open', () => {
     const play = sh(inProject('M2.3'), 'docker compose up -d');
-    const r = after(play, [{ answer: ['m23-restart', 'reads-once'] }]);
-    expect(r.said[0]).toMatch(/^Casi: la API nunca lee el `.env`/);
-    expect(completed(r.play, 'M2.3')).toBe(false);
+    const r = after(play, [{ answer: ['m23-restart', 'rereads'] }]);
+    expect(r.said[0]).toMatch(/^`docker restart` no lee ningún archivo/);
+    const compose = after(r.play, [{ answer: ['m23-restart', 'compose-restart'] }]);
+    expect(compose.said[0]).toMatch(/^`docker compose restart` sí lee/);
+    expect(completed(compose.play, 'M2.3')).toBe(false);
   });
 });
 
 // --- M2.4 --------------------------------------------------------------------------------------
 
 describe('M2.4 — Cerrá el ticket', () => {
-  it('expected path: a purchase from the store, then Caro', () => {
-    let play = reach2('M2.4');
-    expect(pending(play)?.question.id).toBe('m24-paid');
-    expect(pending(play)?.open).toBe(false);
-    play = playAll(play, [{ wait: 5_000 }, 'buy', 'docker logs lumen-api --tail 5']);
-    expect(plain(play.output)).toMatch(/Order \d+ paid/);
-    expect(plain(play.output)).toContain('POST /checkout 201');
-    expect(pending(play)?.open).toBe(true);
-    const r = after(play, [{ answer: ['m24-paid', 'bought'] }]);
-    expect(r.said.slice(0, 3)).toEqual([
-      '¡Genial! Le aviso al cliente y cierro el #1042 🎉 ¡Gracias!',
+  const PAID = [
+    'Caro, ya se puede pagar: lo probamos con una compra.',
+    '¡Me avisa el cliente que ya pudo! Cierro el #1042 🎉',
+  ];
+
+  it('expected path: a purchase from the store tells Caro, and Lucía closes on the next command', () => {
+    const r = after(playAll(reach2('M2.4'), [{ wait: 5_000 }]), ['buy']);
+    expect(r.said).toEqual(PAID);
+    expect(completed(r.play, 'M2.4')).toBe(false);
+    const done = after(r.play, ['docker logs lumen-api --tail 5']);
+    expect(plain(done.play.output)).toMatch(/Order \d+ paid/);
+    expect(plain(done.play.output)).toContain('POST /checkout 201');
+    expect(done.said.slice(0, 2)).toEqual([
       'Bien ahí 👌 Fijate que anoche la API estuvo `healthy` todo el tiempo, y cada compra fallaba.',
       '«El contenedor está sano» no es lo mismo que «la tienda anda». Por eso se prueba como el cliente. Ayer, después de rotar la key, nadie probó una compra: ese fue el error de verdad.',
     ]);
-    expect(completed(r.play, 'M2.4')).toBe(true);
+    expect(completed(done.play, 'M2.4')).toBe(true);
+    // Or 10 s later, with nothing typed.
+    expect(completed(playAll(r.play, [{ wait: 11_000 }]), 'M2.4')).toBe(true);
+  });
+
+  it('looked at the container, did not buy: 60 s later', () => {
+    const looked = playAll(reach2('M2.4'), ['docker ps']);
+    expect(after(looked, [{ wait: 50_000 }]).said).toEqual([]);
+    expect(after(looked, [{ wait: 61_000 }]).said).toEqual([
+      'El contenedor está bien. ¿Y el cliente, puede pagar?',
+    ]);
+    // Looking at nothing is not «el contenedor está bien».
+    expect(after(reach2('M2.4'), [{ wait: 61_000 }]).said).toEqual([]);
   });
 
   it('a purchase made while waiting at the end of M2.3 counts', () => {
@@ -657,7 +737,7 @@ describe('M2.4 — Cerrá el ticket', () => {
       { answer: ['m23-restart', 'same-container'] },
     ]);
     expect(missionId(play)).toBe('M2.4');
-    expect(pending(play)?.open).toBe(true);
+    expect(saidSince(playAll(play, [{ wait: 1_000 }]), 0).slice(-2)).toEqual(PAID);
   });
 
   it('tested from the server: Lucía asks for the store', () => {
@@ -666,17 +746,7 @@ describe('M2.4 — Cerrá el ticket', () => {
     expect(r.said).toEqual([
       'Eso prueba la API desde adentro del server. Caro pregunta por el cliente: probalo en la tienda, como él.',
     ]);
-    expect(pending(r.play)?.open).toBe(false);
-  });
-
-  it('wrong answers in the customer’s terms', () => {
-    const play = playAll(reach2('M2.4'), [{ wait: 5_000 }, 'buy']);
-    expect(after(play, [{ answer: ['m24-paid', 'healthy'] }]).said[0]).toBe(
-      'Ni idea qué es healthy 😅 ¿Pero se puede pagar?',
-    );
-    expect(after(play, [{ answer: ['m24-paid', 'printenv'] }]).said[0]).toBe(
-      'Eso no lo entiendo 🙈 ¿Probaste pagar?',
-    );
+    expect(completed(r.play, 'M2.4')).toBe(false);
   });
 });
 
@@ -702,12 +772,10 @@ describe('Act 2 challenge — La otra key', () => {
       .map((c) => c.name);
     expect(changed).toEqual(['lumen-worker']);
     expect(container(r.play, 'lumen-worker')?.ipAddress).toBe('172.18.0.5');
-    expect(r.said).toEqual([
-      'Eso 👌 `SMTP_PASSWORD` la usa solo el worker, así que era el único que había que recrear.',
-      'Listo, las dos keys aplicadas.',
-      'Hoy hiciste un incidente completo: lo reprodujiste, encontraste la causa en los logs, la confirmaste adentro del contenedor, aplicaste el arreglo tocando solo lo necesario y lo verificaste como el cliente.',
-      'Y lo del `restart`: esa trampa nos pasó a todos 😅 Sumalo a la lista de la wiki: el runbook dice `restart`, pero para un cambio en el `.env` es `docker compose up -d`.',
-    ]);
+    expect(r.said).toEqual([ONLY_WORKER]);
+    expect(r.play.state.actDone).toBe(false);
+    r = after(r.play, [{ wait: 10_000 }]);
+    expect(r.said).toEqual(ACT_CLOSE);
     expect(r.play.state.actDone).toBe(true);
     // No hints were needed.
     expect(r.play.state.hints?.['M2.challenge'] ?? 0).toBe(0);
@@ -717,6 +785,7 @@ describe('Act 2 challenge — La otra key', () => {
     const play = playAll(reach2('M2.challenge'), [
       { answer: ['ch-predict', 'worker'] },
       'docker compose up -d worker',
+      'docker ps',
     ]);
     expect(envOf(play, 'lumen-worker', 'SMTP_PASSWORD')).toBe(NEW_SMTP_PASSWORD);
     expect(completed(play, 'M2.challenge')).toBe(true);
@@ -735,14 +804,22 @@ describe('Act 2 challenge — La otra key', () => {
     ]);
   });
 
-  it('applied before warning: Lucía asks what was recreated, and the answer closes it', () => {
+  it('applied before warning: the question is withdrawn and the challenge closes', () => {
     const r = after(reach2('M2.challenge'), ['docker compose up -d']);
-    expect(r.said).toEqual([APPLIED_BEFORE]);
-    expect(pending(r.play)?.question.id).toBe('ch-recreated');
-    expect(pending(r.play)?.options.at(-1)?.text).toBe('Ninguno');
-    expect(completed(r.play, 'M2.challenge')).toBe(false);
-    const done = reply(r.play, 'ch-recreated', 'worker');
-    expect(completed(done, 'M2.challenge')).toBe(true);
+    expect(r.said).toEqual([APPLIED_BEFORE, ONLY_WORKER]);
+    expect(pending(r.play)).toBeUndefined();
+    const done = after(r.play, ['docker ps']);
+    expect(done.said).toEqual(ACT_CLOSE);
+    expect(done.play.state.actDone).toBe(true);
+  });
+
+  it('both secrets are put back when a save changes them', () => {
+    const r = after(inProject('M2.challenge'), [setEnv('SMTP_PASSWORD', 'otra')]);
+    expect(r.said).toEqual([PUT_BACK]);
+    expect(envFile(r.play)).toContain(`SMTP_PASSWORD=${NEW_SMTP_PASSWORD}\n`);
+    const key = after(r.play, [setEnv('PAYMENT_API_KEY', 'otra')]);
+    expect(key.said).toEqual([PUT_BACK]);
+    expect(envFile(key.play)).toContain(`PAYMENT_API_KEY=${NEW_PAYMENT_KEY}\n`);
   });
 
   it('restarting the worker in place', () => {
@@ -765,6 +842,8 @@ describe('Act 2 challenge — La otra key', () => {
   it('force-recreate with no names: only "recreated everything", then "applied before warning"', () => {
     const r = after(inProject('M2.challenge'), ['docker compose up -d --force-recreate']);
     expect(r.said).toEqual([RECREATED_ALL, APPLIED_BEFORE]);
+    // «Only the worker» would not be true.
+    expect(after(r.play, [{ wait: 10_000 }]).said).toEqual(ACT_CLOSE);
   });
 
   it('rm -f in its challenge form does not name the command', () => {

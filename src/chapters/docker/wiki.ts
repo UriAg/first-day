@@ -3,7 +3,7 @@
  * source of truth (the HTML comment with design notes is dropped when rendering).
  *
  * The MVP close edits the page in the story (script, section 4, "MVP close — the Wiki update"):
- * Lucía applies W1 and W2 at her message, and each correct runbook answer adds its row (W3, W4).
+ * Lucía applies W1 to W4 at her message (nothing is asked, D258).
  * Act 5's close (section 6, "Act close: the Wiki update") adds W5–W8 the same way.
  * The engine records them as world effects (`wiki.w1`…`wiki.w8`) in the transcript; whoever shows
  * the page applies them with `wikiSource`, with the time of each, for "Última edición".

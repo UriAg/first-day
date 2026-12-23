@@ -46,6 +46,16 @@ export const firstConnection: Reaction<DockerWorld, LumenEvent> = {
   unlocks: ['ssh-notebook-vs-server'],
 };
 
+/** Saving a project file in Act 1: nothing can apply it. Once per act. */
+export const onlyLooking: Reaction<DockerWorld, LumenEvent> = {
+  id: 'only-looking',
+  when: (e) =>
+    e.type === 'file.saved' &&
+    e.place === 'server' &&
+    ['/srv/lumen/.env', '/srv/lumen/compose.yaml'].includes(e.path),
+  say: [lucia('Hoy solo miramos 🙂 Dejalo como estaba.')],
+};
+
 /** Commands that change containers, images, networks or volumes (script: Act 1 conventions). */
 const WRITE_COMMANDS = new Set([
   'restart',

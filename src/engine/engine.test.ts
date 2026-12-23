@@ -185,6 +185,8 @@ describe('engine lifecycle', () => {
     expect(s.actDone).toBe(false);
     expect(s.initial).toEqual({ count: 3 });
     expect(currentMission(flowing, s)?.id).toBe('M1.1');
+    // What the user did before it still counts (D238): the terminal's history does not reset.
+    expect(s.events).toHaveLength(2);
   });
 
   it('a checklist mission closes when every step is done; the act closes after it', () => {

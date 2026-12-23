@@ -55,4 +55,16 @@ export function parseManual(source: string): ManualEntry[] {
 
 export const MANUAL: ManualEntry[] = parseManual(script);
 
-export const manualEntry = (id: string): ManualEntry | undefined => MANUAL.find((e) => e.id === id);
+/**
+ * An entry whose last paragraph waits for a later one: `compose-up`'s names the editor, which the
+ * course uses from M3.4 on (script, after the entry), that is, once M3.3's entry is unlocked.
+ */
+const LAST_PARAGRAPH_AFTER: Record<string, string> = { 'compose-up': 'docker-update' };
+
+/** An entry as the Manual shows it, with the entries unlocked so far (missing: the whole text). */
+export function manualEntry(id: string, unlocked?: readonly string[]): ManualEntry | undefined {
+  const entry = MANUAL.find((e) => e.id === id);
+  const after = LAST_PARAGRAPH_AFTER[id];
+  if (!entry || !after || !unlocked || unlocked.includes(after)) return entry;
+  return { ...entry, body: entry.body.slice(0, entry.body.lastIndexOf('\n\n')) };
+}
