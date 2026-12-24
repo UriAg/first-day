@@ -27,7 +27,7 @@ export interface LogStream {
    * `docker compose up` without `-d`: Ctrl+C stops the project's containers (Compose's
    * "Gracefully stopping..."). A source that exits prints `<name> exited with code N`.
    */
-  compose?: { project: string; tty: boolean; columns: number };
+  compose?: { project: string; services: string[] };
   /** `docker compose up --wait`: following the containers until they are ready. */
   wait?: WaitState;
   /** Printed at the next poll, which ends the stream (what a Ctrl+C produced). */

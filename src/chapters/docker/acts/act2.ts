@@ -59,7 +59,8 @@ import {
   PROJECT_FILES,
   resolvedServices,
 } from './edits';
-import { composeCall, dockerCall, dockerCalls, hasShort, namesTheFile, pipelines } from './lines';
+import { outageReactions, userOutage } from './outage';
+import { composeCall, dockerCall, dockerCalls, namesTheFile, pipelines } from './lines';
 import { PROJECT, PROJECT_DIR, isLook, listingShows, look, names, resolveContainer } from './look';
 import { printed } from './resources';
 import { closingThenWait, dockerOnNotebook, nextCommandOr45s } from './shared';
@@ -92,25 +93,6 @@ export const composeDown: LumenGuard = {
   id: 'compose-down',
   matches: runsDown,
   say: [DOWN],
-  notice: STOPPED,
-};
-
-/** 2. `docker compose up` without `-d`/`--detach` (`--help` excepted). */
-export const upAttached: LumenGuard = {
-  id: 'up-attached',
-  matches: (line) =>
-    composeCalls(line).some(
-      (c) =>
-        c.sub === 'up' &&
-        !hasShort(c.args, 'd', 'detach') &&
-        !c.args.includes('--help') &&
-        !c.args.includes('-h'),
-    ),
-  say: [
-    lucia(
-      '¡Ojo! Sin `-d`, `up` se queda pegado a tu terminal mostrando los logs de todos los contenedores, y si lo cortás con Ctrl+C, los frena a todos. En el server, siempre con `-d`.',
-    ),
-  ],
   notice: STOPPED,
 };
 
@@ -189,7 +171,8 @@ const composeDownInM23: LumenGuard = {
 export const storeDown: LumenReaction = {
   id: 'store-down',
   once: 'mission',
-  holds: (ctx) => !isRunning(ctx.world, WEB) || !isRunning(ctx.world, API),
+  // When the user stopped it, `outageReactions` speak instead (D261).
+  holds: (ctx) => (!isRunning(ctx.world, WEB) || !isRunning(ctx.world, API)) && !userOutage(ctx),
   for: 30_000,
   say: [caro('¿Pasa algo con la tienda? Me escriben clientes que no les carga 😬')],
 };
@@ -1005,6 +988,12 @@ const challenge: LumenMission = {
 
 // --- The act ------------------------------------------------------------------------------------
 
+/** The user restarted the API or the worker in the act (the trap the close talks about). */
+const restartedByHand = (ctx: LumenCtx): boolean =>
+  ctx.events.some(
+    (e) => e.type === 'container.restarted' && !e.policy && [API, WORKER].includes(e.name),
+  );
+
 export const act2: Act<DockerWorld, LumenEvent> = {
   id: 'act2',
   title: 'Acto 2 — Error en el checkout',
@@ -1048,6 +1037,7 @@ export const act2: Act<DockerWorld, LumenEvent> = {
   reactions: [
     dockerOnNotebook,
     storeDown,
+    ...outageReactions(),
     removedStateless,
     recreatedEverything,
     wrongFolder,
@@ -1056,16 +1046,18 @@ export const act2: Act<DockerWorld, LumenEvent> = {
     brokenFile,
     emptyVariable([PAYMENT.key, SMTP.key]),
   ],
-  guards: [composeDown, upAttached, outsideIncident, apiEvidence],
+  guards: [composeDown, outsideIncident, apiEvidence],
   missions: [m21, m22, m23, m24],
   challenge,
-  closing: [
+  closing: (ctx) => [
     lucia('Listo, las dos keys aplicadas.'),
     lucia(
       'Hoy hiciste un incidente completo: lo reprodujiste, encontraste la causa en los logs, la confirmaste adentro del contenedor, aplicaste el arreglo tocando solo lo necesario y lo verificaste como el cliente.',
     ),
     lucia(
-      'Y lo del `restart`: esa trampa nos pasó a todos 😅 Sumalo a la lista de la wiki: el runbook dice `restart`, pero para un cambio en el `.env` es `docker compose up -d`.',
+      restartedByHand(ctx)
+        ? 'Y lo del `restart`: esa trampa nos pasó a todos 😅 Sumalo a la lista de la wiki: el runbook dice `restart`, pero para un cambio en el `.env` es `docker compose up -d`.'
+        : 'Una más para la lista de la wiki: el runbook dice `restart`, y con un cambio en el `.env` eso no alcanza. Es `docker compose up -d`, como hiciste.',
     ),
   ],
   estimatedMinutes: 17,

@@ -26,7 +26,6 @@ import {
   recreatedEverything,
   restartedProject,
   storeDown,
-  upAttached,
   wrongFolder,
 } from './act2';
 import {
@@ -47,6 +46,7 @@ import {
 import { API, WEB, WORKER, commandBefore, missionStart, type LumenCtx } from './incident';
 import { composeCall, dockerCall, dockerCalls, hasShort } from './lines';
 import { listingShows, look, names, resolveContainer, showsField } from './look';
+import { attachedUpGuard, outageReactions } from './outage';
 import {
   MEMORY_BEFORE,
   composeOnWorker,
@@ -159,31 +159,29 @@ const outsideIncident = outsideIncidentGuard((call, ctx) => {
 const STORE = [WEB, API];
 const STORE_SERVICES = ['web', 'api'];
 const STORE_LINE = lucia(
-  '¡Epa! Eso es la tienda: si lo frenás, los clientes se quedan sin tienda. Hoy no hace falta tocarla 😉',
+  '¡Epa! Eso es la tienda: si lo borrás, los clientes se quedan sin tienda. Hoy no hace falta tocarla 😉',
 );
 
-/** 4. `stop`, `kill`, `pause` or `rm` of `lumen-web` or `lumen-api`, plain or with Compose. */
-export const touchesStore = (line: string, ctx: LumenCtx): boolean =>
+/** `rm` (or the given subcommands) of `lumen-web` or `lumen-api`, plain or with Compose. */
+export const touchesStore = (line: string, ctx: LumenCtx, subs: string[] = ['rm']): boolean =>
   dockerCalls(line).some((words) => {
     const compose = composeCall(words);
     if (compose) {
-      return (
-        ['stop', 'kill', 'pause', 'rm'].includes(compose.sub) &&
-        compose.services.some((s) => STORE_SERVICES.includes(s))
-      );
+      return subs.includes(compose.sub) && compose.services.some((s) => STORE_SERVICES.includes(s));
     }
     const call = dockerCall(words);
     return (
       call !== null &&
       call.group === '' &&
-      ['stop', 'kill', 'pause', 'rm'].includes(call.sub) &&
+      subs.includes(call.sub) &&
       call.operands.some((ref) => STORE.includes(resolveContainer(ctx.world, ref)?.name ?? ''))
     );
   });
 
+/** 4. Removing the store. A `stop`, `kill` or `pause` runs, with its consequences (D261). */
 export const theStore: LumenGuard = {
   id: 'the-store',
-  matches: touchesStore,
+  matches: (line, ctx) => touchesStore(line, ctx),
   say: [STORE_LINE],
   notice: STOPPED,
 };
@@ -927,12 +925,7 @@ const m34: LumenMission = {
       : [
           ...(fileLimitFits(ctx)
             ? [lucia(`${ALREADY_EDITED} Aplicalo.`)]
-            : [
-                lucia('Subile el límite al worker a `512m` en el `compose.yaml` y aplicalo.'),
-                lucia(
-                  'Se edita con `nano /srv/lumen/compose.yaml`: cambiás el valor, Ctrl+O guarda y Ctrl+X sale.',
-                ),
-              ]),
+            : [lucia('Subile el límite al worker a `512m` en el `compose.yaml` y aplicalo.')]),
           lucia(
             'Ojo, que esto es un parche: el problema de fondo es cargar 5000 facturas en memoria de una. Le abro un ticket al equipo de la API. Pero hoy necesitamos que salgan los mails.',
           ),
@@ -1535,11 +1528,12 @@ export const act3: Act<DockerWorld, LumenEvent> = {
     brokenFile,
     emptyVariable(),
     storeDown,
+    ...outageReactions(),
   ],
   // The first match answers, in the script's order (guard 4's M3.5 line before the plain one).
   guards: [
     composeDown,
-    upAttached,
+    attachedUpGuard('worker', (ctx) => EVIDENCE.includes(ctx.mission ?? '')),
     outsideIncident,
     theStoreInM35,
     theStore,

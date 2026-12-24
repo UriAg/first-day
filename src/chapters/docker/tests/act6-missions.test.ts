@@ -1277,9 +1277,9 @@ describe('Act 6 guards', () => {
   });
 
   it('the store guard is prod only', () => {
-    const prod = playAll(reach6(M62), ['exit', 'ssh prod-01', 'docker stop lumen-web']);
+    const prod = playAll(reach6(M62), ['exit', 'ssh prod-01', 'docker rm -f lumen-web']);
     expect(prod.output).toBe(STOPPED);
-    const stg = playAll(reach6(M61), ['ssh staging-01', 'docker stop lumen-web']);
+    const stg = playAll(reach6(M61), ['ssh staging-01', 'docker rm -f lumen-web']);
     expect(stg.output).toBe('lumen-web\n');
   });
 });

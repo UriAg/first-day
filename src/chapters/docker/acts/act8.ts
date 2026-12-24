@@ -48,7 +48,7 @@ import { MANUAL } from '../manual';
 import { API_DIR } from '../world/clone';
 import { COMPOSE_PATH } from '../world/effects';
 import { API_LOG_AT_START, FREE_AT_START, act8World } from '../world/act8';
-import { storeDown, upAttached } from './act2';
+import { storeDown } from './act2';
 import {
   EVIDENCE_LINE,
   PROJECT_FILES,
@@ -65,6 +65,7 @@ import {
   wouldRecreate,
 } from './edits';
 import { theStore } from './act3';
+import { outageReactions } from './outage';
 import { literalPassword, overwritesProjectFile, pruneAll, sshFromProd, volumeInUse } from './act6';
 import { composeTargets, composeV1, exportedApiTag } from './act7';
 import { buildCall, isBuiltFrom, normalizeRef, resolveImage } from './images';
@@ -723,7 +724,6 @@ export const restartDocker: LumenGuard = {
 const GUARDS: LumenGuard[] = [
   composeDown,
   downVolumes,
-  upAttached,
   pruneUnusedImagesShort,
   pruneUnusedImages,
   pruneStopped,
@@ -2383,6 +2383,7 @@ export const act8: Act<DockerWorld, LumenEvent> = {
     brokenFile,
     emptyVariable(),
     storeDown,
+    ...outageReactions(),
     composeV1,
     exportedApiTag,
     permissionDenied,

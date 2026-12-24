@@ -1095,7 +1095,10 @@ function up(
     out.stream = { sources: [], timestamps: false, wait: first.state };
     return 0;
   }
-  if (!flagBool(flags, 'detach')) attach(tl, project, targets, printedBefore, env, options, out);
+  if (!flagBool(flags, 'detach')) {
+    const followed = names.length ? new Set(names) : targets;
+    attach(tl, project, followed, printedBefore, out);
+  }
   return 0;
 }
 
@@ -1254,71 +1257,74 @@ function startInOrder(
 
 /**
  * `up` without `-d`: Compose stays attached to the services' output, each line after the
- * container's name (as `compose logs`), until Ctrl+C (`stopAttached`).
- * TODO(reference): capture an attached `docker compose up` on Compose v5.
+ * container's name, until Ctrl+C (`stopAttached`). It follows the services named (not their
+ * dependencies), or all of them, one-off jobs that already finished included (up-attached-01, -05).
+ * Its menu at the bottom (`w Enable Watch   d Detach`) is not simulated.
  */
 function attach(
   tl: Timeline,
   project: ComposeProject,
-  targets: Set<string>,
+  services: Set<string>,
   printedBefore: Map<string, number>,
-  env: CommandEnv,
-  options: ComposeOptions,
   out: Out,
 ): void {
   const members = tl.world.containers
-    .filter((c) => projectOf(c) === project.name && targets.has(serviceOf(c)))
-    .filter((c) => c.state.status === 'running' || c.state.status === 'restarting')
+    .filter((c) => projectOf(c) === project.name && services.has(serviceOf(c)))
     .sort((a, b) => (a.name < b.name ? -1 : 1));
-  if (members.length === 0) return;
+  const alive = members.filter(
+    (c) => c.state.status === 'running' || c.state.status === 'restarting',
+  );
+  if (alive.length === 0) return;
   out.write('stdout', `Attaching to ${members.map((c) => c.name).join(', ')}\n`, tl.now);
-  const width = Math.max(...members.map((c) => c.name.length));
-  const prefix = (c: Container) => `${c.name.padEnd(width + 1)} | `;
+  const prefix = (c: Container) => `${c.name}  | `;
   for (const c of members) {
     for (const line of writtenBy(c, tl.now).slice(printedBefore.get(c.id) ?? 0)) {
       out.write(line.stream, `${prefix(c)}${line.text}\n`, tl.now);
     }
+    // A job this `up` ran to its end.
+    if (c.state.status === 'exited' && c.state.startedAt >= tl.start) {
+      out.write('stdout', `${c.name} exited with code ${c.state.exitCode}\n`, tl.now);
+    }
   }
-  const mode = options.progress ?? 'auto';
   out.stream = {
-    sources: members.map((c) => ({
+    sources: alive.map((c) => ({
       containerId: c.id,
       printed: writtenBy(c, tl.now).length,
       prefix: prefix(c),
     })),
     timestamps: false,
-    compose: {
-      project: project.name,
-      tty: mode === 'tty' || (mode === 'auto' && env.tty && env.context.stderrIsTTY),
-      columns: Number(env.shell.env.COLUMNS) || 80,
-    },
+    compose: { project: project.name, services: [...services] },
   };
 }
 
 /**
- * Ctrl+C on an attached `docker compose up`: Compose stops the project's containers, dependents
- * first, and prints its progress. TODO(reference): the exact lines, not captured.
+ * Ctrl+C on an attached `docker compose up`: Compose stops the services it was following (all, or
+ * the ones named: their dependencies stay up), dependents first, one plain line per step, and each
+ * one's `exited with code` (up-attached-01, -05).
  */
 export function stopAttached(
   world: DockerWorld,
   behaviors: Behaviors,
-  compose: { project: string; tty: boolean; columns: number },
+  compose: { project: string; services: string[] },
 ): { world: DockerWorld; output: OutputChunk[]; events: SimEvent[] } {
   const out = new Out(world);
-  out.write('stdout', 'Gracefully stopping... (press Ctrl+C again to force)\n', world.now);
+  out.write('stdout', 'Gracefully Stopping... press Ctrl+C again to force\n', world.now);
   const tl = new Timeline(world, behaviors);
   const events: ProgressEvent[] = [];
   const containers = world.containers
-    .filter((c) => projectOf(c) === compose.project)
+    .filter((c) => projectOf(c) === compose.project && compose.services.includes(serviceOf(c)))
     .sort((a, b) => (a.name < b.name ? -1 : 1));
   stopInReverseOrder(tl, containers, events, 10, () => undefined);
   tl.run();
   const sorted = events.map((e, i) => ({ e, i })).sort((a, b) => a.e.at - b.e.at || a.i - b.i);
-  writeProgress(
-    out,
-    sorted.map((x) => x.e),
-    { tty: compose.tty, title: 'stop', start: tl.start, end: tl.now, columns: compose.columns },
-  );
+  for (const { e } of sorted) {
+    out.write('stderr', `${e.resource} ${e.status}\n`, e.at);
+    const name = e.resource.replace(/^Container /, '');
+    const c = tl.world.containers.find((x) => x.name === name);
+    if (e.status === 'Stopped' && c) {
+      out.write('stdout', `${name} exited with code ${c.state.exitCode}\n`, e.at);
+    }
+  }
   return { world: tl.world, output: out.chunks, events: tl.events };
 }
 

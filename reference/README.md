@@ -208,3 +208,12 @@ path is printed as `/srv/lumen`). Worth knowing:
 - An empty `networks:` inside a service: `must be a array`. An unquoted `compress: true` is refused,
   an unquoted `max-file: 3` is not.
 - `depends_on` in a loop: `dependency cycle detected: api -> db -> api`.
+
+## `up` without `-d` (script v0.21)
+
+`capture-attached-up.sh` writes `outputs/up-attached-*.txt` in an isolated Docker-in-Docker daemon (Engine 29.10.1, the Compose plugin of the `docker:29-dind` image, in a terminal). Worth knowing:
+
+- Ctrl+C stops **what the `up` was attached to**: the whole project, or only the service named (its dependencies stay up). They stay down despite `unless-stopped`.
+- It exits 0 and prints plain `Container X Stopping`/`Stopped` lines, dependents first, and each `X exited with code N`.
+- The one-off jobs that already finished are in the `Attaching to` line too.
+- The key `d` detaches and leaves everything running.

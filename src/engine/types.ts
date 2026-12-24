@@ -293,8 +293,8 @@ export interface Act<W, E extends EngineEvent> {
    * update). Played like a mission; the guide shows it as the act's wrap-up.
    */
   epilogue?: Mission<W, E>;
-  /** Messages when the act closes. */
-  closing: ChatMessage[];
+  /** Messages when the act closes (they may depend on what the user did in it). */
+  closing: Say<W, E>;
   /** Reactions and guards that apply to every mission of the act. */
   reactions?: Reaction<W, E>[];
   guards?: Guard<W, E>[];

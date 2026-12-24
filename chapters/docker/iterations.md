@@ -947,3 +947,11 @@ Before → after by act: 12 → 5, 7 → 3, 14 → 3, 6 → 3, 10 → 2, 6 → 2
 - **D260 — When the datum is the task, the user says it.** D254 removed questions whose answer the state proves, but in a read-only act nothing proves it: `docker inspect lumen-worker` prints everything and Lucía answered "Anotado." to a user who had said nothing. Back, with believable wrong options that name where to look: `m11-door`, `m14-care`, `m16-host`, `m17-reboot`, `r-worker`. M1.4 loses its 45 s timer. 26 → 31 questions.
 - **Kept without a question:** M1.5 (following the logs is an action, not a datum) and the other acts, where the datum leads to a fix or a diagnosis.
 - **Pending:** not reviewed by the teaching agent; Act 1's length (20 to 25 min) is an estimate.
+
+## Iteration 20 — Mistakes that can be undone run (v0.20 → v0.21, 2026-12-23)
+
+- **Input:** Uri, replaying Acts 2 and 3: he wants `up` without `-d` and a mistaken `stop` of the API to run, with Caro despairing and Lucía correcting; the `restart` line at Act 2's close talked about something he had not done; the line explaining `nano` in M3.4 is not needed.
+- **D261 — What can be recovered runs; only lost data or lost evidence is stopped.** A guard that prevents the mistake teaches less than its consequence. The rule and its lines are in section 0, shared by Acts 2 to 9.
+- **Captures:** `reference/capture-attached-up.sh`, `up-attached-01…08`. An attached `up` of one service stops only that one.
+- **Kept stopped:** `down`, `db` and `redis`, a project-wide `compose stop`, recos in Act 9.
+- **Pending:** not reviewed by the teaching agent; Compose's `d` (detach) key is not simulated.

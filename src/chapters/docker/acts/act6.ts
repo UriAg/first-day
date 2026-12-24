@@ -15,9 +15,10 @@ import { MANUAL } from '../manual';
 import { envVars } from '../world/base';
 import { readFile } from '../world/effects';
 import { act6World } from '../world/act6';
-import { composeCalls, storeDown, upAttached } from './act2';
+import { composeCalls, storeDown } from './act2';
 import { PROJECT_FILES, STOPPED, brokenFile, emptyVariable, evidenceGuard } from './edits';
 import { theStore } from './act3';
+import { outageReactions } from './outage';
 import { rollbackImages } from './act4';
 import { lineOf, normalizeRef, resolveImage, wrote } from './images';
 import { DB, REDIS, composeLogsOf, logsOf, missionStart, type LumenCtx } from './incident';
@@ -2168,12 +2169,12 @@ export const act6: Act<DockerWorld, LumenEvent> = {
     brokenFile,
     emptyVariable(),
     storeDown,
+    ...outageReactions(),
   ],
   // First match answers: each host's form before the general one.
   guards: [
     composeDownStaging,
     composeDown,
-    upAttached,
     rollbackImages,
     pruneAllStaging,
     pruneAll,
