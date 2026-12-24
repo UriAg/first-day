@@ -1,6 +1,6 @@
 # Chapter 1 — Docker: "Primer día en Lumen"
 
-> Chapter script. **Version 0.19 — The user edits and deploys; 79 questions become 26 (2026-12-23, D250–D259; folded into each mission, marked «v0.19»; the common rules are in section 0, "The user edits and deploys; fewer questions"). Before: 0.18 — Second blind playtest, bugs (2026-12-23: the user may roll back by editing `.env`, D248; the Prologue needs only Lucía's messages and `ssh`, D249). Before: 0.17 — Practice, not course (six blind playtests, novice and intermediate, Acts 1–9, 2026-12-19: Lucía asks instead of dictating, no bursts, waits said, M6.2 tried before explained, M9.4's mistake runs, the user edits two files, a recap when jumping into an act, previews as symptoms; D236–D247). Before: 0.16 — M8.3: the images, not the commits (Uri's replay, 2026-12-17: hint 2 points to `docker images`, a `git log` reaction, `c5a09f3` named, D234). Before: 0.15 — Act 8 back to practice (Uri's playtest, 2026-12-16: M8.1 by stages, M8.3's new order, the challenge spread out)** (see the [iteration log](iterations.md)).
+> Chapter script. **Version 0.20 — In Act 1 the user reports the data they find (2026-12-23, D260). Before: 0.19 — The user edits and deploys; 79 questions become 26 (2026-12-23, D250–D259; folded into each mission, marked «v0.19»; the common rules are in section 0, "The user edits and deploys; fewer questions"). Before: 0.18 — Second blind playtest, bugs (2026-12-23: the user may roll back by editing `.env`, D248; the Prologue needs only Lucía's messages and `ssh`, D249). Before: 0.17 — Practice, not course (six blind playtests, novice and intermediate, Acts 1–9, 2026-12-19: Lucía asks instead of dictating, no bursts, waits said, M6.2 tried before explained, M9.4's mistake runs, the user edits two files, a recap when jumping into an act, previews as symptoms; D236–D247). Before: 0.16 — M8.3: the images, not the commits (Uri's replay, 2026-12-17: hint 2 points to `docker images`, a `git log` reaction, `c5a09f3` named, D234). Before: 0.15 — Act 8 back to practice (Uri's playtest, 2026-12-16: M8.1 by stages, M8.3's new order, the challenge spread out)** (see the [iteration log](iterations.md)).
 > Follows the [chapter template](../../docs/content/chapter-template.md) and the [teaching principles](../../docs/content/teaching-principles.md).
 > MVP = Acts 1 to 3. Acts 4 and 5 are written in executable detail in sections 5 and 6, Acts 6, 7 and 8 in sections 9, 10 and 11, and Act 9 in section 12 (after the command list, section 7, and the field notes, section 8, so the numbers the code cites do not move).
 > Basis: [research](research.md) + real production experience as reinforcement.
@@ -138,15 +138,16 @@ The asks, the likely mistakes and the hints are in each mission.
 
 **What Lucía still edits, and says (D253):** only the two secrets of Act 2 (`PAYMENT_API_KEY`, `SMTP_PASSWORD`). She holds the provider accounts, and a secret is not pasted in a chat. No line credits her, or anyone, with an edit the user made.
 
-**Questions (D254).** 79 become 26. Nothing is asked that the state already proves:
+**Questions (D254, D260).** 79 become 26, and 31 with the five that Act 1 gets back (D260). Nothing is asked that the state already proves:
 
+- **Except when the datum is the task** (D260, Uri, 2026-12-23). A mission that only looks something up and changes nothing cannot prove the user read it: a value printed inside a whole `inspect` is on screen, not understood. There, **the user says it** and Lucía comments on it afterwards. This is Act 1 (M1.1, M1.4, M1.6, M1.7 and the challenge). In the other acts the datum leads to a fix or a diagnosis question, which proves it.
 - **The evidence is the gate.** When the user **sees** what a removed question asked about (or the system reaches it), the speaker says the takeaway in one line and the mission goes on.
 - **The ask stays.** If a removed question was the only thing asking the user to look, its ask stays as a message without options. It is skipped if the evidence was already seen.
 - **The closes ask nothing** (D258): Lucía updates the Wiki with what the user did, and says so in a line that changes from act to act.
 
-**Kept (26 ids;** `m32-cause` also has a fallback wording). At most one per mission, except M4.2 (a why, and a decision with a cost) and the Act 1 challenge (nothing can be changed in Act 1, so an answer is the only product). Every set follows D255: options within about 1.3× of each other in length, each wrong one believable, no reason inside an option, and a gate text that does not name the command. Question, options and replies are in each mission.
+**Kept (31 ids;** `m32-cause` also has a fallback wording). At most one per mission, except M1.6 (the value, then why), M4.2 (a why, and a decision with a cost) and the Act 1 challenge (nothing can be changed in Act 1, so an answer is the only product). Every set follows D255: options within about 1.3× of each other in length, each wrong one believable, no reason inside an option, and a gate text that does not name the command. Question, options and replies are in each mission.
 
-- Acts 1 to 3: `m12-broken`, `m13-version`, `m16-why`, `r-untouched`, `r-unused`, `m22-source`, `m23-restart` (branch B only), `ch-predict`, `m32-cause`, `h-memory`.
+- Acts 1 to 3: `m11-door`, `m12-broken`, `m13-version`, `m14-care`, `m16-host`, `m16-why`, `m17-reboot`, `r-worker`, `r-untouched`, `r-unused`, `m22-source`, `m23-restart` (branch B only), `ch-predict`, `m32-cause`, `h-memory`.
 - Acts 4 to 6: `m41-why-commit`, `m42-rm`, `m42-rotate`, `m51-state`, `m53-why-v1`, `m61-volume`, `m62-where`.
 - Acts 7 to 9: `m71-web`, `m73-why`, `ch7-nico`, `m82-daemon`, `m83-prune`, `ch8-rollback`, `m91-why`, `m92-slow`, `ch9-limit`.
 
@@ -320,7 +321,7 @@ These rules apply to the Prologue and to every Act 1 mission, so each mission bl
   - **Aliases count as the short form:** `docker container ls`, `docker container ps` and `docker container list` = `docker ps`; `docker image ls` and `docker image list` = `docker images`; `docker container inspect`, `docker container logs` and `docker container exec` = `docker inspect`, `docker logs` and `docker exec`.
   - **A container can be named** by its name, its full ID or a unique prefix of its ID.
   - **Compose, once the project is found:** `docker compose ps`, `docker compose logs <service>` and `docker compose exec <service>` (run against project `lumen`, see M1.7 for how) count like the matching `docker ps`, `docker logs` and `docker exec` on that service's container (`api` → `lumen-api`).
-- **Takeaways** (v0.19, D254). Most missions ask nothing: when the user **sees** the evidence (the value was printed on screen, or the file was opened in the editor), Lucía says the takeaway in one line and the story goes on. If the evidence was already seen when the ask would be sent, the ask is skipped and the takeaway comes directly, unless the mission says "after the trigger".
+- **The user says the datum** (D260; it replaces D254's takeaways in this act). Nothing can be changed in Act 1, so an answer is the only proof that the user found the value. When the evidence was **seen** (printed on screen, or the file opened in the editor) Lucía asks for it; she never says it first. If the evidence was already seen when the ask would be sent, the ask is skipped and the takeaway comes directly, unless the mission says "after the trigger".
 - **Gated questions.** A question's **options appear only once the gate is met** (stated per mission). **One question at a time** (Uri, 2026-12-07): the trigger states the task without asking it, and a question is sent when its gate opens, once the user found the evidence, unless the mission says otherwise. Until then, the reply area of Charla shows the disabled text _"Vas a poder responder cuando lo hayas mirado en el servidor."_ A mission may set its own text (field "Disabled text"); otherwise this default applies. If the gate was already met earlier in the act (for example, the user ran `docker ps -a` during M1.1), the options appear at once, unless the gate says "after the trigger".
 - **Answering.** Options are buttons. A wrong option gets Lucía's reply (it teaches, it never mocks) and stays visible marked as tried; the user can pick another one at any time. The correct option gets the closing reply and completes the question.
 - **Hints.** "Pedir ayuda" lives in Primer Día (outside the story, per the [technical design](../../docs/architecture/technical-design.md)), so hints are written in the course's voice, not Lucía's. Each press reveals the next level: conceptual → command → explained solution. They never trigger on their own.
@@ -337,10 +338,10 @@ These rules apply to the Prologue and to every Act 1 mission, so each mission bl
 
 - **Chat (Lucía):** _"¡Bien! Primera tarea, tranqui. Para arrancar, fijate qué hay corriendo en prod-01."_ (The welcome and the access were already given in the Prologue, so the trigger does not repeat them.)
 - **Goal:** list the running containers.
-- **Guide text** (Primer Día, Misión tab): _"Listá los contenedores que están corriendo en prod-01."_
+- **Guide text** (Primer Día, Misión tab): _"Listá los contenedores que están corriendo en prod-01 y fijate por cuál se entra desde afuera."_
 - **New concepts:** container, state, published ports.
 - **Expected path:** `docker ps` (`docker compose ps` is also valid, but the user does not yet know where the project is). `ssh prod-01 docker ps` from the notebook is also valid.
-- **Validation (state, no question):** a listing that shows the five running containers.
+- **Validation:** a listing that shows the five running containers, and the user says which one is the way in: `lumen-web`, the only one with a published port.
 - **Map:** the 5 containers appear as boxes, with their state and their ports.
 - **Manual:** _What is a container?_ An isolated process, not a VM. How to read each column of `docker ps`.
 
@@ -350,7 +351,14 @@ These rules apply to the Prologue and to every Act 1 mission, so each mission bl
   1. _"¡Bien! Primera tarea, tranqui."_
   2. _"Para arrancar, fijate qué hay corriendo en prod-01."_
      If the listing was already seen before the trigger (during the Prologue), line 2 is skipped and line 1 becomes _"¡Bien! La primera tarea era mirar qué corre, y ya la hiciste 👌"_.
-  3. **Takeaway,** once a successful `docker ps` (any flags) or `docker compose ps` printed the names of the five running containers: _"Cinco contenedores corriendo, y solo `lumen-web` tiene un puerto publicado: es la puerta de entrada."_ The mission closes.
+- **Question** `m11-door` (D260), sent with its options once a successful `docker ps` (any flags) or `docker compose ps` printed the names of the five running containers: _"Esos cinco son la tienda entera."_ and _"¿Por cuál se entra desde afuera del server?"_
+
+  | Option                      | Lucía's reply                                                                                                         |
+  | --------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+  | **`lumen-web`** ✅          | _"Eso. Es el único con un puerto publicado: la flecha en PORTS conecta el 80 del server con el del contenedor."_      |
+  | `lumen-api`                 | _"La API escucha en un puerto, pero solo para los otros contenedores. Compará su columna PORTS con la de los demás."_ |
+  | Por cualquiera de los cinco | _"Mirá la columna PORTS: no todos dicen lo mismo."_                                                                   |
+
 - **Hints:**
   1. _"Cada servicio de Lumen corre en un contenedor. Docker te puede listar los contenedores que están corriendo en el servidor."_
   2. _"Conectado a prod-01, escribí `docker ps`. Cada fila es un contenedor que está corriendo."_
@@ -429,8 +437,8 @@ These rules apply to the Prologue and to every Act 1 mission, so each mission bl
 - **Guide text** (Primer Día, Misión tab): _"Usá la ficha de `lumen-api` para ver su política de reinicio y cómo está de salud."_
 - **New concepts:** container metadata, restart policy, healthcheck, `--format`.
 - **Expected path:** `docker inspect lumen-api` (full JSON) → filter with `-f '{{.HostConfig.RestartPolicy.Name}}'` and `-f '{{.State.Health.Status}}'`.
-- **Validation (state, no question):** the user saw the policy (`unless-stopped`) and the health status (`healthy`), picking at least one field out of the ficha (details below).
-- **Progressive help:** a full JSON dump gets a line that asks for a single field; the hint suggests `-f`. Using `inspect` for a specific field is a core day-to-day habit.
+- **Validation:** the user saw the policy and the health status, and says both: `unless-stopped`, `healthy`.
+- **Progressive help:** after a full JSON dump, the question comes with a line about asking for a single field; the hint suggests `-f`. Using `inspect` for a specific field is a core day-to-day habit.
 - **Map:** each box shows a health icon and a restart-policy icon.
 - **Manual:** _What `inspect` stores_ (configuration + state). _Healthchecks_: what they are and who runs them. _Restart policies._
 
@@ -439,16 +447,21 @@ These rules apply to the Prologue and to every Act 1 mission, so each mission bl
 - **Chat:**
   1. _"Ahora una de fondo: quiero saber si la API se levanta sola si se cae, y si está sana."_
   2. _"Docker guarda la ficha completa de cada contenedor; ahí está todo."_
-- **What closes it.** A _filtered read_ is a `docker inspect lumen-api` that printed the value with `-f`/`--format` or through `| grep`. Either:
-  - both values seen after the trigger, the policy in a filtered read and the health in a filtered read or in the STATUS column of a listing; or
-  - a full `docker inspect lumen-api` after the trigger (both values are in it) **and** then a filtered read of either field, or 45 s after the dump.
-- **Closing:** _"`unless-stopped`: si se muere, Docker la levanta. Y está `healthy`. Si un día queda `unhealthy`, no la reinicia: eso lo miramos nosotros."_ When the 45 s closed it, this comes first: _"Con `-f` le pedís un solo campo: `docker inspect -f '{{.State.Health.Status}}' lumen-api`. Lo vas a usar todo el tiempo."_
+- **Question** `m14-care` (D260) _"¿Qué me decís de la API? Si se cae, ¿se levanta? ¿Y está sana?"_ — sent with its options once both values were seen after the trigger, in a full `docker inspect lumen-api`, in a _filtered read_ (`-f`/`--format`, or through `| grep`) or, for the health, in the STATUS column of a listing. If no filtered read was made, this comes first: _"Está todo ahí, pero es mucho JSON 😄 Fijate si `inspect` te puede dar un solo campo."_ There is no timer: the mission waits for the answer.
+
+  | Option                              | Lucía's reply                                                                                                    |
+  | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+  | **`unless-stopped` y `healthy`** ✅ | _"Eso: si se muere, Docker la levanta. Y si un día queda `unhealthy`, no la reinicia: eso lo miramos nosotros."_ |
+  | `always` y `healthy`                | _"Sana, sí. La política es parecida, pero no es esa: buscá el valor exacto en la ficha."_                        |
+  | `no` y `healthy`                    | _"Sana, sí. Pero con `no`, si se cae queda caída. Buscá `RestartPolicy` en la ficha."_                           |
+  | `unless-stopped`, sin chequeo       | _"La política, sí. Chequeo tiene: en `docker ps`, mirá qué dice entre paréntesis al lado del `Up`."_             |
+
+- **Closing,** only if the user answered without a filtered read: _"Con `-f` le pedís un solo campo: `docker inspect -f '{{.State.Health.Status}}' lumen-api`. Lo vas a usar todo el tiempo."_
 - **Hints:**
   1. _"Docker guarda todo lo que sabe de cada contenedor: con qué configuración se creó y cómo está ahora. Hay un comando para ver esa ficha."_
   2. _"`docker inspect lumen-api` muestra la ficha completa, en JSON. Es larga: buscá `RestartPolicy` y `Health`, o pedí un solo campo con `-f`, por ejemplo `docker inspect -f '{{.HostConfig.RestartPolicy.Name}}' lumen-api`."_
   3. _"`docker inspect -f '{{.HostConfig.RestartPolicy.Name}}' lumen-api` devuelve `unless-stopped`: si el proceso muere, Docker lo vuelve a arrancar, y si lo frenaste a mano, queda frenado incluso después de reiniciar el server. `docker inspect -f '{{.State.Health.Status}}' lumen-api` devuelve `healthy`: su chequeo de salud viene pasando. El `(healthy)` también se ve en la columna STATUS de `docker ps`."_
 - **Reactions:**
-  - **A full dump:** the first full `docker inspect lumen-api` after the trigger, on screen. Lucía: _"Está todo ahí, pero es mucho JSON 😄 ¿Cómo le pedís a `inspect` un solo campo?"_ Once.
   - **Half of it:** 30 s after one of the two values was seen and the other was not. Lucía, for the policy only: _"Eso es si se cae. ¿Y ahora está sana?"_; for the health only: _"Sana, sí. ¿Y si se cae, se levanta sola?"_ Once.
 - **Manual:** `what-inspect-stores` — _"Qué guarda `docker inspect`"_ · `healthchecks` — _"Healthchecks: ¿está sano?"_ · `restart-policies` — _"Políticas de reinicio"_.
 
@@ -489,7 +502,7 @@ These rules apply to the Prologue and to every Act 1 mission, so each mission bl
 - **Guide text** (Primer Día, Misión tab): _"Mirá desde adentro del contenedor de la API con qué base de datos habla."_
 - **New concepts:** `exec`, isolated filesystem, `localhost` _inside_ the container.
 - **Expected path:** `docker exec lumen-api printenv` (or `exec -it lumen-api sh` → `printenv | grep DB`) → `DB_HOST=db`. Bonus: `docker exec lumen-api curl -s localhost:3000/health`.
-- **Validation:** the user saw `DB_HOST=db` and answers why it is not `localhost`. This seeds Act 7.
+- **Validation:** the user saw `DB_HOST=db`, says the host, and answers why it is not `localhost`. This seeds Act 7.
 - **Map:** the api → db connection is drawn with the host name.
 - **Manual:** _`exec` runs a new process inside a container that already exists._ _Each container has its own `localhost`._
 
@@ -498,10 +511,15 @@ These rules apply to the Prologue and to every Act 1 mission, so each mission bl
 - **Chat:**
   1. _"Ahora quiero saber con qué base de datos habla la API."_
   2. _"Fijate desde adentro."_
-- **Takeaway,** once the value of `DB_HOST` was printed **after the trigger**, by a `docker exec` into `lumen-api` or `lumen-worker` (both have the same one; `lumen-migrations` is not running, so `exec` there fails) or by a `docker inspect` of either that showed its environment (full JSON or `-f '{{.Config.Env}}'`). "After the trigger" matters: a full `inspect` from M1.4 would otherwise skip `exec`, which is this mission's concept.
-  - Through `docker exec`: _"`db`. Ahora, la pregunta del millón:"_ → the question.
-  - Only through `inspect`: _"`db`. La sacaste de la ficha, que también vale. Desde adentro es `docker exec lumen-api printenv DB_HOST`; lo vas a usar mucho. Ahora, la pregunta del millón:"_ → the question.
-- **Question** `m16-why` _"¿Y por qué no dice `localhost`?"_ — sent right after the takeaway, options at once.
+- **Question** `m16-host` (D260) _"¿Con qué host habla?"_ — sent with its options once the value of `DB_HOST` was printed **after the trigger**, by a `docker exec` into `lumen-api` or `lumen-worker` (both have the same one; `lumen-migrations` is not running, so `exec` there fails) or by a `docker inspect` of either that showed its environment (full JSON or `-f '{{.Config.Env}}'`). "After the trigger" matters: a full `inspect` from M1.4 would otherwise skip `exec`, which is this mission's concept.
+
+  | Option      | Lucía's reply                                                                                                                                                                                                                                             |
+  | ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | **`db`** ✅ | Through `docker exec`: _"Eso. Ahora, la pregunta del millón:"_. Only through `inspect`: _"Eso. La sacaste de la ficha, que también vale. Desde adentro es `docker exec lumen-api printenv DB_HOST`; lo vas a usar mucho. Ahora, la pregunta del millón:"_ |
+  | `lumen-db`  | _"Casi: ese es el nombre del contenedor de la base. Fijate qué dice exactamente `DB_HOST`."_                                                                                                                                                              |
+  | `localhost` | _"Es lo que uno pondría en su notebook 😉 Fijate qué dice `DB_HOST` adentro del contenedor."_                                                                                                                                                             |
+
+- **Question** `m16-why` _"¿Y por qué no dice `localhost`?"_ — sent right after that reply, options at once.
 
   | Option                     | Lucía's reply                                                                                                                                                                      |
   | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -525,7 +543,7 @@ These rules apply to the Prologue and to every Act 1 mission, so each mission bl
 - **New concepts:** Docker Compose, project, labels.
 - **Context:** the Wiki has the project path as a _TODO_, so it has to be found in the system.
 - **Expected path:** `docker inspect -f '{{json .Config.Labels}}' lumen-api` → `com.docker.compose.project.working_dir=/srv/lumen` → `cd /srv/lumen && cat compose.yaml` → `docker compose ps`.
-- **Validation:** the user ran `docker compose ps` successfully against project `lumen` (see the executable detail).
+- **Validation:** the user ran `docker compose ps` successfully against project `lumen` (see the executable detail) and says who brings everything back after a reboot: Docker, by the restart policy.
 - **Map:** a frame is revealed around everything: "proyecto `lumen` — compose.yaml". Next to it, the Map shows the file's `services:` (`api:` → `lumen-api`…); clicking one highlights its box. The YAML itself is read in the Terminal, where nothing can be clicked, so the clickable list lives on the Map.
 - **Manual:** _What is Compose?_ A whole system in one file. How each YAML block turns into a container. _Service vs container:_ `api` is the service and `lumen-api` the container (because of `container_name`); on the network, both names resolve. That is why `DB_HOST=db` works.
 
@@ -534,14 +552,19 @@ These rules apply to the Prologue and to every Act 1 mission, so each mission bl
 - **Chat:**
   1. _"Última de la recorrida: ¿cómo se levanta este sistema? Si mañana se reinicia el server, ¿qué lo vuelve a poner en pie?"_
   2. _"La ruta del proyecto en la wiki es un TODO, ya sé 😅 Encontrá en qué carpeta del server vive el proyecto. Ahí vas a encontrar el archivo que describe todo el sistema: mostrá su contenido en la terminal y mirá el estado del proyecto desde esa carpeta."_ (Uri, 2026-12-07: the line names what to do, "show a file's content in the terminal", so a user who does not know `cat` can ask the right question to their AI. Since v0.19 `nano` opens the file too: reading it there is fine, and a save gets the act-wide reaction.)
-- **Validation (state, no question):** `docker compose ps` (any flags) ran successfully against project `lumen`, by any of these routes:
+- **Evidence:** `docker compose ps` (any flags) ran successfully against project `lumen`, by any of these routes:
   - from `/srv/lumen` or a subfolder (Compose looks for `compose.yaml` upwards): `cd /srv/lumen` and then `docker compose ps`, or `cd /srv/lumen && docker compose ps`;
   - from anywhere, naming the file or the project: `docker compose -f /srv/lumen/compose.yaml ps`, `docker compose --project-directory /srv/lumen ps` or `docker compose -p lumen ps`.
     Finding the path by exploring (`ls /srv`) or with `docker compose ls` instead of the labels is valid: the state is what counts.
-- **Closing reply:**
-  1. _"Eso. Todo esto lo levantó Docker Compose con ese `compose.yaml`: cada bloque es un servicio, y cada servicio, un contenedor."_
-  2. _"Y lo del reinicio: Compose no queda corriendo, hace su trabajo y termina. Si el server se reinicia, el que vuelve a levantar todo es Docker, que arranca con el sistema y cumple la política `unless-stopped` que viste en la API (la tienen todos menos `migrations`). Compose la escribió; Docker la cumple."_
-  3. _"Ah, y ahora sabés algo que la wiki no: dónde está el proyecto 😉"_
+- **Question** `m17-reboot` (D260), sent with its options on that evidence: _"Eso. Todo esto lo levantó Docker Compose con ese `compose.yaml`: cada bloque es un servicio, y cada servicio, un contenedor."_ and _"¿Y entonces? Si mañana se reinicia el server, ¿quién vuelve a levantar todo?"_
+
+  | Option                                     | Lucía's reply                                                                                                                                                        |
+  | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | **Docker, por la política de reinicio** ✅ | _"Eso. Docker arranca con el sistema y cumple la `unless-stopped` que viste en la API (la tienen todos menos `migrations`). Compose la escribió; Docker la cumple."_ |
+  | Compose, leyendo el `compose.yaml`         | _"Compose no queda corriendo: hace su trabajo y termina. ¿Quién sigue ahí, cuidando los contenedores?"_                                                              |
+  | Nadie, hay que entrar a levantarlo         | _"Por suerte no 😅 Acordate de la ficha de la API: algo decía sobre levantarse sola."_                                                                               |
+
+- **Closing:** _"Ah, y ahora sabés algo que la wiki no: que el proyecto está en `/srv/lumen` 😉"_
 - **Hints:**
   1. _"Si los contenedores los creó una herramienta, seguro les dejó su firma. La wiki no sabe dónde está el proyecto, pero los contenedores sí."_
   2. _"`docker inspect -f '{{json .Config.Labels}}' lumen-api` muestra las etiquetas (labels) del contenedor. Buscá la que termina en `working_dir`, andá a esa carpeta con `cd` y probá `docker compose ps`."_
@@ -553,22 +576,31 @@ These rules apply to the Prologue and to every Act 1 mission, so each mission bl
 
 ### Act 1 challenge — "El reporte para Lucía" _(unguided, v0.19)_
 
-- **What it asks:** look up the worker's image and restart policy, then two questions with options, with no command hints (only the conceptual hint).
-- **Validation:** the worker's image and policy seen, and both answers correct, each one after looking at the system again. On a mistake, Lucía asks again and the conceptual hint appears.
+- **What it asks:** look up the worker's image and restart policy and report them, then two more questions, all with options, with no command hints (only the conceptual hint).
+- **Validation:** the three answers correct, each one after looking at the system again. On a mistake, Lucía asks again and the conceptual hint appears.
 - **Guide text** (Primer Día, Misión tab): _"Armá el mini reporte para Lucía, mirando el servidor otra vez."_
-- **Seeding:** question 2 raises the topic of rollback (Act 5) and cleanup (Act 8).
+- **Seeding:** question 3 raises the topic of rollback (Act 5) and cleanup (Act 8).
 
 **Executable detail**
 
 - **Chat:**
-  1. _"Para cerrar la recorrida, un mini reporte sin ayudita 😉 Fijate con qué imagen y qué política de reinicio corre el worker. Después te hago dos preguntas."_
-  2. **Takeaway,** once both values were seen **after the trigger**: _"Anotado."_ → question 1. The image comes from the IMAGE column of a listing or from `docker inspect lumen-worker`; the policy, from `docker inspect lumen-worker` (full or with `-f`).
+  1. _"Para cerrar la recorrida, un mini reporte sin ayudita 😉 Fijate con qué imagen y qué política de reinicio corre el worker, y después te pregunto un par de cosas más."_
+  2. Question 1 (`r-worker`), once both values were seen **after the trigger**. The image comes from the IMAGE column of a listing or from `docker inspect lumen-worker`; the policy, from `docker inspect lumen-worker` (full or with `-f`).
      - Hint while waiting (the only level): _"La versión sale de la imagen con la que se creó el contenedor; la política de reinicio, de su configuración."_
      - **Half of it:** 30 s after only one was seen, Lucía, once: _"Esa es la mitad. ¿Y la política de reinicio?"_, or _"Esa es la mitad. ¿Y la imagen?"_
      - **Read from the file:** `cat compose.yaml`, opening it, or `docker compose config` does not count: the file is not proof of what the container runs. Lucía, once: _"Eso es lo que pide el archivo. ¿Y el contenedor del worker, con qué corre?"_
-- **Questions:** sent one after another. Each is **gated on a relevant command run after the challenge trigger** (stated per question; default disabled text): it is recall of how to look, not of what was seen twenty minutes ago, so answering from memory is not enough. On a wrong option Lucía replies briefly, without the answer or the command, and Primer Día shows that question's conceptual hint (the only help level in the challenge; "Pedir ayuda" also shows it). A correct option gets _"Anotado."_ and the next question.
+- **Questions:** sent one after another. **1.** `r-worker` (D260) _"¿Qué anoto del worker?"_ — sent with its options once both values were seen (line 2).
 
-  **1.** `r-untouched` _"¿Qué contenedores no se tocaron en el último deploy?"_ — gate: any listing with the STATUS column (`docker ps`, any flags; `docker compose ps`), or a `docker inspect` of `lumen-redis` or `lumen-db` — hint: _"Lo que recrea un deploy arranca de cero: fijate hace cuánto está arriba cada contenedor."_
+  | Option                             | Lucía's reply                                                                                                 |
+  | ---------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+  | **`4f2a91c`, `unless-stopped`** ✅ | _"Anotado."_                                                                                                  |
+  | `9c1d2e0`, `unless-stopped`        | _"Esa versión está en el server, pero ¿la usa el worker?"_                                                    |
+  | `4f2a91c`, `no`                    | _"La versión está bien. La política, revisala en el contenedor del worker."_                                  |
+  | `latest`, `unless-stopped`         | _"La política está bien. ¿`latest` te dice qué versión es? Mirá la imagen con la que se creó el contenedor."_ |
+
+  Each is **gated on a relevant command run after the challenge trigger** (stated per question; default disabled text): it is recall of how to look, not of what was seen twenty minutes ago, so answering from memory is not enough. On a wrong option Lucía replies briefly, without the answer or the command, and Primer Día shows that question's conceptual hint (the only help level in the challenge; "Pedir ayuda" also shows it). A correct option gets _"Anotado."_ and the next question.
+
+  **2.** `r-untouched` _"¿Qué contenedores no se tocaron en el último deploy?"_ — gate: any listing with the STATUS column (`docker ps`, any flags; `docker compose ps`), or a `docker inspect` of `lumen-redis` or `lumen-db` — hint: _"Lo que recrea un deploy arranca de cero: fijate hace cuánto está arriba cada contenedor."_
 
   | Option                            | Lucía's reply                                                                   |
   | --------------------------------- | ------------------------------------------------------------------------------- |
@@ -577,7 +609,7 @@ These rules apply to the Prologue and to every Act 1 mission, so each mission bl
   | `lumen-db` y `lumen-migrations`   | _"`migrations` corrió en el deploy y terminó. Mirá los que siguen `Up`."_       |
   | `lumen-web` y `lumen-api`         | _"Mirá la columna STATUS de esos dos."_                                         |
 
-  **2.** `r-unused` _"¿Qué versión de la API está descargada y no se usa?"_ — gate: `docker images` (any form, including `docker images lumen-api`) — hint: _"Que una imagen esté descargada no quiere decir que algún contenedor la use."_
+  **3.** `r-unused` _"¿Qué versión de la API está descargada y no se usa?"_ — gate: `docker images` (any form, including `docker images lumen-api`) — hint: _"Que una imagen esté descargada no quiere decir que algún contenedor la use."_
 
   | Option           | Lucía's reply                                                                                                                     |
   | ---------------- | --------------------------------------------------------------------------------------------------------------------------------- |
@@ -589,7 +621,7 @@ These rules apply to the Prologue and to every Act 1 mission, so each mission bl
 
 **Act close**
 
-- Lucía, after the second correct answer (on the user's next command or 10 s later, D238):
+- Lucía, after the last correct answer (on the user's next command or 10 s later, D238):
   1. _"Buen reporte 👌 En un rato aprendiste qué corre en prod-01, de qué está hecho, cómo está configurado y quién lo levanta."_
   2. _"Y encontraste dos cosas para arreglar en la wiki: una versión vieja y la ruta que faltaba. Anotalas, que después la actualizamos."_
   3. _"El resto del día tenés las charlas de onboarding con RR. HH. 🙃 Mañana arrancás en serio."_
@@ -597,7 +629,7 @@ These rules apply to the Prologue and to every Act 1 mission, so each mission bl
 - **Transition:** Act 2 starts from its own snapshot with its own "al día siguiente" transition (section 3). Nothing from Act 1's state carries over.
 
 **Unlocked concepts (Act 1):** `what-is-a-container`, `reading-docker-ps`, `container-lifecycle`, `exit-codes`, `image-vs-container`, `image-tags`, `docs-vs-system`, `what-inspect-stores`, `healthchecks`, `restart-policies`, `where-logs-come-from`, `docker-exec`, `container-localhost`, `what-is-compose`, `service-vs-container` (plus the Prologue's `what-is-docker` and `ssh-notebook-vs-server`).
-**Estimated length:** 18 to 23 minutes (v0.19: five questions fewer; an estimate, not playtested).
+**Estimated length:** 20 to 25 minutes (D260 brings five short questions back; an estimate, not playtested).
 
 ### Manual entries — Prologue and Act 1
 

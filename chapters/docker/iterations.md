@@ -940,3 +940,10 @@ Before → after by act: 12 → 5, 7 → 3, 14 → 3, 6 → 3, 10 → 2, 6 → 2
   - "`up -d` says Started when it recreates; real Docker says Recreated": Compose v5.8.1's last terminal frame says `Started` (`act3-20-tty-up-d-worker-mem-512.txt`).
   - "M7.4 uses an invented Compose": its behavior is captured (`act7-net-*.txt`). What stands is that the user is left with prod down and no clear way out.
 - **Pending (design; the first two are taken up in iteration 18):** fewer guessable options, the user editing `.env`/`compose.yaml` in more missions, Manual entries unlocked at the start of a mission, three-step hints, `prune -a` running for real, the end of the course.
+
+## Iteration 19 — In Act 1 the user reports the data (v0.19 → v0.20, 2026-12-23)
+
+- **Input:** Uri, replaying Act 1: the look-up missions never ask for the datum; Lucía takes for granted that the user knows it as soon as it is on screen.
+- **D260 — When the datum is the task, the user says it.** D254 removed questions whose answer the state proves, but in a read-only act nothing proves it: `docker inspect lumen-worker` prints everything and Lucía answered "Anotado." to a user who had said nothing. Back, with believable wrong options that name where to look: `m11-door`, `m14-care`, `m16-host`, `m17-reboot`, `r-worker`. M1.4 loses its 45 s timer. 26 → 31 questions.
+- **Kept without a question:** M1.5 (following the logs is an action, not a datum) and the other acts, where the datum leads to a fix or a diagnosis.
+- **Pending:** not reviewed by the teaching agent; Act 1's length (20 to 25 min) is an estimate.
