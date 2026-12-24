@@ -33,8 +33,6 @@ const DOWN =
   '¡Pará! `down` frena y borra todos los contenedores del proyecto, base incluida, y la tienda queda caída hasta que todo vuelva a subir. Regla de oro número 3 de la wiki 😉';
 const OUTSIDE =
   '¡Epa! Eso frena o borra cosas que no tienen nada que ver con este incidente, y algunas después cuesta recuperarlas. Hoy no hace falta 😉';
-const ATTACHED =
-  '¡Ojo! Sin `-d`, `up` se queda pegado a tu terminal mostrando los logs de todos los contenedores, y si lo cortás con Ctrl+C, los frena a todos. En el server, siempre con `-d`.';
 const TOO_EARLY =
   'Pará, que todavía no sabemos qué pasa 🙂 Reiniciar a ciegas puede tapar la evidencia.';
 const STILL_EMPTY =
@@ -59,7 +57,7 @@ const ONLY_WORKER =
 const ACT_CLOSE = [
   'Listo, las dos keys aplicadas.',
   'Hoy hiciste un incidente completo: lo reprodujiste, encontraste la causa en los logs, la confirmaste adentro del contenedor, aplicaste el arreglo tocando solo lo necesario y lo verificaste como el cliente.',
-  'Y lo del `restart`: esa trampa nos pasó a todos 😅 Sumalo a la lista de la wiki: el runbook dice `restart`, pero para un cambio en el `.env` es `docker compose up -d`.',
+  'Una más para la lista de la wiki: el runbook dice `restart`, y con un cambio en el `.env` eso no alcanza. Es `docker compose up -d`, como hiciste.',
 ];
 const COMPOSE = '/srv/lumen/compose.yaml';
 /** Writes a value on a line of the server's `.env`. */
@@ -197,11 +195,9 @@ describe('Act 2 guards: Lucía stops the whole line before it runs', () => {
     expect(said).toEqual([DOWN, 'Para aplicar un cambio no hace falta bajar nada.']);
   });
 
-  it('up without -d (and --help is allowed)', () => {
-    stopped('docker compose up', [ATTACHED]);
-    stopped('docker compose up api', [ATTACHED]);
-    const help = sh(at(), 'docker compose up --help');
-    expect(help.output).not.toBe(STOPPED);
+  it('up without -d runs and stays attached (D261)', () => {
+    const play = sh(at(), 'docker compose up');
+    expect(play.output).toMatch(/Attaching to lumen-api, /);
   });
 
   it('data and things outside the incident', () => {
@@ -647,16 +643,6 @@ describe('M2.3 — Hacé que la tome', () => {
     expect(r.said).toEqual([
       'Compose habla en servicios, no en contenedores: el de la API es `api`.',
     ]);
-  });
-
-  it('store down for 30 s: Caro writes', () => {
-    const play = sh(inProject('M2.3'), 'docker stop lumen-api');
-    expect(after(play, [{ wait: 25_000 }]).said).not.toContain(
-      '¿Pasa algo con la tienda? Me escriben clientes que no les carga 😬',
-    );
-    expect(after(play, [{ wait: 35_000 }]).said).toContain(
-      '¿Pasa algo con la tienda? Me escriben clientes que no les carga 😬',
-    );
   });
 
   it('a changed key is put back every time, and the mission can be completed', () => {

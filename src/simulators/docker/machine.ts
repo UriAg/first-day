@@ -449,7 +449,6 @@ export function poll(machine: Machine): { machine: Machine; output: OutputChunk[
     if (status === 'running' || (stream.compose && status === 'restarting'))
       sources.push({ ...source, printed: written.length });
     else if (stream.compose) {
-      // TODO(reference): Compose's line when an attached container exits.
       exited.push(`${container.name} exited with code ${container.state.exitCode}\n`);
     }
   }

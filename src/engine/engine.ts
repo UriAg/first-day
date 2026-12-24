@@ -516,7 +516,7 @@ function settle<W, E extends EngineEvent>(
     next = { ...next, completed: [...next.completed, mission.id], mission: next.mission + 1 };
     const act = currentAct(chapter, next);
     if (next.mission >= missionsOf(act).length) {
-      next = say(next, act.closing);
+      next = say(next, lines(act.closing, next, world));
       next = mark(next, { kind: 'act.completed', actId: act.id });
       const last = next.act >= chapter.acts.length - 1;
       if (act.flowsIntoNext && !last) {

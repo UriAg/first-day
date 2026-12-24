@@ -18,7 +18,6 @@ import {
   containerAsService,
   outsideIncidentGuard,
   storeDown,
-  upAttached,
   wrongFolder,
 } from './act2';
 import {
@@ -63,6 +62,7 @@ import {
   tagCall,
 } from './images';
 import { dockerCall, dockerCalls, rawWords, type ComposeCall } from './lines';
+import { outageReactions } from './outage';
 import { printed } from './resources';
 import { closingThenWait, dockerOnNotebook, nextCommandOr45s } from './shared';
 import { PROJECT } from './look';
@@ -214,7 +214,6 @@ const noDeployYet: LumenGuard = {
 /** Guards 1 to 6, as Act 5 keeps them. */
 export const commonGuards = (leakyActive: (ctx: LumenCtx) => boolean): LumenGuard[] => [
   composeDown,
-  upAttached,
   rollbackImages,
   outsideIncident,
   theStore,
@@ -467,6 +466,7 @@ export const commonReactions: LumenReaction[] = [
   runningByHand,
   dockerPush,
   storeDown,
+  ...outageReactions(),
 ];
 
 // --- M4.1 ------------------------------------------------------------------------------------------

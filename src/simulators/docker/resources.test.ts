@@ -721,9 +721,21 @@ describe('attached to the terminal', () => {
     const stopping = interrupt(r.machine);
     const out = poll(stopping);
     expect(out.output.map((c) => c.text).join('')).toMatch(
-      /^Gracefully stopping\.\.\. \(press Ctrl\+C again to force\)\n/,
+      /^Gracefully Stopping\.\.\. press Ctrl\+C again to force\n/,
     );
     expect(isStreaming(out.machine)).toBe(false);
     expect(byName(out.machine, 'lumen-api').state.status).toBe('exited');
+  });
+
+  it('attached to one service, Ctrl+C stops only that one (up-attached-05, -06)', () => {
+    const base = createMachine(composeHost(), { ...emptyWorld(), now: T0 }, composeBehaviors);
+    const r = sh(base, 'docker compose up api');
+    expect(r.stdout).toMatch(/Attaching to lumen-api\n/);
+    const out = poll(interrupt(r.machine));
+    expect(out.output.map((c) => c.text).join('')).toMatch(
+      /^Gracefully Stopping\.\.\. press Ctrl\+C again to force\nContainer lumen-api Stopping\nContainer lumen-api Stopped\nlumen-api exited with code \d+\n$/,
+    );
+    expect(byName(out.machine, 'lumen-api').state.status).toBe('exited');
+    expect(byName(out.machine, 'lumen-db').state.status).toBe('running');
   });
 });

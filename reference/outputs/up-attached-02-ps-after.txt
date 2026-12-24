@@ -1,0 +1,7 @@
+$ docker compose ps -a --format 'table {{.Name}}\t{{.Status}}'
+NAME               STATUS
+lumen-api          Exited (0) 4 seconds ago
+lumen-db           Exited (0) 4 seconds ago
+lumen-migrations   Exited (0) 9 seconds ago
+lumen-web          Exited (0) 5 seconds ago
+[exit 0]

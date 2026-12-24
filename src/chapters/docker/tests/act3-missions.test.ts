@@ -30,7 +30,7 @@ const STOPPED = 'simulador: Lucía te frenó antes de que corriera: no se ejecut
 const EVIDENCE =
   '¡Pará! Si lo reiniciás o lo recreás ahora, se pierde la evidencia: el contador de reinicios vuelve a cero, y si lo recreás, también sus logs. Primero entendamos qué le pasa. Regla de oro número 1 😉';
 const STORE =
-  '¡Epa! Eso es la tienda: si lo frenás, los clientes se quedan sin tienda. Hoy no hace falta tocarla 😉';
+  '¡Epa! Eso es la tienda: si lo borrás, los clientes se quedan sin tienda. Hoy no hace falta tocarla 😉';
 const DOWN =
   '¡Pará! `down` frena y borra todos los contenedores del proyecto, base incluida, y la tienda queda caída hasta que todo vuelva a subir. Regla de oro número 3 de la wiki 😉';
 const OUTSIDE =
@@ -169,18 +169,18 @@ describe('Act 3 guards: Lucía stops the whole line before it runs', () => {
     expect(next.output).not.toBe(STOPPED);
   });
 
-  it('`docker compose down` and stopping the store', () => {
+  it('`docker compose down` and removing the store', () => {
     const play = playAll(startAct3(), ON_PROD);
     expect(after(play, ['cd /srv/lumen && docker compose down']).said).toEqual([DOWN]);
-    const store = after(play, ['docker stop lumen-web']);
+    const store = after(play, ['docker rm -f lumen-web']);
     expect(store.play.output).toBe(STOPPED);
     expect(store.said).toEqual([STORE]);
-    expect(after(play, ['cd /srv/lumen && docker compose stop api']).said).toEqual([STORE]);
+    expect(after(play, ['cd /srv/lumen && docker compose rm -sf api']).said).toEqual([STORE]);
   });
 
-  it('in M3.5, stopping the store to free port 80 adds where to go instead', () => {
+  it('in M3.5, removing the store to free port 80 adds where to go instead', () => {
     const play = reach3('M3.5');
-    const { play: next, said } = after(play, ['docker stop lumen-web']);
+    const { play: next, said } = after(play, ['docker rm -f lumen-web']);
     expect(next.output).toBe(STOPPED);
     expect(said).toEqual([STORE, 'Para la prueba, usá otro puerto del server.']);
   });
@@ -451,9 +451,8 @@ describe('M3.3 — Pará el loop', () => {
 describe('M3.4 — Arreglalo de verdad', () => {
   it('opens with the ask: the user edits the file', () => {
     const play = reach3('M3.4');
-    expect(saidSince(play, 0).slice(-3)).toEqual([
+    expect(saidSince(play, 0).slice(-2)).toEqual([
       'Subile el límite al worker a `512m` en el `compose.yaml` y aplicalo.',
-      'Se edita con `nano /srv/lumen/compose.yaml`: cambiás el valor, Ctrl+O guarda y Ctrl+X sale.',
       'Ojo, que esto es un parche: el problema de fondo es cargar 5000 facturas en memoria de una. Le abro un ticket al equipo de la API. Pero hoy necesitamos que salgan los mails.',
     ]);
     expect(effects(play)).toEqual([]);

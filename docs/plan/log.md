@@ -635,3 +635,9 @@ Uri asked Claude to finish the whole Docker chapter on its own.
 
 - **Script v0.20 and content:** M1.1, M1.4, M1.6, M1.7 and the challenge ask for the datum once it was on screen; Lucía comments on it after the answer. Five questions back, 31 in all.
 - **Pending:** a playtest of Act 1's length with the five questions.
+
+## Iteration 20: mistakes that can be undone run (D261)
+
+- **Script v0.21 and content:** `acts/outage.ts` holds what happens when the user takes the store down (an attached `up` cut with Ctrl+C, or a `stop` of the web or the API) in Acts 2 to 9. Act 2's close mentions the `restart` trap only to who fell in it. M3.4 no longer explains `nano`.
+- **Simulator:** an attached `up` prints and stops what the real one does (`up-attached-*.txt`): with a service named, only that one. An act's closing may depend on what happened.
+- **Pending:** the `d` (detach) key of an attached `up`.

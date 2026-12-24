@@ -1,0 +1,12 @@
+$ docker compose up -d
+ Container lumen-db Starting 
+ Container lumen-db Started 
+ Container lumen-migrations Starting 
+ Container lumen-migrations Started 
+ Container lumen-migrations Waiting 
+ Container lumen-migrations Exited 
+ Container lumen-api Starting 
+ Container lumen-api Started 
+ Container lumen-web Starting 
+ Container lumen-web Started 
+[exit 0]

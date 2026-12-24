@@ -352,7 +352,8 @@ function TerminalApp({
   const run = useCallback(
     (line: string, columns: number) => {
       const result = runLine(line, columns);
-      if (busy() && !noticeSeen(FOLLOW_NOTICE)) {
+      // An attached `compose up` is not a look: its Ctrl+C stops the services, so no invitation.
+      if (busy() && !/\bup\b/.test(line) && !noticeSeen(FOLLOW_NOTICE)) {
         markNoticeSeen(FOLLOW_NOTICE);
         setFollowNotice(true);
       }

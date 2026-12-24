@@ -67,6 +67,7 @@ import {
   wrongService,
 } from './edits';
 import { touchesStore } from './act3';
+import { outageReactions, userOutage } from './outage';
 import { lastApiCreation } from './act5';
 import {
   dumpIntoSeed,
@@ -634,26 +635,6 @@ const downVolumes = (v: Voice): LumenGuard => ({
   notice: v.notice,
 });
 
-/** 3. `up` without `-d` (Act 2's text). */
-const upAttached = (v: Voice): LumenGuard => ({
-  id: 'up-attached',
-  matches: (line) =>
-    composeCalls(line).some(
-      (c) =>
-        c.sub === 'up' &&
-        !hasShort(c.args, 'd', 'detach') &&
-        !c.args.some((a) => a.startsWith('--wait')) &&
-        !c.args.includes('--help') &&
-        !c.args.includes('-h'),
-    ),
-  say: [
-    v.says(
-      '¡Ojo! Sin `-d`, `up` se queda pegado a tu terminal mostrando los logs de todos los contenedores, y si lo cortás con Ctrl+C, los frena a todos. En el server, siempre con `-d`.',
-    ),
-  ],
-  notice: v.notice,
-});
-
 /** 4, images: Act 4's rollback tags, plus today's two versions and recos's. */
 const ROLLBACK_TAGS = [
   'lumen-api:7b3e5a0',
@@ -806,7 +787,7 @@ const theStore = (v: Voice): LumenGuard => ({
     fired(ctx, STORE_BACK) && targetHost(line, ctx) !== 'staging' && touchesStore(line, ctx),
   say: [
     v.says(
-      '¡Epa! Eso es la tienda: si lo frenás, los clientes se quedan sin tienda. Hoy no hace falta tocarla 😉',
+      '¡Epa! Eso es la tienda: si lo borrás, los clientes se quedan sin tienda. Hoy no hace falta tocarla 😉',
     ),
   ],
   notice: v.notice,
@@ -829,7 +810,6 @@ const guardsBy = (v: Voice): LumenGuard[] => [
   theEvidence(v),
   monorepoAsLumen,
   downVolumes(v),
-  upAttached(v),
   rollbackImages(v),
   voiced(
     v,
@@ -968,6 +948,10 @@ const productsFailingSeen: LumenReaction = {
   say: [caro(PRODUCT_LINE)],
 };
 
+/** The store should be up: not M7.1's outage before it is back, nor the announced cut. */
+const storeExpected = (ctx: LumenCtx): boolean =>
+  (ctx.mission !== M71 || fired(ctx, STORE_BACK)) && !inCut(ctx);
+
 /**
  * The store not up for 30 s (Act 2's), once it was back in M7.1, where Caro opens it: the web or the API not
  * running, or the web cut from the API (its catalog answers 502, D211). Not during the cut Lucía
@@ -976,8 +960,7 @@ const productsFailingSeen: LumenReaction = {
 const storeDown: LumenReaction = {
   id: 'store-down',
   once: 'mission',
-  holds: (ctx) =>
-    (ctx.mission !== M71 || fired(ctx, STORE_BACK)) && !storeUp(ctx.world) && !inCut(ctx),
+  holds: (ctx) => storeExpected(ctx) && !storeUp(ctx.world) && !userOutage(ctx),
   for: 30_000,
   say: [caro('¿Pasa algo con la tienda? Me escriben clientes que no les carga 😬')],
 };
@@ -3090,6 +3073,10 @@ export const act7: Act<DockerWorld, LumenEvent> = {
     volumeInUse,
     storeBack,
     storeDown,
+    // Nico corrects until the challenge, like the guards (D157, D211).
+    ...outageReactions(storeExpected, (ctx, text) =>
+      [M71, M72, M73, M74].includes(ctx.mission ?? '') ? nico(text) : lucia(text),
+    ).map((r) => ({ ...r, say: sayIn(TEAM, r.say) })),
     productsFailingFor,
     productsFailingSeen,
     networkInUse,

@@ -133,6 +133,7 @@ export function Terminal({
 
     // A command whose output is still being drawn in time owns the terminal.
     let playing = false;
+    const held: [text: string, done: boolean][] = [];
     const timers: ReturnType<typeof setTimeout>[] = [];
     const isBusy = () => playing || (handlers.current.busy?.() ?? false);
     // What is typed while a command runs waits for the prompt, as in a real terminal (playtest
@@ -150,7 +151,9 @@ export function Terminal({
           ahead = [];
           if (!playing) {
             handlers.current.onInterrupt?.();
-            term.write('^C\r\n' + editor.render(view()));
+            // An attached `docker compose up` still has to say what it stopped: its prompt comes
+            // with the end of the output.
+            term.write('^C\r\n' + (isBusy() ? '' : editor.render(view())));
           }
         } else ahead.push(chunk);
         return;
@@ -213,6 +216,7 @@ export function Terminal({
                     }
                     playing = false;
                     finish(piece.text);
+                    for (const [text, done] of held.splice(0)) follow(text, done);
                     flush();
                   }, piece.delay),
                 );
@@ -229,12 +233,17 @@ export function Terminal({
       term.focus();
     };
 
-    const unsubscribe = subscribeRef.current?.((text, done) => {
+    const follow = (text: string, done: boolean) => {
       if (text) term.write(toCrlf(text));
       if (done) {
         term.write(editor.render(view()));
         flush();
       }
+    };
+    const unsubscribe = subscribeRef.current?.((text, done) => {
+      // Still drawing the command's own output (Compose's live view): what follows waits.
+      if (playing) held.push([text, done]);
+      else follow(text, done);
     });
 
     // A paste can bring several lines and a `cd` changes the prompt: each line is processed

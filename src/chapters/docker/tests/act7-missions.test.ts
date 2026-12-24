@@ -438,10 +438,10 @@ describe('M7.1 — La tienda no carga', () => {
     expect(playAll(play, ['cd', 'docker compose -p lumen down']).output).toBe(STOPPED);
   });
 
-  it('guard 5: once the store is back, stopping it is stopped', () => {
+  it('guard 5: once the store is back, removing it is stopped', () => {
     const before = playAll(reach7(M71), ['ssh prod-01', 'docker stop lumen-api']);
     expect(before.output).not.toBe(STOPPED);
-    const play = playAll(storeRestored(), ['docker stop lumen-web']);
+    const play = playAll(storeRestored(), ['docker rm -f lumen-web']);
     expect(play.output).toBe(STOPPED);
   });
 

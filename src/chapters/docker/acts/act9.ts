@@ -67,7 +67,8 @@ import {
   wouldRecreate,
 } from './edits';
 import { PROD_PIDS, act9World } from '../world/act9';
-import { containerAsService, upAttached, wrongFolder } from './act2';
+import { containerAsService, wrongFolder } from './act2';
+import { attachedUpGuard, outageReactions, userOutage } from './outage';
 import { literalPlaceholder } from './act4';
 import { literalPassword, overwritesProjectFile, sshFromProd, volumeInUse } from './act6';
 import { composeV1, exportedApiTag } from './act7';
@@ -910,7 +911,7 @@ function dataCapped(ctx: LumenCtx): boolean {
 const GUARDS: LumenGuard[] = [
   composeDown,
   downVolumes,
-  upAttached,
+  attachedUpGuard('recos', (ctx) => inMission(ctx, M91, M92) && !fired(ctx, M92_TAKEAWAY)),
   noCleanup,
   dataLimit,
   limitTooLow,
@@ -985,7 +986,8 @@ const storeDown: LumenReaction = {
   holds: (ctx) => {
     const world = prodWorld(ctx);
     return (
-      !isRunning(world, WEB) || !isRunning(world, API) || pressureOf(world, lumenBehaviors) > 0
+      !userOutage(ctx) &&
+      (!isRunning(world, WEB) || !isRunning(world, API) || pressureOf(world, lumenBehaviors) > 0)
     );
   },
   for: 30_000,
@@ -2528,6 +2530,7 @@ export const act9: Act<DockerWorld, LumenEvent> = {
     literalPassword,
     volumeInUse,
     storeDown,
+    ...outageReactions(),
     composeV1,
     exportedApiTag,
     sudoDocker,
