@@ -114,18 +114,51 @@ const m11: LumenMission = {
           lucia('¡Bien! Primera tarea, tranqui.'),
           lucia('Para arrancar, fijate qué hay corriendo en prod-01.'),
         ],
-  goal: 'Listá los contenedores que están corriendo en prod-01.',
-  complete: sawTheFive,
+  goal: 'Listá los contenedores que están corriendo en prod-01 y fijate por cuál se entra desde afuera.',
+  questions: [
+    {
+      id: 'm11-door',
+      ask: [lucia('¿Por cuál se entra desde afuera del server?')],
+      askWhen: sawTheFive,
+      gate: sawTheFive,
+      asking: () => [
+        lucia('Esos cinco son la tienda entera.'),
+        lucia('¿Por cuál se entra desde afuera del server?'),
+      ],
+      options: [
+        {
+          id: 'web',
+          text: '`lumen-web`',
+          correct: true,
+          reply: [
+            lucia(
+              'Eso. Es el único con un puerto publicado: la flecha en PORTS conecta el 80 del server con el del contenedor.',
+            ),
+          ],
+        },
+        {
+          id: 'api',
+          text: '`lumen-api`',
+          reply: [
+            lucia(
+              'La API escucha en un puerto, pero solo para los otros contenedores. Compará su columna PORTS con la de los demás.',
+            ),
+          ],
+        },
+        {
+          id: 'all',
+          text: 'Por cualquiera de los cinco',
+          reply: [lucia('Mirá la columna PORTS: no todos dicen lo mismo.')],
+        },
+      ],
+    },
+  ],
   hints: [
     'Cada servicio de Lumen corre en un contenedor. Docker te puede listar los contenedores que están corriendo en el servidor.',
     'Conectado a prod-01, escribí `docker ps`. Cada fila es un contenedor que está corriendo.',
     '`docker ps` muestra cinco filas: `lumen-web`, `lumen-api`, `lumen-worker`, `lumen-redis` y `lumen-db`, todas con STATUS `Up`. Mirá también la columna PORTS: solo `lumen-web` tiene flechas (`0.0.0.0:80->80/tcp, [::]:80->80/tcp`: el mismo puerto, en IPv4 e IPv6), o sea, un puerto del servidor conectado al contenedor.',
   ],
-  closing: [
-    lucia(
-      'Cinco contenedores corriendo, y solo `lumen-web` tiene un puerto publicado: es la puerta de entrada.',
-    ),
-  ],
+  closing: [],
   manual: ['what-is-a-container', 'reading-docker-ps'],
 };
 
@@ -292,13 +325,14 @@ const readsPolicy = (s: Seen) => isFiltered(s) && s.text.includes(POLICY);
 const readsHealth = (s: Seen) =>
   (isFiltered(s) && HEALTHY.test(s.text)) || HEALTHY.test(rowOf(s, API) ?? '');
 
-const sawDump: LumenCondition = (ctx) => seen(ctx, isDump).length > 0;
 const pickedAField: LumenCondition = (ctx) =>
   seen(ctx, (s) => isFiltered(s) && (readsPolicy(s) || readsHealth(s))).length > 0;
 const sawPolicy: LumenCondition = (ctx) => seen(ctx, (s) => isDump(s) || readsPolicy(s)).length > 0;
 const sawHealth: LumenCondition = (ctx) => seen(ctx, (s) => isDump(s) || readsHealth(s)).length > 0;
 
-const M14_WAITED = 'm14-dump-waited';
+/** Both values were on screen, in the ficha or by fields. */
+const sawBoth: LumenCondition = (ctx) => sawPolicy(ctx) && sawHealth(ctx);
+const API_CARE = lucia('¿Qué me decís de la API? Si se cae, ¿se levanta? ¿Y está sana?');
 
 const m14: LumenMission = {
   id: 'M1.4',
@@ -309,23 +343,69 @@ const m14: LumenMission = {
     lucia('Docker guarda la ficha completa de cada contenedor; ahí está todo.'),
   ],
   goal: 'Usá la ficha de `lumen-api` para ver su política de reinicio y cómo está de salud.',
-  // Both values seen, with one field picked out of the ficha; or 45 s after a full dump.
-  complete: (ctx) =>
-    (sawPolicy(ctx) && sawHealth(ctx) && pickedAField(ctx)) || ctx.fired.includes(M14_WAITED),
+  questions: [
+    {
+      id: 'm14-care',
+      ask: [API_CARE],
+      askWhen: sawBoth,
+      gate: sawBoth,
+      // A whole ficha has both values somewhere: the user still has to find them (D260).
+      asking: (ctx) =>
+        pickedAField(ctx)
+          ? [API_CARE]
+          : [
+              lucia(
+                'Está todo ahí, pero es mucho JSON 😄 Fijate si `inspect` te puede dar un solo campo.',
+              ),
+              API_CARE,
+            ],
+      options: [
+        {
+          id: 'unless-stopped-healthy',
+          text: '`unless-stopped` y `healthy`',
+          correct: true,
+          reply: [
+            lucia(
+              'Eso: si se muere, Docker la levanta. Y si un día queda `unhealthy`, no la reinicia: eso lo miramos nosotros.',
+            ),
+          ],
+        },
+        {
+          id: 'always-healthy',
+          text: '`always` y `healthy`',
+          reply: [
+            lucia(
+              'Sana, sí. La política es parecida, pero no es esa: buscá el valor exacto en la ficha.',
+            ),
+          ],
+        },
+        {
+          id: 'no-healthy',
+          text: '`no` y `healthy`',
+          reply: [
+            lucia(
+              'Sana, sí. Pero con `no`, si se cae queda caída. Buscá `RestartPolicy` en la ficha.',
+            ),
+          ],
+        },
+        {
+          id: 'unless-stopped-unchecked',
+          text: '`unless-stopped`, sin chequeo',
+          reply: [
+            lucia(
+              'La política, sí. Chequeo tiene: en `docker ps`, mirá qué dice entre paréntesis al lado del `Up`.',
+            ),
+          ],
+        },
+      ],
+    },
+  ],
   hints: [
     'Docker guarda todo lo que sabe de cada contenedor: con qué configuración se creó y cómo está ahora. Hay un comando para ver esa ficha.',
     "`docker inspect lumen-api` muestra la ficha completa, en JSON. Es larga: buscá `RestartPolicy` y `Health`, o pedí un solo campo con `-f`, por ejemplo `docker inspect -f '{{.HostConfig.RestartPolicy.Name}}' lumen-api`.",
     "`docker inspect -f '{{.HostConfig.RestartPolicy.Name}}' lumen-api` devuelve `unless-stopped`: si el proceso muere, Docker lo vuelve a arrancar, y si lo frenaste a mano, queda frenado incluso después de reiniciar el server. `docker inspect -f '{{.State.Health.Status}}' lumen-api` devuelve `healthy`: su chequeo de salud viene pasando. El `(healthy)` también se ve en la columna STATUS de `docker ps`.",
   ],
   reactions: [
-    {
-      // Not to a user who already asked for a field.
-      id: 'm14-full-dump',
-      when: (e, ctx) => e.type === 'terminal.output' && sawDump(ctx) && !pickedAField(ctx),
-      say: [
-        lucia('Está todo ahí, pero es mucho JSON 😄 ¿Cómo le pedís a `inspect` un solo campo?'),
-      ],
-    },
     {
       id: 'm14-half',
       holds: (ctx) => sawPolicy(ctx) !== sawHealth(ctx),
@@ -338,20 +418,15 @@ const m14: LumenMission = {
         ),
       ],
     },
-    { id: M14_WAITED, holds: sawDump, for: 45_000, say: [] },
   ],
-  closing: (ctx) => [
-    ...(ctx.fired.includes(M14_WAITED) && !pickedAField(ctx)
-      ? [
+  closing: (ctx) =>
+    pickedAField(ctx)
+      ? []
+      : [
           lucia(
             "Con `-f` le pedís un solo campo: `docker inspect -f '{{.State.Health.Status}}' lumen-api`. Lo vas a usar todo el tiempo.",
           ),
-        ]
-      : []),
-    lucia(
-      '`unless-stopped`: si se muere, Docker la levanta. Y está `healthy`. Si un día queda `unhealthy`, no la reinicia: eso lo miramos nosotros.',
-    ),
-  ],
+        ],
   manual: ['what-inspect-stores', 'healthchecks', 'restart-policies'],
   mapReveal: ['details'],
 };
@@ -481,19 +556,46 @@ const m16: LumenMission = {
   goal: 'Mirá desde adentro del contenedor de la API con qué base de datos habla.',
   questions: [
     {
-      id: 'm16-why',
-      ask: [lucia('¿Y por qué no dice `localhost`?')],
-      // The takeaway and the question, together, once the value was on screen.
+      id: 'm16-host',
+      ask: [lucia('¿Con qué host habla?')],
       askWhen: (ctx) => sawDbHost(ctx) !== undefined,
       gate: (ctx) => sawDbHost(ctx) !== undefined,
-      asking: (ctx) => [
-        lucia(
-          sawDbHost(ctx) === 'inspect'
-            ? '`db`. La sacaste de la ficha, que también vale. Desde adentro es `docker exec lumen-api printenv DB_HOST`; lo vas a usar mucho. Ahora, la pregunta del millón:'
-            : '`db`. Ahora, la pregunta del millón:',
-        ),
-        lucia('¿Y por qué no dice `localhost`?'),
+      options: [
+        {
+          id: 'db',
+          text: '`db`',
+          correct: true,
+          reply: (ctx) => [
+            lucia(
+              sawDbHost(ctx) === 'inspect'
+                ? 'Eso. La sacaste de la ficha, que también vale. Desde adentro es `docker exec lumen-api printenv DB_HOST`; lo vas a usar mucho. Ahora, la pregunta del millón:'
+                : 'Eso. Ahora, la pregunta del millón:',
+            ),
+          ],
+        },
+        {
+          id: 'lumen-db',
+          text: '`lumen-db`',
+          reply: [
+            lucia(
+              'Casi: ese es el nombre del contenedor de la base. Fijate qué dice exactamente `DB_HOST`.',
+            ),
+          ],
+        },
+        {
+          id: 'localhost',
+          text: '`localhost`',
+          reply: [
+            lucia(
+              'Es lo que uno pondría en su notebook 😉 Fijate qué dice `DB_HOST` adentro del contenedor.',
+            ),
+          ],
+        },
       ],
+    },
+    {
+      id: 'm16-why',
+      ask: [lucia('¿Y por qué no dice `localhost`?')],
       options: [
         {
           id: 'own-localhost',
@@ -559,6 +661,11 @@ const m16: LumenMission = {
 
 const composePsOnLumen = (l: Look) => l.kind === 'compose ps' && l.project === 'lumen';
 
+const sawTheProject = looked(composePsOnLumen, 'mission');
+const REBOOT = lucia(
+  '¿Y entonces? Si mañana se reinicia el server, ¿quién vuelve a levantar todo?',
+);
+
 const m17: LumenMission = {
   id: 'M1.7',
   title: '¿Quién levantó todo esto?',
@@ -572,7 +679,50 @@ const m17: LumenMission = {
     ),
   ],
   goal: 'Encontrá dónde vive el proyecto en el server y mirá su estado desde ahí.',
-  complete: looked(composePsOnLumen, 'mission'),
+  questions: [
+    {
+      id: 'm17-reboot',
+      ask: [REBOOT],
+      askWhen: sawTheProject,
+      gate: sawTheProject,
+      asking: () => [
+        lucia(
+          'Eso. Todo esto lo levantó Docker Compose con ese `compose.yaml`: cada bloque es un servicio, y cada servicio, un contenedor.',
+        ),
+        REBOOT,
+      ],
+      options: [
+        {
+          id: 'docker',
+          text: 'Docker, por la política de reinicio',
+          correct: true,
+          reply: [
+            lucia(
+              'Eso. Docker arranca con el sistema y cumple la `unless-stopped` que viste en la API (la tienen todos menos `migrations`). Compose la escribió; Docker la cumple.',
+            ),
+          ],
+        },
+        {
+          id: 'compose',
+          text: 'Compose, leyendo el `compose.yaml`',
+          reply: [
+            lucia(
+              'Compose no queda corriendo: hace su trabajo y termina. ¿Quién sigue ahí, cuidando los contenedores?',
+            ),
+          ],
+        },
+        {
+          id: 'nobody',
+          text: 'Nadie, hay que entrar a levantarlo',
+          reply: [
+            lucia(
+              'Por suerte no 😅 Acordate de la ficha de la API: algo decía sobre levantarse sola.',
+            ),
+          ],
+        },
+      ],
+    },
+  ],
   hints: [
     'Si los contenedores los creó una herramienta, seguro les dejó su firma. La wiki no sabe dónde está el proyecto, pero los contenedores sí.',
     "`docker inspect -f '{{json .Config.Labels}}' lumen-api` muestra las etiquetas (labels) del contenedor. Buscá la que termina en `working_dir`, andá a esa carpeta con `cd` y probá `docker compose ps`.",
@@ -607,13 +757,7 @@ const m17: LumenMission = {
     },
   ],
   closing: [
-    lucia(
-      'Eso. Todo esto lo levantó Docker Compose con ese `compose.yaml`: cada bloque es un servicio, y cada servicio, un contenedor.',
-    ),
-    lucia(
-      'Y lo del reinicio: Compose no queda corriendo, hace su trabajo y termina. Si el server se reinicia, el que vuelve a levantar todo es Docker, que arranca con el sistema y cumple la política `unless-stopped` que viste en la API (la tienen todos menos `migrations`). Compose la escribió; Docker la cumple.',
-    ),
-    lucia('Ah, y ahora sabés algo que la wiki no: dónde está el proyecto 😉'),
+    lucia('Ah, y ahora sabés algo que la wiki no: que el proyecto está en `/srv/lumen` 😉'),
   ],
   manual: ['what-is-compose', 'service-vs-container'],
   mapReveal: ['compose'],
@@ -647,15 +791,45 @@ const sawWorkerPolicy: LumenCondition = (ctx) =>
   ).length > 0;
 const sawWorker: LumenCondition = (ctx) => sawWorkerImage(ctx) && sawWorkerPolicy(ctx);
 
-const UNTOUCHED = lucia('¿Qué contenedores no se tocaron en el último deploy?');
+const worker: LumenQuestion = {
+  id: 'r-worker',
+  ask: [lucia('¿Qué anoto del worker?')],
+  askWhen: sawWorker,
+  gate: sawWorker,
+  options: [
+    {
+      id: '4f2a91c-unless-stopped',
+      text: '`4f2a91c`, `unless-stopped`',
+      correct: true,
+      reply: [lucia('Anotado.')],
+    },
+    {
+      id: '9c1d2e0-unless-stopped',
+      text: '`9c1d2e0`, `unless-stopped`',
+      reply: [lucia('Esa versión está en el server, pero ¿la usa el worker?')],
+    },
+    {
+      id: '4f2a91c-no',
+      text: '`4f2a91c`, `no`',
+      reply: [lucia('La versión está bien. La política, revisala en el contenedor del worker.')],
+    },
+    {
+      // The real slip: `docker images` shows `latest` on the same ID.
+      id: 'latest-unless-stopped',
+      text: '`latest`, `unless-stopped`',
+      reply: [
+        lucia(
+          'La política está bien. ¿`latest` te dice qué versión es? Mirá la imagen con la que se creó el contenedor.',
+        ),
+      ],
+    },
+  ],
+};
 
 const untouched: LumenQuestion = {
   id: 'r-untouched',
-  ask: [UNTOUCHED],
-  // «Anotado.» and the first question, once the worker's two values were on screen.
-  askWhen: sawWorker,
-  asking: () => [lucia('Anotado.'), UNTOUCHED],
-  gate: (ctx) => sawWorker(ctx) && lookedAtUptime(ctx),
+  ask: [lucia('¿Qué contenedores no se tocaron en el último deploy?')],
+  gate: lookedAtUptime,
   options: [
     {
       id: 'redis-db',
@@ -716,7 +890,11 @@ const afterReport = nextCommandOr45s('m1-challenge', answeredBoth, 10_000);
 /** The only help level: the conceptual hint of what is being asked now. */
 type Stage = 'worker' | 'untouched' | 'unused';
 const stageOf = (ctx: LumenCtx): Stage =>
-  !sawWorker(ctx) ? 'worker' : answered('r-untouched')(ctx) ? 'unused' : 'untouched';
+  !answered<DockerWorld, LumenEvent>('r-worker')(ctx)
+    ? 'worker'
+    : answered('r-untouched')(ctx)
+      ? 'unused'
+      : 'untouched';
 const STAGE_HINTS: Record<Stage, string> = {
   worker:
     'La versión sale de la imagen con la que se creó el contenedor; la política de reinicio, de su configuración.',
@@ -757,11 +935,11 @@ const challenge: LumenMission = {
   type: 'challenge',
   trigger: [
     lucia(
-      'Para cerrar la recorrida, un mini reporte sin ayudita 😉 Fijate con qué imagen y qué política de reinicio corre el worker. Después te hago dos preguntas.',
+      'Para cerrar la recorrida, un mini reporte sin ayudita 😉 Fijate con qué imagen y qué política de reinicio corre el worker, y después te pregunto un par de cosas más.',
     ),
   ],
   goal: 'Armá el mini reporte para Lucía, mirando el servidor otra vez.',
-  questions: [untouched, unused],
+  questions: [worker, untouched, unused],
   complete: afterReport.done,
   hints: [(ctx) => STAGE_HINTS[stageOf(ctx)]],
   hintStage: stageOf,

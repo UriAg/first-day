@@ -630,3 +630,8 @@ Uri asked Claude to finish the whole Docker chapter on its own.
 - **Content:** `acts/edits.ts` holds the shared readings of the user's files, the save reactions and the evidence guard (an `up` that would destroy the evidence does not run). Engine: `Reaction.since`, `Guard.saying`, `Question.skip` withdraws an asked question.
 - **Browser:** M3.4 to the emails step (a limit without unit, then a good one), M7.4's misplaced block, M5.1's edit and deploy start, and an edit surviving a reload.
 - **Pending:** a playtest of the whole; Acts 7 and 9 estimated at 28 min (cap 25); how `up` prints a refused limit and two services sharing a missing image; a session restored without its saved server loses the user's edits.
+
+## Iteration 19: in Act 1 the user reports the data (D260)
+
+- **Script v0.20 and content:** M1.1, M1.4, M1.6, M1.7 and the challenge ask for the datum once it was on screen; Lucía comments on it after the answer. Five questions back, 31 in all.
+- **Pending:** a playtest of Act 1's length with the five questions.
