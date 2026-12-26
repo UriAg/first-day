@@ -8,22 +8,22 @@ A website to learn technologies and software design by **solving real situations
 
 ## Courses
 
-| Course                           | Company             | Status           |
-| -------------------------------- | ------------------- | ---------------- |
-| Docker                           | Lumen, online store | Playable, 9 acts |
-| Kubernetes                       | Lumen, online store | Planned          |
-| Hexagonal architecture and SOLID | To be decided       | Planned          |
+| Course                           | Company             | Status   | Design                                 |
+| -------------------------------- | ------------------- | -------- | -------------------------------------- |
+| Docker                           | Lumen, online store | Playable | [`chapters/docker/`](chapters/docker/) |
+| Kubernetes                       | Lumen, online store | Planned  |                                        |
+| Hexagonal architecture and SOLID | To be decided       | Planned  |                                        |
 
-The Docker course goes from reading what runs on a production server to deploying a new version, recovering lost data, fixing networks, freeing a full disk and sizing memory limits. It ends in a free playground.
+Each course is playable on its own: a linear story split into acts, with missions that build on each other.
 
-## What is inside
+## What a course has
 
-- **A simulated Linux desktop:** terminal, browser, team chat and a guide with the missions and a manual.
-- **A Docker and Compose simulator** in TypeScript: containers, images, networks, volumes, logs and memory limits. Its answers are checked against [output captured from real Docker](reference/).
-- **A live map** of the system that changes with every command.
+- **A simulated work environment:** a desktop with the tools of the job, a team that writes to you, and a guide with the missions and a manual.
+- **Simulated tools that behave like the real ones.** They may simplify, but never teach something false: their answers are checked against [output captured from the real tools](reference/).
+- **A visualization** of what happens inside, which changes with what you do.
 - **Consequences:** mistakes that can be undone run, and you deal with what they cause.
 
-![Live map of the server: images, containers, network and volumes](docs/images/system-map.png)
+![Live map of the simulated system](docs/images/system-map.png)
 
 ## How it is built
 
@@ -33,18 +33,18 @@ The code is split into layers with lint-enforced boundaries, so a new course can
 
 | Folder                                       | What it holds                                   |
 | -------------------------------------------- | ----------------------------------------------- |
-| [`src/simulators/`](src/simulators/)         | The simulated tools: shell, SSH, Git and Docker |
+| [`src/simulators/`](src/simulators/)         | The simulated tools, independent of any company |
 | [`src/engine/`](src/engine/)                 | Missions, hints, questions and progress         |
 | [`src/chapters/`](src/chapters/)             | The content of each course                      |
 | [`src/companies/`](src/companies/)           | The fictional companies, reused across courses  |
 | [`src/desktop/`](src/desktop/)               | The desktop and its apps                        |
-| [`src/visualizations/`](src/visualizations/) | The system map                                  |
+| [`src/visualizations/`](src/visualizations/) | The visual maps                                 |
 
-More than 2,000 automated tests cover the simulator, the engine and every act. CI runs them with the type check, the lint, the build and an end-to-end smoke test in Chromium.
+Automated tests cover the simulators, the engine and the missions of each course. CI runs them with the type check, the lint, the build and an end-to-end smoke test in Chromium.
 
 ### Working with AI agents
 
-The project is developed with Claude Code. Specialized agents research each topic, write the script, review it for teaching quality and technical accuracy, and implement it. I set the product direction and the principles, playtest the acts, and approve each iteration. The process is documented in [`docs/process/`](docs/process/) and the decisions in [`chapters/docker/iterations.md`](chapters/docker/iterations.md).
+The project is developed with Claude Code. Specialized agents research each topic, write the script, review it for teaching quality and technical accuracy, and implement it. I set the product direction and the principles, playtest the acts, and approve each iteration. The process is documented in [`docs/process/`](docs/process/), and each course keeps its decisions in its own `iterations.md`.
 
 ## Running it
 
@@ -63,6 +63,6 @@ The end-to-end test needs Chromium once (`npx playwright install chromium`), the
 - [`docs/vision.md`](docs/vision.md): what the project is and why
 - [`docs/content/`](docs/content/): teaching principles and chapter template
 - [`docs/architecture/`](docs/architecture/): technical design and [what the simulator simplifies](docs/architecture/simplifications.md)
-- [`chapters/docker/`](chapters/docker/): research, script and iterations of the Docker course
+- [`chapters/`](chapters/): research, script and iterations of each course
 
 The website is in Spanish; the code and docs are in English.
