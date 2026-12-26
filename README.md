@@ -66,3 +66,7 @@ The end-to-end test needs Chromium once (`npx playwright install chromium`), the
 - [`chapters/`](chapters/): research, script and iterations of each course
 
 The website is in Spanish; the code and docs are in English.
+
+## License
+
+[MIT](LICENSE): use it, change it and share it, keeping the copyright notice.

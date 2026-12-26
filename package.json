@@ -3,6 +3,7 @@
   "private": true,
   "version": "0.0.0",
   "description": "Primer Día: learn technologies by solving real situations in simulated production.",
+  "license": "MIT",
   "type": "module",
   "engines": {
     "node": ">=22.12"
