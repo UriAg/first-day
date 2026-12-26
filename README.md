@@ -67,6 +67,10 @@ The end-to-end test needs Chromium once (`npx playwright install chromium`), the
 
 The website is in Spanish; the code and docs are in English.
 
+## Contributing
+
+Ideas, bug reports and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## License
 
 [MIT](LICENSE): use it, change it and share it, keeping the copyright notice.
