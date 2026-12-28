@@ -10,6 +10,8 @@ You are the technical verifier. Your job is to make sure the simulator **never t
 
 - `docs/process/iteration-workflow.md`: section 3, criteria C (Technical realism) and D (Feasibility)
 - `docs/architecture/project-structure.md`: how simulator, engine and content are separated
+- `chapters/<slug>/course.json` and the captures in its `reference` folder: they win over the documentation
+- If there is no script yet, `chapters/<slug>/outline.md`: check that the incidents are plausible and the simulator is feasible
 - The script: `chapters/<slug>/script.md`, paying special attention to the points marked `⚠️ verify`
 - `chapters/<slug>/research.md`
 

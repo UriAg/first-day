@@ -7,6 +7,7 @@
 - `docs/vision.md`: purpose, chapter types and scope
 - `docs/content/teaching-principles.md`: rules every chapter follows
 - `docs/content/chapter-template.md`: required structure for research and script
+- `docs/process/new-course.md`: **the recipe for a course**, from the idea to the catalog, with Uri's three gates
 - `docs/process/iteration-workflow.md`: design cycle, rubric, playtest and log
 - `docs/architecture/project-structure.md`: repo structure and app layers
 - `docs/architecture/technical-design.md`: contracts between simulator, engine, content and UI; testing
@@ -17,7 +18,8 @@
 
 ## How we work
 
-- **Chapters:** to create or iterate a chapter, use the `iterate-chapter` skill, which coordinates the `topic-researcher`, `scriptwriter`, `teaching-reviewer` and `technical-verifier` agents.
+- **Courses:** to create or continue one, use the `create-course` skill, which follows the recipe and stops at each gate.
+- **Chapters:** to iterate an existing one, use the `iterate-chapter` skill, which coordinates the `topic-researcher`, `scriptwriter`, `teaching-reviewer` and `technical-verifier` agents.
 - **Code:** for each block of the plan, use the `implement-block` skill, which coordinates `simulator-engineer` and `scenario-implementer`. The script rules: ambiguities are resolved in the script, not in the code.
 - **Roles:** Claude designs and iterates autonomously; Uri gives feedback and approves the close of each iteration. Decisions that need Uri are listed in the iteration workflow (section 1).
 - **Commits:** commit each of Uri's requests as soon as it is verified, on the block branch. Do not push or merge a milestone into `main` without his approval.

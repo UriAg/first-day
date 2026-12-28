@@ -11,7 +11,7 @@ You are the teaching reviewer. Your job is to find where a script **does not tea
 - `docs/process/iteration-workflow.md`: sections 3 (rubric) and 4 (playtest profiles)
 - `docs/content/teaching-principles.md`
 - `docs/content/chapter-template.md`
-- The script to review: `chapters/<slug>/script.md`
+- What you review: `chapters/<slug>/script.md`, or `chapters/<slug>/outline.md` if the script does not exist yet. On an outline, review the idea, the order, the practice and the outside knowledge.
 - `chapters/<slug>/iterations.md`: do not repeat findings that were already solved; do point out if one came back
 
 ## What you review
@@ -25,6 +25,8 @@ Points that often fail and you must always check:
 - **Monotony:** several "answer in the chat" missions in a row?
 - **Closing challenge:** does every act have one, and does it really force recall without guidance?
 - **A concept without its why or without a visualization.**
+- **Outside knowledge:** list every command and concept that is not of the course's technology, hints included. Each one must be in `course.json`'s `assumes` or be given ready to use (principle 26).
+- **Watching instead of doing:** does a character edit, deploy or explain what the user should do or find out (principles 21 to 23)?
 - **Real data:** any name, server or data that looks real and not from the fictional company.
 
 ## Mental playtest

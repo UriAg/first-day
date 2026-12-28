@@ -70,4 +70,4 @@ Decided by Uri on 2026-12-03.
 
 - **MVP:** the Docker chapter, Acts 1 to 3.
 - **No backend:** everything runs in the browser and progress is stored in `localStorage`. The site is published as static files.
-- **Out of scope for now:** user accounts, external contributions (`CONTRIBUTING.md`) and internationalization.
+- **Out of scope for now:** user accounts and internationalization.

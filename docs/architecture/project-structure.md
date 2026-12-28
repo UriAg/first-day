@@ -6,6 +6,7 @@
 
 ```
 /
+├── AGENTS.md                     Instructions for any AI agent
 ├── CLAUDE.md                     Instructions for Claude Code in this repo
 ├── README.md
 ├── .claude/
@@ -94,9 +95,11 @@ They live in `.claude/agents/` and follow the [iteration workflow](../process/it
 | `technical-verifier`   | Checks realism and feasibility: commands, outputs and behaviors against the official documentation    | Only returns findings         |
 | `simulator-engineer`   | Implements Docker commands and rules, the shell and the virtual filesystem, faithfully and with tests | `src/simulators/`             |
 | `scenario-implementer` | Translates the script into executable content and writes the scenario tests                           | `src/chapters/<slug>/`        |
+| `blind-playtester`     | Plays an act in the browser without having read the course                                            | Only returns findings         |
 
-Two skills coordinate them:
+Three skills coordinate them:
 
+- **`create-course`** (a whole course): the [recipe](../process/new-course.md), stage by stage, stopping at Uri's gates.
 - **`iterate-chapter`** (design): research → script → review and verification in parallel → adjust → log → summary for Uri.
 - **`implement-block`** (code): prepare → implement → verify → review → log → commit. See the [development workflow](../process/development-workflow.md).
 
