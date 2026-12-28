@@ -4,13 +4,13 @@ Thanks for wanting to help. This page explains how changes get in, whoever or wh
 
 ## Ways to help
 
-| You want to…                                                       | Start with                                           |
-| ------------------------------------------------------------------ | ---------------------------------------------------- |
-| Tell us how a course went: where you got stuck, bored or confused  | An issue. This is the most useful thing you can send |
-| Report a bug, or a simulated tool that answers unlike the real one | An issue                                             |
-| Fix a typo, a broken link or a small bug                           | A pull request                                       |
-| Change a mission, a simulator's behavior or the interface          | An issue first, then a pull request                  |
-| Propose a new course                                               | An issue first. Read the [vision](docs/vision.md)    |
+| You want to…                                                       | Start with                                                                                      |
+| ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
+| Tell us how a course went: where you got stuck, bored or confused  | An issue. This is the most useful thing you can send                                            |
+| Report a bug, or a simulated tool that answers unlike the real one | An issue                                                                                        |
+| Fix a typo, a broken link or a small bug                           | A pull request                                                                                  |
+| Change a mission, a simulator's behavior or the interface          | An issue first, then a pull request                                                             |
+| Propose a new course                                               | A [course proposal](https://github.com/UriAg/first-day/issues/new?template=course-proposal.yml) |
 
 The issue first is so you do not spend a weekend on something that does not fit. Issues can be in Spanish or English.
 
@@ -33,6 +33,12 @@ A course lives in two places:
 - `src/chapters/<slug>/` is **the code** derived from it.
 
 So a change to what a course says or does goes in the script **and** in the code, in the same pull request. If the script is ambiguous, fix the script: content is not invented in the code. A bug where the code does not do what the script says only needs the code.
+
+## Building a new course
+
+You bring the idea, and you play what you send. The rest is defined in [How a course is made](docs/process/new-course.md): the stages, what each one delivers and when it is done. It is the same by hand or with your AI.
+
+In short: proposal, research and outline first. Once the outline is approved, one act at a time, starting with Act 1, each in its own pull request. Code sent before the outline is approved is not reviewed.
 
 ## Where a change goes
 
@@ -77,7 +83,7 @@ Uri ([@UriAg](https://github.com/UriAg)) reviews and merges every pull request. 
 
 The project itself is built with AI agents, so using them is fine. You are responsible for what you send: understand it, test it, and check every claim about a real tool against that tool, not against the model.
 
-If you use Claude Code, the repo brings its own agents and two skills: `iterate-chapter` for a course's design and `implement-block` for code. They are described in the [iteration](docs/process/iteration-workflow.md) and [development](docs/process/development-workflow.md) workflows, which are the maintainer's process: you do not have to follow their logs, blocks or milestones.
+**Your AI must follow this repo's rules, not its own.** Point it to [`AGENTS.md`](AGENTS.md), which many tools read by themselves. With Claude Code, `/create-course` runs the whole recipe and stops where a person has to decide.
 
 ## License
 

@@ -1,9 +1,11 @@
 ---
 name: iterate-chapter
-description: Runs a full design iteration of a chapter (new or existing) following the project workflow. Research if missing, script, teaching review and technical verification in parallel, adjustments, iteration log and a summary for Uri. Use it when asked to create a chapter, add acts, iterate a script or apply Uri's feedback to a chapter.
+description: Runs a full design iteration of an existing chapter following the project workflow. Research if missing, script, teaching review and technical verification in parallel, adjustments, iteration log and a summary for Uri. Use it when asked to add acts, iterate a script or apply Uri's feedback to a chapter.
 ---
 
 # Iterate a chapter
+
+This is for one script. To create a course from zero or continue an unfinished one, use `create-course`.
 
 Follow the cycle in `docs/process/iteration-workflow.md`. The agents are in `.claude/agents/`.
 

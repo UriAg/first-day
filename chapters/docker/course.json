@@ -1,0 +1,54 @@
+{
+  "slug": "docker",
+  "stage": "published",
+  "proposal": null,
+  "tool": {
+    "name": "Docker",
+    "versions": ["Engine 29.10.1", "Compose v5.8.1"]
+  },
+  "assumes": ["Programming basics", "Moving around a terminal"],
+  "outsideCommands": ["redis-cli"],
+  "reference": "reference/outputs",
+  "exceptions": [
+    {
+      "rule": "deliverable",
+      "where": "outline.md",
+      "why": "It was made before the recipe: the script's section 0 has the outline."
+    },
+    {
+      "rule": "length",
+      "where": "act7",
+      "why": "28 minutes, for the practice value (D223). To review after the playtest with people."
+    },
+    {
+      "rule": "length",
+      "where": "act9",
+      "why": "28 minutes, for the practice value (D247). To review after the playtest with people."
+    },
+    {
+      "rule": "words",
+      "where": "M1.7 trigger",
+      "why": "Made before the check: 48 words. To shorten."
+    },
+    {
+      "rule": "words",
+      "where": "M6.2 reaction dump-mistake-sh-c-split",
+      "why": "Made before the check: 53 words. To shorten."
+    },
+    {
+      "rule": "in-a-row",
+      "where": "M2.1 trigger",
+      "why": "Made before the check: four messages. To split."
+    },
+    {
+      "rule": "in-a-row",
+      "where": "M9.1 trigger",
+      "why": "Made before the check: four messages. To split."
+    },
+    {
+      "rule": "outside-command",
+      "where": "M3.4 hint 3",
+      "why": "It names redis-cli as an optional extra; the logs already prove it. To remove, in the script first."
+    }
+  ]
+}

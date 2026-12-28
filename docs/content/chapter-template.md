@@ -6,7 +6,9 @@
 
 ```
 chapters/<slug>/
+├── course.json        Where the course is and its exceptions (see the recipe)
 ├── research.md        What is really used (see "Research")
+├── outline.md         The plan Uri approves before the script (see "Outline")
 ├── script.md          The full design (see "Script")
 ├── <company>-wiki.md  The company's internal docs (see "Wiki"), e.g. lumen-wiki.md
 ├── iterations.md      Iteration log (format in the iteration workflow)
@@ -25,6 +27,19 @@ chapters/<slug>/
 6. **Implications for the simulator:** which entities to model and which actions to support.
 7. **Questions to check** against real experience.
 8. **Sources** with links.
+
+---
+
+## Outline (`outline.md`)
+
+One or two pages, enough to decide whether the course is worth building. The [recipe](../process/new-course.md) explains when it is approved.
+
+1. **The idea:** the real problem, what makes it original and who it is for.
+2. **Where it happens:** company, role and moment.
+3. **The acts:** for each one, the incident, what the user does with their hands and what they know after.
+4. **What it assumes and what stays out,** with the other tools that appear and how the user avoids needing them.
+5. **The simulator:** the tool's version, what has to be modeled, what exists already and what the captures need to run.
+6. **Doubts** for Uri.
 
 ---
 

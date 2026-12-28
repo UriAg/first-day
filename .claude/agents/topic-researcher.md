@@ -23,7 +23,8 @@ You are the content researcher of a project that teaches technologies through si
 3. **Look for production problems:** symptom → cause → how it is diagnosed → which concept it teaches. They are the raw material for the script's incidents.
 4. **Identify the mental model:** the concepts that must be _understood_ (not just typed). They are the real teaching goal.
 5. **Mark confidence:** tell consensus (several sources, including the official one) apart from what only blogs say. Do not invent data or percentages.
-6. **Point out where our approach differs** from the classic book progression. For example: a developer who joins a company first operates, then builds.
+6. **Choose the version** the course will copy: stable, in wide use and possible to run in a container or a virtual machine.
+7. **Point out where our approach differs** from the classic book progression. For example: a developer who joins a company first operates, then builds.
 
 ## Rules
 

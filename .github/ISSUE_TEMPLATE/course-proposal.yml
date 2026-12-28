@@ -1,0 +1,58 @@
+name: Course proposal
+description: Propose a new simulator. Podés escribir en español o en inglés.
+title: 'Course: '
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This is the human part: the idea. How it is built is in [the recipe](https://github.com/UriAg/first-day/blob/main/docs/process/new-course.md).
+        Podés completarlo en español. Do not include real companies, people, servers or data.
+  - type: input
+    id: technology
+    attributes:
+      label: Technology or practice
+      placeholder: Git
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: The real problem
+      description: A situation at work where not knowing this hurts. The course starts there.
+    validations:
+      required: true
+  - type: textarea
+    id: original
+    attributes:
+      label: What makes it original
+      description: What does the player live here that a tutorial does not give them?
+    validations:
+      required: true
+  - type: textarea
+    id: player
+    attributes:
+      label: Who it is for
+      description: What they already know, and what they can do at the end.
+    validations:
+      required: true
+  - type: textarea
+    id: out
+    attributes:
+      label: What stays out
+      description: Topics you leave out, and other tools that appear but must not be needed to move on.
+    validations:
+      required: true
+  - type: textarea
+    id: experience
+    attributes:
+      label: Your experience with it
+      description: Have you used it at work? It is fine if not. It tells us how much to check.
+  - type: checkboxes
+    id: commitment
+    attributes:
+      label: Before sending
+      options:
+        - label: I will play every act I send, also if an AI builds it.
+          required: true
+        - label: I read the recipe, and I will wait for the outline to be approved before writing code.
+          required: true

@@ -3,6 +3,7 @@
 > How each iteration of a chapter is designed, validated and closed.
 > Claude iterates autonomously following this workflow. Uri contributes observations and answers questions, and the iteration closes with a joint review.
 > This document is the basis for the agents in step 2.
+> It is the cycle for one script. The whole path of a course, from the idea to the catalog, is in [How a course is made](new-course.md).
 
 ---
 
@@ -54,6 +55,8 @@ Each criterion is marked ✅, ⚠️ (passes with reservations) or ❌. An itera
 - A6. Concepts are **reused** in later missions; they do not appear once and get forgotten.
 - A7. Each act ends with an **unguided challenge** that forces the user to remember what they learned.
 - A8. Traps are **not forced**: if the user avoids the mistake, they still get the explanation of why the other path fails.
+- A9. **No outside knowledge** (principle 26). List every command and concept that is not of the course's technology. Each one is in `assumes`, is given ready to use, or goes.
+- A10. **The user practices** (principles 21 and 22): count what they do and what is done or told for them. A mission where they only watch or answer needs a reason.
 
 ### B. Narrative
 
@@ -67,6 +70,7 @@ Each criterion is marked ✅, ⚠️ (passes with reservations) or ❌. An itera
 - C1. Commands, flags, error messages and outputs **match real Docker**. When in doubt, check the official documentation.
 - C2. The causes of incidents are **plausible in production**.
 - C3. The simulator's simplifications **do not teach something false**. If something is simplified, the Manual says so.
+- C4. Every output the act needs has a **capture** of the version in `course.json` (principle 27).
 
 ### D. Feasibility
 
