@@ -1,0 +1,5 @@
+on-closed (valid, on act2/pr/closed): accepted
+  The receipt imports the formatter it needs.
+
+on-merged (valid, on act2/pr/merged): accepted
+  The formatter travels through the payment, which never uses it.

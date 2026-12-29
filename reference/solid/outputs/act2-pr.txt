@@ -1,0 +1,5 @@
+closed (valid, on act2/request/on-default-parameter): accepted
+  The pull request is closed: nothing changes.
+
+merged (valid, on act2/request/on-default-parameter): accepted
+  Nico passes the price formatter as a parameter.

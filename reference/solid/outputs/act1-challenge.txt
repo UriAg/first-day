@@ -1,0 +1,17 @@
+stored-discount (valid, on act1/request/on-shared-rule-everywhere): accepted
+  Reads the discount that the order keeps.
+
+only-when-there-is-one (valid, on act1/request/on-shared-rule-everywhere): accepted
+  The same, and it leaves the line out when there was no discount.
+
+from-the-total (valid, on act1/request/on-shared-rule-everywhere): accepted
+  Works the discount out from what was charged.
+
+shared-rule-again (wrong, on act1/request/on-shared-rule-everywhere): rejected
+  Reuses the shared rule: it says what the coupon is worth today.
+  fails: invoice-says-what-was-charged: the discount in the invoice: expected 10000, got 5000
+
+recalculated-total (wrong, on act1/request/on-shared-rule-everywhere): rejected
+  Recalculates discount and total: the invoice adds up and is false.
+  fails: invoice-says-what-was-charged: the discount in the invoice: expected 10000, got 5000
+  fails: invoice-total-is-unchanged: total and VAT: expected [40000,6942], got [45000,7810]

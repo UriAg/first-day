@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { FullscreenIcon, MenuIcon, NetworkIcon, VolumeIcon } from './icons';
 import { useImmersive } from './fullscreen';
-import { formatClock, formatLongDate, formatMonth, monthGrid } from './clock';
+import { formatClock, formatLongDate, formatMonth, formatTime, monthGrid } from './clock';
 import { useNow } from './simClock';
 import { formatShortcut, shortcutsOf, type AppDefinition } from './types';
 import type { WindowAction, WindowState } from './windows/windowManager';
 
 interface PanelProps {
+  company: string;
   apps: AppDefinition[];
   windows: WindowState[];
   titles: Record<string, string>;
@@ -14,6 +15,7 @@ interface PanelProps {
   badges: Record<string, number | string>;
   /** A launcher that pulses for a moment (the Primer Día checklist points at it). */
   highlight?: string | null | undefined;
+  showUtc?: boolean;
   onLogout?: (() => void) | undefined;
   open: (id: string) => void;
   dispatch: (action: WindowAction) => void;
@@ -21,12 +23,14 @@ interface PanelProps {
 
 /** Bottom panel: menu, pinned launchers, open windows and the tray with the clock. */
 export function Panel({
+  company,
   apps,
   windows,
   titles,
   focusedId,
   badges,
   highlight,
+  showUtc = false,
   onLogout,
   open,
   dispatch,
@@ -99,7 +103,7 @@ export function Panel({
       </div>
 
       <div className="panel__tray">
-        <span title="Conectado a la red de Lumen" aria-label="Red conectada">
+        <span title={`Conectado a la red de ${company}`} aria-label="Red conectada">
           <NetworkIcon />
         </span>
         <span title="Volumen" aria-label="Volumen">
@@ -108,8 +112,8 @@ export function Panel({
         <span className="panel__language" title="Distribución de teclado: español">
           ES
         </span>
-        <Clock />
-        <ImmersiveButton />
+        <Clock showUtc={showUtc} />
+        <ImmersiveButton terminal={apps.some((a) => a.id === 'terminal')} />
       </div>
     </footer>
   );
@@ -125,14 +129,14 @@ const launcherTitle = (app: AppDefinition) => {
  * Fullscreen with the keyboard locked: the simulated computer keeps the shortcuts the operating
  * system would take (Ctrl+Alt+T, Alt+Tab). Only Chromium browsers can lock the keyboard.
  */
-function ImmersiveButton() {
+function ImmersiveButton({ terminal }: { terminal: boolean }) {
   const { supported, active, locks, toggle } = useImmersive();
   if (!supported) return null;
   const title = active
     ? 'Salir de pantalla completa (o mantené Esc apretado)'
     : locks
       ? 'Pantalla completa: los atajos como Ctrl+Alt+T quedan dentro de la compu simulada, no en tu sistema. Para salir, mantené Esc apretado.'
-      : 'Pantalla completa. Tu navegador no deja capturar los atajos del sistema: para otra terminal usá Alt+T.';
+      : `Pantalla completa. Tu navegador no deja capturar los atajos del sistema${terminal ? ': para otra terminal usá Alt+T' : ''}.`;
   return (
     <button
       type="button"
@@ -254,20 +258,25 @@ function useDismiss(
   }, [ref, triggerSelector, onClose]);
 }
 
+/** How far UTC is from the time that the panel shows, where the customers are. */
+const HOURS_TO_UTC = 3;
+
 /** Panel clock. Clicking it shows the month calendar, like on real desktops. */
-function Clock() {
+function Clock({ showUtc }: { showUtc: boolean }) {
   const now = useNow(5_000);
   const [open, setOpen] = useState(false);
+  const utc = formatTime(new Date(now.getTime() + HOURS_TO_UTC * 3_600_000));
+  const text = showUtc ? `${formatClock(now)} · ${utc} UTC` : formatClock(now);
   return (
     <>
       <button
         type="button"
         className="panel__clock"
         aria-expanded={open}
-        aria-label={`Calendario: ${formatClock(now)}`}
+        aria-label={`Calendario: ${text}`}
         onClick={() => setOpen((v) => !v)}
       >
-        <time dateTime={now.toISOString()}>{formatClock(now)}</time>
+        <time dateTime={now.toISOString()}>{text}</time>
       </button>
       {open && <Calendar today={now} onClose={() => setOpen(false)} />}
     </>

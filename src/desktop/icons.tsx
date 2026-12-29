@@ -143,3 +143,36 @@ export function FullscreenIcon({ size = 16, exit = false }: IconProps & { exit?:
     </svg>
   );
 }
+
+/** A project's code: a page with its angle brackets. */
+export function ProjectIcon({ size = 48 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 48 48" aria-hidden="true">
+      <path d="M10 4h19l10 10v27a3 3 0 0 1-3 3H10a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3z" fill="#24435c" />
+      <path d="M29 4l10 10H29z" fill="#5f8fb4" />
+      <path
+        d="M19 22l-6 6 6 6M27 22l6 6-6 6"
+        fill="none"
+        stroke="#8fe0c6"
+        strokeWidth="3"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
+/** The store's orders: a receipt with its total. */
+export function OrdersIcon({ size = 48 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 48 48" aria-hidden="true">
+      <path
+        d="M10 5l4.7 3L19.3 5l4.7 3 4.7-3 4.6 3L38 5v38l-4.7-3-4.6 3-4.7-3-4.7 3-4.6-3-4.7 3z"
+        fill="#f4efe4"
+      />
+      <path d="M16 17h16M16 23h16" stroke="#b9ae97" strokeWidth="3" strokeLinecap="round" />
+      <path d="M16 31h7" stroke="#e0803a" strokeWidth="4" strokeLinecap="round" />
+      <path d="M29 31h3" stroke="#2f7d6d" strokeWidth="4" strokeLinecap="round" />
+    </svg>
+  );
+}

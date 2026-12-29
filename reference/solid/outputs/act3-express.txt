@@ -1,0 +1,26 @@
+on-complete-switch (valid, on act3/guard/complete-switch): accepted
+  One `case` in each `switch`.
+
+on-assert-never (valid, on act3/guard/assert-never): accepted
+  The same, where `assertNever` complained.
+
+on-table-per-operation (valid, on act3/guard/table-per-operation): accepted
+  One row in each table and one `case`.
+
+on-one-table (valid, on act3/guard/one-table): accepted
+  One new row.
+
+on-type-from-the-table (valid, on act3/guard/type-from-the-table): accepted
+  One new row, and nothing else.
+
+email-without-hours (wrong, on act3/guard/table-per-operation): rejected
+  The email names express and not the 24 hours that Support asked for.
+  fails: express-email: the email of express says "Hola Ana Ríos. Ya recibimos tu pago. Tu pedido sale con envío express."
+
+email-copied-from-home (wrong, on act3/guard/complete-switch): rejected
+  Fills the hole with the text of home delivery.
+  fails: express-email: the email of express says "Hola Ana Ríos. Ya recibimos tu pago. Tu pedido llega a tu domicilio."
+
+back-to-default (wrong, on act3/guard/complete-switch): rejected
+  Quiets the compiler with a new `default` in the label.
+  fails: label-is-watched: it compiles, and it answers "Entrega: Envío a domicilio"

@@ -13,15 +13,25 @@ export interface SimClock {
    * never goes back.
    */
   advanceTo(time: number): void;
+  /** Hears of the jumps. Returns how to stop. */
+  onJump?(listener: () => void): () => void;
 }
 
 export function createSimClock(start: number, realNow: () => number = Date.now): SimClock {
   let origin = start - realNow();
   const now = () => origin + realNow();
+  const listeners = new Set<() => void>();
   return {
     now,
     advanceTo: (time) => {
-      if (time > now()) origin += time - now();
+      if (time <= now()) return;
+      origin += time - now();
+      // It may be called while React draws: who listens is told after.
+      queueMicrotask(() => listeners.forEach((listener) => listener()));
+    },
+    onJump: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
     },
   };
 }
@@ -40,8 +50,14 @@ export function useNow(everyMs = 15_000): Date {
   const clock = useSimClock();
   const [now, setNow] = useState(() => new Date(clock.now()));
   useEffect(() => {
-    const timer = setInterval(() => setNow(new Date(clock.now())), everyMs);
-    return () => clearInterval(timer);
+    const refresh = () => setNow(new Date(clock.now()));
+    const timer = setInterval(refresh, everyMs);
+    // The next morning has to be seen at once: «Hoy» is another day.
+    const stop = clock.onJump?.(refresh);
+    return () => {
+      clearInterval(timer);
+      stop?.();
+    };
   }, [clock, everyMs]);
   return now;
 }

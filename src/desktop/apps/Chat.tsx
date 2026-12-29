@@ -37,17 +37,19 @@ export interface ChatQuestion {
   open: boolean;
   /** Options already tried, which stay visible but marked. */
   tried: string[];
-  /** Shown while the options are not offered yet (default: {@link WAITING_TEXT}). */
+  /** Shown while the options are not offered yet (default: `waitingText`). */
   disabledText?: string | undefined;
   onAnswer: (optionId: string) => void;
 }
 
-export const WAITING_TEXT = 'Vas a poder responder cuando lo hayas mirado en el servidor.';
-
 const PRESENCE_LABEL = { available: 'Disponible', busy: 'Ocupada', away: 'Ausente' };
 
-interface ChatProps {
+export interface ChatProps {
   me: string;
+  /** In the reply box while there is nothing to answer: where the course goes on. */
+  placeholder: string;
+  /** Instead of a question's options while the user has not looked into it. */
+  waitingText: string;
   conversations: ChatConversation[];
   /** The conversation shown, when the desktop decides it (a notification opens its own). */
   activeId?: string;
@@ -62,7 +64,15 @@ interface ChatProps {
  * Charla: the company chat, in the style of corporate messaging tools.
  * The messages come from the mission engine; answers are picked from options, never typed.
  */
-export function Chat({ me, conversations, onOpenLink, onward, ...props }: ChatProps) {
+export function Chat({
+  me,
+  placeholder,
+  waitingText,
+  conversations,
+  onOpenLink,
+  onward,
+  ...props
+}: ChatProps) {
   const [ownId, setOwnId] = useState(conversations[0]?.id);
   const activeId = props.activeId ?? ownId;
   const setActiveId = (id: string) => (props.onSelect ? props.onSelect(id) : setOwnId(id));
@@ -236,7 +246,7 @@ export function Chat({ me, conversations, onOpenLink, onward, ...props }: ChatPr
                   );
                 })
               ) : (
-                <p className="chat__waiting">{active.question.disabledText ?? WAITING_TEXT}</p>
+                <p className="chat__waiting">{active.question.disabledText ?? waitingText}</p>
               )}
             </div>
           ) : onward ? (
@@ -247,11 +257,7 @@ export function Chat({ me, conversations, onOpenLink, onward, ...props }: ChatPr
             </div>
           ) : (
             <form className="chat__composer" onSubmit={(e) => e.preventDefault()}>
-              <input
-                disabled
-                aria-label="Escribir un mensaje"
-                placeholder="Seguí en la Terminal: acá vas a poder responder"
-              />
+              <input disabled aria-label="Escribir un mensaje" placeholder={placeholder} />
             </form>
           )}
         </section>

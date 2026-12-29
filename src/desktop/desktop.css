@@ -99,6 +99,8 @@
   border-radius: 8px 8px 4px 4px;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
   overflow: hidden;
+  /* Hidden can still be scrolled by the browser (focus, a radio), and the title bar would leave. */
+  overflow: clip;
 }
 .window--active {
   box-shadow: 0 14px 40px rgba(0, 0, 0, 0.6);
@@ -850,6 +852,26 @@
 .guide__context {
   font-size: 13px;
 }
+.guide__help {
+  padding: 5px 14px;
+  border: 1px solid #a8741a;
+  border-radius: 4px;
+  background: #fffaf0;
+  color: #3b2f16;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.guide__help:hover:not(:disabled) {
+  background: #fff;
+}
+.guide__help:disabled {
+  border-color: transparent;
+  background: none;
+  opacity: 0.6;
+  cursor: default;
+}
 .guide__notice {
   margin: 0;
   padding: 6px 16px;
@@ -895,6 +917,12 @@
   flex-direction: column;
   gap: 8px;
 }
+.notifications--below {
+  top: auto;
+  right: auto;
+  bottom: 12px;
+  left: 12px;
+}
 .notification {
   position: relative;
   display: flex;
@@ -923,6 +951,9 @@
   font: inherit;
   text-align: left;
   cursor: pointer;
+}
+.notification__body > svg {
+  flex: none;
 }
 .notification__body > span {
   min-width: 0;
@@ -1469,6 +1500,12 @@
 .guide__steps li.done {
   color: #4d7c0f;
 }
+.guide__waiting {
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: #fdeecb;
+  font-weight: 600;
+}
 .guide__hints {
   list-style: none;
   margin: 14px 0;
@@ -1879,6 +1916,7 @@
 }
 .guide__map {
   flex: 1;
+  min-width: 0;
   display: flex;
   min-height: 0;
 }

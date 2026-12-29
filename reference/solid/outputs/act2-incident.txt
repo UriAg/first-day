@@ -1,0 +1,29 @@
+default-parameter (valid, on act2): accepted
+  The moment comes in as a parameter with a default value.
+
+from-the-edge (valid, on act2): accepted
+  A required parameter: only `orders-api.ts` reads the clock.
+
+clock-function (valid, on act2): accepted
+  Receives a clock, a function, instead of a moment.
+
+faked-clock (weak, on act2): accepted
+  Only the test fakes the clock; the rule still reads it by itself.
+
+one-more-day (wrong, on act2): rejected
+  Moves the last day of the coupon: Sunday works, and so does Monday.
+  fails: coupon-ends-at-midnight: 2027-01-18T00:00:00-03:00: expected [50000,50000,50000], got [45000,45000,45000]
+
+no-test (wrong, on act2): rejected
+  Fixes the rule and proves nothing.
+  fails: test-seen-failing-then-passing: no test was seen failing
+
+test-of-today (wrong, on act2): rejected
+  The test does not say which day it is, so it fails on Monday.
+  fails: tests-pass: today: "works until midnight of its last day" fails with AssertionError: expected +0 to be 4000 // Object.is equality
+  fails: test-seen-failing-then-passing: the test that failed is not the one that passes now
+  fails: tests-pass-any-day: a-year-later: "works until midnight of its last day" fails with AssertionError: expected +0 to be 4000 // Object.is equality
+
+test-too-early (wrong, on act2): rejected
+  The test uses 20:00, when it already worked: nobody saw it fail.
+  fails: test-seen-failing-then-passing: no test was seen failing

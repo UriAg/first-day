@@ -14,6 +14,7 @@ import {
   visibleRect,
   windowsReducer,
   type DesktopState,
+  type Rect,
   type Size,
 } from './windows/windowManager';
 import { AppWindow, type SnapTarget } from './windows/AppWindow';
@@ -28,6 +29,10 @@ const SNAP_MARGIN = 6;
 const NOTIFICATION_MS = 8000;
 
 interface DesktopProps {
+  /** The clock says the UTC time next to the customers' (the SOLID course). */
+  showUtc?: boolean;
+  /** The company whose notebook it is. */
+  company: string;
   apps: AppDefinition[];
   initial?: InitialWindow[];
   /** Badge count per app (for example, unread chat messages). */
@@ -42,6 +47,12 @@ interface DesktopProps {
   onFocusChange?: (appId: string | null) => void;
   /** Reports the apps the user can see (not minimized, not mostly covered), in focus or not. */
   onVisibleChange?: (appIds: string[]) => void;
+  /** The user went to an app by its launcher or its window, even if it was already in front. */
+  onUseApp?: (appId: string) => void;
+  /** Where the notifications start (px): lower, when a window has its buttons in that corner. */
+  notificationsTop?: number | undefined;
+  /** They come up at the bottom left: what matters in front is at the other side. */
+  notificationsBelow?: boolean | undefined;
   /** The menu's "Cerrar sesión": goes back to the course catalog. */
   onLogout?: () => void;
 }
@@ -52,19 +63,27 @@ function initialArea(): Size {
   return { width, height: Math.max(0, height - PANEL_HEIGHT) };
 }
 
+/** Where a window of an app opens. */
+function placeOf(state: DesktopState, app: AppDefinition, frame = app.defaultFrame): Rect {
+  if (!frame) return cascadeRect(state, app.defaultSize);
+  const { width, height } = state.area;
+  const x = Math.round(frame.x * width);
+  const y = Math.round(frame.y * height);
+  return {
+    x,
+    y,
+    // Its edges are the rounded ones, so two windows side by side leave no gap.
+    width: Math.round((frame.x + frame.width) * width) - x,
+    height: Math.round((frame.y + frame.height) * height) - y,
+  };
+}
+
 function initialState(apps: AppDefinition[], initial: InitialWindow[]): DesktopState {
   const area = initialArea();
   return initial.reduce((state, w) => {
     const app = apps.find((a) => a.id === w.id);
     if (!app) return state;
-    const rect = w.frame
-      ? {
-          x: Math.round(w.frame.x * area.width),
-          y: Math.round(w.frame.y * area.height),
-          width: Math.round(w.frame.width * area.width),
-          height: Math.round(w.frame.height * area.height),
-        }
-      : cascadeRect(state, app.defaultSize);
+    const rect = placeOf(state, app, w.frame);
     return windowsReducer(state, { type: 'open', id: w.id, rect, layout: w.layout ?? 'normal' });
   }, createDesktop(area));
 }
@@ -74,15 +93,20 @@ function initialState(apps: AppDefinition[], initial: InitialWindow[]): DesktopS
  * Each chapter passes its own apps; the desktop knows nothing about Docker.
  */
 export function Desktop({
+  company,
   apps,
   initial = [],
   badges = {},
+  showUtc = false,
   highlight = null,
   openRequest,
   notifications = [],
   onDismissNotification,
   onFocusChange,
   onVisibleChange,
+  onUseApp,
+  notificationsTop,
+  notificationsBelow = false,
   onLogout,
 }: DesktopProps) {
   const [state, dispatch] = useReducer(windowsReducer, undefined, () =>
@@ -125,11 +149,17 @@ export function Desktop({
       dispatch(
         existing
           ? { type: 'open', id: existing.id }
-          : { type: 'open', id: appId, appId, rect: cascadeRect(state, app.defaultSize) },
+          : { type: 'open', id: appId, appId, rect: placeOf(state, app) },
       );
     },
     [byId, state],
   );
+
+  /** From a launcher, an icon or the menu. */
+  const launch = (appId: string) => {
+    open(appId);
+    onUseApp?.(appId);
+  };
 
   // An app opened from outside (compared during render, without an effect).
   const [handledOpen, setHandledOpen] = useState<number | undefined>(undefined);
@@ -237,9 +267,9 @@ export function Desktop({
                   type="button"
                   className={`desktop-icon${selectedIcon === a.id ? ' desktop-icon--selected' : ''}`}
                   onClick={() => setSelectedIcon(a.id)}
-                  onDoubleClick={() => open(a.id)}
+                  onDoubleClick={() => launch(a.id)}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter') open(a.id);
+                    if (e.key === 'Enter') launch(a.id);
                   }}
                 >
                   <a.icon size={48} />
@@ -261,7 +291,15 @@ export function Desktop({
           />
         )}
 
-        <ol className="notifications" aria-label="Notificaciones">
+        <ol
+          className={`notifications${notificationsBelow ? ' notifications--below' : ''}`}
+          aria-label="Notificaciones"
+          style={
+            notificationsTop === undefined || notificationsBelow
+              ? undefined
+              : { top: notificationsTop }
+          }
+        >
           {notifications.map((n) => (
             <NotificationToast
               key={n.id}
@@ -298,6 +336,7 @@ export function Desktop({
               focused={focused}
               minimized={w.minimized}
               dispatch={dispatch}
+              onUse={() => onUseApp?.(w.appId)}
               snapTargetAt={snapTargetAt}
               onSnapPreview={setSnapPreview}
             >
@@ -313,6 +352,7 @@ export function Desktop({
       </div>
 
       <Panel
+        company={company}
         apps={apps}
         windows={state.windows}
         titles={Object.fromEntries(
@@ -324,8 +364,9 @@ export function Desktop({
         focusedId={state.focusedId}
         badges={badges}
         highlight={highlight}
+        showUtc={showUtc}
         onLogout={onLogout}
-        open={open}
+        open={launch}
         dispatch={dispatch}
       />
     </div>

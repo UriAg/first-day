@@ -4,6 +4,7 @@
  */
 export type * from './types';
 export type * from './mapModel';
+export { actParts } from './actTitle';
 export { all, answered, any, happened, not, world } from './conditions';
 export { inChannel, sayIn } from './channel';
 export {

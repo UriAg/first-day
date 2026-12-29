@@ -16,6 +16,8 @@ interface AppWindowProps {
   focused: boolean;
   minimized: boolean;
   dispatch: (action: WindowAction) => void;
+  /** The user pressed somewhere in it, whether or not it was in front. */
+  onUse?: () => void;
   /** Where the window would snap if released at this point (desktop edges). */
   snapTargetAt: (clientX: number, clientY: number) => SnapTarget;
   onSnapPreview: (target: SnapTarget) => void;
@@ -101,6 +103,7 @@ export function AppWindow(props: AppWindowProps) {
       aria-label={title}
       onPointerDownCapture={() => {
         if (!focused) dispatch({ type: 'focus', id });
+        props.onUse?.();
       }}
     >
       <div

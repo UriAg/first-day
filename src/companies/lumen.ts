@@ -1,6 +1,6 @@
 import type { Company } from './types';
 
-/** Lumen: a fictional online store. The company of the Docker course. */
+/** Lumen: a fictional online store. The company of the Docker and SOLID courses. */
 export const LUMEN = {
   slug: 'lumen',
   name: 'Lumen',
@@ -30,6 +30,14 @@ export const LUMEN = {
       title: 'API',
       initials: 'NI',
       color: '#2f9e6e',
+    },
+    // From the SOLID course: invoices, refunds and money that came in or did not.
+    vera: {
+      id: 'vera',
+      name: 'Vera',
+      title: 'Administración',
+      initials: 'VE',
+      color: '#8a6d1f',
     },
   },
   channels: {

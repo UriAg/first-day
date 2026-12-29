@@ -1,0 +1,9 @@
+on-closed (valid, on act5/pr/closed): accepted
+  The provider of cards learns one more word.
+
+on-merged-one-forgotten (wrong, on act5/pr/merged): rejected
+  Teaches the new word to one caller. It compiles, and the retry says `rejected`.
+  fails: card-in-review-waits: cards: expected ["pending waiting 0","pending waiting 0"], got ["pending waiting 0","rejected waiting 0"]
+
+on-merged (valid, on act5/pr/merged): accepted
+  Every caller learns the new word.

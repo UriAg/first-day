@@ -103,6 +103,7 @@ import { resolveContainer } from './look';
 import { plain, printed } from './resources';
 import { hostAt, ordersCountAt, serverView, serversOf, targetHost, terminalCwd } from './servers';
 import { closingThenWait, dockerOnNotebook, nextCommandOr45s } from './shared';
+import { ACT_CARDS } from '../actCards';
 
 type LumenMission = Mission<DockerWorld, LumenEvent>;
 type LumenReaction = Reaction<DockerWorld, LumenEvent>;
@@ -3013,27 +3014,10 @@ const wikiClose: LumenMission = {
 
 export const act7: Act<DockerWorld, LumenEvent> = {
   id: 'act7',
-  title: 'Acto 7 — El deploy que tiró prod',
+  // Its title, preview and what it assumes: also the catalog's, which does not load the act.
+  ...ACT_CARDS.act7,
   initialState: act7World,
   transition: [],
-  // What the catalog shows before jumping here (script, "Act previews").
-  preview: {
-    summary:
-      'La tienda está caída y Lucía no está. Primero la levantás; después averiguás por qué un deploy que terminó sin errores la dejó así, y qué más anda raro en prod.',
-    topics: [
-      'down y up: qué baja y qué vuelve',
-      'Redes y nombres entre contenedores',
-      'Proyectos de Compose',
-      'Cambiar la red de un proyecto',
-    ],
-    commands: [
-      'docker compose ps',
-      'docker network inspect',
-      'docker network rm',
-      'docker compose ls',
-      'docker inspect',
-    ],
-  },
   intro: 'El lunes',
   premise:
     'Lunes. Un deploy dejó la tienda caída, y Lucía no está. Primero, que vuelva; después, entender cómo un proyecto ajeno terminó metido en el de prod.',
@@ -3047,8 +3031,6 @@ export const act7: Act<DockerWorld, LumenEvent> = {
     ),
     lucia('Caro es de Soporte: si la tienda se cae, ella se entera primero.'),
   ],
-  assumes:
-    'Este acto asume que ya sabés moverte por `prod-01`, usar `docker ps`, `logs`, `exec`, `inspect` y `docker run`, que el `.env` y el `compose.yaml` se editan con `nano` (Ctrl+O guarda, Ctrl+X sale) y los cambios se aplican con `docker compose up -d` desde `/srv/lumen`, que la API se deploya con `API_TAG` en el `.env` y `docker compose up -d --wait api worker`, y se vuelve atrás con `API_TAG=<commit>` adelante del comando (y después en el `.env`). Que los datos de la base viven en el volumen `lumen_dbdata`, que `down` no borra volúmenes y `down -v` sí, y que cada contenedor tiene su propio `localhost`.',
   // Every entry up to Act 6 is available from the start of Act 7.
   manual: MANUAL.filter((e) => e.act <= 6).map((e) => e.id),
   mapStart: [
