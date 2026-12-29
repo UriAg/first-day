@@ -112,3 +112,30 @@
   color: #8fa3a9;
   text-align: center;
 }
+.screen-gate__choices {
+  margin-top: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.screen-gate__choices button {
+  height: 44px;
+  padding: 0 20px;
+  border: 1px solid rgba(127, 216, 191, 0.5);
+  border-radius: 10px;
+  background: transparent;
+  color: #e6eef0;
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+.screen-gate__choices button:first-child {
+  border-color: transparent;
+  background: #5cc6a8;
+  color: #06231c;
+  font-weight: 700;
+}
+.screen-gate__choices button:focus-visible {
+  outline: 2px solid #7fd8bf;
+  outline-offset: 2px;
+}

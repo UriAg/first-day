@@ -40,6 +40,7 @@ import {
   loadServer,
   PLAYGROUND_SLUG,
   saveServer,
+  stagingSlugOf,
 } from './serverState';
 import {
   lastLoginOf,
@@ -405,11 +406,14 @@ export function DockerDesktop({
   onLogout,
   playground = false,
   onPlayground,
+  restartOnOpen = false,
 }: {
   onLogout: () => void;
   /** The Playground: the same prod-01 without missions, guards or reactions (script, Act 3). */
   playground?: boolean;
   onPlayground?: () => void;
+  /** The act starts over as the desktop opens (its saved server was missing). */
+  restartOnOpen?: boolean;
 }) {
   const clock = useSimClock();
 
@@ -477,7 +481,7 @@ export function DockerDesktop({
   });
 
   // staging-01 (Act 6 on): a second server with its own world and disk, saved apart.
-  const stagingSlug = `${serverSlug}-staging`;
+  const stagingSlug = stagingSlugOf(serverSlug);
   // The Playground after Act 8 has it too (D126), saved with the Playground's milestone.
   const [staging, setStaging] = useState<OtherServer | null>(() =>
     playground
@@ -556,23 +560,29 @@ export function DockerDesktop({
     [state.transcript, state.act, effectTimes, playground, pg],
   );
 
-  useEffect(() => {
-    const save = () => {
-      saveServer(serverSlug, {
-        act: playground ? pgMilestone : state.act,
-        world: server.world,
-        files: server.files,
-        effectSeq: server.effectSeq,
+  const save = useCallback(() => {
+    const act = playground ? pgMilestone : state.act;
+    saveServer(serverSlug, {
+      act,
+      world: server.world,
+      files: server.files,
+      effectSeq: server.effectSeq,
+    });
+    if (staging) {
+      saveServer(stagingSlug, {
+        act,
+        world: staging.docker.world,
+        files: staging.docker.files,
+        effectSeq: staging.docker.effectSeq,
       });
-      if (staging) {
-        saveServer(stagingSlug, {
-          act: playground ? pgMilestone : state.act,
-          world: staging.docker.world,
-          files: staging.docker.files,
-          effectSeq: staging.docker.effectSeq,
-        });
-      }
-    };
+    }
+  }, [server, staging, state.act, serverSlug, stagingSlug, playground, pgMilestone]);
+  // The progress is saved as soon as it changes: the server it stands on, with it.
+  useEffect(() => {
+    if (!playground) save();
+  }, [save, state.seq, playground]);
+
+  useEffect(() => {
     // Every server goes on with the same clock; their events reach the missions together.
     const tick = () => [...server.tick(clock.now()), ...(staging?.docker.tick(clock.now()) ?? [])];
     // An act that starts later than the previous one ended (Act 2: the next morning) moves
@@ -592,7 +602,7 @@ export function DockerDesktop({
       window.removeEventListener('pagehide', save);
       save();
     };
-  }, [server, staging, clock, report, state.act, serverSlug, stagingSlug, playground, pgMilestone]);
+  }, [server, staging, clock, report, save]);
 
   const reportOne = useCallback((event: LumenEvent) => report([event]), [report]);
   const interrupted = useCallback(() => report([{ type: 'terminal.interrupted' }]), [report]);
@@ -792,6 +802,18 @@ export function DockerDesktop({
   // Both servers and the Terminal, as the engine sees them (questions open on staging-01 too).
   const world = playground ? server.world : viewOf(terminalWs, staging);
   const act = currentAct(dockerChapter, state);
+  /** "Reiniciar acto": the missions and both servers go back to the act's start. */
+  const restartAct = useCallback(() => {
+    const { id, initialState } = currentAct(dockerChapter, state);
+    restart();
+    server.reset(initialState(), filesOf(id), state.seq);
+    setStaging(stagingServer(id, stagingSlug, state.act, -1, state.seq));
+  }, [restart, server, setStaging, stagingSlug, state]);
+  const restartPending = useRef(restartOnOpen);
+  useEffect(() => {
+    if (restartPending.current) restartAct();
+    restartPending.current = false;
+  }, [restartAct]);
   const mission = playground ? undefined : currentMission(dockerChapter, state);
   const ctx = context(state, world);
   const steps = mission?.steps?.map((s) => ({ id: s.id, label: s.label, done: s.done(ctx) }));
@@ -1296,11 +1318,7 @@ export function DockerDesktop({
             // seen). The Playground has no new ones.
             isNew={(id) => !playground && !noticeSeen(`manual:${id}`)}
             onOpenEntry={(id) => markNoticeSeen(`manual:${id}`)}
-            onRestartAct={() => {
-              restart();
-              server.reset(act.initialState(), filesOf(act.id), state.seq);
-              setStaging(stagingServer(act.id, stagingSlug, state.act, -1, state.seq));
-            }}
+            onRestartAct={restartAct}
             onStepClick={pointAt}
             onTab={onTab}
             focus={guideFocus}
@@ -1379,7 +1397,7 @@ export function DockerDesktop({
       steps,
       state,
       hint,
-      restart,
+      restartAct,
       pointAt,
       onTab,
       mapModel,

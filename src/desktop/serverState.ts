@@ -10,6 +10,9 @@ import { storage } from './storage';
 const VERSION = 1;
 const key = (slug: string) => `primer-dia.server.${slug}`;
 
+/** staging-01's server (Act 6 on) is saved apart, next to prod-01's. */
+export const stagingSlugOf = (slug: string) => `${slug}-staging`;
+
 export interface SavedServer {
   /** Index of the act the server belongs to: another act starts from its own snapshot. */
   act: number;
