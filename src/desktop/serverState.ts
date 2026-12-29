@@ -10,6 +10,9 @@ import { storage } from './storage';
 const VERSION = 1;
 const key = (slug: string) => `primer-dia.server.${slug}`;
 
+/** staging-01's server (Act 6 on) is saved apart, next to prod-01's. */
+export const stagingSlugOf = (slug: string) => `${slug}-staging`;
+
 export interface SavedServer {
   /** Index of the act the server belongs to: another act starts from its own snapshot. */
   act: number;
@@ -67,7 +70,8 @@ export function saveServer(slug: string, server: SavedServer): void {
   try {
     storage()?.setItem(key(slug), JSON.stringify({ version: VERSION, ...server }));
   } catch {
-    // Full or blocked storage: a reload starts the act's server again from its snapshot.
+    // No room: the server saved before is older than the progress, and would pass as good.
+    forgetServer(slug);
   }
 }
 

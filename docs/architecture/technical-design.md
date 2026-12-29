@@ -219,9 +219,14 @@ mission: trigger (chat) → [command → simulator → events → reactions → 
 `localStorage`, two keys, each with its own version:
 
 - **`primer-dia.progress`** (`src/engine/progress.ts`): `{ version, chapters: { [slug]: { engine, replay, now } } }`, the engine state without the snapshot and the simulated time, so the clock does not go back. If the version changes, it is reset with a notice.
-- **`primer-dia.server.<slug>`** (`src/desktop/serverState.ts`): `{ version, act, world, files, effectSeq }`, the server's Docker world and disk as they were. Saved every few seconds, on `pagehide` and when the desktop closes. On return, if it belongs to the current act, the server comes back as it was; if not (another act, another version, full storage), the act starts again from its snapshot plus the act's world effects (Lucía's edits of `.env`), which set values and can be applied twice.
+- **`primer-dia.server.<slug>`** (`src/desktop/serverState.ts`): `{ version, act, world, files, effectSeq }`, the server's Docker world and disk as they were. Saved with every change of the progress, every few seconds, on `pagehide` and when the desktop closes. On return, if it belongs to the current act, the server comes back as it was; if not (another act, another version, full storage), the act starts again from its snapshot plus the act's world effects (Lucía's edits of `.env`), which set values and can be applied twice.
 
 Decided in B5 (it replaces the replay of the act's lines): Act 2 recreates containers and changes files, and replaying lines against the act's snapshot would need the same clock and the same order of everything that happened on its own. The world is about 600 KB of JSON, well within `localStorage`.
+
+**Before the desktop opens** (`src/desktop/DockerSession.tsx`), outside the story:
+
+- **One tab per course** (`courseTab.ts`). `localStorage` is shared, so with two tabs the last one to save erased the other's work. The tab that plays holds a Web Lock; a second one says the course is open elsewhere and can take it: the first saves, steps aside and lets go. What one tab writes takes a moment to be seen in the other, so it writes a mark last, and the second waits for it. Browsers without the API play with no check.
+- **The server is missing** (`serverLost.ts`). If the progress is in the middle of an act and its server is not saved, the user is told and chooses: start the act over, or go on over the act's snapshot. Not in the Prologue nor in Act 1, which only read.
 
 **The clock across acts:** each act's snapshot has its own time (Act 2 starts on Tuesday at 09:20). When an act starts later than the clock, the clock jumps forward to it; it never goes back.
 

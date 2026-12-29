@@ -641,3 +641,10 @@ Uri asked Claude to finish the whole Docker chapter on its own.
 - **Script v0.21 and content:** `acts/outage.ts` holds what happens when the user takes the store down (an attached `up` cut with Ctrl+C, or a `stop` of the web or the API) in Acts 2 to 9. Act 2's close mentions the `restart` trap only to who fell in it. M3.4 no longer explains `nano`.
 - **Simulator:** an attached `up` prints and stops what the real one does (`up-attached-*.txt`): with a service named, only that one. An act's closing may depend on what happened.
 - **Pending:** the `d` (detach) key of an attached `up`.
+
+## Fix — A session that comes back without its server (2026-12-29)
+
+- **Found:** pending since iteration 18. Reproduced in the browser: without the saved server the act went on over its first snapshot, with no notice; and with the course open in two tabs, the last one to save erased the other's work. Storage space is not the likely cause: a server takes 0.3 to 1 MB.
+- **Done:** the server is saved together with every change of the progress; a missing server is told, with "Reiniciar el acto"; one tab per course (technical design, 3.4). `e2e/session.spec.ts` covers the three, and the plain reload.
+- **Tested by three agents** (one breaking it, one playing Acts 2 and 5, one reading the code). Fixed after them: a double click on "Seguir en esta" took the course back later; with three tabs one could stay waiting; a server lost in an act's first mission was not told; with no room left, an older server passed as good; a complete act jumped to the next one when another tab took it; a jump kept the old staging-01; a browser that denies locks showed a blank screen.
+- **Not covered:** jumping to another act from the catalog of a second tab, while the first one plays, may keep the first one's progress. "Seguir igual" after restarting an act may apply effects from before the restart. A saved progress that is not valid starts the course over without saying why, or shows a blank page.

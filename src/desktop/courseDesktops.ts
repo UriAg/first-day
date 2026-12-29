@@ -7,7 +7,7 @@ import { dockerChapter, playgroundOpen } from '../chapters/docker';
 import type { EngineState } from '../engine';
 import { ACT1_START } from '../chapters/docker/world/act1';
 import { PLAYGROUND_START } from '../chapters/docker/world/act3';
-import { DockerDesktop } from './DockerDesktop';
+import { DockerSession } from './DockerSession';
 import { actChoices, jumpToAct, type ActChoice } from './jumpToAct';
 
 export interface CourseDesktop {
@@ -34,8 +34,7 @@ export const DESKTOPS: CourseDesktops = {
     acts: actChoices(dockerChapter),
     jump: (act) => jumpToAct(dockerChapter, act),
     render: (logout, playground) =>
-      createElement(DockerDesktop, {
-        key: playground.on ? 'playground' : 'acts',
+      createElement(DockerSession, {
         onLogout: logout,
         playground: playground.on,
         onPlayground: playground.enter,
