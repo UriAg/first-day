@@ -15,6 +15,15 @@ export interface Course {
   /** The situation, in one line. */
   premise: string;
   status: 'available' | 'soon';
+  /** Offers whoever already knows the subject to skip the first act: "Ya uso Docker". */
+  known?: string;
+  /** The heading of what an act uses most (`ActPreview.uses`): "Comandos que vas a usar". */
+  usesTitle?: string;
+  /**
+   * What the user works with, for the notice of a screen that is too small: what the course puts
+   * in front of them ("una terminal y un editor") and the window that has to fit ("la Terminal").
+   */
+  workspace?: { tools: string; main: string };
 }
 
 export const courses: Course[] = [
@@ -27,6 +36,9 @@ export const courses: Course[] = [
     premise:
       'Tu primera semana en Lumen, a cargo del servidor de producción: de mirar qué corre a deployar, cuidar los datos y apagar incendios.',
     status: 'available',
+    known: 'Ya uso Docker',
+    usesTitle: 'Comandos que vas a usar',
+    workspace: { tools: 'una terminal y un editor', main: 'la Terminal' },
   },
   {
     slug: 'kubernetes',

@@ -1,13 +1,16 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { courses, type Course } from '../chapters/catalog';
 import { Catalog, type CourseProgress } from '../catalog/Catalog';
 import { companies } from '../companies';
 import { loadProgress } from '../engine';
-import type { CourseDesktop, CourseDesktops } from './courseDesktops';
-import { loadPlayground, PLAYGROUND_SLUG } from './serverState';
+import { COURSES, type CourseDesktop } from './courseDesktops';
 import { LoginScreen } from './LoginScreen';
+import { ScreenGate } from './ScreenGate';
+import { SessionNotice } from './SessionNotice';
 import { ClockContext, createSimClock } from './simClock';
 import { storage } from './storage';
+
+const ACTS = Object.fromEntries(Object.entries(COURSES).map(([slug, c]) => [slug, c.acts]));
 
 /** Saved simulated time of a course, so the clock goes on where it was left. */
 function savedNow(slug: string): number | undefined {
@@ -27,15 +30,17 @@ function savedProgress(slug: string): CourseProgress | undefined {
   return { act: engine.act, finished: engine.finished, actDone: engine.actDone };
 }
 
-/** The course's saved progress opens its Playground (by default, once every act is done). */
-function playgroundOpen(slug: string, open?: CourseDesktop['playgroundOpen']): boolean {
-  const store = storage();
-  if (!store) return false;
-  const loaded = loadProgress(store, slug);
-  if (loaded.status !== 'ok') return false;
-  const engine = loaded.progress.engine;
-  return open ? open(engine as never) : engine.finished;
+/** The course's saved progress opens its Playground: the act that opens it is done. */
+function playgroundOpen(saved: CourseProgress | undefined, act: number | undefined): boolean {
+  if (!saved || act === undefined) return false;
+  return saved.act > act || (saved.act === act && (saved.finished || !!saved.actDone));
 }
+
+/** Without a course open, the notice of a small screen speaks of the first one there is. */
+const WORKSPACE = courses.flatMap((c) => c.workspace ?? [])[0] ?? {
+  tools: 'las herramientas del trabajo',
+  main: 'las ventanas',
+};
 
 /**
  * Where the clock starts again. The world is rebuilt from the act's snapshot and simulates the
@@ -48,98 +53,119 @@ function resumeAt(start: number, saved: number | undefined): number {
   return saved !== undefined && saved >= start && saved - start <= MONTH ? saved : start;
 }
 
+/** The course picked in the catalog. Its desktop is there once its chunk has loaded. */
+interface Opened {
+  course: Course;
+  playground: boolean;
+  desktop?: CourseDesktop;
+  failed?: boolean;
+}
+
 /**
  * First the Primer Día catalog (outside the story); picking a course turns on its company's
  * notebook. Logging out goes back to the catalog.
  */
-export function App({ desktops: given }: { desktops?: CourseDesktops } = {}) {
-  const [course, setCourse] = useState<Course | null>(null);
-  const [playground, setPlayground] = useState(false);
-  // The courses' desktops are the heavy part: the catalog shows while they load.
-  const [desktops, setDesktops] = useState<CourseDesktops | undefined>(given);
-  useEffect(() => {
-    if (desktops) return;
-    let live = true;
-    void import('./courseDesktops').then((m) => {
-      if (live) setDesktops(m.DESKTOPS);
-    });
-    return () => {
-      live = false;
-    };
-  }, [desktops]);
-  const company = course?.company ? companies[course.company] : undefined;
-  const desktop = course ? desktops?.[course.slug] : undefined;
+export function App() {
+  const [opened, setOpened] = useState<Opened | null>(null);
+  return (
+    <ScreenGate workspace={opened?.course.workspace ?? WORKSPACE}>
+      {opened ? (
+        <OpenCourse
+          opened={opened}
+          onBack={() => setOpened(null)}
+          onPlayground={() => setOpened({ ...opened, playground: true })}
+        />
+      ) : (
+        <CourseCatalog onOpen={setOpened} />
+      )}
+    </ScreenGate>
+  );
+}
+
+function CourseCatalog({ onOpen }: { onOpen: (opened: Opened) => void }) {
+  /** Its desktop loads now, not before: `act`, if the user jumps to one, is saved first. */
+  const open = (course: Course, playground: boolean, act?: number) => {
+    const entry = COURSES[course.slug];
+    if (!entry) return;
+    onOpen({ course, playground });
+    entry
+      .load()
+      .then((desktop) => {
+        if (act !== undefined) desktop.jump(act);
+        onOpen({ course, playground, desktop });
+      })
+      .catch(() => onOpen({ course, playground, failed: true }));
+  };
+  const saved = courses.flatMap((c) => {
+    const progress = savedProgress(c.slug);
+    return progress ? [[c.slug, progress] as const] : [];
+  });
+  return (
+    <Catalog
+      courses={courses}
+      progress={Object.fromEntries(saved)}
+      playgrounds={
+        new Set(
+          saved
+            .filter(([slug, progress]) => playgroundOpen(progress, COURSES[slug]?.playgroundAct))
+            .map(([slug]) => slug),
+        )
+      }
+      onStart={(c) => open(c, false)}
+      onPlayground={(c) => open(c, true)}
+      acts={ACTS}
+      onJump={(c, act) => open(c, false, act)}
+    />
+  );
+}
+
+function OpenCourse({
+  opened: { course, playground, desktop, failed },
+  onBack,
+  onPlayground,
+}: {
+  opened: Opened;
+  onBack: () => void;
+  onPlayground: () => void;
+}) {
+  const company = course.company ? companies[course.company] : undefined;
   // Each course starts its own clock at its own simulated time, or where the user left it.
-  // The Playground has its own clock, from its saved server or its snapshot's time.
+  // The Playground has its own clock, from its saved world or its snapshot's time.
   const clock = useMemo(() => {
-    if (!course || !desktop) return undefined;
-    if (playground && desktop.playgroundStart !== undefined) {
-      const saved = loadPlayground(PLAYGROUND_SLUG)?.world.now;
-      return createSimClock(resumeAt(desktop.playgroundStart, saved));
+    if (!desktop) return undefined;
+    if (playground && desktop.playground) {
+      return createSimClock(resumeAt(desktop.playground.start, desktop.playground.savedNow()));
     }
     return createSimClock(resumeAt(desktop.start, savedNow(course.slug)));
   }, [course, desktop, playground]);
 
-  if (course && company && !desktops) {
+  if (failed) {
+    // No connection, or a page open since before the last deploy, which asks for a file that is
+    // no longer there: loading the page again gets the current one.
+    return (
+      <SessionNotice
+        title="No pudimos abrir el curso"
+        actions={[
+          { label: 'Recargar la página', onClick: () => window.location.reload() },
+          { label: 'Volver al catálogo', onClick: onBack },
+        ]}
+      >
+        Puede ser la conexión, o que haya salido una versión nueva mientras tenías la página
+        abierta. Tu progreso está guardado.
+      </SessionNotice>
+    );
+  }
+  if (!company || !desktop || !clock) {
     return (
       <main className="loading" aria-busy="true">
-        <p>Encendiendo la notebook de {company.name}…</p>
+        <p>Encendiendo la notebook{company ? ` de ${company.name}` : ''}…</p>
       </main>
     );
   }
-
-  if (!course || !company || !desktop || !clock) {
-    const progress = Object.fromEntries(
-      courses.flatMap((c) => {
-        const saved = savedProgress(c.slug);
-        return saved ? [[c.slug, saved] as const] : [];
-      }),
-    );
-    const playgrounds = new Set(
-      courses
-        .filter((c) => {
-          const d = desktops?.[c.slug];
-          return d?.playgroundStart !== undefined && playgroundOpen(c.slug, d.playgroundOpen);
-        })
-        .map((c) => c.slug),
-    );
-    const acts = Object.fromEntries(
-      courses.flatMap((c) => {
-        const choices = desktops?.[c.slug]?.acts;
-        return choices ? [[c.slug, choices] as const] : [];
-      }),
-    );
-    return (
-      <Catalog
-        courses={courses}
-        progress={progress}
-        playgrounds={playgrounds}
-        onStart={(c) => {
-          setPlayground(false);
-          setCourse(c);
-        }}
-        onPlayground={(c) => {
-          setPlayground(true);
-          setCourse(c);
-        }}
-        acts={acts}
-        onJump={(c, act) => {
-          desktops?.[c.slug]?.jump?.(act);
-          setPlayground(false);
-          setCourse(c);
-        }}
-      />
-    );
-  }
-
-  const back = () => {
-    setCourse(null);
-    setPlayground(false);
-  };
   return (
     <ClockContext value={clock}>
-      <LoginScreen key={course.slug} user={company.user} machine={company.machine} onBack={back}>
-        {desktop.render(back, { on: playground, enter: () => setPlayground(true) })}
+      <LoginScreen key={course.slug} user={company.user} machine={company.machine} onBack={onBack}>
+        {desktop.render(onBack, { on: playground, enter: onPlayground })}
       </LoginScreen>
     </ClockContext>
   );

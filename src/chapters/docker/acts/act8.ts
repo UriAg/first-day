@@ -91,6 +91,7 @@ import {
   terminalCwd,
 } from './servers';
 import { closingThenWait, dockerOnNotebook, nextCommandOr45s } from './shared';
+import { ACT_CARDS } from '../actCards';
 
 type LumenMission = Mission<DockerWorld, LumenEvent>;
 type LumenReaction = Reaction<DockerWorld, LumenEvent>;
@@ -2329,16 +2330,10 @@ const wikiClose: LumenMission = {
 
 export const act8: Act<DockerWorld, LumenEvent> = {
   id: 'act8',
-  title: 'Acto 8 — No space left on device',
+  // Its title, preview and what it assumes: also the catalog's, which does not load the act.
+  ...ACT_CARDS.act8,
   initialState: act8World,
   transition: [],
-  // What the catalog shows before jumping here (script, "Act previews").
-  preview: {
-    summary:
-      'Se llenó el disco de prod-01 y el build falla. Medís qué ocupa lugar, ponés rotación a los logs y limpiás sin borrar las imágenes que necesitás para volver atrás.',
-    topics: ['Qué ocupa el disco en Docker', 'Rotación de logs', 'Limpiar sin romper el rollback'],
-    commands: ['df -h', 'docker system df', 'docker image prune', 'docker builder prune'],
-  },
   intro: 'El miércoles',
   premise:
     'Miércoles. El build de la v2.2 falla: no queda disco en prod-01. Encontrá qué lo llenó y limpiá sin tirar lo que necesitás para volver atrás.',
@@ -2351,8 +2346,6 @@ export const act8: Act<DockerWorld, LumenEvent> = {
       'Ya corre la v2.1 con recos, el servicio de recomendaciones de Nico. Hoy Nico construye la v2.2 acá, en prod-01.',
     ),
   ],
-  assumes:
-    'Este acto asume que ya sabés moverte por `prod-01`, usar `docker ps`, `docker images`, `logs`, `inspect` (con `-f`) y `docker build -t lumen-api:<commit> .` en `/srv/build/lumen/api`; que el `compose.yaml` se edita con `nano` y el cambio se aplica con `docker compose up -d`, que recrea el contenedor; que la API se vuelve atrás con el tag de una imagen anterior, así que esas imágenes tienen que estar, y que la `c5a09f3` nunca anduvo; que desde el lockfile (`npm ci`) una build de cero da lo mismo; que hay volúmenes con nombre y anónimos, y un `volume prune` que borra solo los anónimos; y que el lunes, con el `down` de Nico, el volumen anónimo viejo de redis quedó huérfano, sin contenedor.',
   // Every entry up to Act 7 is available from the start of Act 8.
   manual: MANUAL.filter((e) => e.act <= 7).map((e) => e.id),
   mapStart: [

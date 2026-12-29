@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { Course } from '../chapters/catalog';
 import { companies } from '../companies';
-import type { ActChoice } from '../desktop/jumpToAct';
+import type { ActChoice } from '../engine';
 import './catalog.css';
 
 /**
@@ -75,8 +75,12 @@ export function Catalog({
         [
           // Only the place moves: each card takes its column's width at once, so it never spills
           // over the panel (Uri's review, 2026-12-14: a 363px card shrinking to 320 did).
-          { transform: `translate(${from.left - to.left}px, ${from.top - to.top}px)` },
-          { transform: 'none' },
+          // On its way it crosses the panel: it must not take a click meant for its buttons.
+          {
+            transform: `translate(${from.left - to.left}px, ${from.top - to.top}px)`,
+            pointerEvents: 'none',
+          },
+          { transform: 'none', pointerEvents: 'none' },
         ],
         { duration: MOVE_MS, easing: EASE },
       );
@@ -393,14 +397,14 @@ function CoursePanel({
             </svg>
           </button>
           {/* Playtest 2026-12-19: Act 1 is too basic for someone who already uses Docker. */}
-          {!w.started && onJump && acts[1] && (
+          {!w.started && onJump && course.known && acts[1] && (
             <button
               type="button"
               className="catalog__ghost"
-              title={acts[1].assumes ?? 'Para quien ya usa Docker en su máquina'}
+              title={acts[1].assumes}
               onClick={() => onJump(course, acts[1]?.index ?? 0)}
             >
-              Ya uso Docker: empezar en el {actShort(acts[1].title)}
+              {course.known}: empezar en el {actShort(acts[1].title)}
             </button>
           )}
           {onPlayground && (
@@ -427,6 +431,7 @@ function CoursePanel({
               <ActRow
                 key={act.index}
                 act={act}
+                usesTitle={course.usesTitle}
                 position={i}
                 state={i === current ? 'current' : i < current || w.finished ? 'before' : 'after'}
                 open={open === i}
@@ -452,6 +457,7 @@ function CoursePanel({
 
 function ActRow({
   act,
+  usesTitle,
   position,
   state,
   open,
@@ -465,6 +471,7 @@ function ActRow({
   onJump,
 }: {
   act: ActChoice;
+  usesTitle: string | undefined;
   position: number;
   state: 'before' | 'current' | 'after';
   open: boolean;
@@ -535,16 +542,18 @@ function ActRow({
                     ))}
                   </ul>
                 </div>
-                <div>
-                  <h4>Comandos que vas a usar</h4>
-                  <ul className="catalog__act-commands">
-                    {act.preview.commands.map((command) => (
-                      <li key={command}>
-                        <code>{command}</code>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
+                {usesTitle && act.preview.uses && (
+                  <div>
+                    <h4>{usesTitle}</h4>
+                    <ul className="catalog__act-commands">
+                      {act.preview.uses.map((used) => (
+                        <li key={used}>
+                          <code>{used}</code>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
               </div>
             </>
           )}

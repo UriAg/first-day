@@ -648,3 +648,12 @@ Uri asked Claude to finish the whole Docker chapter on its own.
 - **Done:** the server is saved together with every change of the progress; a missing server is told, with "Reiniciar el acto"; one tab per course (technical design, 3.4). `e2e/session.spec.ts` covers the three, and the plain reload.
 - **Tested by three agents** (one breaking it, one playing Acts 2 and 5, one reading the code). Fixed after them: a double click on "Seguir en esta" took the course back later; with three tabs one could stay waiting; a server lost in an act's first mission was not told; with no room left, an older server passed as good; a complete act jumped to the next one when another tab took it; a jump kept the old staging-01; a browser that denies locks showed a blank screen.
 - **Not covered:** jumping to another act from the catalog of a second tab, while the first one plays, may keep the first one's progress. "Seguir igual" after restarting an act may apply effects from before the restart. A saved progress that is not valid starts the course over without saying why, or shows a blank page.
+
+## Shell — A second course can have its own desktop (2026-12-29)
+
+- **Done:** each course's desktop loads on its own when it is opened; `CourseSession` and `useCourseStory` hold what is the same in every course, and `DockerDesktop` keeps its terminal, browser, servers and map; the wording that assumed a terminal comes from the course. No change in Docker's texts or saved progress.
+- **Technical decisions (and why):**
+  - **The acts' titles and previews are apart from the acts** (`actCards.ts`), in the catalog's own chunk: loading every chapter in the background to show them would have brought its simulator too.
+  - **The story returns props, not apps:** each desktop renders `Chat` and `Guide` itself, so what only it has (a map, a Playground, what a link opens) needs no option in the hook.
+- **Changes the user may notice:** Docker's desktop loads when the course is opened, not while looking at the catalog, so "Encendiendo la notebook…" may show for a moment. If it cannot load, a notice offers to reload the page.
+- **Found on the way:** in the catalog, a click right after opening a course could land on a card still moving over the panel. The moving cards no longer take the pointer.

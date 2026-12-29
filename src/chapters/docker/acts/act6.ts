@@ -49,6 +49,7 @@ import {
   type HostKey,
 } from './servers';
 import { closingThenWait, dockerOnNotebookAt, nextCommandOr45s } from './shared';
+import { ACT_CARDS } from '../actCards';
 
 type LumenMission = Mission<DockerWorld, LumenEvent>;
 type LumenReaction = Reaction<DockerWorld, LumenEvent>;
@@ -2124,21 +2125,10 @@ const wikiClose: LumenMission = {
 
 export const act6: Act<DockerWorld, LumenEvent> = {
   id: 'act6',
-  title: 'Acto 6 — ¿Dónde están los pedidos?',
+  // Its title, preview and what it assumes: also the catalog's, which does not load the act.
+  ...ACT_CARDS.act6,
   initialState: act6World,
   transition: [],
-  // What the catalog shows before jumping here (script, "Act previews").
-  preview: {
-    summary:
-      'En staging desaparecieron los pedidos de prueba. Encontrás dónde viven los datos de un contenedor, qué comando se los llevó, y armás un backup que de verdad se pueda restaurar.',
-    topics: [
-      'Volúmenes: dónde viven los datos',
-      'Qué los borra y qué no',
-      'Backups con mysqldump',
-      'Probar que el backup vuelve',
-    ],
-    commands: ['docker volume ls', 'docker volume inspect', 'docker compose down', 'mysqldump'],
-  },
   intro: 'Al día siguiente',
   premise:
     'Viernes. En staging desaparecieron los pedidos de prueba de Soporte. Antes de culpar a nadie: ¿dónde viven los datos en Docker, qué los borra, y qué pasaría si le tocara a prod?',
@@ -2152,8 +2142,6 @@ export const act6: Act<DockerWorld, LumenEvent> = {
     ),
     lucia('Nico, de la API, prueba ahí sus cosas, y Caro, de Soporte, carga pedidos de prueba.'),
   ],
-  assumes:
-    'Este acto asume que ya sabés moverte por `prod-01` (`ssh`, `cd`, `ls -la`, `cat`), usar `docker ps`, `logs`, `exec`, `inspect` (con `-f`) y `docker run`, que la configuración vive en el `compose.yaml` y el `.env` de `/srv/lumen` y se aplica con `docker compose up -d` (que recrea lo que cambió), y que `docker compose down` baja y borra los contenedores del proyecto. Que una imagen tiene capas que no se editan, y que la API ya corre la v2 (`d2f6b18`).',
   // Every entry up to Act 5 is available from the start of Act 6.
   manual: MANUAL.filter((e) => e.act <= 5).map((e) => e.id),
   mapStart: ['all', 'env-file', 'resources', 'images', 'act5', 'deploy', 'storage'],

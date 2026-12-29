@@ -1,12 +1,12 @@
 import { useState, type ReactNode } from 'react';
 import { Markdown } from './Markdown';
+import { inline } from './markdownText';
 
 /** `M4.challenge` reads «Desafío del Acto 4» (playtest 2026-12-19); `M4.2` stays as is. */
 const missionLabel = (id: string): string =>
   id
     .replace(/^M(\d+)\.challenge$/, 'Desafío del Acto $1')
     .replace(/^M(\d+)\.(wiki|close)$/, 'Cierre del Acto $1');
-import { inline } from './markdownText';
 
 export interface GuideMission {
   id: string;
@@ -34,13 +34,17 @@ function groupsOf(manual: readonly ManualEntry[]): { label?: string; entries: Ma
   return groups.reverse().map((g) => ({ ...g, entries: [...g.entries].reverse() }));
 }
 
-interface GuideProps {
+export interface GuideProps {
   chapter: string;
+  /** The company of the story, which this guide is not part of. */
+  company: string;
   /** Current act ("Prólogo", "Acto 1 — Reconocimiento"). */
   stage: string;
   mission?: GuideMission | undefined;
   /** Hints shown so far for the mission, in order. */
   hints: string[];
+  /** What each hint level is called in the course: "Pista", "Comando", "Solución explicada". */
+  hintLevels: readonly string[];
   /** There are more hints to ask for. */
   moreHints: boolean;
   onHint: () => void;
@@ -53,6 +57,8 @@ interface GuideProps {
   /** The act closed: the button to go on. */
   actDone?: { label: string; onNext: () => void } | undefined;
   onRestartAct?: () => void;
+  /** The question before restarting the act: what goes back in the course's world. */
+  restartConfirm: string;
   /** Ask the user to open one tab (a new Manual entry, a hint). */
   focus?: { tab: TabId; seq: number } | undefined;
   /** A checklist step was clicked: the desktop points at its app. */
@@ -101,17 +107,17 @@ const TABS = [
 ] as const;
 export type TabId = (typeof TABS)[number]['id'];
 
-const HINT_LEVELS = ['Pista', 'Comando', 'Solución explicada'];
-
 /**
  * Primer Día: the course guide. It is the only thing on the desktop outside the story, so it
  * has its own style (paper and yellow) that cannot be mistaken for the company's apps.
  */
 export function Guide({
   chapter,
+  company,
   stage,
   mission,
   hints,
+  hintLevels,
   moreHints,
   onHint,
   manual,
@@ -119,6 +125,7 @@ export function Guide({
   onOpenEntry,
   actDone,
   onRestartAct,
+  restartConfirm,
   focus,
   onStepClick,
   onTab,
@@ -167,7 +174,7 @@ export function Guide({
         </button>
       </header>
       <p className="guide__notice">
-        Fuera de la historia: esta guía es de la simulación, no de Lumen.
+        Fuera de la historia: esta guía es de la simulación, no de {company}.
       </p>
       <div className="guide__tabs" role="tablist" aria-label="Guía">
         {TABS.map((t) => (
@@ -276,7 +283,7 @@ export function Guide({
                   <ol className="guide__hints" aria-label="Ayuda">
                     {hints.map((h, i) => (
                       <li key={i}>
-                        <strong>{HINT_LEVELS[i] ?? 'Ayuda'}</strong>
+                        <strong>{hintLevels[i] ?? 'Ayuda'}</strong>
                         <Markdown source={h} />
                       </li>
                     ))}
@@ -347,7 +354,7 @@ export function Guide({
               <div className="guide__restart">
                 {confirmRestart ? (
                   <>
-                    <span>¿Volver al principio del acto? El servidor vuelve a como estaba.</span>
+                    <span>{restartConfirm}</span>
                     <button
                       type="button"
                       onClick={() => {

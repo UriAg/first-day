@@ -28,6 +28,8 @@ const SNAP_MARGIN = 6;
 const NOTIFICATION_MS = 8000;
 
 interface DesktopProps {
+  /** The company whose notebook it is. */
+  company: string;
   apps: AppDefinition[];
   initial?: InitialWindow[];
   /** Badge count per app (for example, unread chat messages). */
@@ -74,6 +76,7 @@ function initialState(apps: AppDefinition[], initial: InitialWindow[]): DesktopS
  * Each chapter passes its own apps; the desktop knows nothing about Docker.
  */
 export function Desktop({
+  company,
   apps,
   initial = [],
   badges = {},
@@ -313,6 +316,7 @@ export function Desktop({
       </div>
 
       <Panel
+        company={company}
         apps={apps}
         windows={state.windows}
         titles={Object.fromEntries(

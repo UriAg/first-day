@@ -142,6 +142,8 @@ export function useMissions<W, E extends EngineEvent>(
   };
 }
 
+export type Missions<W, E extends EngineEvent> = ReturnType<typeof useMissions<W, E>>;
+
 export interface PlayedMessage {
   seq: number;
   /** Person id, or `me` for the user's answers. */

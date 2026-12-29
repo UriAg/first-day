@@ -5,8 +5,8 @@ import react from '@vitejs/plugin-react';
 export default defineConfig({
   plugins: [react()],
   build: {
-    // The course desktops (simulator, worlds, content) are one lazy chunk of about 1 MB; the
-    // catalog, which shows first, is separate.
+    // Each course's desktop (its simulator, worlds and content) is a lazy chunk of its own, loaded
+    // when the course is opened (src/desktop/courseDesktops.ts). Docker's is the heavy one.
     chunkSizeWarningLimit: 1200,
   },
   test: {
