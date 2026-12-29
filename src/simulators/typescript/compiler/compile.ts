@@ -1,11 +1,13 @@
 import ts from 'typescript';
-import type { ImportEdge } from '../graph';
+import type { ImportEdge, ImportGraph } from '../graph';
 import { hasFile, readFile, type Project } from '../project';
-import type { CompiledModule } from '../runtime/protocol';
+import type { CompiledModule, CompiledProject } from '../runtime/protocol';
 import { addedEscapes, findEscapes } from './escapes';
-import { ENV_FILES, LIB_DIR, LIB_FILES, RUNTIME_FILES } from './libs';
+import { ENV_FILES, LIB_DIR, LIB_FILES } from './libs';
 import { COMPILER_OPTIONS } from './options';
-import type { Compiled, Compiler, CheckResult, Diagnostic } from './types';
+import { findOutsideUses, type OutsideUse } from './outside';
+import { bundleRuntime } from './runtime-text';
+import type { Compiler, CheckResult, Diagnostic, TypeEscape } from './types';
 
 /** Where the project lives for the compiler, apart from its own files. */
 const ROOT = '/project/';
@@ -14,12 +16,23 @@ const { options: OPTIONS } = ts.convertCompilerOptionsFromJson(COMPILER_OPTIONS,
 
 const isSource = (path: string) => path.endsWith('.ts');
 
+/** What the compiler does, at once: for whoever already is in a thread that may wait. */
+export interface SyncCompiler {
+  check(project: Project, baseline?: Project): CheckResult;
+  /** The project as JavaScript, file by file. */
+  emit(project: Project): CompiledProject;
+  graph(project: Project): ImportGraph;
+  /** Every `any`, `as` and `@ts-ignore`. */
+  escapes(project: Project): TypeEscape[];
+  /** Where the code reads the clock or one of these globals. */
+  outsideUses(project: Project, globals: readonly string[]): OutsideUse[];
+}
+
 /** The TypeScript compiler over files in memory. It keeps what it parsed, so checks after the first are fast. */
-export function createCompiler(): Compiler {
+export function createSyncCompiler(): SyncCompiler {
   const parsed = new Map<string, { text: string; source: ts.SourceFile }>();
   const emitted = new Map<string, { text: string; module: Omit<CompiledModule, 'imports'> }>();
   let previous: ts.Program | undefined;
-  let runtime: string | undefined;
 
   const parse = (path: string, text: string): ts.SourceFile => {
     const known = parsed.get(path);
@@ -76,6 +89,25 @@ export function createCompiler(): Compiler {
     );
   };
 
+  const graph = (project: Project): ImportGraph => ({
+    modules: sources(project).map(({ path }) => path),
+    edges: importsOf(project),
+  });
+
+  /** Apart from the files kept in memory: it is asked for the project as it was. */
+  const escapes = (project: Project): TypeEscape[] =>
+    Object.keys(project)
+      .filter(isSource)
+      .flatMap((path) => {
+        const text = project[path] ?? '';
+        const known = parsed.get(ROOT + path);
+        const source =
+          known?.text === text
+            ? known.source
+            : ts.createSourceFile(path, text, ts.ScriptTarget.ES2022, true);
+        return findEscapes(path, source);
+      });
+
   const check = (project: Project, baseline: Project = {}): CheckResult => {
     forget(project);
     const files = sources(project);
@@ -90,28 +122,18 @@ export function createCompiler(): Compiler {
       .getPreEmitDiagnostics(program)
       .filter((found) => found.category === ts.DiagnosticCategory.Error)
       .map(toDiagnostic);
-    const old = Object.keys(baseline)
-      .filter(isSource)
-      .flatMap((path) => {
-        const text = baseline[path] ?? '';
-        const same = readFile(project, path) === text;
-        const source = same
-          ? parse(ROOT + path, text)
-          : ts.createSourceFile(path, text, ts.ScriptTarget.ES2022, true);
-        return findEscapes(path, source);
-      });
     return {
       ok: diagnostics.length === 0,
       diagnostics,
       escapes: addedEscapes(
-        old,
+        escapes(baseline),
         files.flatMap(({ path, source }) => findEscapes(path, source)),
       ),
-      graph: { modules: files.map(({ path }) => path), edges: importsOf(project) },
+      graph: graph(project),
     };
   };
 
-  const compile = (project: Project): Compiled => {
+  const emitAll = (project: Project): CompiledProject => {
     forget(project);
     const edges = importsOf(project);
     const modules = Object.keys(project)
@@ -126,13 +148,28 @@ export function createCompiler(): Compiler {
           .map((edge) => [edge.specifier, edge.to]);
         return [path, { ...module, imports: Object.fromEntries(imports) }];
       });
-    runtime ??= bundleRuntime();
-    return { project: Object.fromEntries(modules), runtime };
+    return Object.fromEntries(modules);
   };
 
   return {
-    check: async (project, baseline) => check(project, baseline),
-    compile: async (project) => compile(project),
+    check,
+    emit: emitAll,
+    graph,
+    escapes,
+    outsideUses: (project, globals) =>
+      sources(project).flatMap(({ path, source }) => findOutsideUses(path, source, globals)),
+  };
+}
+
+export function createCompiler(): Compiler {
+  const compiler = createSyncCompiler();
+  let runtime: string | undefined;
+  return {
+    check: async (project, baseline) => compiler.check(project, baseline),
+    compile: async (project) => {
+      runtime ??= bundleRuntime();
+      return { project: compiler.emit(project), runtime };
+    },
   };
 }
 
@@ -219,28 +256,4 @@ function importsOnlyTypes(clause: ts.ImportClause | undefined): boolean {
     names.elements.length > 0 &&
     names.elements.every((name) => name.isTypeOnly)
   );
-}
-
-/** One expression with the whole runtime in it: `main.ts`'s exports. */
-function bundleRuntime(): string {
-  const modules = Object.entries(RUNTIME_FILES).map(([path, text]) => {
-    const name = path.split('/').at(-1)?.replace(/\.ts$/, '') ?? '';
-    const { outputText } = ts.transpileModule(text, {
-      compilerOptions: {
-        target: ts.ScriptTarget.ES2022,
-        module: ts.ModuleKind.CommonJS,
-        removeComments: true,
-      },
-    });
-    return `${JSON.stringify(`./${name}`)}: function (require, exports) {${outputText}\n}`;
-  });
-  return `(function () {
-const sources = {${modules.join(',\n')}};
-const loaded = {};
-const load = (name) => {
-  if (!loaded[name]) sources[name](load, (loaded[name] = {}));
-  return loaded[name];
-};
-return load('./main');
-})()`;
 }

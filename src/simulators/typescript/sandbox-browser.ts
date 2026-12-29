@@ -26,23 +26,27 @@ function workerBody(): void {
       callback(event.error);
     });
   };
-  listen(
-    'message',
-    ({ data }: MessageEvent<{ runtime: string; input: string }>) => {
-      const crash = (error: unknown) => {
-        post(JSON.stringify({ type: 'crash', message: String(error) }));
+  let receive: ((text: string) => void) | undefined;
+  const onMessage = (callback: (text: string) => void) => {
+    receive = callback;
+  };
+  listen('message', ({ data }: MessageEvent<string | { runtime: string; input: string }>) => {
+    if (typeof data === 'string') {
+      receive?.(data);
+      return;
+    }
+    const crash = (error: unknown) => {
+      post(JSON.stringify({ type: 'crash', message: String(error) }));
+    };
+    try {
+      const { start } = (0, eval)(data.runtime) as {
+        start: (host: unknown, input: string) => Promise<void>;
       };
-      try {
-        const { start } = (0, eval)(data.runtime) as {
-          start: (host: unknown, input: string) => Promise<void>;
-        };
-        start({ post, turn, onUnhandled }, data.input).catch(crash);
-      } catch (error) {
-        crash(error);
-      }
-    },
-    { once: true },
-  );
+      start({ post, turn, onUnhandled, onMessage }, data.input).catch(crash);
+    } catch (error) {
+      crash(error);
+    }
+  });
 }
 
 /** Runs in the iframe: starts the worker and passes messages. */
@@ -55,6 +59,7 @@ function frameBody(worker: string): void {
       running.onmessage = (event) => port?.postMessage({ text: event.data });
       running.onerror = (event) => port?.postMessage({ crash: event.message || 'worker error' });
       running.postMessage(data);
+      if (port) port.onmessage = (event) => running.postMessage(event.data);
     },
     { once: true },
   );
@@ -86,6 +91,9 @@ export const browserSandbox: Sandbox = {
     frame.onload = () => frame.contentWindow?.postMessage(payload, '*', [channel.port2]);
     document.body.append(frame);
     return {
+      send(text) {
+        channel.port1.postMessage(text);
+      },
       kill() {
         channel.port1.close();
         frame.remove();

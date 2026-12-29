@@ -77,7 +77,7 @@ export function connectProjectClient({
 }
 
 /** Runs jobs where the last one wins: the one before resolves to null at once. */
-function latestOnly() {
+export function latestOnly() {
   let current: AbortController | undefined;
   const cancel = () => current?.abort();
   const run = async <T>(job: (signal: AbortSignal) => Promise<T>): Promise<T | null> => {
@@ -98,7 +98,7 @@ function latestOnly() {
   return { run, cancel };
 }
 
-function wait(ms: number, signal: AbortSignal): Promise<void> {
+export function wait(ms: number, signal: AbortSignal): Promise<void> {
   if (ms <= 0) return Promise.resolve();
   return new Promise((resolve, reject) => {
     const timer = setTimeout(resolve, ms);

@@ -160,7 +160,7 @@ export class SimulatedClock implements Clock {
   private fake: number | undefined;
 
   constructor(
-    private readonly start: number,
+    private start: number,
     private readonly timers: Timers,
   ) {}
 
@@ -170,6 +170,12 @@ export class SimulatedClock implements Clock {
 
   set(ms: number): void {
     this.fake = ms;
+  }
+
+  /** Another moment, for another run. */
+  restart(ms: number): void {
+    this.start = ms;
+    this.fake = undefined;
   }
 
   useReal(): void {

@@ -48,11 +48,12 @@ Each course declares which company it happens at, the user's role, and at which 
 
 Current and candidate courses:
 
-| Course                                           | Company       | Moment                                                                                                              |
-| ------------------------------------------------ | ------------- | ------------------------------------------------------------------------------------------------------------------- |
-| **Docker**                                       | Lumen         | First day, operating the production server                                                                          |
-| **Kubernetes** _(candidate)_                     | Lumen         | Lumen grew and one server is no longer enough                                                                       |
-| **Hexagonal architecture / SOLID** _(candidate)_ | To be defined | A backend that became hard to change. It may happen at Lumen or at a new company: decided when designing the course |
+| Course                                   | Company       | Moment                                           |
+| ---------------------------------------- | ------------- | ------------------------------------------------ |
+| **Docker**                               | Lumen         | First day, operating the production server       |
+| **Kubernetes** _(candidate)_             | Lumen         | Lumen grew and one server is no longer enough    |
+| **SOLID** _(in construction)_            | Lumen         | A new backend dev joins the API team, in January |
+| **Hexagonal architecture** _(candidate)_ | To be defined | A backend tied to everything it uses             |
 
 **Where you choose:** entering the website you see the **Primer Día catalog**, outside the story: courses grouped by topic, each with its company and role. Picking one turns on that company's notebook. "Cerrar sesión" goes back to the catalog.
 

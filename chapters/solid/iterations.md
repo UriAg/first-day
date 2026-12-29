@@ -18,3 +18,9 @@
   - Act 5: a believable reason for Lucía's proposal, and a recap for who enters directly.
   - Which clock the panel shows (UTC or customers' time), and coupons by category, which the Docker course already has.
 - **Questions for Uri:** the five at the end of the outline.
+
+## Iteration 2: the whole course, before the gates (2026-12-29)
+
+- **Uri's instruction:** iterate as much as possible, put it on the `uat` branch once it passes the agents' tests, and he plays it there when it is finished. So gates 1 and 2 are not passed: the building goes on without them, nothing reaches `main`, and he may still change the outline. The risk was told to him: what he corrects in Act 1 may mean redoing the others.
+- **Doubts of the outline:** unanswered, so its recommendations are used.
+- **Base code and captures** (`reference/solid/`): 134 solutions, each with the verdict expected. What the code changed in the outline is in the script.

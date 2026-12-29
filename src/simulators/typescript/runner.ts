@@ -56,11 +56,17 @@ export interface Sandbox {
     payload: { runtime: string; input: string },
     onMessage: (text: string) => void,
     onCrash: (reason: string) => void,
-  ): { kill(): void };
+  ): OpenSandbox;
+}
+
+export interface OpenSandbox {
+  /** To the runtime's `onMessage`. */
+  send(text: string): void;
+  kill(): void;
 }
 
 /** Starting the sandbox is not the player's fault: it gets its own, longer limit. */
-const START_LIMIT = 15_000;
+export const START_LIMIT = 15_000;
 
 export function createRunner(sandbox: Sandbox): Runner {
   return {
@@ -132,7 +138,8 @@ function readEvent(text: unknown): RunEvent | undefined {
   }
 }
 
-function createRecorder(request: RunRequest) {
+/** Puts the events of a run together. */
+export function createRecorder(request: Pick<RunRequest, 'kind'>) {
   const files = new Map<string, TestFileResult>();
   const calls: CallOutcome[] = [];
   const attempts: Attempt[] = [];

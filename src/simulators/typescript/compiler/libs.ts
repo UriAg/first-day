@@ -22,13 +22,3 @@ export const ENV_FILES: Readonly<Record<string, string>> = {
 export const LIB_FILES: Readonly<Record<string, string>> = Object.fromEntries(
   Object.entries(libs).map(([path, text]) => [`${LIB_DIR}/${path.split('/').at(-1)}`, text]),
 );
-
-/** The runtime's sources: they are compiled here and evaluated inside the sandbox. */
-export const RUNTIME_FILES = import.meta.glob<string>(
-  ['../runtime/*.ts', '!../runtime/*.test.ts'],
-  {
-    query: '?raw',
-    import: 'default',
-    eager: true,
-  },
-);

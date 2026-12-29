@@ -1,32 +1,30 @@
-import { installClock, SimulatedClock } from './clock';
+import { DEFAULT_NOW, installClock, SimulatedClock } from './clock';
 import { decodeValue, encodeValue } from './codec';
 import { toRunError } from './errors';
 import { expectModule } from './expect';
 import { honest, notAvailable } from './honest';
 import { createMock } from './mock';
 import { Modules } from './modules';
-import type { Host, Place, RunEvent, RuntimeInput, TestResult } from './protocol';
+import type { CompiledProject, Host, Place, RunEvent, RuntimeInput, TestResult } from './protocol';
 import { installRealm } from './realm';
 import { projectStack } from './source-map';
 import { Collector, DEFAULT_TIMEOUT, emptySuites, type Suite, type TestCase } from './suite';
 import { Timers } from './timers';
 
+export type Runtime = ReturnType<typeof createRuntime>;
+
 /**
- * The entry of the sandbox: prepares the realm it is evaluated in, loads the project and runs what
- * was asked. It reports each step as it happens, so a loop that never ends still says where it was.
+ * Prepares the realm it is evaluated in, and runs projects there, one at a time. It reports each
+ * step as it happens, so a loop that never ends still says where it was.
  */
-export async function start(host: Host, inputText: string): Promise<void> {
-  const input = JSON.parse(inputText) as RuntimeInput; // parsed here, its arrays are this realm's
-  const { project } = input;
-  const post = (event: RunEvent) => {
-    host.post(JSON.stringify(event));
-  };
-  const fail = (error: unknown) => toRunError(error, project);
+export function createRuntime(host: Host, post: (event: RunEvent) => void) {
+  let project: CompiledProject = {};
+  const fail = (error: unknown, of = project) => toRunError(error, of);
   Error.stackTraceLimit = 50;
 
   const timers = new Timers();
-  const clock = new SimulatedClock(input.now, timers);
-  installRealm(globalThis, timers, {
+  const clock = new SimulatedClock(DEFAULT_NOW, timers);
+  const resetRealm = installRealm(globalThis, timers, {
     console: (line) => {
       post({ type: 'console', line });
     },
@@ -39,6 +37,14 @@ export async function start(host: Host, inputText: string): Promise<void> {
   host.onUnhandled((error) => {
     post({ type: 'unhandled', error: fail(error) });
   });
+
+  /** The project that runs from now on, and its moment. */
+  const use = (next: CompiledProject, now: number): void => {
+    project = next;
+    timers.reset();
+    clock.restart(now);
+    resetRealm();
+  };
 
   const turn = () =>
     new Promise<void>((resolve) => {
@@ -70,7 +76,21 @@ export async function start(host: Host, inputText: string): Promise<void> {
     }
   };
 
-  const runTest = async (test: TestCase, name: string[]): Promise<TestResult> => {
+  const runTest = async (
+    test: TestCase,
+    name: string[],
+    afterEach?: () => void,
+  ): Promise<TestResult> => {
+    const result = await runBody(test, name);
+    try {
+      afterEach?.();
+      return result;
+    } catch (error) {
+      return result.status === 'failed' ? result : { name, status: 'failed', error: fail(error) };
+    }
+  };
+
+  const runBody = async (test: TestCase, name: string[]): Promise<TestResult> => {
     try {
       const settled = await settle(test.body({ expect: expectModule }), test.timeout);
       if (settled) return { name, status: 'passed' };
@@ -82,19 +102,24 @@ export async function start(host: Host, inputText: string): Promise<void> {
     }
   };
 
-  const runSuite = async (file: string, suite: Suite, above: string[]): Promise<void> => {
+  const runSuite = async (
+    file: string,
+    suite: Suite,
+    above: string[],
+    afterEach?: () => void,
+  ): Promise<void> => {
     for (const child of suite.children) {
       const name = [...above, child.name];
       if (child.kind === 'suite') {
-        await runSuite(file, child, name);
+        await runSuite(file, child, name, afterEach);
         continue;
       }
       post({ type: 'test-start', file, name });
-      post({ type: 'test-end', file, result: await runTest(child, name) });
+      post({ type: 'test-end', file, result: await runTest(child, name, afterEach) });
     }
   };
 
-  const runTestFile = async (file: string): Promise<void> => {
+  const runTestFile = async (file: string, afterEach?: () => void): Promise<void> => {
     post({ type: 'file-start', file });
     timers.reset();
     clock.useReal();
@@ -113,7 +138,7 @@ export async function start(host: Host, inputText: string): Promise<void> {
           : `No test found in suite ${suite.name}`;
       post({ type: 'file-error', file, error: { name: 'Error', message, stack: [] } });
     }
-    await runSuite(file, collector.root, []);
+    await runSuite(file, collector.root, [], afterEach);
   };
 
   const runCalls = async (calls: NonNullable<RuntimeInput['calls']>): Promise<void> => {
@@ -148,12 +173,27 @@ export async function start(host: Host, inputText: string): Promise<void> {
     }
   };
 
+  /** Rejections nobody handled are told one task later. */
+  const settleRejections = async () => {
+    await turn();
+    await turn();
+  };
+
+  return { use, runTestFile, runCalls, settleRejections, fail };
+}
+
+/** The entry of a sandbox for one run: loads the project, runs what was asked, and ends. */
+export async function start(host: Host, inputText: string): Promise<void> {
+  const input = JSON.parse(inputText) as RuntimeInput; // parsed here, its arrays are this realm's
+  const post = (event: RunEvent) => {
+    host.post(JSON.stringify(event));
+  };
+  const runtime = createRuntime(host, post);
+  runtime.use(input.project, input.now);
   post({ type: 'ready' });
-  for (const file of input.tests ?? []) await runTestFile(file);
-  if (input.calls) await runCalls(input.calls);
-  // Rejections nobody handled are told one task later.
-  await turn();
-  await turn();
+  for (const file of input.tests ?? []) await runtime.runTestFile(file);
+  if (input.calls) await runtime.runCalls(input.calls);
+  await runtime.settleRejections();
   post({ type: 'done' });
 }
 

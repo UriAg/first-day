@@ -67,4 +67,4 @@ Two rules for agents:
 ## Known limits
 
 Docker is the only course so far. A course brings its own desktop, with its apps and its world, and shares the rest ([technical design](../architecture/technical-design.md), "A course's desktop"). Two texts still speak of a server: the button that resets the Playground, and the boxes of the map in `src/visualizations/`. The first course that uses either has to make them its own.
-There is also no way yet to open an unpublished course on the site: it is played locally, on its branch.
+An unpublished course is `preview` in the catalog: it opens locally, in CI and on its branch's Vercel preview, never in production.

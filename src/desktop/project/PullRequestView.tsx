@@ -1,0 +1,243 @@
+import { useId, useState } from 'react';
+import type { ProjectDiff } from '../../simulators/typescript/project';
+import { Markdown } from '../apps/Markdown';
+import { DiffCount, DiffFiles } from './DiffFiles';
+import { costOf, type ChangeCost } from './diffView';
+import { count } from './text';
+import './project.css';
+
+export type PullRequestDecision = 'merged' | 'closed';
+
+export interface PullRequest {
+  number: number;
+  title: string;
+  author: { name: string; color?: string };
+  /** Markdown. */
+  description: string;
+  diff: ProjectDiff;
+}
+
+export interface PullRequestResult {
+  /** The request that arrived, in one sentence. */
+  request: string;
+  /** What that request took on each version. */
+  merged: ProjectDiff;
+  closed: ProjectDiff;
+  /** The option that turned out to be right, if the question has one. */
+  answer?: string;
+  /** What to take from it. Markdown. */
+  conclusion?: string;
+}
+
+export interface PullRequestViewProps {
+  pullRequest: PullRequest;
+  question: { text: string; options: readonly { id: string; text: string }[] };
+  /** `predict`: only the question. `decide`: the buttons too. `result`: what it cost. */
+  stage: 'predict' | 'decide' | 'result';
+  prediction?: string;
+  decision?: PullRequestDecision;
+  /** Without it in the last stage, the request is still being tried on both versions. */
+  result?: PullRequestResult;
+  onPredict: (option: string) => void;
+  onDecide: (decision: PullRequestDecision) => void;
+}
+
+/** A change someone proposes: read it, predict, decide, and see what the next request costs. */
+export function PullRequestView(props: PullRequestViewProps) {
+  const { pullRequest, stage, decision, result } = props;
+  const { number, title, author, description, diff } = pullRequest;
+  const decided = stage === 'result';
+  const state = decided ? (decision ?? 'open') : 'open';
+  return (
+    <div className="pull">
+      <header className="pull__header">
+        <h2>
+          {title} <span className="pull__number">#{number}</span>
+        </h2>
+        <p>
+          <span className={`pull__state pull__state--${state}`}>
+            {{ open: 'Abierto', merged: 'Mergeado', closed: 'Cerrado' }[state]}
+          </span>
+          <span
+            className="pull__avatar"
+            aria-hidden="true"
+            style={{ background: author.color ?? '#4f5bd5' }}
+          >
+            {author.name.charAt(0)}
+          </span>
+          <span>
+            <strong>{author.name}</strong> propone cambiar{' '}
+            {count(diff.files.length, 'archivo', 'archivos')}
+          </span>
+          <DiffCount added={diff.added} removed={diff.removed} />
+        </p>
+      </header>
+
+      {decided ? (
+        <>
+          <Result {...props} {...(result ? { result } : {})} />
+          <details className="pull__original">
+            <summary>Ver el pull request</summary>
+            <div className="pull__description">
+              <Markdown source={description} />
+            </div>
+            <DiffFiles diff={diff} />
+          </details>
+        </>
+      ) : (
+        <div className="pull__columns">
+          <div className="pull__change">
+            <div className="pull__description">
+              <Markdown source={description} />
+            </div>
+            <DiffFiles diff={diff} />
+          </div>
+          <Decision {...props} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Decision({
+  question,
+  stage,
+  prediction,
+  onPredict,
+  onDecide,
+}: Pick<PullRequestViewProps, 'question' | 'stage' | 'prediction' | 'onPredict' | 'onDecide'>) {
+  const name = useId();
+  const [picked, setPicked] = useState<string | undefined>(undefined);
+  const asking = stage === 'predict';
+  const chosen = asking ? (picked ?? prediction) : prediction;
+  return (
+    <div className="pull__decision">
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (chosen) onPredict(chosen);
+        }}
+      >
+        <fieldset disabled={!asking}>
+          <legend>
+            <span className="pull__step">1. Antes de decidir</span>
+            {question.text}
+          </legend>
+          {question.options.map((option) => (
+            <label key={option.id} data-chosen={option.id === chosen}>
+              <input
+                type="radio"
+                name={name}
+                checked={option.id === chosen}
+                onChange={() => setPicked(option.id)}
+              />
+              {option.text}
+            </label>
+          ))}
+        </fieldset>
+        {asking && (
+          <button type="submit" className="pull__button" disabled={!chosen}>
+            Es lo que creo
+          </button>
+        )}
+      </form>
+      {!asking && (
+        <div className="pull__choice">
+          <p>
+            <span className="pull__step">2. Decidí</span>
+            ¿Qué hacés con este pull request?
+          </p>
+          <button
+            type="button"
+            className="pull__button pull__button--merge"
+            onClick={() => onDecide('merged')}
+          >
+            Mergear
+          </button>
+          <button type="button" className="pull__button" onClick={() => onDecide('closed')}>
+            Cerrar
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Result({ question, prediction, decision, result }: PullRequestViewProps) {
+  if (!result) {
+    return (
+      <p className="pull__waiting" role="status">
+        Probando el próximo pedido en las dos versiones…
+      </p>
+    );
+  }
+  const predicted = question.options.find((option) => option.id === prediction);
+  const right = question.options.find((option) => option.id === result.answer);
+  return (
+    <section className="pull__result" aria-label="Lo que costó el próximo pedido">
+      <p className="pull__request">
+        <span className="pull__step">Llegó el próximo pedido</span>
+        {result.request}
+      </p>
+      <div className="pull__versions">
+        <Version title="Con el pull request" diff={result.merged} mine={decision === 'merged'} />
+        <Version title="Sin el pull request" diff={result.closed} mine={decision === 'closed'} />
+      </div>
+      {predicted && (
+        <p className="pull__prediction">
+          <span>
+            Vos dijiste: <strong>{predicted.text}</strong>
+          </span>
+          {right && (
+            <span>
+              Lo que pasó: <strong>{right.id === predicted.id ? 'eso mismo' : right.text}</strong>
+            </span>
+          )}
+        </p>
+      )}
+      {result.conclusion && (
+        <div className="pull__conclusion">
+          <Markdown source={result.conclusion} />
+        </div>
+      )}
+      <div className="pull__versions">
+        <VersionDiff title="Con el pull request" diff={result.merged} />
+        <VersionDiff title="Sin el pull request" diff={result.closed} />
+      </div>
+    </section>
+  );
+}
+
+const COSTS: [keyof ChangeCost, string, string][] = [
+  ['files', 'archivo', 'archivos'],
+  ['places', 'lugar', 'lugares'],
+  ['lines', 'línea', 'líneas'],
+];
+
+function Version({ title, diff, mine }: { title: string; diff: ProjectDiff; mine: boolean }) {
+  const cost = costOf(diff);
+  return (
+    <section className="pull__version" data-mine={mine} aria-label={title}>
+      <h3>
+        {title}
+        {mine && <span className="pull__mine">Tu decisión</span>}
+      </h3>
+      <ul>
+        {COSTS.map(([key, one, many]) => (
+          <li key={key}>
+            <strong>{cost[key]}</strong> {cost[key] === 1 ? one : many}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function VersionDiff({ title, diff }: { title: string; diff: ProjectDiff }) {
+  return (
+    <section className="pull__version-diff" aria-label={`Cambios: ${title}`}>
+      <h3>{title}</h3>
+      {diff.files.length === 0 ? <p>No hubo que cambiar nada.</p> : <DiffFiles diff={diff} />}
+    </section>
+  );
+}

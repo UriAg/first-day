@@ -24,8 +24,15 @@ export interface Recorder {
   attempt(attempt: Attempt, stack: string): void;
 }
 
-/** Leaves only the language, plus our console, timers and a network that never connects. */
-export function installRealm(realm: typeof globalThis, timers: Timers, record: Recorder): void {
+/**
+ * Leaves only the language, plus our console, timers and a network that never connects. Returns how
+ * to begin again, for a realm that runs more than one project.
+ */
+export function installRealm(
+  realm: typeof globalThis,
+  timers: Timers,
+  record: Recorder,
+): () => void {
   strip(realm);
 
   let lines = 0;
@@ -84,7 +91,13 @@ export function installRealm(realm: typeof globalThis, timers: Timers, record: R
     });
   }
 
-  realm.Math.random = seededRandom();
+  let random = seededRandom();
+  realm.Math.random = () => random();
+  return () => {
+    lines = 0;
+    attempts = 0;
+    random = seededRandom();
+  };
 }
 
 function strip(realm: object): void {
@@ -100,7 +113,7 @@ function strip(realm: object): void {
   }
 }
 
-function put(realm: object, name: string, value: unknown): void {
+export function put(realm: object, name: string, value: unknown): void {
   Object.defineProperty(realm, name, {
     value,
     writable: true,

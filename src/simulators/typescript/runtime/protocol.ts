@@ -106,6 +106,8 @@ export interface Host {
   turn(callback: () => void): void;
   /** Tells about rejected promises nobody handled, and errors outside any call. */
   onUnhandled(callback: (error: unknown) => void): void;
+  /** What the outside sends after the start. */
+  onMessage(callback: (text: string) => void): void;
 }
 
 /** What travels to the runtime: `RunRequest` with encoded arguments, and the code. */

@@ -5,7 +5,7 @@ export const PLANTED = 'drone';
 const MARK = 'the compiler was watching';
 
 /** Adds the type where `ShippingKind` is declared: a list of names, or the keys of a table. */
-function plant(files: Files): Files {
+export function plant(files: Files): Files {
   for (const [path, text] of Object.entries(files)) {
     const keysOf = /type ShippingKind\s*=\s*keyof typeof (\w+)/.exec(text)?.[1];
     if (keysOf) {

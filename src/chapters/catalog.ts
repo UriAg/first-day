@@ -14,7 +14,8 @@ export interface Course {
   role?: string;
   /** The situation, in one line. */
   premise: string;
-  status: 'available' | 'soon';
+  /** `preview`: built and not published yet. Offered only outside production (`offered`). */
+  status: 'available' | 'preview' | 'soon';
   /** Offers whoever already knows the subject to skip the first act: "Ya uso Docker". */
   known?: string;
   /** The heading of what an act uses most (`ActPreview.uses`): "Comandos que vas a usar". */
@@ -50,12 +51,21 @@ export const courses: Course[] = [
   },
   {
     slug: 'arquitectura',
-    title: 'Arquitectura hexagonal y SOLID',
+    title: 'Arquitectura hexagonal',
     topic: 'Diseño de software',
-    premise: 'Un backend que se volvió difícil de cambiar.',
+    premise: 'Un backend atado a todo lo que usa.',
     status: 'soon',
   },
 ];
+
+/** The catalog as this build shows it: courses in preview open only where previews are on. */
+export function offered(list: Course[], previews: boolean): Course[] {
+  return list.map((course) =>
+    course.status === 'preview'
+      ? { ...course, status: previews ? ('available' as const) : ('soon' as const) }
+      : course,
+  );
+}
 
 /** Topics in order of first appearance, with their courses. */
 export function coursesByTopic(list: Course[] = courses): { topic: string; courses: Course[] }[] {

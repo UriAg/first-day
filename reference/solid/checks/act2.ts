@@ -1,3 +1,4 @@
+import { ADDS } from './adds.ts';
 import {
   check,
   compiles,
@@ -84,15 +85,7 @@ export const ACT2: Step[] = [
   },
   {
     id: 'act2/request',
-    adds: {
-      'src/sales/price-at.ts': `import type { Cart } from '../orders/types';
-
-/** For the Sales panel: what the products of a cart cost at a given moment. */
-export function priceAt(cart: Cart, moment: Date): number {
-  throw new Error('priceAt is not written yet');
-}
-`,
-    },
+    adds: ADDS['act2/request'],
     runs: [today, ...otherDays],
     checks: [
       compiles,

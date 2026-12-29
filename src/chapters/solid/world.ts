@@ -1,0 +1,311 @@
+/**
+ * The state of the course: plain data that can be saved, and pure functions that move it. The judge
+ * is asked with `judgeRequest`, and what it answers comes back through `applyJudged`.
+ */
+import { MONDAY } from '../../../reference/solid/checks/lumen.ts';
+import { diffProject, type JudgeResult, type Project } from '../../simulators/typescript';
+import type { LumenProjectEvent } from './events';
+import type { JudgeRequest, Judgement } from './judge/types';
+import {
+  addedBy,
+  baseOf,
+  solution,
+  solutionRed,
+  type ActId,
+  type SolutionId,
+  type StepId,
+} from './project';
+import { ORDERS_OF } from './samples';
+
+export type Judged = { save: number } & (
+  | ({ status: 'done' } & Judgement)
+  /** The code never came back. `at`: the check, the order or the test where it was. */
+  | { status: 'timeout' | 'crashed'; step: StepId | null; at: string }
+);
+
+export type PullRequestState = 'open' | 'merged' | 'closed';
+
+export interface SolidWorld {
+  /** Simulated time, in ms. */
+  now: number;
+  act: ActId;
+  /** What the mission asks, as a step of `reference/solid/checks`. */
+  step: StepId | null;
+  /** The project as it was last saved. */
+  files: Project;
+  /** What is written and not saved, by file. */
+  drafts: Project;
+  /** The project when the act began. */
+  actBase: Project;
+  /** The project when the mission began: changes are counted from here. */
+  before: Project;
+  /** Goes up each time the files change, so that an answer about older ones is ignored. */
+  save: number;
+  /** The last answer. It is about these files only if `isJudged`. */
+  judged: Judged | null;
+  /** The last version whose test failed for the right reason, with the bug still there. */
+  red: { files: Project; tests: string[] } | null;
+  /** The last version that compiled and passed its own tests. */
+  lastGood: Project;
+  /** What the last restore replaced, to undo it. */
+  replaced: Project | null;
+  /** The orders in view, by their id in `SAMPLES`. */
+  orders: readonly string[];
+  pullRequests: Readonly<Record<StepId, PullRequestState>>;
+}
+
+/** What a save tells the missions. The rest is in the world. */
+export interface SavedSummary {
+  step: StepId | null;
+  status: Judged['status'];
+  /** Every required check passes. */
+  passes: boolean;
+  /** Codes of the compiler errors: 2322 for TS2322. */
+  errors: number[];
+  /** `file > describe > test`. */
+  failedTests: string[];
+  failed: { id: string; level: 'required' | 'shown'; reason: string }[];
+  /** How many `any`, `as` and `@ts-ignore` were added in the mission. */
+  escapes: number;
+  /** Files changed since the mission began. */
+  touched: string[];
+}
+
+export function createWorld(act: ActId, { now = MONDAY, files = baseOf(act) } = {}): SolidWorld {
+  return {
+    now: new Date(now).getTime(),
+    act,
+    step: null,
+    files,
+    drafts: {},
+    actBase: files,
+    before: files,
+    save: 0,
+    judged: null,
+    red: null,
+    lastGood: files,
+    replaced: null,
+    orders: ORDERS_OF[act],
+    pullRequests: {},
+  };
+}
+
+// --- Writing ---
+
+/** Writes without saving. Writing what is already saved leaves nothing to save. */
+export function edit(world: SolidWorld, path: string, text: string): SolidWorld {
+  const drafts = { ...world.drafts };
+  if (world.files[path] === text) Reflect.deleteProperty(drafts, path);
+  else drafts[path] = text;
+  return { ...world, drafts };
+}
+
+/** Every draft goes to the files. Then the judge is asked (`judgeRequest`). */
+export const save = (world: SolidWorld): SolidWorld =>
+  setFiles(world, { ...world.files, ...world.drafts });
+
+/** Another set of files: one was created, renamed or deleted. It drops the drafts of those gone. */
+export function setFiles(world: SolidWorld, files: Project): SolidWorld {
+  const drafts = Object.entries(world.drafts).filter(
+    ([path, text]) => path in files && files[path] !== text,
+  );
+  return { ...world, files, drafts: Object.fromEntries(drafts), save: world.save + 1 };
+}
+
+export const hasDrafts = (world: SolidWorld): boolean => Object.keys(world.drafts).length > 0;
+
+/** The files changed since the mission began, tests included. */
+export const touchedFiles = ({ before, files }: SolidWorld): string[] =>
+  diffProject(before, files).files.map(({ path }) => path);
+
+// --- Judging ---
+
+export function judgeRequest(world: SolidWorld): JudgeRequest {
+  const { files, act, step, before, red, orders } = world;
+  return { files, act, step, before, red: red?.files ?? null, orders };
+}
+
+/** The last answer is about the files as they are now. */
+export const isJudged = ({ judged, save }: SolidWorld): boolean => judged?.save === save;
+
+/**
+ * Takes the answer about the save number `save`. Null, or about files that changed since then: the
+ * world stays as it is, with no event.
+ */
+export function applyJudged(
+  world: SolidWorld,
+  save: number,
+  result: JudgeResult<Judgement> | null,
+): { world: SolidWorld; events: LumenProjectEvent[] } {
+  if (!result || save !== world.save) return { world, events: [] };
+  const { files, step } = world;
+  const judged: Judged =
+    result.status === 'done'
+      ? { save, status: 'done', ...result.answer }
+      : { save, status: result.status, step, at: result.at };
+  const next: SolidWorld = { ...world, judged };
+  if (judged.status === 'done') {
+    if (judged.works) next.lastGood = files;
+    const tests = failedForItsReason(judged);
+    if (tests.length > 0 && isStillBroken(judged)) next.red = { files, tests };
+  }
+  return { world: next, events: [{ type: 'project.saved', ...summaryOf(next, judged) }] };
+}
+
+/** Checks about the tests, not about what the code does. */
+const ABOUT_TESTS = [
+  'compiles',
+  'tests-pass',
+  'tests-pass-any-day',
+  'test-seen-failing-then-passing',
+];
+
+/** After the fix, a test that fails proves nothing about the bug: it must not replace the red. */
+const isStillBroken = ({ checks }: Judgement) =>
+  checks.some(
+    ({ id, level, passed }) => !passed && level === 'required' && !ABOUT_TESTS.includes(id),
+  );
+
+/** An `AssertionError`, in code that compiles. */
+const failedForItsReason = ({ errors, tests }: Judgement): string[] =>
+  errors.length > 0
+    ? []
+    : tests.files.flatMap(({ file, tests }) =>
+        tests
+          .filter(({ error }) => error?.name === 'AssertionError')
+          .map(({ name }) => [file, ...name].join(' > ')),
+      );
+
+function summaryOf(world: SolidWorld, judged: Judged): SavedSummary {
+  const touched = touchedFiles(world);
+  const { status, step } = judged;
+  if (judged.status !== 'done') {
+    const nothing = { errors: [], failedTests: [], failed: [], escapes: 0 };
+    return { step, status, passes: false, ...nothing, touched };
+  }
+  const { passes, errors, tests, checks, escapes } = judged;
+  return {
+    step,
+    status,
+    passes,
+    errors: errors.map(({ code }) => code),
+    failedTests: tests.files.flatMap(({ file, tests, errors }) => [
+      ...errors.map(() => file),
+      ...tests.filter((t) => t.status === 'failed').map(({ name }) => [file, ...name].join(' > ')),
+    ]),
+    failed: checks.flatMap(({ id, level, reason }) =>
+      reason === null ? [] : [{ id, level, reason }],
+    ),
+    escapes: escapes.length,
+    touched,
+  };
+}
+
+// --- Missions ---
+
+/** A mission begins: the story adds its files, and the counts start from here. */
+export function startMission(world: SolidWorld, step: StepId | null): SolidWorld {
+  const added = step === null ? {} : addedBy(step);
+  const files = { ...added, ...world.files };
+  const changes = Object.keys(files).length > Object.keys(world.files).length;
+  return {
+    ...world,
+    step,
+    files,
+    before: files,
+    save: world.save + (changes ? 1 : 0),
+    // The answer to the mission before says nothing about this one.
+    judged: null,
+    red: null,
+    lastGood: files,
+    replaced: null,
+  };
+}
+
+// --- Ways out ---
+
+type Restored = { world: SolidWorld; events: LumenProjectEvent[] };
+
+const replaceWith = (world: SolidWorld, files: Project): SolidWorld => ({
+  ...world,
+  files,
+  drafts: {},
+  save: world.save + 1,
+  replaced: { ...world.files, ...world.drafts },
+});
+
+/** The whole project becomes the solution's, which may use other names than the player. */
+export function applySolution(world: SolidWorld, id: SolutionId): Restored {
+  const next = replaceWith(world, solution(id));
+  // Its test was seen failing by us; without this, the last check could never pass.
+  const red = solutionRed(id);
+  return {
+    world: red ? { ...next, red: { files: red, tests: [] } } : next,
+    events: [{ type: 'project.restored', to: 'solution', solution: id }],
+  };
+}
+
+/** The project with only the test of a solution, still failing: half of its way. */
+export function applyRed(world: SolidWorld, id: SolutionId): Restored {
+  const red = solutionRed(id);
+  if (!red) throw new Error(`${id} has no test to see failing`);
+  return {
+    world: replaceWith(world, red),
+    events: [{ type: 'project.restored', to: 'solution', solution: `${id}/red` }],
+  };
+}
+
+export const restoreLastGood = (world: SolidWorld): Restored => ({
+  world: replaceWith(world, world.lastGood),
+  events: [{ type: 'project.restored', to: 'last-good' }],
+});
+
+/** The mission from the start: its files, and nothing seen failing yet. */
+export const restartMission = (world: SolidWorld): Restored => ({
+  world: { ...replaceWith(world, world.before), red: null, lastGood: world.before, judged: null },
+  events: [{ type: 'project.restored', to: 'mission' }],
+});
+
+/** Takes back the last of these. Null when there is nothing to take back. */
+export function undoRestore(world: SolidWorld): Restored | null {
+  if (!world.replaced) return null;
+  return {
+    world: { ...replaceWith(world, world.replaced), replaced: null },
+    events: [{ type: 'project.restored', to: 'undone' }],
+  };
+}
+
+// --- What the story does ---
+
+/**
+ * The effects that a mission can declare (`Mission.effects`): `step:act1/incident` begins a mission
+ * that asks for that step, `step:none` one that asks for nothing, and `orders:gift,normal` chooses
+ * the orders in view.
+ */
+export function applyEffect(world: SolidWorld, effect: string): SolidWorld {
+  const [kind, value = ''] = [effect.split(':')[0], effect.slice(effect.indexOf(':') + 1)];
+  if (kind === 'step') return startMission(world, value === 'none' ? null : value);
+  if (kind === 'orders') return { ...world, orders: value.split(',') };
+  throw new Error(`Unknown effect ${effect}`);
+}
+
+// --- Pull requests: they never change the player's project, only what was decided ---
+
+export function openPullRequest(world: SolidWorld, id: StepId): Restored {
+  if (world.pullRequests[id]) return { world, events: [] };
+  return { world: decide(world, id, 'open'), events: [{ type: 'pr.opened', id }] };
+}
+
+export const decidePullRequest = (
+  world: SolidWorld,
+  id: StepId,
+  decision: 'merged' | 'closed',
+): Restored => ({
+  world: decide(world, id, decision),
+  events: [{ type: 'pr.decided', id, decision }],
+});
+
+const decide = (world: SolidWorld, id: StepId, state: PullRequestState): SolidWorld => ({
+  ...world,
+  pullRequests: { ...world.pullRequests, [id]: state },
+});

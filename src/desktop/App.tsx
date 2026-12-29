@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { courses, type Course } from '../chapters/catalog';
+import { courses as allCourses, offered, type Course } from '../chapters/catalog';
 import { Catalog, type CourseProgress } from '../catalog/Catalog';
 import { companies } from '../companies';
 import { loadProgress } from '../engine';
@@ -37,6 +37,8 @@ function playgroundOpen(saved: CourseProgress | undefined, act: number | undefin
 }
 
 /** Without a course open, the notice of a small screen speaks of the first one there is. */
+const courses = offered(allCourses, !!import.meta.env.VITE_PREVIEW);
+
 const WORKSPACE = courses.flatMap((c) => c.workspace ?? [])[0] ?? {
   tools: 'las herramientas del trabajo',
   main: 'las ventanas',
