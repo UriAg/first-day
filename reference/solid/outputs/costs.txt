@@ -67,6 +67,7 @@ act3/pickup                                       files   places    added  touch
   every-place                                         4        4        6        1        0
   email-missed                                        3        3        4        1        0
   only-the-compiler                                   2        2        3        1        0
+  zero-by-default                                     4        4        6        1        0
   price-wrong                                         4        4        5        1        0
   compiler-silenced                                   4        4        6        1        0
 
@@ -83,6 +84,7 @@ act3/guard                                        files   places    added  touch
   throwing-default                                    2        3        5        2        0
   partial-table                                       2        4       13       14        0
   type-left-out                                       2        3       10        5        0
+  price-default-left                                  2        4       13       14        0
   pickup-email-still-wrong                            2        2       10        4        0
 
 act3/express                                      files   places    added  touched    tests
@@ -91,6 +93,7 @@ act3/express                                      files   places    added  touch
   on-table-per-operation                              4        4        5        1        0
   on-one-table                                        2        2        6        1        0
   on-type-from-the-table                              1        1        5        0        0
+  email-without-hours                                 4        4        5        1        0
   email-copied-from-home                              4        4        6        1        0
   back-to-default                                     4        5        7        3        0
 
@@ -114,6 +117,7 @@ act4/pending                                      files   places    added  touch
   third-answer                                        3        3        5        2        0
   switch-both-sides                                   3        3       21        8        0
   tables                                              3        5       17        9        0
+  other-word                                          3        3        5        2        0
   pending-as-paid                                     1        1        1        1        0
   pending-as-rejected                                 1        1        1        1        0
   payment-not-told                                    2        2        4        2        0
@@ -149,7 +153,7 @@ act5/gift                                         files   places    added  touch
 
 act5/pr                                           files   places    added  touched    tests
   closed                                              0        0        0        0        0
-  merged                                              7       14       49       55       50
+  merged                                              7       14       49       55       51
 
 act5/pr-next                                      files   places    added  touched    tests
   on-closed                                           1        1        1        0        0

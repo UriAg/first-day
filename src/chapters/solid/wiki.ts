@@ -1,0 +1,95 @@
+/**
+ * Lumen's Wiki as the API team has it, read from chapters/solid/lumen-wiki.md, its source of truth.
+ * The pages grow with the story: its design notes say when each part appears.
+ */
+import source from '../../../chapters/solid/lumen-wiki.md?raw';
+import { LUMEN } from '../../companies/lumen';
+
+export const WIKI_WELCOME_URL = `${LUMEN.sites.wiki}/api/bienvenida`;
+export const WIKI_PROVIDERS_URL = `${LUMEN.sites.wiki}/api/proveedores-de-pago`;
+
+export interface WikiPage {
+  url: string;
+  title: string;
+  trail: string[];
+  source: string;
+}
+
+/** Where the story is. A mission is done in its act, or in any act before. */
+export interface StoryPlace {
+  /** The act, by its place in the chapter: 0 for the Prologue. */
+  act: number;
+  /** The mission that is open, if one is. */
+  mission?: string | undefined;
+  done: readonly string[];
+}
+
+/** The part of the file of each page, after its mark and its comments. */
+const PAGES = Object.fromEntries(
+  source
+    .split(/<!-- PAGE: /)
+    .slice(1)
+    .map((part) => [part.slice(0, part.indexOf(' ')), part.slice(part.indexOf('-->') + 3).trim()]),
+);
+
+/** The rows that are not there from the start: from an act, or from a mission of it. */
+const LATER: readonly { start: string; act: number; mission?: string }[] = [
+  { start: '| `pay(', act: 2 },
+  { start: 'El panel de Ventas usa una más', act: 2, mission: 'M2.3' },
+  { start: '| `packingSlipFor(', act: 3 },
+  { start: '| `deliveryTimeFor(', act: 3, mission: 'M3.challenge' },
+  { start: '| `cancel(', act: 4 },
+  { start: '| `retryPay(', act: 5 },
+];
+
+const COUPONS = 'descuentan un porcentaje. Los cambia Ventas.';
+const COUPONS_NOW = 'descuentan un porcentaje, con un tope de $ 5.000. Los cambia Ventas.';
+
+export function wikiPages(place: StoryPlace): WikiPage[] {
+  const closed = (act: number, mission: string) => place.act > act || place.done.includes(mission);
+  const reached = ({ act, mission }: { act: number; mission?: string }) =>
+    place.act > act ||
+    (place.act === act &&
+      (mission === undefined || place.mission === mission || place.done.includes(mission)));
+
+  let welcome = (PAGES['api-bienvenida'] ?? '')
+    .split('\n')
+    .filter((line) => !LATER.some((later) => line.startsWith(later.start) && !reached(later)))
+    .join('\n');
+  if (place.act < 4) welcome = welcome.replace('`pay(order, method)`', '`pay(order)`');
+  if (closed(1, 'M1.1')) {
+    welcome = welcome
+      .replace(COUPONS, COUPONS_NOW)
+      .replace(
+        'Última edición: hace 3 meses',
+        `Última edición: ${place.act > 1 ? 'hace unos días' : 'hoy'}`,
+      );
+  }
+
+  let providers = PAGES['proveedores-de-pago'] ?? '';
+  if (reached({ act: 5, mission: 'M5.3' })) {
+    providers = providers.replace(
+      /^\| `declined`.*$/m,
+      (row) =>
+        `${row}\n| \`in_review\` | El banco la está revisando. Después pasa a una de las otras dos. |`,
+    );
+  }
+  return [
+    {
+      url: WIKI_WELCOME_URL,
+      title: 'Wiki · Equipo API',
+      trail: ['API', 'Onboarding'],
+      source: welcome,
+    },
+    ...(place.act < 4
+      ? []
+      : [
+          {
+            url: WIKI_PROVIDERS_URL,
+            title: 'Wiki · Proveedores de pago',
+            trail: ['API', 'Pagos'],
+            source: providers,
+          },
+        ]),
+  ];
+}

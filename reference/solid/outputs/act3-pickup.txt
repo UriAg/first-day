@@ -10,6 +10,9 @@ only-the-compiler (weak, on act3): accepted
   shown: pickup-label: the packing slip: expected "Entrega: Retiro en el local", got "Entrega: Envío a domicilio"
   shown: pickup-email: the email of storePickup says "Hola Ana Ríos. Ya recibimos tu pago. Tu pedido llega a tu domicilio."
 
+zero-by-default (weak, on act3): accepted
+  Pickup is free because the `default` of the price is 0: the price stops warning.
+
 price-wrong (wrong, on act3): rejected
   Charges pickup as if the post office did it.
   fails: pickup-price: the charge of storePickup: expected 50000, got 53000

@@ -1,20 +1,66 @@
 import type { RunError } from '../../simulators/typescript/runtime/protocol';
+import { inline } from '../apps/markdownText';
 import { hasFailed } from './testResults';
-import { nameOf } from './text';
-import type { Place, Problem, SaveStatus, TestFileResult } from './types';
+import { count, nameOf } from './text';
+import type {
+  Place,
+  Problem,
+  RequestedCheck,
+  SaveStatus,
+  TestFileResult,
+  TypeEscapeNote,
+} from './types';
 
 type OpenPlace = (place: { file: string; line?: number; column?: number }) => void;
 
 export function ProblemList({
   problems,
+  escapes = [],
+  checked,
   onOpen,
 }: {
   problems: readonly Problem[];
+  escapes?: readonly TypeEscapeNote[];
+  /** The compiler has looked at the code at least once. */
+  checked: boolean;
   onOpen: OpenPlace;
 }) {
-  if (problems.length === 0) {
-    return <p className="project-results__empty">El compilador no encontró problemas.</p>;
-  }
+  return (
+    <>
+      {problems.length > 0 ? (
+        <Problems problems={problems} onOpen={onOpen} />
+      ) : (
+        <p className="project-results__empty">
+          {checked
+            ? 'El compilador no encontró problemas.'
+            : 'Acá vas a ver lo que diga el compilador cuando toques «Guardar y probar».'}
+        </p>
+      )}
+      {escapes.length > 0 && <Escapes escapes={escapes} onOpen={onOpen} />}
+    </>
+  );
+}
+
+function Escapes({ escapes, onOpen }: { escapes: readonly TypeEscapeNote[]; onOpen: OpenPlace }) {
+  return (
+    <div className="project-results__note">
+      Le pediste al compilador que no mire {count(escapes.length, 'línea', 'líneas')}. No es un
+      error.
+      <ul className="escape-list">
+        {escapes.map((escape) => (
+          <li key={`${escape.file}:${escape.line}:${escape.column}`}>
+            <button type="button" className="test-list__link" onClick={() => onOpen(escape)}>
+              {nameOf(escape.file)}:{escape.line}
+            </button>{' '}
+            <code>{escape.text}</code>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function Problems({ problems, onOpen }: { problems: readonly Problem[]; onOpen: OpenPlace }) {
   return (
     <ul className="problem-list">
       {problems.map((problem, i) => {
@@ -29,7 +75,7 @@ export function ProblemList({
               {problem.message}
             </span>
             {problem.explanation && (
-              <span className="problem-list__explanation">{problem.explanation}</span>
+              <span className="problem-list__explanation">{inline(problem.explanation)}</span>
             )}
           </>
         );
@@ -51,24 +97,53 @@ export function ProblemList({
 
 interface TestListProps {
   tests: readonly TestFileResult[];
+  checks?: readonly RequestedCheck[];
+  /** `file > describe > test`: the ones the player saw failing for the right reason. */
+  seenFailing?: readonly string[];
+  /** The project has test files. */
+  hasTests?: boolean;
   status: SaveStatus;
   onOpen: OpenPlace;
 }
 
-export function TestList({ tests, status, onOpen }: TestListProps) {
+const REQUESTED = 'Lo que pidieron';
+
+export function TestList({
+  tests,
+  checks = [],
+  seenFailing = [],
+  hasTests = true,
+  status,
+  onOpen,
+}: TestListProps) {
+  const groups = [...new Set(checks.map(({ group = REQUESTED }) => group))];
   return (
     <div className="test-list">
       {status.kind === 'endless' && <EndlessNote at={status.at} onOpen={onOpen} />}
-      {status.kind === 'unsaved' && tests.length > 0 && (
+      {status.kind === 'unsaved' && (tests.length > 0 || checks.some((c) => c.passed !== null)) && (
         <p className="project-results__note">
           Son los resultados de la última vez que guardaste. Guardá para probar lo nuevo.
         </p>
       )}
+      {groups.map((group) => (
+        <section key={group} aria-label={group}>
+          <h3 className="test-list__group">{inline(group)}</h3>
+          <ul>
+            {checks
+              .filter((check) => (check.group ?? REQUESTED) === group)
+              .map((check) => (
+                <CheckLine key={check.id} check={check} />
+              ))}
+          </ul>
+        </section>
+      ))}
       {tests.length === 0 && status.kind !== 'endless' && (
         <p className="project-results__empty">
           {status.kind === 'running'
             ? 'Probando…'
-            : 'Todavía no hay resultados. Tocá «Guardar y probar» para correr los tests.'}
+            : hasTests
+              ? 'Todavía no hay resultados. Tocá «Guardar y probar» para correr los tests.'
+              : 'Este proyecto todavía no tiene tests.'}
         </p>
       )}
       {failedFirst(tests, hasFailed).map(({ file, tests: results, errors }) => {
@@ -98,6 +173,9 @@ export function TestList({ tests, status, onOpen }: TestListProps) {
                   <span className="test-list__name">
                     <Mark ok={test.status === 'passed'} />
                     {test.name.join(' › ')}
+                    {seenFailing.includes([file, ...test.name].join(' > ')) && (
+                      <span className="test-list__seen">Lo viste fallar</span>
+                    )}
                   </span>
                   {test.error && <Failure error={test.error} file={file} onOpen={onOpen} />}
                 </li>
@@ -107,6 +185,28 @@ export function TestList({ tests, status, onOpen }: TestListProps) {
         );
       })}
     </div>
+  );
+}
+
+function CheckLine({ check: { label, passed, detail } }: { check: RequestedCheck }) {
+  const state = passed === null ? 'pending' : passed ? 'passed' : 'failed';
+  return (
+    <li className={`test-list__test test-list__test--${state}`}>
+      <span className="test-list__name">
+        {passed === null ? (
+          <span className="test-mark">
+            <span aria-hidden="true">○</span>
+            <span className="visually-hidden">Sin probar: </span>
+          </span>
+        ) : (
+          <Mark ok={passed} />
+        )}
+        <span>
+          {inline(label)}
+          {detail && <span className="test-list__detail">{inline(detail)}</span>}
+        </span>
+      </span>
+    </li>
   );
 }
 

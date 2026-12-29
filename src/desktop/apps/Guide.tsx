@@ -12,6 +12,8 @@ export interface GuideMission {
   id: string;
   title: string;
   goal: string;
+  /** It shows the desktop: with every step done, it says so. */
+  tour?: boolean;
   steps?: { id: string; label: string; done: boolean }[];
 }
 
@@ -45,6 +47,8 @@ export interface GuideProps {
   hints: string[];
   /** What each hint level is called in the course: "Pista", "Comando", "Solución explicada". */
   hintLevels: readonly string[];
+  /** What a hint lets the user do, under it (its place in the list, from 0). */
+  hintAction?: (index: number) => ReactNode;
   /** There are more hints to ask for. */
   moreHints: boolean;
   onHint: () => void;
@@ -79,6 +83,8 @@ export interface GuidePlayground {
   /** Strips shown on entering, each dismissible. */
   notices: string[];
   resetConfirm: string;
+  /** The button that asks for it: "Reiniciar el servidor". */
+  resetLabel?: string;
   onReset: () => void;
   onExit: () => void;
 }
@@ -118,6 +124,7 @@ export function Guide({
   mission,
   hints,
   hintLevels,
+  hintAction,
   moreHints,
   onHint,
   manual,
@@ -251,7 +258,7 @@ export function Guide({
                     </>
                   ) : (
                     <button type="button" onClick={() => setConfirmRestart(true)}>
-                      Reiniciar el servidor
+                      {playground.resetLabel ?? 'Reiniciar el servidor'}
                     </button>
                   )}
                   <button type="button" className="guide__next" onClick={playground.onExit}>
@@ -265,7 +272,9 @@ export function Guide({
                 <p className="guide__mission-id">{missionLabel(mission.id)}</p>
                 <h2>{mission.title}</h2>
                 <p>{inline(mission.goal)}</p>
-                {mission.steps?.every((st) => st.done) && <p>¡Listo! Ya conocés tu escritorio.</p>}
+                {mission.tour && mission.steps?.every((st) => st.done) && (
+                  <p>¡Listo! Ya conocés tu escritorio.</p>
+                )}
                 {mission.steps && (
                   <ul className="guide__steps" aria-label="Pasos">
                     {mission.steps.map((s) => (
@@ -285,6 +294,7 @@ export function Guide({
                       <li key={i}>
                         <strong>{hintLevels[i] ?? 'Ayuda'}</strong>
                         <Markdown source={h} />
+                        {hintAction?.(i)}
                       </li>
                     ))}
                   </ol>

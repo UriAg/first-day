@@ -393,6 +393,13 @@ export const CASES: CaseInfo[] = [
   },
   {
     step: 'act3/pickup',
+    name: 'zero-by-default',
+    from: 'act3',
+    kind: 'weak',
+    note: 'Pickup is free because the `default` of the price is 0: the price stops warning.',
+  },
+  {
+    step: 'act3/pickup',
     name: 'price-wrong',
     from: 'act3',
     kind: 'wrong',
@@ -499,6 +506,14 @@ export const CASES: CaseInfo[] = [
   },
   {
     step: 'act3/guard',
+    name: 'price-default-left',
+    from: 'act3/pickup/zero-by-default',
+    kind: 'wrong',
+    note: 'Watches the label and the email, and the price still answers for any other type.',
+    failsOn: ['price-is-watched'],
+  },
+  {
+    step: 'act3/guard',
     name: 'pickup-email-still-wrong',
     from: 'act3/pickup/email-missed',
     kind: 'wrong',
@@ -540,6 +555,14 @@ export const CASES: CaseInfo[] = [
     from: 'act3/guard/type-from-the-table',
     kind: 'valid',
     note: 'One new row, and nothing else.',
+  },
+  {
+    step: 'act3/express',
+    name: 'email-without-hours',
+    from: 'act3/guard/table-per-operation',
+    kind: 'wrong',
+    note: 'The email names express and not the 24 hours that Support asked for.',
+    failsOn: ['express-email'],
   },
   {
     step: 'act3/express',
@@ -655,6 +678,13 @@ export const CASES: CaseInfo[] = [
   },
   {
     step: 'act4/pending',
+    name: 'other-word',
+    from: 'act4',
+    kind: 'weak',
+    note: 'A word of ours that is not `pending`. The checks accept it; the mission asks for the name.',
+  },
+  {
+    step: 'act4/pending',
     name: 'pending-as-paid',
     from: 'act4',
     kind: 'wrong',
@@ -698,8 +728,7 @@ export const CASES: CaseInfo[] = [
     name: 'optional-reply',
     from: 'act4/pending/third-answer',
     kind: 'valid',
-    note: 'The shared tests accept a third answer, for whoever has one.',
-    team: true,
+    note: 'A test that leaves early for whoever has no third answer: for the cards it passes and checks nothing.',
   },
   {
     step: 'act4/shared-tests',
@@ -707,6 +736,7 @@ export const CASES: CaseInfo[] = [
     from: 'act4/pending/third-answer',
     kind: 'valid',
     note: 'Registers the test only for the provider that can wait.',
+    team: true,
   },
   {
     step: 'act4/shared-tests',
@@ -750,7 +780,7 @@ export const CASES: CaseInfo[] = [
   {
     step: 'act4/challenge',
     name: 'refund-apart',
-    from: 'act4/shared-tests/optional-reply',
+    from: 'act4/shared-tests/conditional-test',
     kind: 'valid',
     note: 'A function only for cards. The common type does not change.',
     team: true,
@@ -758,28 +788,28 @@ export const CASES: CaseInfo[] = [
   {
     step: 'act4/challenge',
     name: 'refund-type',
-    from: 'act4/shared-tests/optional-reply',
+    from: 'act4/shared-tests/conditional-test',
     kind: 'valid',
     note: 'A small type of its own, that only the cards keep.',
   },
   {
     step: 'act4/challenge',
     name: 'optional-refund',
-    from: 'act4/shared-tests/optional-reply',
+    from: 'act4/shared-tests/conditional-test',
     kind: 'valid',
     note: '`refund` is optional in the common type, and cancelling asks if it is there.',
   },
   {
     step: 'act4/challenge',
     name: 'promise-and-ask',
-    from: 'act4/shared-tests/optional-reply',
+    from: 'act4/shared-tests/conditional-test',
     kind: 'weak',
     note: 'Everybody promises `refund`, and whoever cancels has to know that QR lies.',
   },
   {
     step: 'act4/challenge',
     name: 'common-refund',
-    from: 'act4/shared-tests/optional-reply',
+    from: 'act4/shared-tests/conditional-test',
     kind: 'wrong',
     note: '`refund` in the common type: the button fails for QR.',
     failsOn: ['qr-goes-to-administration', 'cancelled'],
@@ -787,7 +817,7 @@ export const CASES: CaseInfo[] = [
   {
     step: 'act4/challenge',
     name: 'silent-refund',
-    from: 'act4/shared-tests/optional-reply',
+    from: 'act4/shared-tests/conditional-test',
     kind: 'wrong',
     note: 'The QR `refund` does nothing: nobody gives the money back.',
     failsOn: ['qr-goes-to-administration'],
@@ -795,7 +825,7 @@ export const CASES: CaseInfo[] = [
   {
     step: 'act4/challenge',
     name: 'refund-only-said',
-    from: 'act4/shared-tests/optional-reply',
+    from: 'act4/shared-tests/conditional-test',
     kind: 'wrong',
     note: 'Says the card was refunded and never asks the provider.',
     failsOn: ['card-is-refunded'],
@@ -803,7 +833,7 @@ export const CASES: CaseInfo[] = [
   {
     step: 'act4/challenge',
     name: 'nothing-changed',
-    from: 'act4/shared-tests/optional-reply',
+    from: 'act4/shared-tests/conditional-test',
     kind: 'wrong',
     note: 'Every refund is still done by hand.',
     failsOn: ['card-is-refunded'],

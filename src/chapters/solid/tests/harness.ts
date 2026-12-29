@@ -17,9 +17,9 @@ import {
   requestHint,
   shownHints,
   startAct,
-  type Chapter,
   type EngineState,
 } from '../../../engine';
+import type { SolidChapter } from '../content';
 import type { LumenProjectEvent } from '../events';
 import type { SolidJudge } from '../judge';
 import { projectMap } from '../map';
@@ -40,7 +40,7 @@ import {
   type SolidWorld,
 } from '../world';
 
-export type SolidChapter = Chapter<SolidWorld, LumenProjectEvent>;
+export type { SolidChapter };
 type State = EngineState<SolidWorld, LumenProjectEvent>;
 
 export function playChapter(

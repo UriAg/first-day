@@ -104,7 +104,10 @@ export class EditorSession {
     this.told = echo < 0 ? [] : this.told.slice(echo + 1);
     if (echo >= 0) return;
     const change = changeBetween(view.state.doc.toString(), text);
-    if (change) view.dispatch({ changes: change, annotations: fromOutside.of(true) });
+    if (!change) return;
+    view.dispatch({ changes: change, annotations: fromOutside.of(true) });
+    // Its lines are other ones: being far to the right of the old ones hides their start.
+    view.scrollDOM.scrollLeft = 0;
   }
 
   rename(from: string, to: string) {

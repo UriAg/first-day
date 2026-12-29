@@ -22,7 +22,7 @@ const BASE_FILES = import.meta.glob<string>('/reference/solid/base/**/*.ts', {
 
 const SOLUTION_FILES = import.meta.glob<string>(
   [
-    '/reference/solid/cases/act1/incident/shared-rule-everywhere/**/*.ts',
+    '/reference/solid/cases/act1/incident/{shared-rule,shared-rule-everywhere}/**/*.ts',
     '/reference/solid/cases/act1/request/on-shared-rule-everywhere/**/*.ts',
     '/reference/solid/cases/act1/challenge/only-when-there-is-one/**/*.ts',
     '/reference/solid/cases/act2/{incident,challenge}/default-parameter/**/*.ts',
@@ -34,7 +34,7 @@ const SOLUTION_FILES = import.meta.glob<string>(
     '/reference/solid/cases/act3/express/on-*/**/*.ts',
     '/reference/solid/cases/act3/challenge/new-table/**/*.ts',
     '/reference/solid/cases/act4/pending/third-answer/**/*.ts',
-    '/reference/solid/cases/act4/shared-tests/optional-reply/**/*.ts',
+    '/reference/solid/cases/act4/shared-tests/conditional-test/**/*.ts',
     '/reference/solid/cases/act4/challenge/refund-apart/**/*.ts',
     '/reference/solid/cases/act5/gift/{slip-taken-out,sixth-option}/**/*.ts',
     '/reference/solid/cases/act5/footer/{invoice-taken-out,on-sixth-option,on-slip-taken-out}/**/*.ts',

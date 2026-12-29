@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { Course } from '../chapters/catalog';
 import { companies } from '../companies';
-import type { ActChoice } from '../engine';
+import { actParts, type ActChoice } from '../engine';
 import './catalog.css';
 
 /**
@@ -192,8 +192,8 @@ function where(
 }
 
 /** "Acto 3 — Una noche movida" → "Acto 3"; its title alone, "Una noche movida". */
-const actShort = (title: string) => title.split(' — ')[0] ?? title;
-const actName = (title: string) => title.split(' — ')[1] ?? title;
+const actShort = (title: string) => actParts(title).short;
+const actName = (title: string) => actParts(title).name ?? title;
 
 function CourseCard({
   course,

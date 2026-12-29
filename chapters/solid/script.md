@@ -94,12 +94,14 @@ The [teaching principles](../../docs/content/teaching-principles.md) apply. Note
 2. **Costs are not a score.** They compare two versions of the same change. They are files, places and lines, always together.
 3. **Reactions.** They are evaluated after «Guardar y probar»: first the table of the mission, in its order, then the ones of every act. **Only the first that matches speaks**, and each fires once per mission. Two cases stay silent:
    - With compiler errors nobody writes: the «Problemas» panel explains them.
-   - A check whose reason starts with `it breaks:` does not fire a reaction, because the code is probably half written. «Pedidos» shows the error. The exceptions say so (`button-fails`).
+   - A check whose reason starts with `it breaks:` does not fire a reaction, because the code is probably half written. «Pedidos» shows the error. The exceptions say so (`button-fails`, `card-breaks`).
 4. **Numbers and texts** that come from the player's code are written `{así}` and filled with the real value.
 5. **Three hints, also in challenges.** Exception to the template: in a course where you write code, one conceptual hint can leave a novice with no way out. Nobody offers them; the player asks.
 6. **Applying the solution.** Level 3 has a button outside the story, «Seguir con la versión del equipo». It replaces the whole project with the state of the case named in each mission: its base, the chain of its `from` and its own files. Copying only its files would break a player who used other names. It warns first: «Reemplaza tu proyecto por el del equipo. Lo podés deshacer.» In missions with a `red` project it also replaces `red` with the case's own, or the last check could never pass.
 7. **A pull request never changes the player's project.** Both versions are prepared copies. That way a decision never breaks the next mission.
 8. **Closings:** a closing plus the next trigger never add up to more than three messages.
+9. **Entering an act directly** unlocks the Manual entries of the previous ones.
+10. **A prediction is always picked up.** Every option is accepted, and the comparison opens with what the player said: «Dijiste: «{opción}». Mirá qué pasó.» Under it, «Lo que pasó», given in each mission.
 
 ### Reactions of every act
 
@@ -112,7 +114,7 @@ The [teaching principles](../../docs/content/teaching-principles.md) apply. Note
 
 ### Texts of the windows
 
-- Save with everything right: «Anda. Hiciste lo que pidieron.»
+- Save with everything right: «Anda: compila y pasa lo que se revisa acá.» It never says that everything asked is done: some checks are only shown.
 - Save with something missing: «Todavía no. Mirá qué falta en Tests, o el pedido en Pedidos.»
 - Compiler errors: «No compila: {n} problemas.» and one line for each (section 8).
 - Failure of a check: its label (section 7) and «Esperábamos {x} y da {y}.»
@@ -170,7 +172,7 @@ The [teaching principles](../../docs/content/teaching-principles.md) apply. Note
 
 - **type:** `answer`
 - **trigger:**
-  1. Caro: «Hola, soy Caro, de Soporte. Ana Ríos me escribió enojada: el carrito le decía $ 40.000 y le cobraron $ 45.000. ¿Cuál es el precio?»
+  1. Caro: «Hola, soy Caro, de Soporte. Ana Ríos me escribió enojada: el carrito le decía $ 40.000 y le cobraron $ 45.000. Necesito saber qué le contesto.»
   2. Nico: «Los dos salen de este proyecto. Buscá qué hace el cobro que el carrito no.»
 - **goal:** «Encontrá por qué el cobro da $ 5.000 más que el carrito.»
 - **new_concepts:** a rule copied in several places.
@@ -229,8 +231,8 @@ The [teaching principles](../../docs/content/teaching-principles.md) apply. Note
 - **hints:**
   1. «La regla completa ya está escrita en un lugar. ¿Hace falta escribirla otra vez, o el carrito se la puede pedir a alguien?»
   2. «Está en `src/checkout/create-order.ts`, en `couponDiscount`, pero solo la ve ese archivo. Para compartir una función, en `rates.ts` escribís `export function lateFee(days: number) { … }` y en `bill.ts`, `import { lateFee } from './rates'`.»
-  3. «Una posible: pasá `couponDiscount` y el tope a un archivo nuevo, `src/coupons/discount.ts`, con `export`, y usala en `cart-summary.ts`, `create-order.ts` y `abandoned-cart.ts`. La regla queda escrita una sola vez, y el próximo cambio también.»
-- **solution (button):** `cases/act1/incident/shared-rule-everywhere`.
+  3. «Una posible: pasá `couponDiscount` y el tope a un archivo nuevo, `src/coupons/discount.ts`, con `export`, y usala en `cart-summary.ts` y en `create-order.ts`.»
+- **solution (button):** `cases/act1/incident/shared-rule`. It leaves the email's copy: neither the hints nor the button mention it, or M1.3 loses its trap.
 - **closing:** Caro: «Ya le contesté a Ana. Ahora el carrito y el cobro dicen $ 45.000.»
 - **manual:** none new.
 - **order view:** cart and charge agree. If the email was not changed, it still carries «No coincide con el cobro», and nobody mentions it.
@@ -308,7 +310,7 @@ The [teaching principles](../../docs/content/teaching-principles.md) apply. Note
 
 ### Act 1 closing
 
-1. Nico: «El cupón lo cambia Ventas cuando quiere. La factura cuenta algo que ya pasó. Hoy daban parecido, y por eso era fácil mezclarlos.»
+1. Nico: «El cupón lo cambia Ventas cuando quiere. La factura cuenta algo que ya pasó. El día de la compra dan lo mismo, y por eso es fácil mezclarlos.»
 2. Nico: «Por hoy está. El lunes seguimos.»
 
 ---
@@ -328,7 +330,7 @@ The [teaching principles](../../docs/content/teaching-principles.md) apply. Note
 - `assumes`: «Este acto asume que sabés exportar una función y usarla en otro archivo, y que la regla del cupón vive en `src/coupons/discount.ts`.»
 - `recap`:
   1. Nico: «¡Hola! Soy Nico, del equipo API de Lumen, una tienda online. Este proyecto calcula precios, cobra y escribe los mails.»
-  2. Nico: «La cuenta del cupón está en un solo archivo, `src/coupons/discount.ts`. Caro, de Soporte, trae lo que ven los clientes.»
+  2. Nico: «La cuenta del cupón está en un solo archivo, `src/coupons/discount.ts`. Caro, de Soporte, trae lo que ven los clientes. Vera es de Administración.»
 
 ### M2.1 «A las nueve»
 
@@ -366,37 +368,38 @@ The [teaching principles](../../docs/content/teaching-principles.md) apply. Note
 - **type:** `repair`. **step:** `act2/incident`.
 - **trigger:**
   1. Nico: «Antes de arreglarlo, quiero un test que falle como falló el domingo. Si no, no sabemos si quedó.»
-  2. Nico: «En `src/coupons/discount.test.ts` ya hay dos. Tocá «Guardar y probar», mirá cómo salen y sumá el tuyo.»
-- **goal:** «Escribí un test con VERANO20 el domingo 17 a las 22, miralo fallar y después arreglá la regla.»
+  2. Nico: «En `src/coupons/discount.test.ts` ya hay dos: sumá el tuyo. La regla mira la hora sola, así que primero vas a tener que poder decirle que es domingo.»
+- **goal:** «Que la regla acepte qué hora es, un test con VERANO20 el domingo 17 a las 22 que falle, y después el arreglo.»
 - **new_concepts:** the test, and the moment as a parameter.
 - **required_change:** the coupon works until midnight of the customers' day.
 - **steps** (visible):
 
-| Id     | Label                                                   | Done when                                                                                                                   |
-| ------ | ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| `red`  | «Tu test falla porque el domingo a las 22 no descuenta» | A save compiled, a test failed with `AssertionError` and `coupon-works-on-sunday-night` still failed. That project is `red` |
-| `done` | «El cupón anda hasta la medianoche y tu test pasa»      | Every required check of the step                                                                                            |
+| Id     | Label                                                   | Done when                                                                                                                                                                                                                                                                                            |
+| ------ | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `red`  | «Tu test falla porque el domingo a las 22 no descuenta» | A save compiled, a test failed with `AssertionError`, the tests name a date (`new Date(…)` with something inside, or `setSystemTime`), and `coupon-works-on-sunday-night` still failed. That project is `red`. Without a date the step does not tick, the hints stay in stage 1 and `no-date` speaks |
+| `done` | «El cupón anda hasta la medianoche y tu test pasa»      | Every required check of the step                                                                                                                                                                                                                                                                     |
 
 - **expected_path:** 1) `couponDiscount(cart, now = new Date())`; 2) the test, and seeing it fail; 3) `storeDay(now)`.
 - **validation:** `compiles`, `tests-pass`, `coupon-works-on-sunday-night`, `coupon-ends-at-midnight`, `other-coupons-are-unchanged`, `test-seen-failing-then-passing`, `tests-pass-any-day`.
 - **alternative_paths:** `default-parameter`, `from-the-edge` (required parameter; only `orders-api.ts` reads the clock), `clock-function`. Weak: `faked-clock` (`vi.setSystemTime`): it passes, and M2.3 will ask for more.
 - **reactions:**
 
-| Id             | When                                                                                             | Case             | Says                                                                                                                    |
-| -------------- | ------------------------------------------------------------------------------------------------ | ---------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `one-more-day` | `coupon-ends-at-midnight` fails                                                                  | `one-more-day`   | Caro: «Es lunes y el cupón de ayer sigue descontando. Ventas me pregunta quién lo extendió.»                            |
-| `no-date`      | `red` was just reached and the new test names no date                                            | `test-of-today`  | Nico: «Ese test corre con la hora de ahora, y un lunes el cupón está bien vencido. ¿Cómo le decís que es domingo?»      |
-| `still-today`  | The rule is right and the player's test fails                                                    | `test-of-today`  | Nico: «La regla ya anda el domingo, y tu test sigue fallando. ¿Qué día es adentro de ese test?»                         |
-| `too-early`    | The rule is right, there is a new test, and it was never seen failing, with an hour before 21:00 | `test-too-early` | Nico: «Ese test pasaba también con el error. ¿A qué hora empezó el problema?»                                           |
-| `no-test`      | The rule is right and there is no new test                                                       | `no-test`        | Nico: «Anda. ¿Cómo se entera el que lo rompa en marzo? Deshacé el arreglo un momento, escribí el test y miralo fallar.» |
-| `never-red`    | The rule is right, the new test passes, and it was never seen failing for its hour               |                  | Nico: «Nunca lo vi fallar, así que no sé si mira lo que tiene que mirar. Deshacé el arreglo, probá, y volvé a ponerlo.» |
-| `test-changed` | `test-seen-failing-then-passing` fails because the text of the test changed after `red`          |                  | Nico: «Cambiaste el test después de verlo fallar. Con el arreglo afuera, ¿este también falla?»                          |
-| `other-coupon` | `other-coupons-are-unchanged` fails                                                              |                  | Caro: «BIENVENIDA10 no vence nunca, y a una clienta nueva no le descontó.»                                              |
-| `other-day`    | Only `tests-pass-any-day` fails                                                                  |                  | Nico: «Hoy tus tests pasan. Los corrí con la fecha de otro día y uno falló: «{nombre}».»                                |
+| Id             | When                                                                                                                               | Case                          | Says                                                                                                                    |
+| -------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `one-more-day` | `coupon-ends-at-midnight` fails                                                                                                    | `one-more-day`                | Caro: «Es lunes y el cupón de ayer sigue descontando. Ventas me pregunta quién lo extendió.»                            |
+| `no-date`      | A new test failed with `AssertionError`, the bug is still there, and the tests name no date                                        | `test-of-today`               | Nico: «Ese test corre con la hora de ahora, y un lunes el cupón está bien vencido. ¿Cómo le decís que es domingo?»      |
+| `no-zone`      | The tests name a time with no `-03:00` or `Z`, or `new Date(2027, 0, …)`, and no test was seen failing. Before the fix or after it | in `src/chapters/solid/tests` | Nico: «A esa hora le falta decir de dónde es. Sin `-03:00`, el test la toma en UTC, y son las 19 de acá.»               |
+| `still-today`  | The rule is right and the player's test fails                                                                                      | `test-of-today`               | Nico: «La regla ya anda el domingo, y tu test sigue fallando. ¿Qué día es adentro de ese test?»                         |
+| `too-early`    | The rule is right, there is a new test, and it was never seen failing, with an hour before 21:00                                   | `test-too-early`              | Nico: «Ese test pasaba también con el error. ¿A qué hora empezó el problema?»                                           |
+| `no-test`      | The rule is right and there is no new test                                                                                         | `no-test`                     | Nico: «Anda. ¿Cómo se entera el que lo rompa en marzo? Deshacé el arreglo un momento, escribí el test y miralo fallar.» |
+| `never-red`    | The rule is right, the new test passes, and it was never seen failing for its hour                                                 |                               | Nico: «Nunca lo vi fallar, así que no sé si mira lo que tiene que mirar. Deshacé el arreglo, probá, y volvé a ponerlo.» |
+| `test-changed` | `test-seen-failing-then-passing` fails because the text of the test changed after `red`                                            |                               | Nico: «Cambiaste el test después de verlo fallar. Con el arreglo afuera, ¿este también falla?»                          |
+| `other-coupon` | `other-coupons-are-unchanged` fails                                                                                                |                               | Caro: «BIENVENIDA10 no vence nunca, y a una clienta nueva no le descontó.»                                              |
+| `other-day`    | Only `tests-pass-any-day` fails                                                                                                    |                               | Nico: «Hoy tus tests pasan. Los corrí con la fecha de otro día y uno falló: «{nombre}».»                                |
 
 - **hints, stage 1** (before `red`):
   1. «Un test necesita elegir qué hora es. Hoy la regla la averigua sola. ¿Cómo haría alguien de afuera para decírsela?»
-  2. «Primero la regla, en `src/coupons/discount.ts`: un parámetro con un valor por defecto se escribe `function isOpen(shop: Shop, now = new Date())`, y adentro se usa `now`. Después el test: `const evening = new Date('2027-03-02T19:00:00-03:00')` y `expect(isOpen(shop, evening)).toBe(false)`.»
+  2. «Primero la regla, en `src/coupons/discount.ts`: un parámetro con un valor por defecto se escribe `function isOpen(shop: Shop, now = new Date())`, y adentro se usa `now`. Después el test: `const evening = new Date('2027-03-02T19:00:00-03:00')` y `expect(isOpen(shop, evening)).toBe(false)`. El `-03:00` dice que es la hora de acá: sin eso, se toma en UTC.»
   3. «La regla: `couponDiscount(cart: Cart, now = new Date())`, y `now` en lugar de `new Date()`. El test: un carrito `{ ...sampleCart, couponCode: 'VERANO20' }`, el momento `new Date('2027-01-17T22:00:00-03:00')`, y se esperan `4000`, el 20 % de $ 20.000. Guardá sin arreglar nada más: tiene que fallar porque dio 0, que sale escrito `+0`.»
 - **hints, stage 2** (after `red`):
   1. «El test ya dice lo que queremos. Falta que la regla pregunte qué día es para el cliente, y no en UTC.»
@@ -424,7 +427,8 @@ The [teaching principles](../../docs/content/teaching-principles.md) apply. Note
 
 | Id            | When                                                         | Case             | Says                                                                                                      |
 | ------------- | ------------------------------------------------------------ | ---------------- | --------------------------------------------------------------------------------------------------------- |
-| `today-again` | `price-on-friday` fails and Friday's answer is today's price | `moment-ignored` | Caro: «Le pregunto por el viernes y me da el precio de hoy.»                                              |
+| `today-again` | `price-on-friday` fails and Friday's answer is 36000         | `moment-ignored` | Caro: «Le pregunto por el viernes y me da el precio de hoy.»                                              |
+| `no-discount` | `price-on-friday` fails and today's answer is 40000          |                  | Caro: «Hoy VUELTA10 todavía descuenta, y el panel dice $ 40.000.»                                         |
 | `utc-again`   | `price-on-the-last-night` fails and `price-on-friday` passes | `utc-moment`     | Caro: «El jueves a las 22 VUELTA10 todavía vale, y el panel dice que no. ¿No era esto lo que arreglaste?» |
 | `reads-clock` | Only `price-does-not-read-the-clock` fails                   |                  | Nico: «Hoy da bien. Le cambié la fecha a la máquina y el panel cambió de respuesta.»                      |
 | `cart-moved`  | `cart-is-unchanged` fails                                    |                  | Caro: «El panel anda, pero ahora el carrito de la tienda muestra otro precio.»                            |
@@ -432,7 +436,7 @@ The [teaching principles](../../docs/content/teaching-principles.md) apply. Note
 - **hints:**
   1. «La cuenta ya existe. ¿Qué le falta para que la puedan hacer con otra fecha?»
   2. «Es en `src/sales/price-at.ts`. El precio es el total de los productos menos el descuento. Usar dos funciones de otros archivos en una cuenta se ve así: `return hoursTotal(shift) - breaks(shift, day)`.»
-  3. «`return linesTotal(cart.lines) - couponDiscount(cart, moment)`, con sus dos `import`. Si tu regla todavía lee el reloj sola, primero dale el parámetro: `couponDiscount(cart: Cart, now = new Date())`. No la copies acá: quedaría escrita en dos lugares.»
+  3. «`return linesTotal(cart.lines) - couponDiscount(cart, moment)`, con sus dos `import`. Si tu regla todavía lee el reloj sola, primero dale el parámetro: `couponDiscount(cart: Cart, now = new Date())`. Si recibe una función en vez de una hora, pasale `() => moment`. No la copies acá: quedaría escrita en dos lugares.»
 - **solution (button):** `cases/act2/request/on-default-parameter`.
 - **closing**, by state:
   - Only `price-at.ts` touched, and it calls the rule: Nico: «Una llamada con otra fecha, y ya está.»
@@ -469,11 +473,13 @@ The [teaching principles](../../docs/content/teaching-principles.md) apply. Note
 | Lugares             | 3                                     | 5                                                            |
 | Text                | «El mail importa el formato y listo.» | «El pago recibe el formato, no lo usa y se lo pasa al mail.» |
 
+Lo que pasó: «Menos archivos en la que no la tiene: 2 contra 3.»
+
 - **validation:** `m24-predict` answered, a button pressed and the comparison opened. Both copies pass every check of their steps.
 - **trap:** after two missions of passing things in, passing one more looks right.
 - **hints:**
   1. «La hora cambia según quién pregunta. ¿Cuántas formas de escribir un precio en pesos tiene Lumen?»
-  2. «En el diff, mirá qué funciones reciben `formatPrice` y cuáles lo usan de verdad. Fijate en `src/orders-api.ts`: ahora tiene que saber cómo se escribe un precio.»
+  2. «En los cambios de la PR, mirá qué funciones reciben `formatPrice` y cuáles lo usan de verdad. Fijate en `src/orders-api.ts`: ahora tiene que saber cómo se escribe un precio.»
   3. «Conviene cerrarla. `formatPesos` siempre da lo mismo para el mismo número y nadie necesita otro, así que pasarlo no resuelve nada, y cada función del camino tiene que recibirlo. Con la PR, el recibo toca un archivo más: 3 en vez de 2.»
 - **closing**, by decision:
   - Closed: Nico: «Tenés razón, la cierro. La hora la necesitábamos cambiar; el formato no lo cambia nadie.»
@@ -490,22 +496,23 @@ The [teaching principles](../../docs/content/teaching-principles.md) apply. Note
   1. Caro: «A un cliente le rechazaron la tarjeta y le llegó «Confirmamos tu pedido». Está esperando algo que no va a salir.»
   2. Nico: «Este va para vos. Con un test, y que el test no llame al proveedor: ahí adentro no hay red.»
 - **goal:** «Que una tarjeta rechazada no reciba la confirmación, y un test que lo muestre sin llamar al proveedor.»
-- **steps:** `red`: «Tu test falla porque el mail sale igual». `done`: «Con la tarjeta rechazada no sale, con la aprobada sí».
+- **steps:** `red`: «Tu test falla porque el mail sale igual» (done as in M2.2, while `rejected-card-gets-no-email` still fails; no date is asked). `done`: «Con la tarjeta rechazada no sale, con la aprobada sí».
 - **validation:** `compiles`, `tests-pass`, `rejected-card-gets-no-email`, `approved-card-gets-the-email`, `charges-once`, `test-seen-failing-then-passing`.
 - **alternative_paths:** `default-parameter`, `from-the-edge`, `provider-object`, `decision-apart`. Weak: `faked-network`.
 - **reactions:**
 
-| Id               | When                                                   | Case                    | Says                                                                                            |
-| ---------------- | ------------------------------------------------------ | ----------------------- | ----------------------------------------------------------------------------------------------- |
-| `real-network`   | A test fails with `There is no network in the tests`   | `test-uses-the-network` | Nico: «Tu test quiso cobrar de verdad. ¿Cómo hace `payOrder` para saber a quién llamar?»        |
-| `hidden-network` | A test fails with `This test tried to use the network` | `hidden-network`        | Nico: «El error lo atajaste, pero el test llamó igual al proveedor. Si un día contesta, cobra.» |
-| `nobody`         | `approved-card-gets-the-email` fails                   | `nobody-gets-email`     | Caro: «Ahora no le llega la confirmación a nadie, tampoco a los que pagaron bien.»              |
-| `charge-count`   | `charges-once` fails                                   |                         | Vera: «Lo cobrado por el pedido 1042 no coincide. Tendría que ser un solo cobro, por el total.» |
-| `after-the-fix`  | The behavior is right and no test was seen failing     | `test-after-the-fix`    | Nico: «El arreglo está. ¿Y el test, lo viste fallar? Deshacé el arreglo un momento y fijate.»   |
+| Id               | When                                                                      | Case                    | Says                                                                                            |
+| ---------------- | ------------------------------------------------------------------------- | ----------------------- | ----------------------------------------------------------------------------------------------- |
+| `real-network`   | A test fails with `There is no network in the tests`                      | `test-uses-the-network` | Nico: «Tu test quiso cobrar de verdad. ¿Cómo hace `payOrder` para saber a quién llamar?»        |
+| `hidden-network` | A test fails with `This test tried to use the network`                    | `hidden-network`        | Nico: «El error lo atajaste, pero el test llamó igual al proveedor. Si un día contesta, cobra.» |
+| `nobody`         | `approved-card-gets-the-email` fails                                      | `nobody-gets-email`     | Caro: «Ahora no le llega la confirmación a nadie, tampoco a los que pagaron bien.»              |
+| `charge-count`   | `charges-once` fails                                                      |                         | Vera: «Lo cobrado por el pedido 1042 no coincide. Tendría que ser un solo cobro, por el total.» |
+| `after-the-fix`  | The behavior is right, there is a new test, and it was never seen failing | `test-after-the-fix`    | Nico: «El arreglo está. ¿Y el test, lo viste fallar? Deshacé el arreglo un momento y fijate.»   |
+| `no-test-yet`    | The behavior is right and there is no new test                            |                         | Nico: «El arreglo está. Falta el test.»                                                         |
 
 - **hints:**
   1. «El test necesita un pago rechazado sin llamar a nadie. ¿Qué usa `payOrder` que no le llega de afuera?»
-  2. «Es en `src/checkout/pay-order.ts`, y el test va al lado, en `pay-order.test.ts`. Una función también se pasa por parámetro: `function buy(item: Item, ask = askBank)`, y adentro `ask(item)`. En el test: `buy(sampleItem, () => 'no')`.»
+  2. «Es en `src/checkout/pay-order.ts`, y el test va al lado, en `pay-order.test.ts`. Las primeras líneas copialas de `discount.test.ts` y cambiá lo que importan: `sampleOrder` y `payOrder`. Una función también se pasa por parámetro: `function buy(item: Item, ask = askBank)`, y adentro `ask(item)`. En el test: `buy(sampleItem, () => 'no')`.»
   3. «Primero `payOrder(order: Order, charge = chargeCard)` y adentro `charge(order)`. El test: `expect(payOrder(sampleOrder, () => 'rejected').emails).toEqual([])`. Miralo fallar. Después, el arreglo: el mail sale solo si `payment === 'paid'`. El test decide qué contesta el proveedor, y por eso no hace falta la red.»
 - **solution (button):** first `cases/act2/challenge/default-parameter/red`, then `cases/act2/challenge/default-parameter`.
 - **closing:** Caro: «Probé con una tarjeta sin fondos y no llegó nada. Le aviso al cliente.» With `faked-network`, instead: Nico: «Anda. Una cosa: tu test sabe que el proveedor dice `declined`. Si cambian esa palabra, se cae un test de mails.»
@@ -544,19 +551,19 @@ The [teaching principles](../../docs/content/teaching-principles.md) apply. Note
 - **trigger:**
   1. Caro: «Abrimos el local. Desde hoy se puede elegir «Retiro en el local», y es gratis.»
   2. Nico: «La web lo manda como `storePickup`. Los tipos de envío están en `src/shipping/shipping-kind.ts`.»
-- **goal:** «Que se pueda elegir el retiro en el local, gratis y con su nombre.»
+- **goal:** «Que se pueda elegir el retiro en el local, gratis, y que el cliente lea lo correcto.»
 - **new_concepts:** a type with a closed list of values (union).
 - **base_code:** `src/shipping/`, `src/emails/order-confirmed.ts`.
 - **required_change:** a third value in `ShippingKind`.
 - **validation:** `compiles`, `tests-pass`, `old-price`, `old-label`, `old-email`, `pickup-price`. Shown: `pickup-label`, `pickup-email`.
-- **alternative_paths:** `every-place`. Weak, and it goes on: `email-missed`, `only-the-compiler`.
+- **alternative_paths:** `every-place`. Weak, and it goes on: `email-missed`, `only-the-compiler`, `zero-by-default` (the price has a `default` with 0, so it stops warning).
 - **trap:** the compiler complains only in `shipping-price.ts`. The label ends in a `return` for everything else and the email has a `default`, so both compile and say «domicilio».
 - **reactions:**
 
-| Id          | When                                          | Case                               | Says                                                                                             |
-| ----------- | --------------------------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `not-free`  | `pickup-price` fails                          | `price-wrong`, `compiler-silenced` | Caro: «A un cliente que retira en el local le cobramos {monto} de envío. Ahí es gratis.»         |
-| `old-moved` | `old-price`, `old-label` or `old-email` fails |                                    | Caro: «Cambió algo en los envíos de siempre. Los de domicilio y correo tienen que quedar igual.» |
+| Id          | When                                           | Case                               | Says                                                                                             |
+| ----------- | ---------------------------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `not-free`  | `pickup-price` fails and the price is a number | `price-wrong`, `compiler-silenced` | Caro: «A un cliente que retira en el local le cobramos {monto} de envío. Ahí es gratis.»         |
+| `old-moved` | `old-price`, `old-label` or `old-email` fails  |                                    | Caro: «Cambió algo en los envíos de siempre. Los de domicilio y correo tienen que quedar igual.» |
 
 - **hints:**
   1. «Un tipo de envío nuevo tiene un precio, un nombre y algo que decirle al cliente. ¿Quién sabe cada cosa?»
@@ -564,7 +571,7 @@ The [teaching principles](../../docs/content/teaching-principles.md) apply. Note
   3. «Son cuatro lugares: el tipo; `case 'storePickup': return 0;` en `shipping-price.ts`; «Retiro en el local» en `shipping-label.ts`; y su texto en `src/emails/order-confirmed.ts`. El compilador marca solo el precio, porque los otros dos tienen una respuesta para «cualquier otro».»
 - **solution (button):** `cases/act3/pickup/every-place`.
 - **closing**, by the shown checks:
-  - All right: Nico: «Lo tenés en los cuatro lugares. El compilador te marcó solo el del precio, ¿no? Los otros los encontraste vos.»
+  - All right: Nico: «Lo tenés en los cuatro lugares. El compilador te marcó solo el del precio, ¿no? Los otros los encontraste vos.» With a `default` in `shipping-price.ts`, only the first sentence.
   - Something missing: Nico: «Compila y cobra bien. Lo subo.»
 - **manualOnOpen:** `unions`. **manual:** `silent-default`.
 - **order view:** order 1042 with «Retiro en el local»: price, name in the cart, packing slip and confirmation email. No mark on a wrong text: it is there to be read.
@@ -584,19 +591,21 @@ The [teaching principles](../../docs/content/teaching-principles.md) apply. Note
 - **alternative_paths:** `complete-switch`, `assert-never`, `never-with-fallback`, `const-never`, `table-per-operation`, `one-table`, `type-from-the-table`.
 - **reactions.** `{respuesta}` is what the check's reason quotes:
 
-| Id               | When                                                                                  | Case                              | Says                                                                             |
-| ---------------- | ------------------------------------------------------------------------------------- | --------------------------------- | -------------------------------------------------------------------------------- |
-| `still-home`     | `pickup-email` or `pickup-label` fails                                                | `pickup-email-still-wrong`        | Caro: «Probé el retiro en el local y todavía me dice que llega al domicilio.»    |
-| `breaks-late`    | `label-is-watched` or `email-is-watched` fails with «it compiles, and then it breaks» | `throwing-default`                | Nico: «Agregué `drone` y compiló. El error saltó recién cuando entró un pedido.» |
-| `says-undefined` | One of the two fails with «it answers "undefined"»                                    | `list-with-find`, `type-left-out` | Nico: «Agregué `drone`, compiló, y al cliente le salió escrito `undefined`.»     |
-| `label-silent`   | `label-is-watched` fails with a text                                                  | `label-forgotten`                 | Nico: «Agregué `drone` y compiló. En el papel del paquete dice «{respuesta}».»   |
-| `email-silent`   | `email-is-watched` fails with a text                                                  | `partial-table`                   | Nico: «Agregué `drone` y compiló. El mail le dice al cliente «{respuesta}».»     |
-| `price-silent`   | `price-is-watched` fails                                                              |                                   | Nico: «Agregué `drone` y compiló. Le puso el precio de otro envío.»              |
+| Id               | When                                                                                  | Case                              | Says                                                                                                    |
+| ---------------- | ------------------------------------------------------------------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `still-home`     | `pickup-email` or `pickup-label` fails                                                | `pickup-email-still-wrong`        | Caro: «Probé el retiro en el local y todavía me dice que llega al domicilio.»                           |
+| `breaks-late`    | `label-is-watched` or `email-is-watched` fails with «it compiles, and then it breaks» | `throwing-default`                | Nico: «Agregué `drone` y compiló. El error saltó recién cuando entró un pedido.»                        |
+| `says-undefined` | One of the two fails with «it answers "undefined"»                                    | `list-with-find`, `type-left-out` | Nico: «Agregué `drone`, compiló, y al cliente le salió escrito `undefined`.»                            |
+| `label-silent`   | `label-is-watched` fails with a text                                                  | `label-forgotten`                 | Nico: «Agregué `drone` y compiló. En el papel del paquete dice «{respuesta}».»                          |
+| `email-silent`   | `email-is-watched` fails with a text                                                  | `partial-table`                   | Nico: «Agregué `drone` y compiló. El mail le dice al cliente «{respuesta}».»                            |
+| `price-silent`   | `price-is-watched` fails                                                              | `price-default-left`              | Nico: «Agregué `drone` y compiló. Le inventó un precio. ¿Quién contesta por él en `shipping-price.ts`?» |
 
 - **hints:**
+  - While `price-is-watched` fails, the three hints are this one: «En `shipping-price.ts` hay un `default` que contesta por todos. Sacalo y escribí `case 'storePickup': return 0;`.»
   1. «El precio ya avisa cuando falta un tipo. ¿Qué tienen el nombre y el mail que él no tiene?»
   2. «Es en `src/shipping/shipping-label.ts` y en `arrivalText`, en `src/emails/order-confirmed.ts`. Con `type Day = 'saturday' | 'sunday'`, esta tabla no compila si falta un día: `const HOURS: Record<Day, string> = { saturday: '9 a 13', sunday: 'Cerrado' }`. También sirve un `switch` con todos los `case`, sin `default`, en una función que dice qué devuelve.»
   3. «Una posible: en `shipping-label.ts`, `const LABELS: Record<ShippingKind, string>` con una fila por envío, y `return LABELS[kind]`. En el mail, otra igual con los textos. `Record` obliga a que estén todos, así que no hay un «cualquier otro» donde esconder el que falta.»
+
 - **solution (button):** `cases/act3/guard/table-per-operation`.
 - **closing:** Nico: «Agregué `drone` y ahora no compila: me marca cada lugar que falta. Eso quería.»
 - **manualOnOpen:** `compiler-remembers`.
@@ -617,13 +626,13 @@ The [teaching principles](../../docs/content/teaching-principles.md) apply. Note
 - **alternative_paths:** `on-complete-switch`, `on-assert-never`, `on-table-per-operation` (4 files), `on-one-table` (2), `on-type-from-the-table` (1).
 - **reactions:**
 
-| Id              | When                     | Case                     | Says                                                                                  |
-| --------------- | ------------------------ | ------------------------ | ------------------------------------------------------------------------------------- |
-| `no-24-hours`   | `express-email` fails    | `email-copied-from-home` | Caro: «El que pagó express recibió el mail de siempre. No dice nada de las 24 horas.» |
-| `default-back`  | Any `*-is-watched` fails | `back-to-default`        | Nico: «Compila, pero volví a probar con `drone` y ya no me avisa. ¿Qué cambió?»       |
-| `express-price` | `express-price` fails    |                          | Caro: «El express sale $ 9.000, y en el carrito aparece {monto}.»                     |
-| `express-label` | `express-label` fails    |                          | Caro: «En el depósito el papel dice «{respuesta}», y ese paquete era express.»        |
-| `old-moved`     | Any `old-*` fails        |                          | Caro: «El express anda, pero se cambió algo en los otros envíos.»                     |
+| Id              | When                     | Case                                            | Says                                                                            |
+| --------------- | ------------------------ | ----------------------------------------------- | ------------------------------------------------------------------------------- |
+| `no-24-hours`   | `express-email` fails    | `email-copied-from-home`, `email-without-hours` | Caro: «El que pagó express recibió un mail que no dice nada de las 24 horas.»   |
+| `default-back`  | Any `*-is-watched` fails | `back-to-default`                               | Nico: «Compila, pero volví a probar con `drone` y ya no me avisa. ¿Qué cambió?» |
+| `express-price` | `express-price` fails    |                                                 | Caro: «El express sale $ 9.000, y en el carrito aparece {monto}.»               |
+| `express-label` | `express-label` fails    |                                                 | Caro: «En el depósito el papel dice «{respuesta}», y ese paquete era express.»  |
+| `old-moved`     | Any `old-*` fails        |                                                 | Caro: «El express anda, pero se cambió algo en los otros envíos.»               |
 
 - **hints:**
   1. «Esta vez no hace falta que te acuerdes de los lugares. Agregá el tipo y leé los problemas.»
@@ -656,6 +665,8 @@ The [teaching principles](../../docs/content/teaching-principles.md) apply. Note
 | Líneas                   | 4                                              | 1                                  |
 | Text                     | «Cada tipo de factura aprende la línea nueva.» | «Una línea, al lado de las otras.» |
 
+Lo que pasó: «Menos trabajo en la que tiene la PR: 1 línea en 1 archivo contra 4 en 3.»
+
 - **validation:** `m34-predict` answered, a button pressed and the comparison opened.
 - **trap:** after M3.2, a table and a file for each case look better than a condition.
 - **hints:**
@@ -675,18 +686,18 @@ The [teaching principles](../../docs/content/teaching-principles.md) apply. Note
 - **id:** `M3.challenge`. **type:** `challenge`. **step:** `act3/challenge`.
 - **trigger:**
   1. Caro: «Todos preguntan cuánto tarda. Domicilio, «3 a 5 días». Correo, «2 a 4 días». Local, «En el día». Express, «24 horas».»
-  2. Nico: «La web va a llamar a `deliveryTimeFor(kind)` en `src/orders-api.ts`. Falta escribirla. Y que `drone` siga avisando.»
+  2. Nico: «La web va a llamar a `deliveryTimeFor(kind)`, en `src/orders-api.ts`. Falta escribirla.»
 - **goal:** «Que `deliveryTimeFor` diga cuánto tarda cada envío, y que un tipo nuevo no compile sin su tiempo.»
 - **new_concepts:** a new kind against a new question.
 - **validation:** `compiles`, `tests-pass`, `old-price`, `old-label`, `old-email`, `time-of-each-type`, `price-is-watched`, `label-is-watched`, `email-is-watched`, `time-is-watched`.
 - **alternative_paths:** `new-table`, `new-switch`, `column-in-one-table`, `column-in-type-table`. All valid.
 - **reactions:**
 
-| Id            | When                                                                       | Case                | Says                                                                                  |
-| ------------- | -------------------------------------------------------------------------- | ------------------- | ------------------------------------------------------------------------------------- |
-| `no-function` | The time is written somewhere and `orders-api.ts` has no `deliveryTimeFor` |                     | Nico: «La web llama a `deliveryTimeFor` y no la encuentra. ¿Está en `orders-api.ts`?» |
-| `pickup-days` | `time-of-each-type` fails                                                  | `pickup-with-days`  | Caro: «En {envío} dice «{respuesta}», y no es lo que te pasé.»                        |
-| `time-silent` | `time-is-watched` fails                                                    | `time-with-default` | Nico: «Probé `drone` otra vez. Compila, y promete «{respuesta}».»                     |
+| Id            | When                                                                       | Case                | Says                                                                                                                |
+| ------------- | -------------------------------------------------------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `no-function` | The time is written somewhere and `orders-api.ts` has no `deliveryTimeFor` |                     | Nico: «La web llama a `deliveryTimeFor` y no la encuentra. ¿Está en `orders-api.ts`?»                               |
+| `pickup-days` | `time-of-each-type` fails                                                  | `pickup-with-days`  | Caro: «En «{envío}» dice «{respuesta}», y no es lo que te pasé.» `{envío}` is the label, never the word of the code |
+| `time-silent` | `time-is-watched` fails                                                    | `time-with-default` | Nico: «Probé `drone` otra vez. Compila, y promete «{respuesta}».»                                                   |
 
 - **hints:**
   1. «No es un envío nuevo: es una pregunta nueva sobre los que ya están. ¿Dónde la contestarías?»
@@ -695,7 +706,7 @@ The [teaching principles](../../docs/content/teaching-principles.md) apply. Note
 - **solution (button):** `cases/act3/challenge/new-table`.
 - **closing**, by state:
   - New file or function: Nico: «Agregaste algo nuevo y lo que ya estaba no se tocó.»
-  - A column in one table: Nico: «Pasaste por cada fila de la tabla: once líneas en siete lugares. Aparte serían tres lugares, con más líneas. Las dos sirven.»
+  - A column in one table: Nico: «Pasaste por cada fila de la tabla: {n} líneas en {m} lugares. Aparte serían tres lugares, con más líneas. Las dos sirven.»
 - **manual:** `new-kind-or-new-question`.
 - **order view:** the four shipping types with price, name, email and «Llega en».
 - **test panel:** the block of `drone` with a fourth line, «Tiempo».
@@ -737,19 +748,20 @@ The [teaching principles](../../docs/content/teaching-principles.md) apply. Note
 - **base_code:** `src/payments/payment.ts`, `src/payments/qr-provider.ts`, `src/checkout/pay-order.ts`.
 - **required_change:** the provider answers three things and our type admits two.
 - **trap:** `PENDING` has no place in `ChargeStatus`, and nothing warns. Both available answers compile and both lose something.
-- **validation:** `compiles`, `tests-pass`, `known-answers-are-right`, `expired-is-rejected`, `pending-is-not-paid`, `pending-is-not-rejected`, `pending-is-our-word`, `pending-order-waits`. Plus one condition of the mission, not of the checks: the third answer is written `pending`, because M4.2's planted providers use that word.
-- **alternative_paths:** `third-answer`, `switch-both-sides` (an unknown word waits), `tables`.
+- **validation:** `compiles`, `tests-pass`, `known-answers-are-right`, `expired-is-rejected`, `pending-is-not-paid`, `pending-is-not-rejected`, `pending-is-our-word`, `pending-order-waits`. Plus one condition of the mission, not of the checks: the third answer is written `pending`, because M4.2's planted providers use that word. The panel shows it as one more line, «La respuesta nueva se llama `pending`», so it never looks all green while it blocks.
+- **alternative_paths:** `third-answer`, `switch-both-sides` (an unknown word waits), `tables`. `other-word` passes the checks and is asked to change the name.
 - **reactions:**
 
-| Id              | When                                                            | Case                   | Says                                                                                                                                           |
-| --------------- | --------------------------------------------------------------- | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| `no-money`      | `pending-is-not-paid` fails                                     | `pending-as-paid`      | Vera: «Salió el paquete de un pedido con QR, y en la cuenta no entró nada. ¿Quién dijo que estaba pago?»                                       |
-| `no-order`      | `pending-is-not-rejected` fails                                 | `pending-as-rejected`  | Caro: «Un cliente pagó el QR a los diez minutos y el pedido ya estaba cancelado. Tenemos su plata y no tenemos pedido.»                        |
-| `their-word`    | `pending-is-our-word` fails                                     | `word-of-the-provider` | Nico: «`PENDING` es como lo dice el proveedor del QR. ¿Y si el próximo dice `IN_PROCESS`? Nuestro tipo tiene palabras nuestras, en minúscula.» |
-| `payment-deaf`  | Only `pending-order-waits` fails                                | `payment-not-told`     | Nico: «El proveedor ya avisa que falta el pago, y el pedido salió igual. ¿Quién decide eso en el checkout?»                                    |
-| `expired-waits` | `expired-is-rejected` fails                                     | `expired-waits`        | Caro: «Hay un pedido esperando un QR que venció. Ese ya no se puede pagar.»                                                                    |
-| `known-changed` | `known-answers-are-right` fails, and its reason names a card    |                        | Vera: «Un pago que antes salía bien ahora queda distinto. Fijate en los aprobados y los rechazados.»                                           |
-| `other-word`    | Every check passes and the third answer is another word of ours |                        | Nico: «Anda. ¿La llamás `pending`? Vera ya usa esa palabra en sus planillas y así decimos todos lo mismo.»                                     |
+| Id                          | When                                                            | Case                                                                                                                                           | Says                                                                                                                    |
+| --------------------------- | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `no-money`                  | `pending-is-not-paid` fails                                     | `pending-as-paid`                                                                                                                              | Vera: «Salió el paquete de un pedido con QR, y en la cuenta no entró nada. ¿Quién dijo que estaba pago?»                |
+| `no-order`                  | `pending-is-not-rejected` fails                                 | `pending-as-rejected`                                                                                                                          | Caro: «Un cliente pagó el QR a los diez minutos y el pedido ya estaba cancelado. Tenemos su plata y no tenemos pedido.» |
+| `their-word`                | The third answer is `pending` (condition of M4.1, not a check)  | «La respuesta nueva se llama `pending`»                                                                                                        |
+| `pending-is-our-word` fails | `word-of-the-provider`                                          | Nico: «`PENDING` es como lo dice el proveedor del QR. ¿Y si el próximo dice `IN_PROCESS`? Nuestro tipo tiene palabras nuestras, en minúscula.» |
+| `payment-deaf`              | Only `pending-order-waits` fails                                | `payment-not-told`                                                                                                                             | Nico: «El proveedor ya avisa que falta el pago, y el pedido salió igual. ¿Quién decide eso en el checkout?»             |
+| `expired-waits`             | `expired-is-rejected` fails                                     | `expired-waits`                                                                                                                                | Caro: «Hay un pedido esperando un QR que venció. Ese ya no se puede pagar.»                                             |
+| `known-changed`             | `known-answers-are-right` fails, and its reason names a card    |                                                                                                                                                | Vera: «Un pago que antes salía bien ahora queda distinto. Fijate en los aprobados y los rechazados.»                    |
+| `other-word`                | Every check passes and the third answer is another word of ours | `other-word`                                                                                                                                   | Nico: «Anda. Una cosa: la web ya espera esa respuesta con el nombre `pending`. ¿Se lo cambiás?»                         |
 
 - **question** `m41-who`, asked when every condition holds. `skip`: `no-money` or `no-order` already fired. Ask, Nico: «Si con el QR sin pagar hubiéramos contestado `paid`, ¿quién se daba cuenta?»
 
@@ -780,22 +792,23 @@ The [teaching principles](../../docs/content/teaching-principles.md) apply. Note
 - **new_concepts:** shared tests (a function that registers tests for whoever it receives), and an optional field (`?`).
 - **required_change:** only tests change.
 - **validation:** `compiles`, `tests-pass`, `accepts-the-good-providers`, `catches-pending-as-paid`, `catches-pending-as-rejected`.
-- **alternative_paths:** `optional-reply`, `conditional-test`, `qr-only-test`.
+- **alternative_paths:** `conditional-test`, `qr-only-test`, and `optional-reply`, whose test leaves early for the cards: it passes and checks nothing there.
 - **reactions:**
 
-| Id               | When                                        | Case                | Says                                                                                   |
-| ---------------- | ------------------------------------------- | ------------------- | -------------------------------------------------------------------------------------- |
-| `good-one-fails` | `accepts-the-good-providers` fails          | `wrong-expectation` | Nico: «Tu prueba falla con el QR bueno. ¿Qué tiene que contestar mientras nadie pagó?» |
-| `both-pass`      | Both `catches-*` fail and a test was added  | `no-expectation`    | Nico: «Los dos mentirosos pasaron tu prueba. Llama al proveedor, ¿y después qué mira?» |
-| `one-passes`     | Only `catches-pending-as-rejected` fails    | `only-not-paid`     | Nico: «El que dice `paid` cayó. El que dice `rejected` pasó: tampoco es `paid`.»       |
-| `other-passes`   | Only `catches-pending-as-paid` fails        |                     | Nico: «El que dice `rejected` cayó. El que dice `paid` pasó tu prueba.»                |
-| `nothing-yet`    | Both `catches-*` fail and no test was added | `nothing-added`     | Nico: «Está todo verde, y los dos mentirosos también pasan. Falta tu pregunta.»        |
+| Id               | When                                                                               | Case                | Says                                                                                                      |
+| ---------------- | ---------------------------------------------------------------------------------- | ------------------- | --------------------------------------------------------------------------------------------------------- |
+| `good-one-fails` | `accepts-the-good-providers` fails                                                 | `wrong-expectation` | Nico: «Tu prueba falla con el QR bueno. ¿Qué tiene que contestar mientras nadie pagó?»                    |
+| `not-asked`      | Both `catches-*` fail, `provider-tests.ts` changed and `providers.test.ts` did not |                     | Nico: «Tu prueba no llega a preguntarle nada al QR. Falta decir qué contesta él, en `providers.test.ts`.» |
+| `both-pass`      | Both `catches-*` fail and a test was added                                         | `no-expectation`    | Nico: «Los dos mentirosos pasaron tu prueba. Llama al proveedor, ¿y después qué mira?»                    |
+| `one-passes`     | Only `catches-pending-as-rejected` fails                                           | `only-not-paid`     | Nico: «El que dice `paid` cayó. El que dice `rejected` pasó: tampoco es `paid`.»                          |
+| `other-passes`   | Only `catches-pending-as-paid` fails                                               |                     | Nico: «El que dice `rejected` cayó. El que dice `paid` pasó tu prueba.»                                   |
+| `nothing-yet`    | Both `catches-*` fail and no test was added                                        | `nothing-added`     | Nico: «Está todo verde, y los dos mentirosos también pasan. Falta tu pregunta.»                           |
 
 - **hints:**
   1. «Mirá las dos pruebas que ya están: cada una le da al proveedor una respuesta y espera una palabra. ¿Cuál es la tercera?»
-  2. «En `src/payments/provider-tests.ts`, `Replies` tiene lo que contesta cada proveedor. La tarjeta no tiene una respuesta para este caso, así que el campo puede faltar: `interface Trip { city: string; hotel?: string }`. Y una prueba puede salir antes: `if (!trip.hotel) return;`.»
-  3. «Agregá `waiting?: Reply` a `Replies`, una tercera prueba que use `replies.waiting` y espere `'pending'`, y en `providers.test.ts`, para el QR, `waiting: { state: 'PENDING' }`. Tiene que esperar la palabra exacta: «que no sea `paid`» deja pasar al que rechaza.»
-- **solution (button):** `cases/act4/shared-tests/optional-reply`.
+  2. «En `src/payments/provider-tests.ts`, `Replies` tiene lo que contesta cada proveedor. La tarjeta no tiene una respuesta para este caso, así que el campo puede faltar: `interface Trip { city: string; hotel?: string }`. Y una prueba puede registrarse solo si hay dato: `const { hotel } = trip;` y abajo `if (hotel) { test(…) }`. Lo que contesta cada proveedor se pasa en `providers.test.ts`.»
+  3. «Agregá `waiting?: Reply` a `Replies`. Después de las dos pruebas, `const { waiting } = replies;` y, adentro de `if (waiting) { … }`, una tercera igual a las otras: `create(() => waiting)`, y espera `'pending'`. En `providers.test.ts`, para el QR, `waiting: { state: 'PENDING' }`. Tiene que esperar la palabra exacta: «que no sea `paid`» deja pasar al que rechaza.»
+- **solution (button):** `cases/act4/shared-tests/conditional-test`.
 - **closing:** Nico: «Cayeron los dos. El próximo proveedor que sumemos pasa por las mismas preguntas.»
 - **manualOnOpen:** `same-tests-two-providers`. **manual:** `lsp`.
 - **order view:** no change.
@@ -806,7 +819,7 @@ The [teaching principles](../../docs/content/teaching-principles.md) apply. Note
 
 - **id:** `M4.challenge`. **type:** `challenge`. **step:** `act4/challenge`.
 - **trigger:**
-  1. Vera: «Cada pedido que cancelan me llega a mí y devuelvo la plata a mano, uno por uno. ¿Las tarjetas se pueden devolver solas?»
+  1. Vera: «Cada pedido que cancelan me llega a mí y devuelvo la plata a mano, uno por uno. Las de tarjeta tendrían que devolverse solas.»
   2. Nico: «El botón llama a `cancelOrder`. Cómo devuelve cada proveedor está en la Wiki.»
 - **goal:** «Que cancelar devuelva sola la plata de las tarjetas, y que los pedidos con QR queden en la lista de Vera.»
 - **new_concepts:** a type that asks for more than some can do.
@@ -816,12 +829,14 @@ The [teaching principles](../../docs/content/teaching-principles.md) apply. Note
 - **alternative_paths:** `refund-apart`, `refund-type`, `optional-refund`. Weak: `promise-and-ask`.
 - **reactions.** `test-must-refund` is the only one in the course that speaks with a compiler error:
 
-| Id                 | When                                                        | Case               | Says                                                                                                               |
-| ------------------ | ----------------------------------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------ |
-| `test-must-refund` | A compiler error in `pay-order.test.ts` that names `refund` | `common-refund`    | Nico: «Mirá quién se quejó: un test de cobrar, que nunca devuelve nada. ¿Por qué tiene que saber de devoluciones?» |
-| `button-fails`     | `cancelled` fails, also with `it breaks:`                   | `common-refund`    | Caro: «Toco cancelar en un pedido con QR y me sale un error. El pedido sigue ahí.»                                 |
-| `nobody-refunds`   | `qr-goes-to-administration` fails                           | `silent-refund`    | Vera: «Un cliente de QR dice que le prometimos la plata. No la devolvió nadie, y en mi lista no está.»             |
-| `only-said`        | `card-is-refunded` fails, and the code says it was refunded | `refund-only-said` | Vera: «La pantalla dice que se devolvió, y el proveedor de tarjetas no tiene ninguna devolución de $ 54.500.»      |
+| Id                 | When                                                                                                 | Case               | Says                                                                                                               |
+| ------------------ | ---------------------------------------------------------------------------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------ |
+| `test-must-refund` | A compiler error in `pay-order.test.ts` whose whole text names `refund` (TS2345, on its second line) | `common-refund`    | Nico: «Mirá quién se quejó: un test de cobrar, que nunca devuelve nada. ¿Por qué tiene que saber de devoluciones?» |
+| `button-fails`     | `qr-goes-to-administration` starts with `it breaks:`                                                 | `common-refund`    | Caro: «Toco cancelar en un pedido con QR y me sale un error. El pedido sigue ahí.»                                 |
+| `card-breaks`      | `card-is-refunded` starts with `it breaks:`                                                          |                    | Caro: «Toco cancelar en un pedido con tarjeta y me sale un error: «{mensaje}».»                                    |
+| `nobody-refunds`   | `qr-goes-to-administration` fails                                                                    | `silent-refund`    | Vera: «Un cliente de QR dice que le prometimos la plata. No la devolvió nadie, y en mi lista no está.»             |
+| `only-said`        | `card-is-refunded` fails, and the code says it was refunded                                          | `refund-only-said` | Vera: «La pantalla dice que se devolvió, y el proveedor de tarjetas no tiene ninguna devolución de $ 54.500.»      |
+| `still-by-hand`    | `card-is-refunded` fails, something changed, and the card order is still in Vera's list              |                    | Vera: «Las de tarjeta me siguen llegando para devolver a mano.»                                                    |
 
 - **hints:**
   1. «Uno de los dos proveedores no puede devolver plata. ¿Tiene sentido que el tipo que comparten diga que sí?»
@@ -855,7 +870,7 @@ The [teaching principles](../../docs/content/teaching-principles.md) apply. Note
 - `assumes`: «Este acto asume que sabés mover una función a otro archivo, leer los tests y los problemas del compilador, y que un pago puede quedar `paid`, `rejected` o `pending`.»
 - `recap`:
   1. Nico: «¡Hola! Soy Nico, del equipo API de Lumen, una tienda online. Cobramos con tarjeta y con QR, y los dos proveedores comparten un tipo.»
-  2. Nico: «Un pago es `paid`, `rejected` o `pending`, que quiere decir que todavía puede entrar. Vera es de Administración, y Lucía, de Plataforma, cuida las cuentas de pago.»
+  2. Nico: «Un pago es `paid`, `rejected` o `pending`: todavía puede entrar. Caro es de Soporte; Vera, de Administración; Lucía, de Plataforma, cuida las cuentas de pago.»
 
 ### M5.1 «El precio en el paquete»
 
@@ -880,8 +895,8 @@ The [teaching principles](../../docs/content/teaching-principles.md) apply. Note
 
 - **hints:**
   1. «El papel del paquete, ¿cuánto usa de esa función? Podés sumarle una opción más, o puede escribir sus líneas él.»
-  2. «El papel está en `src/warehouse/packing-slip.ts` y la función en `src/documents/render-document.ts`. Una lista de textos propia se arma así: `return [`Mesa ${table.id}`, ...table.dishes.map((dish) => dish.name)];`. Una opción se suma en `DocumentOptions` y se pregunta donde se escribe el precio.»
-  3. «Una posible: que `packingSlipLines` devuelva sus propias líneas (encabezado, cliente, productos sin precio, entrega y el gracias) y deje de llamar a `renderDocument`. Son ocho líneas que se leen de corrido, y el mail y la factura no se tocan. Una sexta opción también sirve.»
+  2. «El papel está en `src/warehouse/packing-slip.ts` y la función en `src/documents/render-document.ts`. Una lista de textos propia se arma así: `return [`Mesa ${table.id}`, ...table.dishes.map((dish) => dish.name)];`. Una opción se suma en `DocumentOptions` y se pregunta donde se escribe el precio. Un regalo tiene `order.gift` en `true`.»
+  3. «Una posible: que `packingSlipLines` devuelva sus propias líneas (encabezado, cliente, productos sin precio, entrega con la dirección y el gracias) y deje de llamar a `renderDocument`. Son ocho líneas que se leen de corrido, y el mail y la factura no se tocan. Una sexta opción también sirve.»
 - **solution (button):** `cases/act5/gift/slip-taken-out`.
 - **closing**, by state:
   - `packing-slip.ts` no longer uses `renderDocument`: Nico: «Ese papel ya no depende de las cinco opciones. Repetiste un par de líneas, y no me molesta.»
@@ -904,18 +919,18 @@ The [teaching principles](../../docs/content/teaching-principles.md) apply. Note
 - **alternative_paths:** `on-sixth-option` (5 files), `on-optional-option` (3), `on-slip-taken-out` (4), `on-three-documents` (2), `invoice-taken-out` (2). Weak: `last-line-replaced`.
 - **reactions:**
 
-| Id             | When                                                     | Case               | Says                                                                                      |
-| -------------- | -------------------------------------------------------- | ------------------ | ----------------------------------------------------------------------------------------- |
-| `email-too`    | `email-is-unchanged` fails                               | `every-document`   | Caro: «A una clienta el mail le dice «{respuesta}». Eso, ¿no era para la factura?»        |
-| `thanks-too`   | `footer-replaces-the-thanks` fails                       | `added-at-the-end` | Vera: «Quedaron las dos líneas, la nueva y el gracias. La nueva va en lugar del gracias.» |
-| `other-lines`  | `rest-of-the-invoice` fails                              |                    | Vera: «Cambió algo más en la factura. Solo tenía que cambiar la última línea.»            |
-| `missing-case` | `footer-of-each-case` fails, and some case already works |                    | Vera: «Falta uno de los tres casos: empresa, retiro o regalo.»                            |
-| `slip-moved`   | `gift-hides-the-price` or `slip-says-what-to-pack` fails |                    | Caro: «La factura salió bien, y se rompió el papel del paquete.»                          |
+| Id             | When                                                                | Case               | Says                                                                                                                                                   |
+| -------------- | ------------------------------------------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `email-too`    | `email-is-unchanged` fails                                          | `every-document`   | Caro: «A una clienta el mail le dice «{línea}». Eso, ¿no era para la factura?» `{línea}` is the line of the email that changed, not the check's reason |
+| `thanks-too`   | `footer-replaces-the-thanks` fails and `footer-of-each-case` passes | `added-at-the-end` | Vera: «Quedaron las dos líneas, la nueva y el gracias. La nueva va en lugar del gracias.»                                                              |
+| `other-lines`  | `rest-of-the-invoice` fails                                         |                    | Vera: «Cambió algo más en la factura. Solo tenía que cambiar la última línea.»                                                                         |
+| `missing-case` | `footer-of-each-case` fails, and some case already works            |                    | Vera: «Falta uno de los tres casos: empresa, retiro o regalo.»                                                                                         |
+| `slip-moved`   | `gift-hides-the-price` or `slip-says-what-to-pack` fails            |                    | Caro: «La factura salió bien, y se rompió el papel del paquete.»                                                                                       |
 
 - **hints:**
   1. «Hoy esa última línea la escribe `renderDocument` para todos. ¿Quién tendría que saber de empresas, retiros y regalos?»
-  2. «Mirá `src/invoices/invoice.ts` y el final de `render-document.ts`. Elegir una línea según el caso puede ir en una función aparte: `function sign(shop: Shop): string { if (shop.closed) return 'Cerrado'; return 'Abierto'; }`.»
-  3. «Una posible: `src/invoices/invoice-closing.ts`, con una función que elige la última línea, y la factura escribiendo sus líneas sin `renderDocument`. Son 24 líneas de una vez, y desde ahí los cambios de Vera quedan en la carpeta de facturas. Con una opción más también anda, y hay que contestarla en cada documento.»
+  2. «Mirá `src/invoices/invoice.ts` y el final de `render-document.ts`. Elegir una línea según el caso puede ir en una función aparte: `function sign(shop: Shop): string { if (shop.closed) return 'Cerrado'; return 'Abierto'; }`. Los datos están en `src/orders/types.ts`: `customer.kind`, `shipping` y `gift`.»
+  3. «Una posible: `src/invoices/invoice-closing.ts`, con una función que elige la última línea: `if (order.customer.kind === 'company') return 'Se suma a la cuenta de tu empresa.';`, otra igual con `order.shipping === 'storePickup'`, otra con `order.gift`, y al final `return 'Gracias por comprar en Lumen.';`. La factura escribe sus propias líneas, sin `renderDocument`, y termina con esa.»
 - **solution (button):** `cases/act5/footer/invoice-taken-out`.
 - **closing**, by state:
   - `lines.slice(0, -1)` or `pop()` in the invoice (`last-line-replaced`): Nico: «Anda. Ahora la factura corta la última línea, sea cual sea. Si alguien suma otra abajo, va a cortar esa.»
@@ -943,17 +958,17 @@ Text under it: «Separar todo cuesta mucho una vez. Una opción que se puede omi
 - **trigger:**
   1. Lucía: «¡Hola! Soy Lucía, de Plataforma. Estoy cerrando el mes y en el checkout no se ve de qué cuenta sale cada cobro.»
   2. Lucía: «Te dejé una pull request que saca el tipo común de pagos: cada lugar que cobra dice su cuenta y lee la respuesta. Es más directo.» If the packing slip or the invoice left `renderDocument`, it ends «Es más directo, como lo que hiciste con los documentos.»
-- **when the card is opened** (reaction `review-cards`, on `pr.opened`): Vera: «Otra cosa. El banco ahora contesta `in_review` en algunas tarjetas. Ese pedido también tiene que esperar.» The question comes after it.
+- **when the card is opened** (reaction `review-cards`, on `pr.opened`): Vera: «Otra cosa. El banco ahora deja algunas tarjetas en revisión. Ese pedido también tiene que esperar.» The question comes after it. The word `in_review` is on the card and in the Wiki, never in her mouth.
 - **goal:** «Leé la pull request de Lucía, decidí si se mergea y mirá qué pasa con las tarjetas en revisión.»
 - **new_concepts:** what a shared piece protects.
-- **the card:** title «Ver la cuenta donde se cobra». Diff: `cases/act5/pr/merged` against `base/act5`: 7 files, and it deletes `provider-for.ts`, `provider-tests.ts` and `providers.test.ts`.
-- **question** `m53-predict`, every option accepted. Ask, Nico: «Se cobra en dos lugares: al pagar y al reintentar. Con la PR, si me olvido de uno, ¿quién me avisa?»
+- **the card:** title «Ver la cuenta donde se cobra». Diff: `cases/act5/pr/merged` against `base/act5`: 10 files, 7 of code and 3 of tests, counting the ones it deletes: `provider-for.ts`, `provider-tests.ts` and `providers.test.ts`. Note on the card: «El proveedor de tarjetas suma la respuesta `in_review`.»
+- **question** `m53-predict`, every option accepted. Ask, Nico: «Antes de decidir: cuando una tarjeta quede en revisión, ¿qué versión te avisa si falta un cambio?»
 
-| Option                         | Reply                               |
-| ------------------------------ | ----------------------------------- |
-| «El compilador, con un error»  | Nico: «Anotado. Decidí y lo vemos.» |
-| «Los tests de los proveedores» | Nico: «Anotado. Decidí y lo vemos.» |
-| «Nadie, hasta que pase»        | Nico: «Anotado. Decidí y lo vemos.» |
+| Option               | Reply                               |
+| -------------------- | ----------------------------------- |
+| «La que tiene la PR» | Nico: «Anotado. Decidí y lo vemos.» |
+| «La que no la tiene» | Nico: «Anotado. Decidí y lo vemos.» |
+| «Ninguna de las dos» | Nico: «Anotado. Decidí y lo vemos.» |
 
 - **buttons and comparison.** The merged side plays in two moments: first with one caller forgotten (`on-merged-one-forgotten`), then complete (`on-merged`).
 
@@ -961,18 +976,20 @@ Text under it: «Separar todo cuesta mucho una vez. Una opción que se puede omi
 | ---------------------------------------- | ---------------------------- | -------------------------------- | ------------------------------------- |
 | Cambios                                  | 1: `card-provider.ts`        | 1: `pay-order.ts`                | 2: `pay-order.ts`, `retry-payment.ts` |
 | Compilador                               | «Sin errores»                | «Sin errores»                    | «Sin errores»                         |
-| Tests                                    | «10 de 10»                   | «4 de 4»                         | «4 de 4»                              |
+| Tests                                    | «9 de 9»                     | «4 de 4»                         | «4 de 4»                              |
 | Al pagar                                 | «Espera»                     | «Espera»                         | «Espera»                              |
 | Al reintentar                            | «Espera»                     | «Rechazada»                      | «Espera»                              |
 
-Text under it: «Con la PR, el lugar olvidado compila y los tests pasan. Los seis tests que les hacían las mismas preguntas a los dos proveedores ya no están.» ⚠️ verify the counts 10 and 4.
+Lo que pasó: «Ninguna te avisa. Sin la PR hay un solo lugar para acordarse; con la PR, dos.»
+
+Text under it: «Sin la PR hay un solo lugar para cambiar. Con la PR hay dos, y el olvidado compila y pasa los tests.»
 
 - **validation:** `m53-predict` answered, a button pressed and the comparison opened.
 - **trap:** the player has just taken a shared piece apart, and this one looks the same.
 - **hints:**
   1. «En los documentos, cada uno usaba cosas distintas de la función. Acá, ¿los dos lugares que cobran necesitan cosas distintas?»
-  2. «En el diff, compará `src/checkout/pay-order.ts` con `src/checkout/retry-payment.ts` después de la PR. Y mirá la lista de archivos borrados.»
-  3. «Conviene cerrarla. Lo que quiere Lucía, ver la cuenta, ya está en cada proveedor. Con la PR, cada lugar que cobra tiene que saber todas las respuestas de los dos. Si uno se olvida, compila igual, y los tests que lo revisaban se borraron.»
+  2. «En los cambios de la PR, compará `src/checkout/pay-order.ts` con `src/checkout/retry-payment.ts` después de la PR. Y mirá la lista de archivos borrados.»
+  3. «Conviene cerrarla. Lo que quiere Lucía, ver la cuenta, ya está en cada proveedor. Con la PR, la palabra nueva va en dos lugares, y si te olvidás de uno nadie avisa. Sin la PR va en uno solo. Además se borran los tests que comparaban a los dos proveedores.»
 - **closing**, by decision:
   - Closed: Lucía: «Me convenció lo del reintento. La cuenta la miro en `src/payments/`, que cada proveedor tiene la suya.»
   - Merged: Lucía: «Uh, el reintento le dice «rechazada» a alguien que está en revisión, y esa persona vuelve a pagar. La saco. La cuenta la miro en `src/payments/`.»
@@ -985,8 +1002,8 @@ Text under it: «Con la PR, el lugar olvidado compila y los tests pasan. Los sei
 
 - **id:** `M5.challenge`. **type:** `challenge`. **step:** `act5/challenge`.
 - **trigger:**
-  1. Caro: «Ventas suma clientes mayoristas: 15 % menos en todos los productos, sin tope. Si tienen un cupón, no se suma.»
-  2. Vera: «En sus facturas, que la línea diga «Descuento mayorista». Hasta diciembre era del 10 %, y esas facturas todavía me las piden.»
+  1. Caro: «Los mayoristas pasan a tener 15 % menos en todos los productos, sin tope, y desde hoy lo calcula la tienda. Si tienen un cupón, no se suma.»
+  2. Vera: «En sus facturas, que la línea diga «Descuento mayorista». Hasta diciembre era del 10 %, cargado a mano, y esas facturas todavía me las piden.»
 - **goal:** «Que los mayoristas (`customer.wholesale`) vean y paguen 15 % menos, y que sus facturas digan «Descuento mayorista» con lo que se les descontó. Dónde va cada parte lo decidís vos.»
 - **new_concepts:** none. It gathers Acts 1 and 5: a rule from Sales, a document from Administration, and a fact already stored.
 - **trap:** three at once: the cap of coupons, the recalculated invoice and the forgotten cart.
@@ -1001,7 +1018,7 @@ Text under it: «Con la PR, el lugar olvidado compila y los tests pasan. Los sei
 | `both-discounts` | `wholesale-has-no-coupon` fails and `wholesale-total` passes                |                               | Caro: «Un mayorista puso BIENVENIDA10 y el precio cambió. El cupón no se suma.»                                      |
 | `everybody`      | `others-pay-the-same` fails                                                 |                               | Caro: «Una clienta común pagó distinto. El 15 % es solo para mayoristas.»                                            |
 | `not-that-day`   | `wholesale-invoice-says-what-was-charged` fails                             | `recalculated-in-the-invoice` | Vera: «Una factura de diciembre dice {monto} de descuento, y a ese cliente le descontamos $ 5.000.»                  |
-| `not-named`      | `wholesale-invoice` fails                                                   | `invoice-not-told`            | Vera: «El monto está bien. La línea dice «Descuento» a secas, y necesito distinguirlos.»                             |
+| `not-named`      | `wholesale-invoice` fails and `wholesale-total` passes                      | `invoice-not-told`            | Vera: «El monto está bien. La línea dice «Descuento» a secas, y necesito distinguirlos.»                             |
 | `all-wholesale`  | `other-invoices-do-not` fails                                               |                               | Vera: «Ahora todas las facturas dicen «Descuento mayorista», hasta las de cupón.»                                    |
 
 - **hints:**
@@ -1010,7 +1027,7 @@ Text under it: «Con la PR, el lugar olvidado compila y los tests pasan. Los sei
   3. «Una posible: `src/customers/wholesale-discount.ts` con el 15 %, y al empezar `couponDiscount`, `if (cart.customer.wholesale) return wholesaleDiscount(cart);`. En la factura cambiás solo el nombre de la línea: el monto sigue siendo `order.discount`, que guarda lo de ese día. Lo discutible es que `couponDiscount` ahora responde por algo que no es un cupón. Una función arriba de las dos lo evita, y toca siete archivos.»
 - **solution (button):** `cases/act5/challenge/rule-apart`.
 - **closing**, by state:
-  - A function above both rules (`chooser`): Nico: «Tocaste siete archivos y cada función volvió a llamarse como lo que hace. Es una buena razón.»
+  - A function above both rules (`chooser`): Nico: «Tocaste {n} archivos y cada función volvió a llamarse como lo que hace. Es una buena razón.»
   - The percentage has its own file: Nico: «El 15 vive en su archivo y la factura no hace cuentas. Bien.»
   - The percentage is inside `discount.ts` (`inside-the-coupon`): Nico: «Anda, y son tres líneas. Eso sí: `couponDiscount` ahora descuenta sin cupón. El que la lea en marzo va a dudar.»
 - **manual:** `after-solid`.
@@ -1029,7 +1046,7 @@ Text under it: «Con la PR, el lugar olvidado compila y los tests pasan. Los sei
 
 ### Playground «El Proyecto, sin pedidos»
 
-- **initial_state:** `base/act5` with `cases/act5/footer/invoice-taken-out` and `cases/act5/challenge/rule-apart` on top. It includes `src/orders-api.ts` and every order of the course in «Pedidos».
+- **initial_state:** the full state of `act5/challenge/rule-apart`, with the whole chain of its `from` (it includes `gift/slip-taken-out` and `footer/invoice-taken-out`). It includes `src/orders-api.ts` and every order of the course in «Pedidos».
 - **What it has:** the whole Manual, the complete map, and the block of `drone`. No goals, hints or reactions. It checks `compiles` and `tests-pass`, and shows the rest.
 - **notices:**
   1. «Este es el proyecto como quedó. Cambiá lo que quieras: no hay pedidos ni nadie que escriba.»
@@ -1063,37 +1080,42 @@ The contract with whoever implements the simulator. Nobody types commands.
 
 **Orders window:** the orders listed in each mission. It can move the clock (Act 2) and choose what each provider answers (Acts 2, 4 and 5).
 
-**State the reactions read, besides the checks:** files touched since the mission started; files that contain `percent`, `renderDocument`, `setSystemTime`, `slice(0, -1)` or `pop()`; whether the player added or changed a test; the value a check got. They are texts of the code, so they only choose what somebody says, and never block.
+**State the reactions read, besides the checks:** files touched since the mission started; files that contain `percent`, `renderDocument`, `setSystemTime`, `slice(0, -1)` or `pop()`; whether the player added or changed a test; whether the tests name a date, and a time without its zone; whether `shipping-price.ts` has a `default`; whether `refund` is required in `PaymentProvider` (`promise-and-ask`); which file has the 15 %; whether `providers.test.ts` changed; the value a check got. They are texts of the code, so they only choose what somebody says, and never block.
 
 ### Compiler errors
 
 The message is shown in English, as the compiler gives it, with this line under it. Every code is in the Manual entry `compiler-errors`. A code that is not in the list gets: «Este no lo tenemos explicado. Leé el archivo y la línea: suele alcanzar.»
 
-| Code            | Start of the message                                                       | In Spanish                                                                                            | Where it is likely                |
-| --------------- | -------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | --------------------------------- |
-| TS1002          | `Unterminated string literal.`                                             | «Falta cerrar una comilla en esta línea.»                                                             | Any                               |
-| TS1005          | `')' expected.`, `',' expected.`                                           | «Falta el signo que nombra, acá o en la línea de arriba.»                                             | Any                               |
-| TS1109, TS1128  | `Expression expected.`, `Declaration or statement expected.`               | «Algo quedó a medio escribir: fijate si sobra o falta una llave o un paréntesis.»                     | Any                               |
-| TS2300, TS2451  | `Duplicate identifier`, `Cannot redeclare block-scoped variable`           | «Ese nombre ya existe en este archivo.»                                                               | Moving a function                 |
-| TS2304, TS2552  | `Cannot find name 'x'.`                                                    | «Este archivo no conoce ese nombre. Falta un `import`, o está escrito distinto.»                      | M1.2, M2.2                        |
-| TS2305, TS2724  | `Module '…' has no exported member 'x'.`                                   | «Ese archivo no tiene nada con ese nombre para importar.»                                             | M1.2, M2.3                        |
-| TS2307          | `Cannot find module '…'`                                                   | «No hay ningún archivo en esa ruta. Se cuenta desde la carpeta de este archivo.»                      | M1.2, any new file                |
-| TS2322, TS2820  | `Type 'x' is not assignable to type 'y'.`                                  | «Acá va una cosa y le diste otra. Si dice `never`, queda un caso sin contestar.»                      | M3.2, M3.3, M4.1                  |
-| TS2339, TS2551  | `Property 'x' does not exist on type 'y'.`                                 | «Ese dato no tiene ese campo. Fijate en su tipo cómo se llama.»                                       | Act 1 challenge                   |
-| TS2345          | `Argument of type 'x' is not assignable to parameter of type 'y'.`         | «Le pasaste a la función algo distinto de lo que pide. Si dice `never`, queda un caso sin contestar.» | M2.3, M3.2                        |
-| TS2353, TS2561  | `Object literal may only specify known properties`                         | «Ese objeto tiene un campo de más: su tipo no lo nombra.»                                             | M3.3, M4.2, M5.1                  |
-| TS2355, TS2366  | `Function lacks ending return statement`                                   | «Hay un camino por el que esta función no devuelve nada. En un `switch`, falta un caso.»              | M3.1, M3.3                        |
-| TS2367, TS2678  | `This comparison appears to be unintentional`, `is not comparable to type` | «Comparás con un valor que ese tipo nunca tiene. Agregalo al tipo, o revisá cómo está escrito.»       | M3.1, M4.1                        |
-| TS2448          | `Block-scoped variable 'x' used before its declaration.`                   | «Se usa antes de la línea que la crea.»                                                               | Tables                            |
-| TS2459          | `Module '…' declares 'x' locally, but it is not exported.`                 | «La función existe, pero falta el `export` adelante.»                                                 | M1.2                              |
-| TS2532, TS18048 | `is possibly 'undefined'.`                                                 | «Esto puede no estar. Preguntá con un `if` antes de usarlo.»                                          | Coupons, M4.2                     |
-| TS18047, TS2531 | `is possibly 'null'.`                                                      | «Esto puede ser `null`. Preguntá con un `if` antes de usarlo.»                                        | Coupons                           |
-| TS2554          | `Expected 1 arguments, but got 2.`                                         | «Le pasaste más o menos datos de los que recibe.»                                                     | M2.2, M2.3                        |
-| TS2739, TS2741  | `Property 'x' is missing in type`                                          | «Falta el campo o la fila que nombra.»                                                                | M3.3, M4.2, Act 4 challenge, M5.1 |
-| TS7006          | `Parameter 'x' implicitly has an 'any' type.`                              | «Falta decir de qué tipo es ese parámetro: `cart: Cart`.»                                             | Any new function                  |
-| TS7053          | `Element implicitly has an 'any' type because…`                            | «La tabla no sabe si tiene esa fila. Usá como clave el tipo exacto, y no `string`.»                   | M3.2                              |
+| Code            | Start of the message                                                                                    | In Spanish                                                                                                                                                         | Where it is likely                                        |
+| --------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------- |
+| TS1002          | `Unterminated string literal.`                                                                          | «Falta cerrar una comilla en esta línea.»                                                                                                                          | Any                                                       |
+| TS1005          | `')' expected.`, `',' expected.`                                                                        | «Falta el signo que nombra, acá o en la línea de arriba.»                                                                                                          | Any                                                       |
+| TS1109, TS1128  | `Expression expected.`, `Declaration or statement expected.`                                            | «Algo quedó a medio escribir: fijate si sobra o falta una llave o un paréntesis.»                                                                                  | Any                                                       |
+| TS2440, TS2393  | `Import declaration conflicts with local declaration of 'x'.`, `Duplicate function implementation.`     | «Esa función quedó también acá. Borrá la vieja.»                                                                                                                   | M1.2, moving a function                                   |
+| TS2300, TS2451  | `Duplicate identifier 'x'.`, `Cannot redeclare block-scoped variable 'x'.`                              | «Ese nombre ya existe en este archivo.»                                                                                                                            | Moving code                                               |
+| TS2304, TS2552  | `Cannot find name 'x'.`                                                                                 | «Este archivo no conoce ese nombre. Falta un `import`, o está escrito distinto.»                                                                                   | M1.2, M2.2                                                |
+| TS2305, TS2724  | `Module '"…"' has no exported member 'x'.`, `'"…"' has no exported member named 'x'. Did you mean…`     | «Ese archivo no tiene nada con ese nombre para importar.»                                                                                                          | M1.2, M2.3                                                |
+| TS2307          | `Cannot find module '…'`                                                                                | «No hay ningún archivo en esa ruta. Se cuenta desde la carpeta de este archivo.»                                                                                   | M1.2, any new file                                        |
+| TS2322, TS2820  | `Type 'x' is not assignable to type 'y'.`                                                               | «Acá va una cosa y le diste otra. Si dice `never`, queda un caso sin contestar. Puede estar adentro de la función marcada.»                                        | M3.2, M3.3, M4.1 (it marks the line of `charge(order) {`) |
+| TS2339, TS2551  | `Property 'x' does not exist on type 'y'.`                                                              | «Ese dato no tiene ese campo. Fijate en su tipo cómo se llama.»                                                                                                    | Act 1 challenge                                           |
+| TS2345          | `Argument of type 'x' is not assignable to parameter of type 'y'.`                                      | «Le pasaste a la función algo distinto de lo que pide. Si dice `never`, queda un caso sin contestar. Si abajo dice `is missing`, a ese objeto le falta ese campo.» | M2.3, M3.2, M4.2, Act 4 challenge, M5.1                   |
+| TS2353, TS2561  | `Object literal may only specify known properties`                                                      | «Ese objeto tiene un campo de más: su tipo no lo nombra.»                                                                                                          | M3.3, M4.2, M5.1                                          |
+| TS2366          | `Function lacks ending return statement and return type does not include 'undefined'.`                  | «Hay un camino por el que esta función no devuelve nada. En un `switch`, falta un caso.»                                                                           | M3.1, M3.3                                                |
+| TS2355          | `A function whose declared type is neither 'undefined', 'void', nor 'any' must return a value.`         | «Esta función promete devolver algo y no tiene ningún `return`.»                                                                                                   | Any new function                                          |
+| TS2367, TS2678  | `This comparison appears to be unintentional`, `is not comparable to type`                              | «Comparás con un valor que ese tipo nunca tiene. Agregalo al tipo, o revisá cómo está escrito.»                                                                    | M3.1, M4.1                                                |
+| TS2448, TS2454  | `Block-scoped variable 'x' used before its declaration.`, `Variable 'x' is used before being assigned.` | «Se usa antes de la línea que la crea.»                                                                                                                            | Tables. They come together                                |
+| TS18004         | `No value exists in scope for the shorthand property 'x'.`                                              | «Pusiste solo el nombre del campo, y acá no hay nada que se llame así.»                                                                                            | M3.3, M4.2                                                |
+| TS1361          | `'x' cannot be used as a value because it was imported using 'import type'.`                            | «Se importó solo como tipo. Sacale el `type` al `import` para poder usarlo.»                                                                                       | Any                                                       |
+| TS2459          | `Module '…' declares 'x' locally, but it is not exported.`                                              | «La función existe, pero falta el `export` adelante.»                                                                                                              | M1.2                                                      |
+| TS2532, TS18048 | `is possibly 'undefined'.`                                                                              | «Esto puede no estar. Preguntá con un `if` antes de usarlo.»                                                                                                       | Coupons, M4.2                                             |
+| TS18047, TS2531 | `is possibly 'null'.`                                                                                   | «Esto puede ser `null`. Preguntá con un `if` antes de usarlo.»                                                                                                     | Coupons                                                   |
+| TS2554          | `Expected 1 arguments, but got 2.`                                                                      | «Le pasaste más o menos datos de los que recibe.»                                                                                                                  | M2.2, M2.3                                                |
+| TS2741          | `Property 'x' is missing in type`                                                                       | «Falta el campo o la fila que nombra.»                                                                                                                             | M3.3, Act 4 challenge (in the two providers)              |
+| TS2739          | `Type '{…}' is missing the following properties from type 'y': a, b`                                    | «Faltan los campos o las filas que nombra al final.»                                                                                                               | M3.2, M3.3                                                |
+| TS7006          | `Parameter 'x' implicitly has an 'any' type.`                                                           | «Falta decir de qué tipo es ese parámetro: `cart: Cart`.»                                                                                                          | Any new function                                          |
+| TS7053          | `Element implicitly has an 'any' type because…`                                                         | «La tabla no tiene esa fila, o no lo sabe. Usá como clave el tipo exacto, y no `string`, y fijate que estén todas.»                                                | M3.2                                                      |
 
-⚠️ verify: the first words and the codes come from the checks' cases where one exists (TS2366 in M3.1, TS2741 with a `Record`, TS2322 or TS2345 with `never`), and the rest from knowledge of the compiler. The verifier should produce each one.
+The technical check produced every code on the base code, with TypeScript 6.0.3. The whole text of the message is read, not only its first line.
 
 ### Labels of the checks
 
@@ -1137,6 +1159,7 @@ What the test panel shows, by check id. «Lo que pidieron» is the title of the 
 | `expired-is-rejected`                                                         | «Un QR vencido cancela el pedido»                                       |
 | `pending-is-not-paid`                                                         | «Un QR sin pagar no cuenta como pagado»                                 |
 | `pending-is-not-rejected`                                                     | «Un QR sin pagar no cuenta como rechazado»                              |
+| The third answer is `pending` (condition of M4.1, not a check)                | «La respuesta nueva se llama `pending`»                                 |
 | `pending-is-our-word`                                                         | «La respuesta usa una palabra nuestra»                                  |
 | `pending-order-waits`                                                         | «El pedido espera y nadie lo confirma»                                  |
 | `accepts-the-good-providers`                                                  | «Pasan con los proveedores buenos»                                      |
@@ -1300,6 +1323,8 @@ Then the table of section 8, without its last column.
 >
 > Suele aparecer con interfaces, clases y un contenedor que arma todo. Un parámetro es la forma más chica de lo mismo, y muchas veces alcanza.
 >
+> Con un valor por defecto, el archivo todavía nombra el detalle, pero ya no depende de él para contestar.
+>
 > **Cuándo no:** con lo que nunca vas a querer cambiar. En un rato aparece un ejemplo.
 
 #### `pass-a-function`: «Pasar una función» (M2.4, on opening)
@@ -1336,7 +1361,7 @@ Then the table of section 8, without its last column.
 
 #### `silent-default`: «El `default` que contesta por todos» (M3.1)
 
-> El precio de los envíos avisó cuando apareció un tipo nuevo. El nombre y el mail no, porque tenían una respuesta para «cualquier otro»: un `return` al final, o un `default`.
+> Como estaba escrito, el precio de los envíos avisa cuando aparece un tipo nuevo. El nombre y el mail no avisaban, porque tenían una respuesta para «cualquier otro»: un `return` al final, o un `default`.
 >
 > Cuando se escribió había dos envíos, y «cualquier otro» quería decir «a domicilio». Con el tercero pasó a querer decir otra cosa, sin que nadie tocara esa línea.
 >
@@ -1371,7 +1396,7 @@ Then the table of section 8, without its last column.
 >
 > Lo que hiciste resuelve el problema de fondo, porque nadie se olvida de un lugar. Pero no cumple la letra: si tenés un `switch` o una tabla por pregunta, los volviste a abrir para agregar el express. Con todo en una sola tabla te acercás más, y también la abriste.
 >
-> Su propio autor dice que ningún programa grande puede estar cerrado del todo. Hay que elegir qué cambio esperás y cerrarse a ese.
+> Robert Martin, que lo hizo conocido, dice que ningún programa grande puede estar cerrado del todo. Hay que elegir qué cambio esperás y cerrarse a ese.
 >
 > **Cuándo no:** cuando los casos son dos y no van a ser tres.
 
@@ -1432,7 +1457,7 @@ Then the table of section 8, without its last column.
 >
 > Las palabras cambian con cada proveedor, y lo que esperamos no. `describe` solo agrupa los tests bajo un nombre.
 >
-> Un campo con `?`, como en `interface Trip { city: string; hotel?: string }`, puede faltar. Antes de usarlo hay que preguntar si está.
+> Un campo con `?`, como en `interface Trip { city: string; hotel?: string }`, puede faltar. Antes de usarlo hay que preguntar si está. Guardalo primero en una constante, `const { hotel } = trip`: adentro de otra función, el compilador se olvida de que ya preguntaste por `trip.hotel`.
 
 #### `lsp`: «LSP: que el nuevo cumpla lo que prometía el otro» (M4.2)
 
@@ -1482,7 +1507,7 @@ Then the table of section 8, without its last column.
 >
 > - Los tres documentos querían **cosas distintas**. Los dos lugares que cobran quieren **la misma respuesta**.
 > - La función sumaba una opción por caso. El tipo no creció con la tarjeta en revisión: la palabra nueva quedó adentro del proveedor.
-> - Contra el tipo hay seis tests, que les preguntan lo mismo a los dos proveedores. Al sacarlo se van con él.
+> - Los tests compartidos revisan que los dos proveedores cumplan lo mismo. Al sacar el tipo se van con él. Ninguno miraba `in_review`: eso lo resuelve tener un solo lugar.
 >
 > En archivos la diferencia era chica, uno contra dos. Lo que pesaba era que el lugar olvidado compilaba, pasaba los tests y le decía «rechazada» a alguien que estaba en revisión.
 >

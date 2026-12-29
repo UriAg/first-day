@@ -40,6 +40,10 @@ type-left-out (wrong, on act3/pickup/every-place): rejected
   Names every case and leaves out the type of the answer: the hole prints "undefined".
   fails: email-is-watched: it compiles, and it answers "undefined"
 
+price-default-left (wrong, on act3/pickup/zero-by-default): rejected
+  Watches the label and the email, and the price still answers for any other type.
+  fails: price-is-watched: it compiles, and it answers "50000"
+
 pickup-email-still-wrong (wrong, on act3/pickup/email-missed): rejected
   Watches everything, and pickup still "llega a tu domicilio".
   fails: pickup-email: the email of storePickup says "Hola Ana Ríos. Ya recibimos tu pago. Tu pedido llega a tu domicilio."

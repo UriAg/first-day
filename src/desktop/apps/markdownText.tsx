@@ -21,7 +21,10 @@ const cells = (line: string) =>
 
 /** A message as plain text, for one-line previews (playtest 2026-12-19: backticks showed). */
 export const plainText = (text: string): string =>
-  text.replace(/\*\*(.+?)\*\*/g, '$1').replace(/`([^`]*)`/g, '$1');
+  text
+    .replace(/\*\*(.+?)\*\*/g, '$1')
+    .replace(/`` ?([^]+?) ?``/g, '$1')
+    .replace(/`([^`]*)`/g, '$1');
 
 export function parse(source: string): Block[] {
   const lines = source.split('\n');
@@ -150,12 +153,14 @@ export function blocks(source: string, onOpenLink?: (url: string) => void): Reac
 }
 
 const INLINE =
-  /(`[^`]+`|\*\*[^*]+\*\*|(?<![\w])_[^_]+_(?![\w])|\[[^\]]+\]\([^)]+\)|https?:\/\/[^\s)]+)/g;
+  /(``[^]+?``|`[^`]+`|\*\*[^*]+\*\*|(?<![\w])_[^_]+_(?![\w])|\[[^\]]+\]\([^)]+\)|https?:\/\/[^\s)]+)/g;
 
 /** Inline marks. Text inside `code` is left as is. */
 export function inline(text: string, onOpenLink?: (url: string) => void): ReactNode[] {
   return text.split(INLINE).map((part, i) => {
     if (i % 2 === 0) return part;
+    // Two of them around code that has its own: `` `Total: ${x}` ``.
+    if (part.startsWith('``')) return <code key={i}>{part.slice(2, -2).trim()}</code>;
     if (part.startsWith('`')) return <code key={i}>{part.slice(1, -1)}</code>;
     if (part.startsWith('**'))
       return <strong key={i}>{inline(part.slice(2, -2), onOpenLink)}</strong>;

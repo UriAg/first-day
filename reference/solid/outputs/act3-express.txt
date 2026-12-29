@@ -13,6 +13,10 @@ on-one-table (valid, on act3/guard/one-table): accepted
 on-type-from-the-table (valid, on act3/guard/type-from-the-table): accepted
   One new row, and nothing else.
 
+email-without-hours (wrong, on act3/guard/table-per-operation): rejected
+  The email names express and not the 24 hours that Support asked for.
+  fails: express-email: the email of express says "Hola Ana Ríos. Ya recibimos tu pago. Tu pedido sale con envío express."
+
 email-copied-from-home (wrong, on act3/guard/complete-switch): rejected
   Fills the hole with the text of home delivery.
   fails: express-email: the email of express says "Hola Ana Ríos. Ya recibimos tu pago. Tu pedido llega a tu domicilio."

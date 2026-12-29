@@ -356,3 +356,18 @@ describe('playing', () => {
     ]);
   });
 });
+
+// Not in `reference/solid`: with the real Vitest the answer depends on the zone of the machine.
+it('takes an hour without a zone in UTC, so that test of M2.2 passes with the bug', async () => {
+  const team = STATES[teamSolution('act2/incident')];
+  const test = 'src/coupons/discount.test.ts';
+  const seen = async (text: string) => {
+    const files = { ...team?.red, [test]: text };
+    const { answer } = await judged('act2', 'act2/incident', files);
+    return answer.checks.find(({ id }) => id === 'tests-pass')?.passed;
+  };
+  const text = team?.red?.[test] ?? '';
+  expect(text).toContain("T22:00:00-03:00'");
+  expect(await seen(text)).toBe(false);
+  expect(await seen(text.replace("T22:00:00-03:00'", "T22:00:00'"))).toBe(true);
+});

@@ -19,6 +19,7 @@ export type LumenProjectEvent =
   | { type: 'pr.compared'; id: StepId }
   // The desktop
   | { type: 'app.opened'; app: AppId }
+  | { type: 'wiki.opened'; url: string }
   /** The reader reached the end of a Wiki page. */
   | { type: 'wiki.read'; url: string }
   /** Charla is in front and every message so far has arrived. */

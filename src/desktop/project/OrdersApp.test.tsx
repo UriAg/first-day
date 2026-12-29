@@ -53,10 +53,34 @@ describe('the orders', () => {
     ]);
   });
 
+  it('marks a card that is wrong on its own', () => {
+    const cards = [
+      { id: 'charge', kind: 'charge' as const, figure: '$ 45.000' },
+      {
+        id: 'cart',
+        kind: 'cart' as const,
+        figure: '$ 40.000',
+        marks: [{ text: 'No coincide con el cobro', value: '$ 40.000' }],
+      },
+    ];
+    render(
+      <OrdersApp
+        orders={[{ id: '3', title: 'Pedido 3', detail: '', cards }]}
+        selected="3"
+        onSelect={vi.fn()}
+      />,
+    );
+    expect(card('Carrito')).toHaveTextContent('No coincide con el cobro');
+    expect(card('Carrito').querySelector('mark')).toHaveTextContent('$ 40.000');
+    expect(card('Cobro').querySelector('mark')).toBeNull();
+    // With one order there is nothing to choose.
+    expect(screen.queryByRole('navigation')).toBeNull();
+  });
+
   it('shows the error of a broken card and opens its place', () => {
     const onOpenPlace = vi.fn();
     show('2', { onOpenPlace });
-    expect(card('Carrito')).toHaveTextContent('Tu código tiró un errorTypeError: boom');
+    expect(card('Carrito')).toHaveTextContent('Tu código se cortó acáTypeError: boom');
     fireEvent.click(screen.getByRole('button', { name: 'Ir a cart.ts:4' }));
     expect(onOpenPlace).toHaveBeenCalledWith({ file: 'src/cart.ts', line: 4, column: 1 });
   });
@@ -73,7 +97,7 @@ describe('the orders', () => {
     const onSelect = vi.fn();
     show('1', { onSelect });
     const first = screen.getByRole('button', { name: /Pedido 1.*1 diferencia/ });
-    expect(screen.getByRole('button', { name: /Pedido 2.*Tu código tiró un error/ })).toBeVisible();
+    expect(screen.getByRole('button', { name: /Pedido 2.*Tu código se cortó/ })).toBeVisible();
     fireEvent.keyDown(first, { key: 'ArrowDown' });
     expect(onSelect).toHaveBeenCalledWith('2');
   });

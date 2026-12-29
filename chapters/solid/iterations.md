@@ -23,4 +23,13 @@
 
 - **Uri's instruction:** iterate as much as possible, put it on the `uat` branch once it passes the agents' tests, and he plays it there when it is finished. So gates 1 and 2 are not passed: the building goes on without them, nothing reaches `main`, and he may still change the outline. The risk was told to him: what he corrects in Act 1 may mean redoing the others.
 - **Doubts of the outline:** unanswered, so its recommendations are used.
-- **Base code and captures** (`reference/solid/`): 134 solutions, each with the verdict expected. What the code changed in the outline is in the script.
+- **Base code and captures** (`reference/solid/`): 138 solutions (134 at first), each with the verdict expected. What the code changed in the outline is in the script.
+- **Round 1 of the script.** Reviewed by a teaching reviewer (7 ❌, 12 ⚠️) and by a technical check that ran the code (8 ❌, the compiler table and about 20 ⚠️).
+  - **Places to get stuck:** a test with no date or with no time zone (M2.2), a price with `default: return 0` (M3.1, M3.2), a third answer with another name (M4.1), hints of M4.2 that did not compile, hints of M5.2 that did not name the data. Each has now its own reaction or hint. Four became cases in `reference/solid`, which now has 138; the time zone one is a test of the judge, because with the real Vitest it depends on the machine.
+  - **False texts:** «Hiciste lo que pidieron» with something still wrong, the deleted tests that never looked at `in_review`, and a button blamed on the wrong provider. Rewritten.
+  - **The team's shared test** (M4.2) is now registered only for a provider that can wait. Before, the one for cards passed without checking anything. So `base/act5` has 9 tests, not 10.
+  - **M5.3** asks which version warns about a forgotten place. The answer is neither, and that is the point: one place against two.
+  - **Predictions** come back when the comparison opens.
+  - **Where the reviews met:** in M4.2 one asked for a test registered under a condition and the other for a `const` that keeps the check inside the closure. Both are in.
+- **Not taken:** in M4.2 the technical wording (`if (!waiting) return;`), because the other form checks more. An unchanged save in Act 4's challenge stays silent. The two pull requests of Acts 2 and 3 keep their question: only the payoff and M5.3 changed.
+- **Not timed yet:** every length is still an estimate. Act 2 goes first.

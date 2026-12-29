@@ -3,6 +3,7 @@ import { dirname, join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { courses } from '../chapters/catalog';
 import { dockerChapter, playgroundOpen } from '../chapters/docker';
+import { solidChapter } from '../chapters/solid';
 import { createEngine, startAct } from '../engine';
 import { COURSES } from './courseDesktops';
 import { actChoices } from './jumpToAct';
@@ -25,7 +26,7 @@ const isFile = (path: string) => /\.\w+$/.test(path) && existsSync(path);
 
 describe('the available courses', () => {
   it('every available course can be opened', () => {
-    const available = courses.filter((c) => c.status === 'available');
+    const available = courses.filter((c) => c.status !== 'soon');
     for (const { slug, workspace } of available) {
       expect(COURSES[slug], slug).toBeDefined();
       expect(workspace, slug).toBeDefined();
@@ -41,6 +42,10 @@ describe('the available courses', () => {
     expect(playgroundOpen(dockerChapter, during)).toBe(false);
     expect(playgroundOpen(dockerChapter, { ...during, actDone: true })).toBe(true);
   });
+
+  it('SOLID’s acts in the catalog are the chapter’s', () => {
+    expect(COURSES['solid']?.acts).toEqual(actChoices(solidChapter));
+  });
 });
 
 describe('what loads with what', () => {
@@ -50,6 +55,7 @@ describe('what loads with what', () => {
     expect(files.filter((f) => f.startsWith('simulators/'))).toEqual([]);
     expect(files.filter((f) => /^chapters\/\w+\//.test(f))).toEqual([
       'chapters/docker/actCards.ts',
+      'chapters/solid/actCards.ts',
     ]);
   });
 

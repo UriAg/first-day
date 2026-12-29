@@ -5,6 +5,7 @@
  */
 import type { ReactNode } from 'react';
 import { DOCKER_ACTS, PLAYGROUND_ACT } from '../chapters/docker/actCards';
+import { PLAYGROUND_ACT as SOLID_PLAYGROUND_ACT, SOLID_ACTS } from '../chapters/solid/actCards';
 import type { ActChoice } from '../engine';
 
 export interface CourseDesktop {
@@ -33,5 +34,10 @@ export const COURSES: CourseEntries = {
     acts: DOCKER_ACTS,
     playgroundAct: PLAYGROUND_ACT,
     load: () => import('./dockerCourse').then((m) => m.dockerCourse),
+  },
+  solid: {
+    acts: SOLID_ACTS,
+    playgroundAct: SOLID_PLAYGROUND_ACT,
+    load: () => import('./solidCourse').then((m) => m.solidCourse),
   },
 };

@@ -27,7 +27,15 @@ import { ProblemList, TestList } from './ResultsPanel';
 import { SearchPanel, type SearchQuery } from './SearchPanel';
 import { hasFailed } from './testResults';
 import { count, folderOf, nameOf } from './text';
-import type { OpenRequest, Place, Problem, SaveStatus, TestFileResult } from './types';
+import type {
+  OpenRequest,
+  Place,
+  Problem,
+  RequestedCheck,
+  SaveStatus,
+  TestFileResult,
+  TypeEscapeNote,
+} from './types';
 import './project.css';
 
 export interface OpenTabs {
@@ -46,6 +54,15 @@ export interface ProjectAppProps {
   status: SaveStatus;
   problems: readonly Problem[];
   tests: readonly TestFileResult[];
+  /** What the course asks of the code, over the tests. */
+  checks?: readonly RequestedCheck[];
+  /** `file > describe > test`: the tests the player saw failing for the right reason. */
+  seenFailing?: readonly string[];
+  escapes?: readonly TypeEscapeNote[];
+  /** The compiler has looked at the code at least once (default: yes). */
+  checked?: boolean;
+  /** The last run in a sentence, over its details. */
+  summary?: string | undefined;
   /** Opens a file, at a line if it has one (a hint). */
   openRequest?: OpenRequest;
   /** The files open at the start, for example the ones from before a reload. */
@@ -53,6 +70,10 @@ export interface ProjectAppProps {
   /** Every change: each keystroke, and each file created, renamed, deleted or undone. */
   onChange: (files: Project) => void;
   onSave: () => void;
+  /** Going back, when the course has more to do than changing the files. */
+  onRestore?: (to: 'start' | 'last-working') => void;
+  /** What is searched in the whole project, once the player stops typing. */
+  onSearch?: (text: string) => void;
   onTabsChange?: (tabs: OpenTabs) => void;
 }
 
@@ -60,6 +81,7 @@ type FileForm = { kind: 'new' | 'rename'; from: string; path: string; error?: st
 type Question = { kind: 'delete'; path: string } | { kind: 'undo-all' } | { kind: 'last-working' };
 
 const NO_PROBLEMS: readonly Problem[] = [];
+const SEARCH_MS = 600;
 const PANEL = { min: 72, max: 480, step: 24, start: 176 };
 
 /** A small code editor for a TypeScript project: files, search, changes, problems and tests. */
@@ -71,10 +93,17 @@ export function ProjectApp({
   status,
   problems,
   tests,
+  checks,
+  seenFailing,
+  escapes,
+  checked = true,
+  summary,
   openRequest,
   initialTabs,
   onChange,
   onSave,
+  onRestore,
+  onSearch,
   onTabsChange,
 }: ProjectAppProps) {
   const [open, setOpen] = useState<OpenTabs>(() => initialTabs ?? { tabs: [], active: null });
@@ -85,7 +114,12 @@ export function ProjectApp({
   const [form, setForm] = useState<FileForm | null>(null);
   const [question, setQuestion] = useState<Question | null>(null);
   const [backOpen, setBackOpen] = useState(false);
-  const [panel, setPanel] = useState<'problems' | 'tests'>('problems');
+  const [panel, setPanel] = useState<'problems' | 'tests'>(
+    // After a reload: where the last run told what happened.
+    status.kind === 'endless' || (status.kind === 'problems' && problems.length === 0)
+      ? 'tests'
+      : 'problems',
+  );
   const [panelOpen, setPanelOpen] = useState(true);
   const [panelHeight, setPanelHeight] = useState(PANEL.start);
   const [session] = useState(() => new EditorSession());
@@ -110,7 +144,7 @@ export function ProjectApp({
     if (status.kind === 'problems' || status.kind === 'endless') {
       setPanel(status.kind === 'problems' && problems.length > 0 ? 'problems' : 'tests');
       setPanelOpen(true);
-    }
+    } else if (status.kind === 'ok') setPanel('tests');
   }
 
   // --- Editing ---
@@ -142,6 +176,17 @@ export function ProjectApp({
   useEffect(() => {
     tellTabs.current?.(JSON.parse(tabsKey) as OpenTabs);
   }, [tabsKey]);
+
+  const tellSearch = useRef(onSearch);
+  useEffect(() => {
+    tellSearch.current = onSearch;
+  }, [onSearch]);
+  useEffect(() => {
+    const text = query.text.trim();
+    if (text === '') return;
+    const timer = setTimeout(() => tellSearch.current?.(text), SEARCH_MS);
+    return () => clearTimeout(timer);
+  }, [query.text]);
 
   const openFile = (path: string, at: Range | null = null) => {
     if (!hasFile(files, path)) return;
@@ -190,7 +235,8 @@ export function ProjectApp({
       session.forget(asked.path);
       closeTab(asked.path);
       change(deleteFile(latest.current, asked.path));
-    } else if (asked.kind === 'undo-all') change(baseline);
+    } else if (onRestore) onRestore(asked.kind === 'undo-all' ? 'start' : 'last-working');
+    else if (asked.kind === 'undo-all') change(baseline);
     else if (lastWorking) change(lastWorking);
     setQuestion(null);
   };
@@ -237,8 +283,10 @@ export function ProjectApp({
   }, [problems, active]);
   const failedTests =
     tests.flatMap((file) => file.tests).filter((test) => test.status === 'failed').length +
-    tests.filter((file) => file.errors.length > 0).length;
-  const allPassed = tests.length > 0 && status.kind !== 'endless' && !tests.some(hasFailed);
+    tests.filter((file) => file.errors.length > 0).length +
+    (checks ?? []).filter((check) => check.passed === false).length;
+  const ran = tests.length > 0 || (checks ?? []).some((check) => check.passed);
+  const allPassed = ran && status.kind !== 'endless' && !tests.some(hasFailed);
   const paths = useMemo(() => Object.keys(files), [files]);
   const canGoBack = lastWorking !== undefined && diffProject(lastWorking, files).files.length > 0;
 
@@ -529,10 +577,29 @@ export function ProjectApp({
               </div>
               {panelOpen && (
                 <div className="project-results__content">
+                  {summary && (
+                    <p
+                      className={`project-results__summary project-results__summary--${status.kind}`}
+                    >
+                      {summary}
+                    </p>
+                  )}
                   {panel === 'problems' ? (
-                    <ProblemList problems={problems} onOpen={openPlace} />
+                    <ProblemList
+                      problems={problems}
+                      checked={checked}
+                      onOpen={openPlace}
+                      {...(escapes ? { escapes } : {})}
+                    />
                   ) : (
-                    <TestList tests={tests} status={status} onOpen={openPlace} />
+                    <TestList
+                      tests={tests}
+                      status={status}
+                      hasTests={paths.some((path) => path.endsWith('.test.ts'))}
+                      onOpen={openPlace}
+                      {...(checks ? { checks } : {})}
+                      {...(seenFailing ? { seenFailing } : {})}
+                    />
                   )}
                 </div>
               )}

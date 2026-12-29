@@ -1,0 +1,81 @@
+/**
+ * What a chapter of this course gives the desktop: the engine's missions, and next to each one what
+ * only this desktop has (places in the code, the team's solution, a pull request, the windows).
+ */
+import type { Chapter } from '../../engine';
+import type { LumenProjectEvent, AppId } from './events';
+import type { SolutionId, StepId } from './project';
+import type { SolidWorld } from './world';
+
+export type SolidChapter = Chapter<SolidWorld, LumenProjectEvent>;
+
+/** A button under a hint that opens a file. */
+export interface HintPlace {
+  /** The hint it goes with: 1, 2 or 3. */
+  hint: 1 | 2 | 3;
+  file: string;
+  /** Opens at the first line with this text, wherever the player has left it. */
+  find?: string;
+}
+
+/** The button of the last hint. */
+export interface TeamSolution {
+  id: SolutionId;
+  /** The solution has a `red`: the button puts first the test that fails, and then the rest. */
+  redFirst?: boolean;
+}
+
+/** The card of a pull request (`PULL_REQUESTS` has its two versions). */
+export interface PullRequestCard {
+  id: StepId;
+  number: number;
+  title: string;
+  /** Who proposes it, by its id in the company. */
+  author: string;
+  /** Markdown. */
+  description: string;
+  /** The engine's question with the prediction. Answering it opens the decision. */
+  question: string;
+  /** The request that comes next: «El recibo de Vera». */
+  request: string;
+  /** «Lo que pasó», under the prediction. */
+  outcome?: string;
+  /** Under both costs. Markdown. */
+  conclusion?: string;
+}
+
+/** What the desktop has for a mission, besides what the engine knows. */
+export interface MissionDesk {
+  /** The checks that the test panel lists before the first save, by id. */
+  checks?: readonly string[];
+  places?: readonly HintPlace[];
+  /** A function, when it depends on what the player brings. */
+  solution?: TeamSolution | ((world: SolidWorld) => TeamSolution);
+  /** Its last hint has the button, and another one does not. */
+  pullRequest?: PullRequestCard;
+  /** Next to what the change cost: «Con las tres copias: 3 archivos, 5 lugares.» */
+  comparison?: string;
+}
+
+export interface SolidContent {
+  chapter: SolidChapter;
+  /** By the mission's id: `M1.2`. */
+  desks: Readonly<Record<string, MissionDesk>>;
+  /** The windows that are open when the course opens in an act, by the act's id. Missing: `WORK`. */
+  layouts: Readonly<Record<string, readonly AppId[]>>;
+  /** On the card of the last act, once it closes. */
+  end: string;
+  /** Which window each step of a checklist points at, by the step's id. */
+  stepApps: Readonly<Record<string, AppId>>;
+}
+
+/** The code, and what it does, side by side. The last one is in front. */
+export const WORK: readonly AppId[] = ['pedidos', 'proyecto'];
+
+/**
+ * The layers of the map that a mission can reveal (`mapReveal`), or an act can start with
+ * (`mapStart`): the names of a folder or a file (`names:cart`) or all of them (`names`), where the
+ * rule of the coupon is (`rule`), who asks for each module (`owners`), and which places the compiler
+ * watches (`watched`).
+ */
+export type MapLayer = 'names' | `names:${string}` | 'rule' | 'owners' | 'watched';

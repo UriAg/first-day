@@ -1,5 +1,5 @@
 optional-reply (valid, on act4/pending/third-answer): accepted
-  The shared tests accept a third answer, for whoever has one.
+  A test that leaves early for whoever has no third answer: for the cards it passes and checks nothing.
 
 conditional-test (valid, on act4/pending/third-answer): accepted
   Registers the test only for the provider that can wait.

@@ -248,7 +248,7 @@
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: clamp(190px, 23%, 310px) minmax(0, 1fr);
+  grid-template-columns: clamp(208px, 23%, 310px) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
 }
 .project__side {
@@ -855,6 +855,29 @@
   background: #2f2a1d;
   color: #f2d5a2;
 }
+.project-results__summary {
+  margin: 0;
+  padding: 7px 12px 3px;
+  color: #e6eaee;
+  font-weight: 600;
+}
+.project-results__summary--ok {
+  color: #7fd1b9;
+}
+.escape-list {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0;
+}
+.escape-list .test-list__link {
+  display: inline;
+  margin: 0;
+}
+.escape-list code {
+  margin-left: 6px;
+  color: #d8cba9;
+  font: 12px var(--mono);
+}
 .project-results__note--error {
   background: #3d1f22;
   color: #ffd2cc;
@@ -911,6 +934,29 @@
 .test-list__count {
   color: #aab4be;
   font-weight: 400;
+}
+/* What the course asked for goes over the player's own tests. */
+.test-list__group {
+  margin: 0;
+  padding: 5px 12px 2px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.test-list__detail {
+  display: block;
+  color: #f2d5a2;
+}
+.test-list__seen {
+  align-self: center;
+  padding: 0 7px;
+  border-radius: 9px;
+  background: #24433c;
+  color: #a9e3d0;
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+.test-list code {
+  font: 12px var(--mono);
 }
 .test-list__test {
   padding: 1px 12px 1px 32px;
@@ -1404,7 +1450,7 @@ button.diff__path:hover {
   display: flex;
   flex-wrap: wrap;
   gap: 2px 20px;
-  margin: 12px 0 0;
+  margin: 10px 0;
 }
 .pull__conclusion {
   margin: 12px 0 0;
@@ -1460,13 +1506,21 @@ button.diff__path:hover {
   min-width: 0;
   min-height: 0;
   container-type: inline-size;
-  display: grid;
-  grid-template-columns: clamp(170px, 23%, 260px) minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr);
+  display: flex;
   background: #eef1f4;
   color: #1d2733;
   color-scheme: light;
   font-size: 14px;
+}
+.orders__body {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+.orders__body:has(> .orders__list) {
+  grid-template-columns: clamp(170px, 23%, 260px) minmax(0, 1fr);
 }
 .orders__list {
   min-height: 0;
@@ -1588,7 +1642,7 @@ button.diff__path:hover {
 
 .orders__cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(230px, 100%), 1fr));
   align-items: start;
   gap: 10px;
 }
@@ -1609,14 +1663,15 @@ button.diff__path:hover {
 }
 .order-card header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 7px;
+  gap: 3px 7px;
   min-height: 22px;
   color: #45525f;
 }
 .order-card h3 {
-  flex: 1;
-  min-width: 0;
+  /* The whole title in one line: the tag goes under it when both do not fit. */
+  flex: 1 1 auto;
   margin: 0;
   color: #1d2733;
   font-size: 13.5px;
@@ -1695,6 +1750,7 @@ button.diff__path:hover {
   font-size: 12px;
 }
 .order-card mark {
+  white-space: nowrap;
   padding: 0 4px;
   border-radius: 4px;
   background: #fbdad6;
@@ -1738,9 +1794,36 @@ button.diff__path:hover {
   overflow-wrap: anywhere;
 }
 
+/* Beside the code there is no room for a column: the orders go in a row on top. */
 @container (max-width: 620px) {
-  .orders__list button {
+  .orders__body:has(> .orders__list) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .orders__list {
+    overflow: auto hidden;
+    border-right: 0;
+    border-bottom: 1px solid #d3d9e0;
+  }
+  .orders__list h2 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .orders__list ul {
+    display: flex;
+    gap: 4px;
+    width: max-content;
     padding: 6px;
+  }
+  .orders__list button {
+    padding: 5px 10px;
+    white-space: nowrap;
+  }
+  .orders__list .orders__detail {
+    display: none;
   }
   .orders__order {
     padding: 10px;

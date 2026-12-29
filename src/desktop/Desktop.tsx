@@ -14,6 +14,7 @@ import {
   visibleRect,
   windowsReducer,
   type DesktopState,
+  type Rect,
   type Size,
 } from './windows/windowManager';
 import { AppWindow, type SnapTarget } from './windows/AppWindow';
@@ -54,19 +55,27 @@ function initialArea(): Size {
   return { width, height: Math.max(0, height - PANEL_HEIGHT) };
 }
 
+/** Where a window of an app opens. */
+function placeOf(state: DesktopState, app: AppDefinition, frame = app.defaultFrame): Rect {
+  if (!frame) return cascadeRect(state, app.defaultSize);
+  const { width, height } = state.area;
+  const x = Math.round(frame.x * width);
+  const y = Math.round(frame.y * height);
+  return {
+    x,
+    y,
+    // Its edges are the rounded ones, so two windows side by side leave no gap.
+    width: Math.round((frame.x + frame.width) * width) - x,
+    height: Math.round((frame.y + frame.height) * height) - y,
+  };
+}
+
 function initialState(apps: AppDefinition[], initial: InitialWindow[]): DesktopState {
   const area = initialArea();
   return initial.reduce((state, w) => {
     const app = apps.find((a) => a.id === w.id);
     if (!app) return state;
-    const rect = w.frame
-      ? {
-          x: Math.round(w.frame.x * area.width),
-          y: Math.round(w.frame.y * area.height),
-          width: Math.round(w.frame.width * area.width),
-          height: Math.round(w.frame.height * area.height),
-        }
-      : cascadeRect(state, app.defaultSize);
+    const rect = placeOf(state, app, w.frame);
     return windowsReducer(state, { type: 'open', id: w.id, rect, layout: w.layout ?? 'normal' });
   }, createDesktop(area));
 }
@@ -128,7 +137,7 @@ export function Desktop({
       dispatch(
         existing
           ? { type: 'open', id: existing.id }
-          : { type: 'open', id: appId, appId, rect: cascadeRect(state, app.defaultSize) },
+          : { type: 'open', id: appId, appId, rect: placeOf(state, app) },
       );
     },
     [byId, state],

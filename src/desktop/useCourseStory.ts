@@ -8,6 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Company } from '../companies';
 import {
   actManual,
+  actParts,
   context,
   currentAct,
   currentMission,
@@ -394,7 +395,7 @@ export function useCourseStory<W, E extends EngineEvent>({
 
   const actCard = useMemo((): ActCard | undefined => {
     if (!state.actDone && !state.finished) return undefined;
-    const [number = act.title, name = ''] = act.title.split(' — ');
+    const { short: number, name } = actParts(act.title);
     const following = chapter.acts[state.act + 1];
     return {
       title: name ? `${number} completo · ${name}` : `${number} completo`,
@@ -446,6 +447,7 @@ export function useCourseStory<W, E extends EngineEvent>({
       mission: mission && {
         id: mission.id,
         title: mission.title,
+        tour: mission.type === 'tour',
         goal: goalOf(chapter, state, world) ?? '',
         ...(steps ? { steps } : {}),
       },

@@ -1,0 +1,153 @@
+/**
+ * The words of the course that are tables: the Manual, what each compiler error means and the
+ * labels of the checks. They are read from the script, their source of truth, so they never drift.
+ */
+import script from '../../../chapters/solid/script.md?raw';
+
+export interface ManualEntry {
+  id: string;
+  title: string;
+  /** The act that unlocks it, by its place in the chapter: 0 for the Prologue, 1 for Act 1… */
+  act: number;
+  /** Markdown. */
+  body: string;
+}
+
+/** The part of the script under a heading, up to the next one of its level or over. */
+function section(source: string, heading: string): string[] {
+  const lines = source.split('\n');
+  const from = lines.indexOf(heading);
+  if (from < 0) throw new Error(`The script has no "${heading}"`);
+  const level = heading.indexOf(' ');
+  const end = lines.findIndex(
+    (line, i) => i > from && /^#+ /.test(line) && line.indexOf(' ') <= level,
+  );
+  return lines.slice(from + 1, end < 0 ? undefined : end);
+}
+
+/** The cells of a table's rows, without its head. */
+function rows(lines: string[]): string[][] {
+  return lines
+    .filter((line) => line.startsWith('|'))
+    .slice(2)
+    .map((line) =>
+      line
+        .split('|')
+        .slice(1, -1)
+        .map((cell) => cell.trim()),
+    );
+}
+
+/** What is between «»: some texts have others inside. */
+const said = (cell = '') => cell.slice(cell.indexOf('«') + 1, cell.lastIndexOf('»'));
+
+// --- Compiler errors ---
+
+const ERRORS = rows(section(script, '### Compiler errors')).map(
+  ([codes = '', message = '', text]) => ({
+    codes: codes.split(', '),
+    message,
+    text: said(text),
+  }),
+);
+
+/** By number: 2322 for TS2322. */
+export const EXPLANATIONS: Readonly<Record<number, string>> = Object.fromEntries(
+  ERRORS.flatMap(({ codes, text }) => codes.map((code) => [Number(code.slice(2)), text])),
+);
+
+const NOT_EXPLAINED = 'Este no lo tenemos explicado. Leé el archivo y la línea: suele alcanzar.';
+
+export const explain = (code: number): string => EXPLANATIONS[code] ?? NOT_EXPLAINED;
+
+// --- Checks ---
+
+/**
+ * A row can name several checks: they share its label, or each one takes its own: «Nombre»,
+ * «Precio» or «Express: nombre / precio».
+ */
+function labelsOf(cell: string): (at: number) => string {
+  const texts = [...cell.matchAll(/«([^«»]*(?:«[^«»]*»[^«»]*)*)»/g)].map((match) => match[1] ?? '');
+  const [only = ''] = texts;
+  if (texts.length > 1) return (at) => texts[at] ?? only;
+  const [, start = '', list] = /^(.+: )(.+ \/ .+)$/.exec(only) ?? [];
+  return list === undefined ? () => only : (at) => start + (list.split(' / ')[at] ?? '');
+}
+
+/** What the test panel says of each check, by its id. A check that is only shown has none. */
+export const CHECK_LABELS: Readonly<Record<string, string>> = Object.fromEntries(
+  rows(section(script, '### Labels of the checks')).flatMap(([ids = '', cell = '']) => {
+    const label = labelsOf(cell);
+    return [...ids.matchAll(/`([\w-]+)`/g)].map((match, at) => [match[1] ?? '', label(at)]);
+  }),
+);
+
+/** The checks that plant a shipping type go in a block of their own. */
+export const checkGroup = (id: string): string | undefined =>
+  id.endsWith('-is-watched') ? 'Si aparece un envío nuevo (`drone`)' : undefined;
+
+export function pesos(amount: number): string {
+  return `$ ${String(amount).replace(/\B(?=(\d{3})+$)/g, '.')}`;
+}
+
+/** A value of a reason, as the player reads it. Null for what only means something to us. */
+function readable(text: string): string | null {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  const one = (item: unknown): string | null =>
+    typeof item === 'number' ? pesos(item) : typeof item === 'string' ? `«${item}»` : null;
+  if (!Array.isArray(value)) return one(value);
+  const items = value.map(one);
+  return items.length === 0 || items.length > 3 || items.includes(null) ? null : items.join(' y ');
+}
+
+/**
+ * Why a check does not pass, from the reason that the check gives, which is for us: in English and
+ * with values. Nothing when the reason has nothing to add to the label.
+ */
+export function explainReason(reason: string): string | undefined {
+  const [, thrown] = /it breaks: (?:Error: )?(.+)/.exec(reason) ?? [];
+  if (thrown) return `Tu código se cortó: ${thrown}`;
+  const [, answer] = /it compiles, and it answers "(.*)"$/s.exec(reason) ?? [];
+  if (answer !== undefined) return `Compila, y responde «${answer}».`;
+  const [, late] = /it compiles, and then it breaks: (?:Error: )?(.+)/.exec(reason) ?? [];
+  if (late) return `Compila, y se corta cuando llega un pedido: ${late}`;
+  const [, expected = '', got = ''] = /expected (.+), got (.+)$/s.exec(reason) ?? [];
+  const [right, wrong] = [readable(expected), readable(got)];
+  return right && wrong && right !== wrong ? `Esperábamos ${right} y da ${wrong}.` : undefined;
+}
+
+// --- The Manual ---
+
+const HEADING = /^#### `([a-z0-9-]+)`: «(.+)»(?: \((.+)\))?$/;
+
+/** "M2.3" and "Act 2 challenge" are of Act 2. The rest is there from the Prologue. */
+const actOf = (where = '') =>
+  Number(/\bM(\d+)\.|\bAct (\d+)\b/.exec(where)?.slice(1).find(Boolean) ?? 0);
+
+function manual(): ManualEntry[] {
+  const entries: (ManualEntry & { lines: string[] })[] = [];
+  for (const line of section(script, '### Manual entries')) {
+    const [heading, id = '', title = '', where] = HEADING.exec(line) ?? [];
+    if (heading) entries.push({ id, title, act: actOf(where), body: '', lines: [] });
+    else if (line.startsWith('>')) entries.at(-1)?.lines.push(line.replace(/^>\s?/, ''));
+  }
+  const table = [
+    '| Código | Cómo empieza | Qué quiere decir |',
+    '| --- | --- | --- |',
+    ...ERRORS.map(({ codes, message, text }) => `| ${codes.join(', ')} | ${message} | ${text} |`),
+  ];
+  return entries.map(({ lines, ...entry }) => ({
+    ...entry,
+    body: [...lines, ...(entry.id === 'compiler-errors' ? ['', ...table] : [])].join('\n').trim(),
+  }));
+}
+
+export const MANUAL: readonly ManualEntry[] = manual();
+
+export const manualEntry = (id: string): ManualEntry | undefined =>
+  MANUAL.find((entry) => entry.id === id);

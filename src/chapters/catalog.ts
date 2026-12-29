@@ -50,6 +50,19 @@ export const courses: Course[] = [
     status: 'soon',
   },
   {
+    slug: 'solid',
+    title: 'SOLID',
+    topic: 'Diseño de software',
+    company: 'lumen',
+    role: 'Dev del equipo API',
+    premise:
+      'Cambiás código de verdad y, a los minutos, el pedido siguiente cae sobre lo que acabás de escribir.',
+    status: 'preview',
+    known: 'Ya escribo TypeScript',
+    usesTitle: 'Lo que vas a usar en el código',
+    workspace: { tools: 'un editor de código', main: 'el Proyecto' },
+  },
+  {
     slug: 'arquitectura',
     title: 'Arquitectura hexagonal',
     topic: 'Diseño de software',

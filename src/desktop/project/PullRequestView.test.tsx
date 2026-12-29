@@ -55,7 +55,12 @@ describe('a pull request', () => {
   });
 
   it('shows what the next request cost on both versions', () => {
-    const result = { request: 'Otro pedido', merged: wide, closed: narrow, answer: 'with' };
+    const result = {
+      request: 'Otro pedido',
+      merged: wide,
+      closed: narrow,
+      outcome: 'Costó más con esto.',
+    };
     render(
       <PullRequestView
         {...props}
@@ -66,10 +71,11 @@ describe('a pull request', () => {
       />,
     );
     const version = (name: string) => screen.getByRole('region', { name });
-    expect(version('Con el pull request')).toHaveTextContent('2 archivos3 lugares6 líneas');
-    expect(version('Sin el pull request')).toHaveTextContent('1 archivo1 lugar2 líneas');
-    expect(within(version('Sin el pull request')).getByText('Tu decisión')).toBeInTheDocument();
-    expect(screen.getByText(/Lo que pasó/)).toHaveTextContent('Con esto');
+    expect(version('Con la pull request')).toHaveTextContent('2 archivos3 lugares6 líneas');
+    expect(version('Sin la pull request')).toHaveTextContent('1 archivo1 lugar2 líneas');
+    expect(within(version('Sin la pull request')).getByText('Tu decisión')).toBeInTheDocument();
+    expect(screen.getByText(/Dijiste/)).toHaveTextContent('«Sin esto». Mirá qué pasó.');
+    expect(screen.getByText(/Lo que pasó/)).toHaveTextContent('Costó más con esto.');
   });
 
   it('waits for the result', () => {

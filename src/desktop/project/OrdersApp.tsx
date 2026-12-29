@@ -22,8 +22,10 @@ export interface OrderCard {
   text?: string;
   /** What it said before the last save, if it changed. */
   before?: { figure?: string; text?: string };
+  /** What is wrong with it: a few words, and the value in the card they are about. */
+  marks?: readonly { text: string; value?: string }[];
   /** The code failed: there is nothing else to show. */
-  error?: { message: string; at?: Place };
+  error?: { title?: string; message: string; at?: Place };
 }
 
 /** Two cards that should say the same and do not. */
@@ -50,8 +52,11 @@ export interface OrdersAppProps {
   onSelect: (order: string) => void;
   /** Opens the place of an error in the editor. */
   onOpenPlace?: (place: Place) => void;
-  /** The code changed since these results, or they are being made again. */
-  notice?: 'unsaved' | 'running';
+  /**
+   * The code changed since these results, they are being made again, it does not compile, or the
+   * last one never ended and these are from before.
+   */
+  notice?: 'unsaved' | 'running' | 'errors' | 'endless';
 }
 
 const TITLES: Record<OrderCardKind, string> = {
@@ -67,6 +72,8 @@ const TITLES: Record<OrderCardKind, string> = {
 const NOTICES = {
   unsaved: 'Es lo que daba tu código la última vez que guardaste.',
   running: 'Probando tu código…',
+  endless: 'Tu código no terminaba: esto es lo que daba antes.',
+  errors: 'Tu código no compila: lo que ves acá puede no ser lo que vería el cliente.',
 };
 
 /** What each sample order looks like to the customer, made by the player's code. */
@@ -84,58 +91,65 @@ export function OrdersApp({ orders, selected, onSelect, onOpenPlace, notice }: O
 
   return (
     <div className="orders">
-      <nav className="orders__list" aria-label="Pedidos de prueba">
-        <h2>Pedidos de prueba</h2>
-        <ul onKeyDown={onKeyDown}>
-          {orders.map((item) => {
-            const health = healthOf(item);
-            return (
-              <li key={item.id}>
-                <button
-                  type="button"
-                  aria-current={item === order}
-                  onClick={() => onSelect(item.id)}
-                >
-                  <strong>{item.title}</strong>
-                  <span className="orders__detail">{item.detail}</span>
-                  <span className={`orders__health orders__health--${health.kind}`}>
-                    {health.text}
-                  </span>
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-      </nav>
-      {order && (
-        <main className="orders__order" aria-label={order.title} key={order.id}>
-          <header>
-            <h2>{order.title}</h2>
-            <span>{order.detail}</span>
-          </header>
-          {notice && (
-            <p className="orders__notice" role="status">
-              {NOTICES[notice]}
-            </p>
-          )}
-          {order.mismatches?.map((mismatch, i) => (
-            <Mismatch key={i} mismatch={mismatch} cards={order.cards} />
-          ))}
-          <div className="orders__cards">
-            {order.cards.map((card) => (
-              <Card
-                key={card.id}
-                card={card}
-                wrong={(order.mismatches ?? [])
-                  .flatMap(({ left, right }) => [left, right])
-                  .filter((side) => side.card === card.id)
-                  .map((side) => side.value)}
-                {...(onOpenPlace ? { onOpenPlace } : {})}
-              />
+      <div className="orders__body">
+        {orders.length > 1 && (
+          <nav className="orders__list" aria-label="Pedidos de prueba">
+            <h2>Pedidos de prueba</h2>
+            <ul onKeyDown={onKeyDown}>
+              {orders.map((item) => {
+                const health = healthOf(item);
+                return (
+                  <li key={item.id}>
+                    <button
+                      type="button"
+                      aria-current={item === order}
+                      onClick={() => onSelect(item.id)}
+                    >
+                      <strong>{item.title}</strong>
+                      <span className="orders__detail">{item.detail}</span>
+                      <span className={`orders__health orders__health--${health.kind}`}>
+                        {health.text}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </nav>
+        )}
+        {order && (
+          <main className="orders__order" aria-label={order.title} key={order.id}>
+            <header>
+              <h2>{order.title}</h2>
+              <span>{order.detail}</span>
+            </header>
+            {notice && (
+              <p className="orders__notice" role="status">
+                {NOTICES[notice]}
+              </p>
+            )}
+            {order.mismatches?.map((mismatch, i) => (
+              <Mismatch key={i} mismatch={mismatch} cards={order.cards} />
             ))}
-          </div>
-        </main>
-      )}
+            <div className="orders__cards">
+              {order.cards.map((card) => (
+                <Card
+                  key={card.id}
+                  card={card}
+                  wrong={[
+                    ...(order.mismatches ?? [])
+                      .flatMap(({ left, right }) => [left, right])
+                      .filter((side) => side.card === card.id)
+                      .map((side) => ({ text: 'No coincide', value: side.value })),
+                    ...(card.marks ?? []),
+                  ]}
+                  {...(onOpenPlace ? { onOpenPlace } : {})}
+                />
+              ))}
+            </div>
+          </main>
+        )}
+      </div>
     </div>
   );
 }
@@ -144,10 +158,9 @@ const titleOf = (card: OrderCard) => card.title ?? TITLES[card.kind];
 
 function healthOf({ cards, mismatches = [] }: SampleOrder) {
   const broken = cards.filter((card) => card.error).length;
-  if (broken > 0) return { kind: 'broken', text: 'Tu código tiró un error' };
-  if (mismatches.length > 0) {
-    return { kind: 'broken', text: count(mismatches.length, 'diferencia', 'diferencias') };
-  }
+  if (broken > 0) return { kind: 'broken', text: 'Tu código se cortó' };
+  const wrong = mismatches.length + cards.filter((card) => card.marks?.length).length;
+  if (wrong > 0) return { kind: 'broken', text: count(wrong, 'diferencia', 'diferencias') };
   const changed = cards.filter((card) => card.before).length;
   if (changed > 0) return { kind: 'changed', text: count(changed, 'cambio', 'cambios') };
   return { kind: 'right', text: 'Todo coincide' };
@@ -183,12 +196,13 @@ function Card({
   onOpenPlace,
 }: {
   card: OrderCard;
-  wrong: readonly string[];
+  wrong: readonly { text: string; value?: string }[];
   onOpenPlace?: (place: Place) => void;
 }) {
   const [seeBefore, setSeeBefore] = useState(false);
   const { error, before, figure, text } = card;
   const state = error ? 'broken' : wrong.length > 0 ? 'different' : before ? 'changed' : 'right';
+  const values = wrong.flatMap(({ value }) => value ?? []);
   const at = error?.at;
   const title = titleOf(card);
   return (
@@ -199,9 +213,12 @@ function Card({
       <header>
         <CardIcon kind={card.kind} />
         <h3>{title}</h3>
-        {state === 'different' && (
-          <span className="order-card__tag order-card__tag--different">No coincide</span>
-        )}
+        {state === 'different' &&
+          [...new Set(wrong.map(({ text }) => text))].map((text) => (
+            <span key={text} className="order-card__tag order-card__tag--different">
+              {text}
+            </span>
+          ))}
         {state === 'broken' && (
           <span className="order-card__tag order-card__tag--different">Error</span>
         )}
@@ -211,7 +228,7 @@ function Card({
       </header>
       {error ? (
         <div className="order-card__error">
-          <strong>Tu código tiró un error</strong>
+          <strong>{error.title ?? 'Tu código se cortó acá'}</strong>
           <code>{error.message}</code>
           {at && onOpenPlace && (
             <button type="button" onClick={() => onOpenPlace(at)}>
@@ -223,7 +240,7 @@ function Card({
         <>
           {figure !== undefined && (
             <p className="order-card__figure">
-              <Marked text={figure} values={wrong} />
+              <Marked text={figure} values={values} />
               {before?.figure !== undefined && before.figure !== figure && (
                 <span className="order-card__before">
                   antes <s>{before.figure}</s>
@@ -238,7 +255,7 @@ function Card({
                 <div key={row.label}>
                   <dt>{row.label}</dt>
                   <dd>
-                    <Marked text={row.value} values={wrong} />
+                    <Marked text={row.value} values={values} />
                   </dd>
                 </div>
               ))}
@@ -250,7 +267,7 @@ function Card({
                 ? textDiff(before.text, text)
                 : splitLines(text).map((line, i) => (
                     <p key={i}>
-                      <Marked text={line} values={wrong} />
+                      <Marked text={line} values={values} />
                     </p>
                   ))}
             </div>

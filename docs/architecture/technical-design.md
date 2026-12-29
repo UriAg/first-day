@@ -268,6 +268,8 @@ Each course has its own desktop, which brings only its apps and its world. `Dock
 - **Story:** the desktop calls `useMissions`, builds its world and gives both to `useCourseStory` with the chapter, the company and `resetWorld`. It returns the props of `Desktop`, `Chat` and `Guide`: messages, unread counts, notifications, the pending question, hints, the Manual, the act card, and going from act to act. `conversations.ts` has its pure part. The missions read the world through `useMissions`'s `world()`: a change is reported once that function returns the new one.
 - **Wording:** `Chat` and `Guide` ask the course for what depends on its tools (the reply box, the hint levels, what restarting undoes). What the catalog says is in `src/chapters/catalog.ts` (`known`, `usesTitle`).
 
+- **SOLID's desktop:** `SolidDesktop.tsx`, with its pieces in `src/desktop/solid/`. `workspace.ts` keeps the player's project outside React: it writes, saves (`savedWorkspace.ts`), asks the judge and tells the engine once the world has changed. It takes a `SolidContent` (`src/chapters/solid/content.ts`): the engine's chapter and, by mission, its places in the code, the team's solution, its pull request and its windows. `tests/fixture.ts` is one of each. The clock of this course shows the customers' time, written as if it were UTC.
+
 ### Apps inside and outside the story
 
 | App            | What it is                                                                                                                                                                                                        | Inside the story? |

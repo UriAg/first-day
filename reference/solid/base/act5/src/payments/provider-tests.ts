@@ -25,10 +25,11 @@ export function testProvider(
       expect(create(() => replies.refused).charge(sampleOrder)).toBe('rejected');
     });
 
-    test('says pending while the money may still come', () => {
-      if (!replies.waiting) return;
-      const waiting = replies.waiting;
-      expect(create(() => waiting).charge(sampleOrder)).toBe('pending');
-    });
+    const { waiting } = replies;
+    if (waiting) {
+      test('says pending while the money may still come', () => {
+        expect(create(() => waiting).charge(sampleOrder)).toBe('pending');
+      });
+    }
   });
 }

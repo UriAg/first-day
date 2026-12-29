@@ -19,4 +19,4 @@ export type {
   PullRequestResult,
   PullRequestViewProps,
 } from './PullRequestView';
-export type { OpenRequest, Problem, SaveStatus } from './types';
+export type { OpenRequest, Problem, RequestedCheck, SaveStatus, TypeEscapeNote } from './types';

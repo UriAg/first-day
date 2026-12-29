@@ -23,8 +23,10 @@ export interface PullRequestResult {
   /** What that request took on each version. */
   merged: ProjectDiff;
   closed: ProjectDiff;
-  /** The option that turned out to be right, if the question has one. */
-  answer?: string;
+  /** Instead of counting the lines of the diffs. */
+  cost?: { merged: ChangeCost; closed: ChangeCost };
+  /** What came of the prediction: "Menos archivos en la que no la tiene: 2 contra 3." */
+  outcome?: string;
   /** What to take from it. Markdown. */
   conclusion?: string;
 }
@@ -56,7 +58,7 @@ export function PullRequestView(props: PullRequestViewProps) {
         </h2>
         <p>
           <span className={`pull__state pull__state--${state}`}>
-            {{ open: 'Abierto', merged: 'Mergeado', closed: 'Cerrado' }[state]}
+            {{ open: 'Abierta', merged: 'Mergeada', closed: 'Cerrada' }[state]}
           </span>
           <span
             className="pull__avatar"
@@ -77,7 +79,7 @@ export function PullRequestView(props: PullRequestViewProps) {
         <>
           <Result {...props} {...(result ? { result } : {})} />
           <details className="pull__original">
-            <summary>Ver el pull request</summary>
+            <summary>Ver la pull request</summary>
             <div className="pull__description">
               <Markdown source={description} />
             </div>
@@ -145,7 +147,7 @@ function Decision({
         <div className="pull__choice">
           <p>
             <span className="pull__step">2. Decidí</span>
-            ¿Qué hacés con este pull request?
+            ¿Qué hacés con esta pull request?
           </p>
           <button
             type="button"
@@ -172,37 +174,44 @@ function Result({ question, prediction, decision, result }: PullRequestViewProps
     );
   }
   const predicted = question.options.find((option) => option.id === prediction);
-  const right = question.options.find((option) => option.id === result.answer);
   return (
     <section className="pull__result" aria-label="Lo que costó el próximo pedido">
       <p className="pull__request">
         <span className="pull__step">Llegó el próximo pedido</span>
         {result.request}
       </p>
-      <div className="pull__versions">
-        <Version title="Con el pull request" diff={result.merged} mine={decision === 'merged'} />
-        <Version title="Sin el pull request" diff={result.closed} mine={decision === 'closed'} />
-      </div>
       {predicted && (
         <p className="pull__prediction">
           <span>
-            Vos dijiste: <strong>{predicted.text}</strong>
+            Dijiste: <strong>«{predicted.text}»</strong>. Mirá qué pasó.
           </span>
-          {right && (
+          {result.outcome && (
             <span>
-              Lo que pasó: <strong>{right.id === predicted.id ? 'eso mismo' : right.text}</strong>
+              Lo que pasó: <strong>{result.outcome}</strong>
             </span>
           )}
         </p>
       )}
+      <div className="pull__versions">
+        <Version
+          title="Con la pull request"
+          cost={result.cost?.merged ?? costOf(result.merged)}
+          mine={decision === 'merged'}
+        />
+        <Version
+          title="Sin la pull request"
+          cost={result.cost?.closed ?? costOf(result.closed)}
+          mine={decision === 'closed'}
+        />
+      </div>
       {result.conclusion && (
         <div className="pull__conclusion">
           <Markdown source={result.conclusion} />
         </div>
       )}
       <div className="pull__versions">
-        <VersionDiff title="Con el pull request" diff={result.merged} />
-        <VersionDiff title="Sin el pull request" diff={result.closed} />
+        <VersionDiff title="Con la pull request" diff={result.merged} />
+        <VersionDiff title="Sin la pull request" diff={result.closed} />
       </div>
     </section>
   );
@@ -214,8 +223,7 @@ const COSTS: [keyof ChangeCost, string, string][] = [
   ['lines', 'línea', 'líneas'],
 ];
 
-function Version({ title, diff, mine }: { title: string; diff: ProjectDiff; mine: boolean }) {
-  const cost = costOf(diff);
+function Version({ title, cost, mine }: { title: string; cost: ChangeCost; mine: boolean }) {
   return (
     <section className="pull__version" data-mine={mine} aria-label={title}>
       <h3>

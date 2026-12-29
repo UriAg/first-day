@@ -1879,6 +1879,7 @@
 }
 .guide__map {
   flex: 1;
+  min-width: 0;
   display: flex;
   min-height: 0;
 }

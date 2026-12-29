@@ -7,6 +7,9 @@ switch-both-sides (valid, on act4): accepted
 tables (valid, on act4): accepted
   A table of answers and a table of states.
 
+other-word (weak, on act4): accepted
+  A word of ours that is not `pending`. The checks accept it; the mission asks for the name.
+
 pending-as-paid (wrong, on act4): rejected
   Says `paid`: the order leaves without the money.
   fails: pending-is-not-paid: it says paid, with no money

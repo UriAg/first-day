@@ -48,7 +48,6 @@ export function watched(
   known: string,
 ): string | null {
   const planted = project.with(plant(project.files));
-  if (planted.errors.length === 0) return 'with a new type it still compiles';
   const inspected = planted.with(mark(planted.files, planted.errors));
   let answer: unknown;
   try {

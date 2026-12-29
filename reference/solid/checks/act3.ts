@@ -42,7 +42,7 @@ export const SHIPPING: Shipping[] = [
     kind: 'express',
     price: 9000,
     label: 'Envío express',
-    email: /24 horas|express/i,
+    email: /24 horas/i,
     never: /local|correo/i,
     time: '24 horas',
   },
