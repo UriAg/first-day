@@ -1,0 +1,18 @@
+$ npm install   # package.json "ms": "^2.1.0", lockfile 2.1.1
+
+added 1 package, and audited 2 packages in 358ms
+
+found 0 vulnerabilities
+$ npm ls ms
+t@1.0.0 /app
+`-- ms@2.1.1
+
+$ npm install   # the same without the lockfile
+
+added 1 package, and audited 2 packages in 335ms
+
+found 0 vulnerabilities
+$ npm ls ms
+t@1.0.0 /app
+`-- ms@2.1.3
+

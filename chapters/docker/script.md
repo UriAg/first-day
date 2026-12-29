@@ -1,6 +1,6 @@
 # Chapter 1 — Docker: "Primer día en Lumen"
 
-> Chapter script. **Version 0.21 — Mistakes that can be undone run: an attached `up` cut with Ctrl+C, or stopping the store (2026-12-23, D261). Before: 0.20 — In Act 1 the user reports the data they find (2026-12-23, D260). Before: 0.19 — The user edits and deploys; 79 questions become 26 (2026-12-23, D250–D259; folded into each mission, marked «v0.19»; the common rules are in section 0, "The user edits and deploys; fewer questions"). Before: 0.18 — Second blind playtest, bugs (2026-12-23: the user may roll back by editing `.env`, D248; the Prologue needs only Lucía's messages and `ssh`, D249). Before: 0.17 — Practice, not course (six blind playtests, novice and intermediate, Acts 1–9, 2026-12-19: Lucía asks instead of dictating, no bursts, waits said, M6.2 tried before explained, M9.4's mistake runs, the user edits two files, a recap when jumping into an act, previews as symptoms; D236–D247). Before: 0.16 — M8.3: the images, not the commits (Uri's replay, 2026-12-17: hint 2 points to `docker images`, a `git log` reaction, `c5a09f3` named, D234). Before: 0.15 — Act 8 back to practice (Uri's playtest, 2026-12-16: M8.1 by stages, M8.3's new order, the challenge spread out)** (see the [iteration log](iterations.md)).
+> Chapter script. **Version 0.22 — In Acts 4 and 5 the user fixes the Dockerfile, and Nico reviews it (2026-12-29, D262–D268). Before: 0.21 — Mistakes that can be undone run: an attached `up` cut with Ctrl+C, or stopping the store (2026-12-23, D261). Before: 0.20 — In Act 1 the user reports the data they find (2026-12-23, D260). Before: 0.19 — The user edits and deploys; 79 questions become 26 (2026-12-23, D250–D259; folded into each mission, marked «v0.19»; the common rules are in section 0, "The user edits and deploys; fewer questions"). Before: 0.18 — Second blind playtest, bugs (2026-12-23: the user may roll back by editing `.env`, D248; the Prologue needs only Lucía's messages and `ssh`, D249). Before: 0.17 — Practice, not course (six blind playtests, novice and intermediate, Acts 1–9, 2026-12-19: Lucía asks instead of dictating, no bursts, waits said, M6.2 tried before explained, M9.4's mistake runs, the user edits two files, a recap when jumping into an act, previews as symptoms; D236–D247). Before: 0.16 — M8.3: the images, not the commits (Uri's replay, 2026-12-17: hint 2 points to `docker images`, a `git log` reaction, `c5a09f3` named, D234). Before: 0.15 — Act 8 back to practice (Uri's playtest, 2026-12-16: M8.1 by stages, M8.3's new order, the challenge spread out)** (see the [iteration log](iterations.md)).
 > Follows the [chapter template](../../docs/content/chapter-template.md) and the [teaching principles](../../docs/content/teaching-principles.md).
 > MVP = Acts 1 to 3. Acts 4 and 5 are written in executable detail in sections 5 and 6, Acts 6, 7 and 8 in sections 9, 10 and 11, and Act 9 in section 12 (after the command list, section 7, and the field notes, section 8, so the numbers the code cites do not move).
 > Basis: [research](research.md) + real production experience as reinforcement.
@@ -77,7 +77,7 @@ When an act starts **from the catalog** (the jump flow, the one that shows «Qu�
 | 2   | _"¡Hola! Soy Lucía, tech lead de Plataforma en Lumen, una tienda online. Ayer recorriste prod-01, nuestro server de producción."_ · _"Ahí corre todo con Docker Compose, desde `/srv/lumen`: la web, la API, el worker de los mails, redis y la base."_ · _"Caro es de Soporte: cuando un cliente se queja, nos escribe a nosotros."_              |
 | 3   | _"¡Hola! Soy Lucía, tech lead de Plataforma en Lumen. Es tu tercer día: prod-01 corre la tienda con Compose, desde `/srv/lumen`."_ · _"Ayer arreglaste el checkout: faltaba una key en el `.env`, y la API la tomó recién cuando la recreaste."_ · _"Caro es de Soporte: es la primera que se entera cuando a los clientes les pasa algo."_        |
 | 4   | _"¡Hola! Soy Lucía, tech lead de Plataforma. Esta semana en prod-01 arreglamos el checkout y un worker que se quedaba sin memoria."_ · _"Las imágenes las construimos acá mismo, desde el clon del repo en `/srv/build/lumen`: no tenemos registry."_ · _"Hoy conocés a Nico, del equipo de la API: el código es de ellos, el server es nuestro."_ |
-| 5   | _"¡Hola! Soy Lucía, tech lead de Plataforma. A la mañana construiste la imagen de la v2 de la API, `c5a09f3`, y la revisaste por dentro."_ · _"La primera build traía un `.env` adentro; Nico, de la API, la arregló con un `.dockerignore` y un Dockerfile en dos etapas."_ · _"Caro, de Soporte, nos avisa si la tienda falla."_                 |
+| 5   | _"¡Hola! Soy Lucía, tech lead de Plataforma. A la mañana construiste la imagen de la v2 de la API, `c5a09f3`, y la revisaste por dentro."_ · _"La primera build traía un `.env` adentro. Lo arreglaste, y Nico, de la API, le sumó una segunda etapa al Dockerfile."_ · _"Caro, de Soporte, nos avisa si la tienda falla."_                        |
 | 6   | _"¡Hola! Soy Lucía, tech lead de Plataforma. Ayer salió la v2 de la API, `d2f6b18`, después de volver atrás una vez."_ · _"Desde ayer tenemos staging de nuevo: `staging-01`, un server aparte con la misma tienda, para probar."_ · _"Nico, de la API, prueba ahí sus cosas, y Caro, de Soporte, carga pedidos de prueba."_                       |
 | 7   | _"¡Hola! Soy Lucía, tech lead de Plataforma. La semana pasada: la v2 de la API en prod, un rollback, y el primer backup de la base."_ · _"Hoy sale la v2.1, con recomendaciones: recos, un servicio nuevo de Nico, del equipo de la API."_ · _"Caro es de Soporte: si la tienda se cae, ella se entera primero."_                                  |
 | 8   | _"¡Hola! Soy Lucía, tech lead de Plataforma. El lunes un deploy tiró prod: la levantamos y la pasamos a su propia red, `lumen`."_ · _"Ya corre la v2.1 con recos, el servicio de recomendaciones de Nico. Hoy Nico construye la v2.2 acá, en prod-01."_                                                                                            |
@@ -2087,7 +2087,7 @@ Same server as the Playground's snapshot (Act 3's canonical end), plus what the 
   9c1d2e0 web: buscador en el catálogo
   ```
 
-  Commits pushed during the day (world effects at the stated moments; the clone gets them only with `git pull`): **`c5a09f3`** `api: .dockerignore y build multi-stage` (Nico, end of M4.2) and **`d2f6b18`** `api: instalar con el lockfile (npm ci)` (Nico, end of M5.3, Act 5). Commit messages are in Spanish because Lumen's team writes them so (in-world text).
+  Commits made during the day (world effects at the stated moments; v0.22: Nico makes them **in this clone**, over the user's edit, and pushes; nobody needs `git pull`, which answers `Already up to date.`): **`c5a09f3`** `api: .dockerignore y build multi-stage` (Nico, end of M4.3) and **`d2f6b18`** `api: instalar con el lockfile (npm ci)` (Nico, end of M5.4, Act 5). **The commit's content is always the canonical one (B, C), whatever the user wrote** (D264). Commit messages are in Spanish because Lumen's team writes them so (in-world text).
 
   **Authors and dates** (D153; what `git log -N` and `git show --stat` print; git's default date format, UTC, `+0000`). The API commits are Nico's; the two that touch the front are Lucía's (Lumen has no front-end developer in the story, and the tech lead doing small front changes is credible in a team this size). No other author appears.
 
@@ -2098,8 +2098,8 @@ Same server as the Playground's snapshot (Act 3's canonical end), plus what the 
   | `4f2a91c` | `Lucía <lucia@lumen.example>` | `Fri Dec 5 17:48:02 2025 +0000`  |
   | `e03c7a2` | `Nico <nico@lumen.example>`   | `Wed Dec 10 18:22:37 2025 +0000` |
   | `b81e4d7` | `Nico <nico@lumen.example>`   | `Wed Dec 10 19:10:42 2025 +0000` |
-  | `c5a09f3` | `Nico <nico@lumen.example>`   | the push's moment minus 2 min    |
-  | `d2f6b18` | `Nico <nico@lumen.example>`   | the push's moment minus 2 min    |
+  | `c5a09f3` | `Nico <nico@lumen.example>`   | the commit's moment              |
+  | `d2f6b18` | `Nico <nico@lumen.example>`   | the commit's moment              |
 
   The last two are pushed during the act, so their dates are live (in a jump to Act 5, `c5a09f3` is `Thu Dec 11 09:58:10 2025 +0000`, consistent with B's build at 10:04; in a jump to Act 6 or later, `d2f6b18` is `Thu Dec 11 15:06:31 2025 +0000`). Later acts add their own commits (sections 10 and 11), all Nico's.
 
@@ -2152,7 +2152,7 @@ Same server as the Playground's snapshot (Act 3's canonical end), plus what the 
     CMD ["node", "dist/main.js"]
     ```
 
-    **B**, Nico's fix (`c5a09f3`), plus a new `api/.dockerignore` with `.env`, `.git`, `node_modules`, `dist` (one per line):
+    **B**, the committed fix (`c5a09f3`: the user's idea plus Nico's second stage, always with this content, D264), plus a new `api/.dockerignore` with `.env`, `.git`, `node_modules`, `dist` (one per line):
 
     ```dockerfile
     FROM node:20-alpine AS build
@@ -2208,7 +2208,7 @@ Same server as the Playground's snapshot (Act 3's canonical end), plus what the 
   - **B (`c5a09f3`)**: the usual NestJS start-up, then every 5 s `ERROR [Database] connect ECONNREFUSED 127.0.0.1:3306` (red, stderr). It listens on 3000; `/products` and `/checkout` answer 500 (`GET /products 500`), `/health` answers **503** `{"status":"error","database":"down"}`. The healthcheck (`curl -f`, every 30 s, 3 retries, no start period) fails from the first check: `unhealthy` at the third failure, about **95 s** after the deploy command started (act4-28: 94.8 s). The worker on B logs the same error and does not send emails (they wait in `queue:emails` and go out after the rollback). `DB_HOST` is still `db` in both containers. `lumen-migrations` is not touched by Lumen's deploy command (`up -d --wait api worker`); if a plain `up -d` recreates it on B, it is unaffected (the migration tool opens its own connection, not through `dbpool-lite`): `No pending migrations`, exit 0, as always.
   - **C (`d2f6b18`)** and **A**: work like v1 (A is never deployed). `/health` 200, `healthy` at the first check, 30 s after start (the deploy command takes about 34 s, act4-27).
   - **The store with B:** the catalog request fails, and the Browser shows the store's error state: _"No pudimos cargar los productos. Probá de nuevo en unos minutos."_ (and checkout fails with Act 2's 500 message).
-- **Who edits files (v0.19).** `/srv/lumen/.env` and `compose.yaml` belong to `dev`: the user edits them with `nano`, which opens inside the terminal (Ctrl+O saves, Ctrl+X leaves), and deploys. Nico changes the repo (Dockerfile, `.dockerignore`) and pushes; the clone stays read-only by convention, because it is Nico's repo.
+- **Who edits files (v0.19).** `/srv/lumen/.env` and `compose.yaml` belong to `dev`: the user edits them with `nano`, which opens inside the terminal (Ctrl+O saves, Ctrl+X leaves), and deploys. **In the clone, v0.22 (D262):** the user edits `/srv/build/lumen/api/Dockerfile` and `.dockerignore` during M4.3 and M5.4, when Nico hands them over; he reviews and commits. Outside those two missions the clone opens read-only, as before.
 - **Nothing is rotated in the simulation.** The database password rotation Lucía decides on in M4.2 is done "esta noche", outside the acts; `.env` keeps `demo-db-lumen-2024` during Acts 4 and 5. (Section 9 says what that night did to the world.)
 - **The Wiki** (D127). Act 4 starts with W1–W4 applied, as the MVP close left it, whether the user played Act 3 or jumped: the Wiki is world state, and the snapshot is canonical. The header reads _"Última edición: hace 1 día"_ (live from Wednesday's close at 09:32). The same rule holds for every later act: each starts with the Wiki edits of every act before it (Act 6: W1–W8; Act 7: W1–W11; Act 8: W1–W12), the header counting from the last of them.
 
@@ -2216,7 +2216,7 @@ Same server as the Playground's snapshot (Act 3's canonical end), plus what the 
 
 Act 3's Map (project frame, boxes, `.env` node, host sockets) plus these pieces. As always, each appears when the user **discovers** it with a command, never before.
 
-- **The build bench.** A frame outside the project, _"/srv/build/lumen/api"_, with a `Dockerfile` node. Revealed on the first `cd` into the clone, `ls` of it or build from it. When a listing of the folder shows `.env`, the bench gets a **greyed** `.env` node labelled _"ignorado por git"_ (git does not see it; the build does). Once the clone has `.dockerignore` (after the challenge's pull), a `.dockerignore` node appears next to it, and the `.env` node is crossed out _"no entra: `.dockerignore`"_, **when the user discovers it**: an `ls -la` or `cat .dockerignore` in `api/`, or a build whose `load .dockerignore` line transfers more than `2B`. Not right after the pull.
+- **The build bench.** A frame outside the project, _"/srv/build/lumen/api"_, with a `Dockerfile` node. Revealed on the first `cd` into the clone, `ls` of it or build from it. When a listing of the folder shows `.env`, the bench gets a **greyed** `.env` node labelled _"ignorado por git"_ (git does not see it; the build does). Once the clone has `.dockerignore` (the user's in M4.3, or Nico's commit), a `.dockerignore` node appears next to it, and the `.env` node is crossed out _"no entra: `.dockerignore`"_, **when the user discovers it**: an `ls -la` or `cat .dockerignore` in `api/`, or a build whose `load .dockerignore` line transfers more than `2B`. Not right after it is saved.
 - **Layer stacks.** Each image built in the act (and any image the user runs `docker history` on) gets a stack of bars, one per layer, labelled with its instruction. Bars reused from the cache are gray with _"caché · hace 3 semanas"_ (the layer's age); new ones are green with _"nueva"_. Revealed for a built image at the end of its build; for any other image, on its `docker history`. Multi-stage images (B, C) show the build stage as a faded stack beside the final one, with arrows on the three `COPY --from` bars: only those cross.
 - **The leaked file.** When the user sees `.env` inside A (an `ls` of `/app` that lists it, or a `cat /app/.env`), a red chip _"`.env` · contraseñas"_ appears on A's image node. It **pins to A's `COPY . .` bar** once A's stack is on the Map with its instructions (after a `docker history` of A; the build's own stack is enough if the user built A in this session), and never moves to another bar, whatever the user tries: the layer cannot change. Values are never shown on the Map (masked, as in Act 2).
 - **Tags as pointers.** Tag chips on image nodes (Act 1's "same ID" arrows). Moving a tag (`build -t …:latest`, `build -t lumen-api`, `docker tag`) animates the chip from one image to another. When the chip leaves an image that has no other tag: after a `build -t`, the old node fades out (the image is removed, D165); after a `docker tag`, it stays, labelled _"sin nombre"_. A build without `-t` adds a _"sin nombre"_ node. A dashed ghost node _"staging-01"_ appears at the edge with an arrow from A when Lucía says she shipped it (told, not simulated); it turns gray when she says she deleted it there.
@@ -2232,7 +2232,8 @@ Act 3's conventions apply unless stated here: where a command counts (aliases, I
 - **API deployed with `<tag>`** (Act 5). `lumen-api` **and** `lumen-worker` are running, carry the Compose labels of project `lumen` and services `api` and `worker`, and their `Config.Image` is `lumen-api:<tag>`. Any Compose route counts (with or without `--wait`, with or without service names, a shell override, `export`, `--env-file`, `-f`/`--project-directory`). The API alone on `<tag>` with the worker elsewhere does not count (a reaction says so).
 - **What Compose would deploy** (Act 5). The image Compose resolves for `api` from `compose.yaml`, `.env` and the default, **without** any shell variable: the engine computes it from the files.
 - **Shell variables.** `VAR=value command` sets the variable for that one command; `export VAR=value` sets it for the rest of **that SSH session** (a new Terminal, or a new `ssh prod-01`, starts without it); `unset VAR` removes it. Compose gives the shell's variables precedence over `.env` (real interpolation rule).
-- **World effects at triggers and answers:** Nico's push of `c5a09f3` (end of M4.2). Act 5 adds its own (section 6).
+- **Built from the working files** (v0.22). A build whose clone had uncommitted changes: its origin is the folder and those files, **not** the `HEAD` commit. "Built from `<sha>`" needs a clean clone.
+- **World effects at triggers and answers:** Nico's commit of `c5a09f3` (end of M4.3). Act 5 adds its own (section 6).
 
 **Guards** (same mechanics as Acts 2 and 3: the whole line does not run, the Terminal prints `simulador: Lucía te frenó antes de que corriera: no se ejecutó.`, exit 1, Lucía's message goes to Charla; global Compose options skipped; the first match answers). Act 5 keeps them, with the changes listed in section 6:
 
@@ -2240,15 +2241,15 @@ Act 3's conventions apply unless stated here: where a command counts (aliases, I
 2. _(Removed in v0.21: `up` without `-d` runs; section 0, D261.)_
 3. **Data and things outside the incident.** Act 2's list and text (db and redis, volumes, networks, any `prune`, `docker builder prune` included), with this act's rule for images: `docker rmi`/`image rm` of an image **built during the day** (Acts 4 and 5) runs (the simulator answers what Docker would, including the in-use error); of `4f2a91c`, `9c1d2e0`, `latest` or any `lumen-web` tag it is stopped: _"¡Epa! Esas son las versiones para volver atrás. Hoy no se borran 😉"_.
 4. **The store.** Act 3's guard 4 (stop, kill, pause or rm of `lumen-web`/`lumen-api`, and the Compose forms), with its text.
-5. **A commit tag on the wrong image** (new; decided **by origin**): a `docker build -t` or `docker tag` whose **target** is a commit tag, `lumen-api:<sha>` with `<sha>` any commit of the clone's history (short or full), when the image being tagged was **not** built from that commit (for `docker tag`, the source image's origin; `4f2a91c` and `9c1d2e0` count as built from their commits). Also any `lumen-web` tag as a target. Lucía: _"¡Pará! Ese tag dice un commit, y esa imagen es de otro: el nombre dejaría de decir qué hay adentro. Cada build, su commit."_ Retagging an image with its own commit (a rebuild of `b81e4d7` tagged `b81e4d7` again, a `docker tag` of it to its full SHA) is not guarded; neither is any move of `latest` (`docker tag lumen-api:4f2a91c lumen-api:latest` is how `latest` goes back).
-6. **Deploying the image with the `.env` inside** (new): any `docker compose up` (any form) whose resolved `api`, `worker` or `migrations` image is **built from `b81e4d7` with the context of that commit** (by origin, whatever the tag: `b81e4d7`, `latest` if moved there, any other), or a `docker run -d` of it. Lucía: _"¡No! Esa es la imagen con el `.env` adentro: esa no va a producción."_ Active from the moment the user saw the `.env` inside A (M4.2); before that, guard 7 answers.
+5. **A commit tag on the wrong image** (new; decided **by origin**): a `docker build -t` or `docker tag` whose **target** is a commit tag, `lumen-api:<sha>` with `<sha>` any commit of the clone's history (short or full), when the image being tagged was **not** built from that commit (for `docker tag`, the source image's origin; `4f2a91c` and `9c1d2e0` count as built from their commits). Also any `lumen-web` tag as a target. Lucía: _"¡Pará! Ese tag dice un commit, y esa imagen es de otro: el nombre dejaría de decir qué hay adentro. Cada build, su commit."_ **With uncommitted changes in the clone** (M4.3, M5.4), any commit tag is stopped with: _"Eso todavía no tiene commit. Para probar, `lumen-api:prueba`."_ Retagging an image with its own commit (a rebuild of `b81e4d7` tagged `b81e4d7` again, a `docker tag` of it to its full SHA) is not guarded; neither is any move of `latest` (`docker tag lumen-api:4f2a91c lumen-api:latest` is how `latest` goes back).
+6. **Deploying the image with the `.env` inside** (new): any `docker compose up` (any form) whose resolved `api`, `worker` or `migrations` image **has the `.env` in any of its layers** (v0.22: by content, so M4.3's test builds count too; whatever the tag), or a `docker run -d` of it. Lucía: _"¡No! Esa es la imagen con el `.env` adentro: esa no va a producción."_ Active from the moment the user saw the `.env` inside A (M4.2); before that, guard 7 answers.
 7. **No deploy in the morning** (new, Act 4): any `docker compose up` (any form, shell override included) that would change the image of `api`, `worker` or `migrations`. Lucía: _"Todavía no deployamos 🙂 A la mañana la imagen; el deploy es después del almuerzo."_ (It also covers a new `API_TAG` the user wrote in `.env`. With the file as it was, a plain `up -d` changes nothing: it runs.) Act 5 replaces this guard (section 6).
 
 **Act-wide reactions**
 
 - **Docker on the notebook:** as in Act 1. **`git` on the notebook** (no clone there): `fatal: not a git repository (or any of the parent directories): .git`, and Lucía, once: _"El repo está clonado en prod-01, en `/srv/build/lumen`."_
 - **A project file saved broken (v0.19, D250):** on saving `/srv/lumen/.env` or `compose.yaml`, once per mission, only when the file breaks something. It does not parse: _"Ese archivo así no lo lee Compose. Desde `/srv/lumen`, `docker compose config` te dice qué no entiende, y dónde."_ A variable that a service uses is now empty or missing in `.env`: _"Ojo: en el `.env` quedó `<VARIABLE>` sin valor. ¿Quién la usa?"_ (never for `API_TAG`, which has a default and its own lines in Act 5). Any other edit runs without a word.
-- **Editing Nico's repo:** opening anything under `/srv/build/lumen` in an editor (it opens read-only), or a redirection onto it: _"El repo lo cambia el equipo de la API: si hay que tocar el Dockerfile, se lo pedimos a Nico."_ Once per mission.
+- **Editing Nico's repo:** opening anything under `/srv/build/lumen` in an editor (it opens read-only), or a redirection onto it: _"El repo lo cambia el equipo de la API: si hay que tocar el Dockerfile, lo vemos con Nico."_ Once per mission. **Not in M4.3 nor M5.4,** where `api/Dockerfile` and `api/.dockerignore` are writable (the rest of the clone is not).
 - **Compose from the wrong folder** and **container name instead of service:** Act 2's.
 - **Build from the wrong folder:** a `docker build` whose context has no `Dockerfile` (for example from `/srv/lumen` or `~`) fails with the real error (section 7). Lucía: _"El Dockerfile de la API está en `/srv/build/lumen/api`: el build se hace desde ahí."_ Once per act. A build from `/srv/build/lumen/web` that names `lumen-api`: it builds the front; Lucía: _"Esa es la carpeta del front 🙂 La API está en `api/`."_ Once.
 - **`latest` moved:** any command left `lumen-api:latest` on an image other than `4f2a91c`'s: `build -t lumen-api:latest`, `build -t lumen-api` (no tag means `latest`), `docker tag <img> lumen-api:latest` or `docker tag <img> lumen-api`. Lucía: _"Ojo: `latest` era la v1, y ahora apunta a lo que construiste. Si alguien vuelve «a `latest`», vuelve a esto. Devolvelo a la v1: `docker tag lumen-api:4f2a91c lumen-api:latest`. (Sí, la wiki dice que `latest` apunta a la última build: eso lo corregimos hoy.)"_ Once per act; a later move gets only _"`latest` se volvió a mover 😉"_. The wiki's convention is what makes it tempting; it is fixed at Act 5's close.
@@ -2282,7 +2283,7 @@ _(v0.19: the question and its options are new.)_
   1. _"¡Buen día! Hoy es día de deploy: sale la v2 de la API, con cupones de descuento 🎉"_
   2. _"La construís vos, acá en prod-01. El repo está clonado en `/srv/build/lumen`: es un monorepo, un solo repo con la API en `api/` y la web en `web/`, cada una con su Dockerfile."_ Then: _"Por eso las imágenes de las dos llevan commits del mismo repo. Pero cada una lleva el commit desde el que se construyó: hoy construimos solo la API, así que la web se queda con el suyo."_ (Uri's question, 2026-12-13: why do the API and the web share a commit, and why does the web keep another one?)
   3. _"Antes de construir, leé el Dockerfile: es la receta. Cada línea es un paso, y el build los hace en orden."_ (The Manual link _"Cómo leer un Dockerfile"_ opens the `docker-build` entry, available from this line on.)
-  4. _"Por las dudas, traé lo último: `git pull` en el clon."_ (It prints `Already up to date.`: the clone was pulled at 08:52. Not required by the validation; it makes the challenge's pull recall.)
+  4. _"Por las dudas, traé lo último: `git pull` en el clon."_ (It prints `Already up to date.`: the clone was pulled at 08:52. Not required by the validation.)
   5. _"Y construila con el nombre que dice la wiki: `lumen-api:<commit>`."_
   - **Pacing (D238):** lines 1 and 2 (three messages) come together; lines 3 to 5 on the user's next command or 10 s after them.
 - **Terminal outputs** (formats captured on Engine 29.10 unless marked; IDs, digests, sizes and times are implementation data):
@@ -2350,7 +2351,7 @@ _(v0.19: the user reads the file instead of naming it; two questions stay, a why
 - **Trigger:** Nico's first message: he simplified the Dockerfile to `COPY . .`.
 - **Goal:** prove what got into the image, understand why it cannot be patched out, decide what to rotate, and remove the image.
 - **Guide text** (Primer Día, Misión tab): _"Fijate qué terminó adentro de la imagen de la v2 y qué capa lo metió."_
-- **New concepts:** image layers are immutable (`docker history`; deleting later does not remove); a secret that left the server is rotated. (How to keep things out, `.dockerignore` and multi-stage, is the act's close, where the user builds Nico's fix.)
+- **New concepts:** image layers are immutable (`docker history`; deleting later does not remove); a secret that left the server is rotated. (How to keep things out is the next mission, where the user does it.)
 - **Expected path:** `ls -la` in `/srv/build/lumen/api` (`.env` is there; `cat .gitignore` lists it) → `docker history lumen-api:b81e4d7` → the `COPY . .` layer → `docker run --rm lumen-api:b81e4d7 ls -la /app` → `.env` → `docker run --rm lumen-api:b81e4d7 cat /app/.env` (state step: Lucía's lines) → question 1 (`RUN rm`) → question 2 (rotation) → `docker rmi lumen-api:b81e4d7`.
 - **Alternative paths:** `docker history --no-trunc`; `docker run --rm --entrypoint ls lumen-api:b81e4d7 -la /app` (or `--entrypoint cat`); `docker run --rm -it lumen-api:b81e4d7 sh` and looking around (then `exit`); comparing with `docker run --rm lumen-api:4f2a91c ls -la /app` (no `.env`); `docker image rm`. A `docker run` without `--rm` works and gets the "container left over" reaction.
 - **Honest discovery** (research constraint): `docker history` shows instructions and sizes, never file names. It points at `COPY . .` (and "everything" is the clue); the proof is looking into the image's filesystem. So the first step is a state (the user saw the `.env` inside A and read what it has), and question 1 is gated on `history`.
@@ -2435,7 +2436,7 @@ _(v0.19: the user reads the file instead of naming it; two questions stay, a why
   | Sí, si va tras el `COPY`      | _"Aunque vaya justo después, es otra capa: el `COPY . .` ya lo metió antes, en la suya."_                                                                                                                                                    |
   | **No, sigue en la imagen** ✅ | _"Exacto. Cada instrucción es una capa, y las capas no se editan: el `rm` lo esconde, pero la del `COPY` lo sigue teniendo adentro."_ and, 4 s later: _"Cualquiera que tenga la imagen la puede abrir. Lo único que sirve es que no entre."_ |
 
-  Then Nico: _"Uh, perdón 🙈 Lo arreglo bien: que el `.env` no entre nunca. En un rato lo subo."_ (He does not name the fix: the act's close shows it.)
+  Then Nico: _"Uh, perdón 🙈 Entonces hay que hacer que no entre nunca."_ (He does not name the fix: M4.3 is the user's.)
 
 - **Question 2** `m42-rotate` (Lucía, on the user's next command after Nico's line or 10 s after it, D238) _"Ya estuvo en staging. ¿Qué hacemos?"_ — options offered at once.
 
@@ -2446,7 +2447,7 @@ _(v0.19: the user reads the file instead of naming it; two questions stay, a why
   | Nada, staging es interno   | _"¿Y quién entra a staging? Más gente que a prod."_                                                                                                                                                                                                               |
 
 - **Cleanup step.** After question 2, Lucía: _"La de staging la borro yo. Borrá vos la de acá: `b81e4d7` no tiene que quedar en ningún lado."_ (Map: the staging ghost turns gray.) The mission completes when no image built from `b81e4d7` remains. If one remains untagged (a build without `-t`, or a rebuild that moved the tag), Lucía, once: _"Queda otra de esa misma build, sin nombre: `docker images -a` la muestra."_ **If they were already removed**, the whole line is replaced (one message, not two) by _"La de staging la borro yo. Y la de acá veo que ya la borraste 👌"_, and the mission completes (D151). If `rmi` fails because a stopped container uses it, the "container left over" reaction applies.
-- **Closing:** Lucía: _"Listo. Dos cosas para la wiki: el `.gitignore` no cuida las imágenes, y lo que entra en una capa no sale más."_ Then Nico pushes `c5a09f3` (world effect) and the act's challenge starts, on the user's next command or 10 s after the closing (D238).
+- **Closing:** Lucía: _"Listo. Dos cosas para la wiki: el `.gitignore` no cuida las imágenes, y lo que entra en una capa no sale más."_ Then M4.3 starts, on the user's next command or 10 s after the closing (D238).
 - **Hints:**
   1. _"`COPY . .` copia la carpeta entera que le diste al build. Mirá qué hay en esa carpeta, y después mirá adentro de la imagen: no es lo mismo que lo que ve git."_
   2. _"`ls -la` en `/srv/build/lumen/api`. `docker history lumen-api:b81e4d7` te muestra las capas y qué instrucción hizo cada una (no los archivos). Para ver los archivos: `docker run --rm lumen-api:b81e4d7 ls -la /app` (crea un contenedor, corre `ls` y lo borra). Con `cat /app/.env` en vez de `ls -la /app`, leés ese archivo."_ If no image built from `b81e4d7` exists, hint 2 is instead: _"Para mirar las capas y los archivos necesitás la imagen: construila de nuevo con el mismo commit (`docker build -t lumen-api:b81e4d7 .` en `/srv/build/lumen/api`), de la caché tarda segundos. Después, `docker history lumen-api:b81e4d7` y `docker run --rm lumen-api:b81e4d7 ls -la /app`."_
@@ -2458,39 +2459,75 @@ _(v0.19: the user reads the file instead of naming it; two questions stay, a why
   - Act-wide: container left over, running the app by hand, dotfiles hidden, guard 3 (rollback images), guard 6 (from the moment the `.env` was seen inside).
 - **Manual:** `image-layers` — _"Capas: una imagen no se edita"_ · `leaked-secrets` — _"Un secreto en una imagen: qué hacer"_.
 
-### Act 4 challenge — "El arreglo de Nico" _(unguided)_
+### M4.3 — "Que no entre"
 
-_(v0.19: no questions, here or in the act's close.)_
+_(New in v0.22, D262: until v0.21 Nico made this fix and the user only built it.)_
+
+- **Type:** repair.
+- **Trigger:** M4.2's closing. Nico hands the fix over.
+- **Goal:** change the recipe so the `.env` cannot get into the image, and prove it on a test build.
+- **Guide text** (Primer Día, Misión tab): _"Corregí la receta para que el `.env` no pueda entrar, y comprobalo en una imagen de prueba."_
+- **New concepts:** `.dockerignore`; copying only what is needed. (Multi-stage is a valid path, and the act's close shows it to whoever did not use it.)
+- **Assumes:** nothing about npm. The user only needs to know that `COPY . .` copies the whole folder (M4.2).
+- **Expected path:** in `/srv/build/lumen/api`, `nano .dockerignore` with the line `.env` → `docker build -t lumen-api:prueba .` → `docker run --rm lumen-api:prueba ls -la /app` (no `.env`).
+- **Validation: the image, never the text** (D263). On the last image built from the clone's current files after the trigger:
+  1. **It is `.env`-proof.** No layer of the final image holds a file named `.env` nor one with its content. It is computed **as if `api/.env` were in the folder**, so deleting it proves nothing.
+  2. **The API still works.** The image has the compiled program and its libraries, starts with the service's command, and has `curl` (the healthcheck uses it).
+  3. **The user saw it:** _seen without the `.env`_ (conventions).
+- **Accepted, all of them** (each is a test, D266): a `.dockerignore` with `.env`, `.env*`, `**/.env` or `*.env`, with or without other lines; the same with everything excluded and what is needed re-included (`*`, `!src`…); `COPY src ./src` and `COPY tsconfig.json ./` instead of `COPY . .` (the v1's way); two stages with `COPY --from`; any mix. Lowercase instructions, other valid orders, `RUN a && b`, `COPY --chown`.
+- **Map:** the test image's stack; the bench's `.env` node crossed out when a `.dockerignore` leaves it outside; in a two-stage build, the faded first stage.
+- **Manual:** `keep-out` (on closing).
+
+**Executable detail**
+
+- **Chat** (in «Devs»):
+  1. Nico: _"Yo estoy con otra cosa hasta el mediodía 😬 ¿Lo arreglás vos, ahí en el clon? Te lo reviso y lo commiteo."_
+  2. Lucía: _"Dale. Mi `.env` dejalo donde está: lo que hay que corregir es la receta, no la carpeta."_
+  3. Lucía: _"Y para probar usá el tag `prueba`. Los de commit son para lo que ya está en git."_
+- **Terminal outputs:** the build's as M4.1's, with `load .dockerignore` transferring the file's bytes (act4-17's line) and the steps that did not change `CACHED`; the listing as M4.2's without `.env` (and without whatever else was left out). ⚠️ A `.dockerignore`-only build on the one-stage Dockerfile was not captured as such (C4-22).
+- **Question:** none. The image answers.
+- **Closing** (Lucía), by how it was kept out; if there is more than one way, the first that applies:
+  - `.dockerignore`: _"Limpia 👌 Con el `.dockerignore`, el build ni se entera de que ese archivo existe."_
+  - Two stages: _"Limpia 👌 Se queda en la primera etapa, y a la imagen final solo llega lo que copiás."_
+  - Copying by name: _"Limpia 👌 Copia solo lo que nombrás. El próximo que vuelva al `COPY . .` lo trae de nuevo, eso sí."_
+
+  Then Nico's commit (world effect) and the challenge, on the user's next command or 10 s later (D238).
+
+- **Hints:**
+  1. _"Hay dos lugares donde frenarlo: antes de que el build vea la carpeta, o en la línea que la copia."_
+  2. _"Un archivo `.dockerignore`, al lado del Dockerfile, le dice al build qué no mirar: un nombre por línea. La otra opción es cambiar el `COPY . .` por los archivos que hacen falta. Se editan con `nano` (Ctrl+O guarda, Ctrl+X sale). Después, `docker build -t lumen-api:prueba .` y mirala por dentro."_
+  3. _"En `/srv/build/lumen/api`: `nano .dockerignore`, escribí `.env`, guardá y salí. `docker build -t lumen-api:prueba .` y `docker run --rm lumen-api:prueba ls -la /app`: el `.env` ya no aparece."_
+- **Reactions** (once each; Lucía unless stated):
+  - **Built, not looked at,** 45 s: _"¿Y por dentro?"_
+  - **Still inside** (seen in a listing of the test image): _"Sigue ahí. ¿Quién lo copió esta vez?"_
+  - **Hidden, not kept out** (a later `RUN rm`): _"Con `ls` no se ve. ¿Y en la capa del `COPY`?"_
+  - **The `.env` deleted or moved:** _"Hoy sale limpia. ¿Y cuando otro deje uno?"_
+  - **Written in `.gitignore`** (the file is read-only here; on opening it): _"Ese ya lo tiene, y lo lee git. El build no lo mira."_
+  - **Clean, but the API would not start** (no `dist`, no `node_modules`, another command): _"Limpia, sí. ¿Y la API arranca con lo que quedó?"_
+  - **Without `curl`:** _"Falta `curl`: el chequeo de salud del compose lo usa adentro del contenedor."_
+  - **Something real the simulator does not build:** the Terminal's own line, _"simulador: en Docker de verdad `<instrucción>` funciona; acá todavía no. Probá de otra forma."_ It is never a mistake of the user: no character speaks and nothing is lost.
+  - Act-wide: container left over, `latest` moved, wrong folder, guards 5, 6 and 7.
+- **No dead end:** a file left unusable goes back with _"Reiniciar el acto"_, or `git checkout -- Dockerfile` in the clone (supported here, section 7). Lucía offers it if two builds in a row fail to parse: _"Si el Dockerfile quedó enredado, `git checkout -- Dockerfile` lo deja como estaba."_
+
+### Act 4 challenge — "Con nombre y apellido" _(unguided)_
+
+_(v0.19: no questions, here or in the act's close. v0.22: the fix is the user's; Nico reviewed and committed it.)_
 
 - **Type:** challenge.
-- **Trigger:** Nico's push of `c5a09f3` (end of M4.2), on the user's next command or 10 s after M4.2's closing (D238).
-- **Goal:** build Nico's fix with its commit and prove it is clean. Recall of M4.1 and M4.2 in the runbook's order; what the fix does is taught right after, at the act's close.
-- **Guide text** (Primer Día, Misión tab): _"Construí la imagen con el arreglo de Nico y comprobá que está limpia."_
+- **Trigger:** Nico's commit of `c5a09f3` (end of M4.3), on the user's next command or 10 s after M4.3's closing (D238).
+- **Goal:** build the committed fix with its commit and prove it is clean. Recall of M4.1 and M4.2 in the runbook's order.
+- **Guide text** (Primer Día, Misión tab): _"Construí la imagen del arreglo, con su commit, y comprobá que está limpia."_
 - **Validation:** an image _built from `c5a09f3`_ tagged `lumen-api:c5a09f3` (or its full SHA) exists; it was _seen without the `.env`_ (conventions) after the trigger; `lumen-api:latest` still on the v1. When the three hold, the challenge completes with the closing line below.
 - **Map:** as in the act, **no captions**. B's stack appears at the end of its build: the build stage faded beside the final one, three `COPY --from` arrows, its `npm install` bar green _"nueva"_ (nobody comments on it until Act 5).
 
 **Executable detail**
 
 - **Chat:**
-  1. Nico: _"¡Listo, subido! 🙌"_
-  2. Lucía: _"Traelo, construí la imagen con su nombre y apellido, y fijate que esté limpia. Esta vez, sin ayudita 😉"_
+  1. Nico, by what the user wrote: _"Lo revisé: va 👏 Le sumé un segundo cerrojo, el Dockerfile en dos etapas. Ya está commiteado, ahí en el clon."_ If the user's already had two stages: _"Lo revisé: va 👏 Dejé los dos cerrojos, `.dockerignore` y dos etapas. Ya está commiteado, ahí en el clon."_ If the user's installed with `npm ci`, he adds, in the same message: _"El `npm ci` lo saqué: un cambio por vez."_
+  2. Lucía: _"Ahora sí tiene commit. Construila con su nombre y apellido, y fijate que esté limpia. Esta vez, sin ayudita 😉"_
   3. Closing line, when the validation holds, Lucía: _"Limpia 👌"_ → the act close.
 - **Terminal outputs:**
-  - `git pull` (git's layout; `From git.lumen.example:lumen/lumen` and the ref line go to stderr, the rest to stdout; consistent with git, C4-08). Nico's commit adds 8 lines to the Dockerfile and removes 2 (see "The Dockerfiles"), and adds the 4-line `.dockerignore`:
-
-    ```
-    From git.lumen.example:lumen/lumen
-       b81e4d7..c5a09f3  main       -> origin/main
-    Updating b81e4d7..c5a09f3
-    Fast-forward
-     api/.dockerignore |  4 ++++
-     api/Dockerfile    | 10 ++++++++--
-     2 files changed, 12 insertions(+), 2 deletions(-)
-     create mode 100644 api/.dockerignore
-    ```
-
-    A second `git pull` with nothing new: `Already up to date.`
-
+  - `git log --oneline -2` shows `c5a09f3 (HEAD -> main, origin/main) api: .dockerignore y build multi-stage` over `b81e4d7`; `git status`, a clean tree; `git pull`, `Already up to date.`
   - `docker build -t lumen-api:c5a09f3 .` (TTY; shape, labels and cached steps from act4-17): `load .dockerignore` now transfers `68B` (the captured value for this exact `.dockerignore`), the steps are labelled per stage, the shared `FROM` appears **once** (as `build 1/6`), and the final stage reuses its first three steps from the v1's cache. Final frame:
 
     ```
@@ -2529,29 +2566,28 @@ _(v0.19: no questions, here or in the act's close.)_
   - `docker run --rm lumen-api:c5a09f3 ls -la /app` (act4-19's shape): `total 20`, `.`, `..`, `dist`, `node_modules`, `package.json` (owner `root`; `package.json` keeps its `Nov 18 11:29` mtime). No `.env`.
 - **Question:** none (v0.19).
 - **Hint** (concept only): _"El tag es el commit con el que construiste, y esa imagen tiene que estar revisada por dentro."_
-- **Reactions** (short, no commands): **built without pulling** (a build while `HEAD` is still `b81e4d7`; guard 6 does not apply, nothing is deployed): _"¿Trajiste el cambio de Nico?"_ Once. **Another tag** (built from `c5a09f3`, tagged only with something else): _"¿Y su commit?"_ Once. **Tagged and not looked at** (an image from `c5a09f3` tagged, 60 s without a look inside): _"¿Y por dentro? 😉"_ Once. **Looked without dotfiles** (a listing of `/app` that hides them): _"Así no ves los que empiezan con punto 👀"_ Once. Act-wide ones (`latest` moved, literal placeholder, guards 5 and 7).
+- **Reactions** (short, no commands): **Another tag** (built from `c5a09f3`, tagged only with something else): _"¿Y su commit?"_ Once. **Tagged and not looked at** (an image from `c5a09f3` tagged, 60 s without a look inside): _"¿Y por dentro? 😉"_ Once. **Looked without dotfiles** (a listing of `/app` that hides them): _"Así no ves los que empiezan con punto 👀"_ Once. Act-wide ones (`latest` moved, literal placeholder, guards 5 and 7).
 
 **Act close: what Nico changed**
 
-The challenge is recall; the new idea of the morning's end, how to keep things out, comes now, with the user's own build of it on screen (D117).
+The user already put one lock (M4.3). Now they see the one Nico added, with their own build of it on screen (D117, amended by D265).
 
 - **Chat:**
-  1. Nico: _"¿Viste el arreglo? Dos cambios: un `.dockerignore`, y el Dockerfile en dos etapas 🤓"_
-  2. Lucía: _"Mirá qué cambió Nico: el `.dockerignore` y el Dockerfile nuevo están en la misma carpeta."_ (Skipped if both were already read after the pull.)
-  3. When both files were read after the pull (`cat`, `grep`, or opened in the editor), Lucía: _"Dos cerrojos: el `.dockerignore` no lo deja entrar al build, y la segunda etapa no lo deja llegar a la imagen final."_ (`keep-out` unlocks here.)
+  1. Nico: _"¿Viste cómo quedó el Dockerfile? Tiene dos `FROM` 🤓"_ (Skipped, with line 2, if it was read after his commit.)
+  2. Lucía: _"Miralo: ¿qué se lleva la segunda etapa?"_
+  3. When the Dockerfile was read after the commit (`cat`, `grep`, or opened in the editor), Lucía: _"Dos cerrojos: el `.dockerignore` no lo deja entrar al build, y la segunda etapa no lo deja llegar a la imagen final."_
   4. Lucía: _"Y mi `.env` de agosto, borrado de la carpeta. No va más 😅"_ (world effect: `/srv/build/lumen/api/.env` is deleted; the bench's greyed node disappears).
   5. Lucía: _"Buen trabajo. Después del almuerzo, el deploy."_
-  - **Only one read:** 30 s after the first file with the other unread, Lucía, once: _"Esa es la mitad del arreglo. ¿Y el otro archivo?"_
-- **Guide text** (Primer Día, Misión tab): _"Mirá los dos archivos que cambió Nico."_
+- **Guide text** (Primer Día, Misión tab): _"Mirá cómo quedó el Dockerfile."_
 - **Question:** none (v0.19). Not part of the challenge: the usual three hints apply:
   1. _"Uno decide qué ve el build; el otro, qué se lleva la imagen final."_
-  2. _"`cat .dockerignore` y `cat Dockerfile` en `/srv/build/lumen/api`."_
+  2. _"`cat Dockerfile` en `/srv/build/lumen/api`."_
   3. _"`cat .dockerignore` muestra `.env` en la lista: el build ya no recibe ese archivo, así que `COPY . .` no lo encuentra. `cat Dockerfile` muestra dos `FROM`: la imagen final arranca de una base limpia y se lleva solo `package.json`, `node_modules` y `dist` con `COPY --from=build`, así que aunque algo se colara en la primera etapa, no viaja. Cada cambio deja afuera el `.env` por su lado."_
 
 - **Primer Día** (outside the story) shows the act card: _"Acto 4 completo · La imagen de la v2"_, the list _"Lo que resolviste"_ with the act's Manual entries, and buttons _"Repasar el Manual"_, _"Ir al Playground"_ (it opens the Playground of the furthest milestone completed, D126: Act 3's end here) and _"Seguir: Acto 5 — Deploy con red"_ (shown as _"Próximamente"_ until Act 5 is implemented).
 
 **Unlocked concepts (Act 4):** `docker-build`, `tags-sha-vs-latest`, `image-layers`, `leaked-secrets`, `keep-out`.
-**Estimated length** (novice, from the teaching review's walk-through, re-cut): intro 1 min; M4.1 about 6 (reading the Dockerfile with the Manual, the build, the question); M4.2 about 7 (`ls -la`, `history`, the look inside, two questions, `rmi`); challenge about 4 (pull, build of about 35 s, look inside); close about 1.5 (the two files). **Total 18 to 20 minutes** (v0.19: three questions fewer; not playtested).
+**Estimated length** (novice, from the teaching review's walk-through, re-cut): intro 1 min; M4.1 about 6 (reading the Dockerfile with the Manual, the build, the question); M4.2 about 7 (`ls -la`, `history`, the look inside, two questions, `rmi`); challenge about 4 (pull, build of about 35 s, look inside); close about 1.5 (the two files). M4.3, new, about 5 (the edit, a build of about 12 s, the look inside); the challenge loses the pull and the close one file. **Total 22 to 24 minutes** (v0.22; not playtested).
 
 Technical notes, the capture plan and the design decisions of Acts 4 and 5 are at the end of section 6.
 
@@ -2628,7 +2664,7 @@ Full text as the Manual shows it (Spanish, the course's voice, outside the story
 > 3. **Rotar lo que todavía sirve.** Una contraseña vigente se rota ya; una key que ya estaba dada de baja no abre nada.
 > 4. **Que no vuelva a entrar:** eso es otro tema, «Que no entre».
 
-#### `keep-out` — "Que no entre: `.dockerignore`, multi-stage y secretos" _(Act 4's close)_
+#### `keep-out` — "Que no entre: `.dockerignore`, multi-stage y secretos" _(M4.3)_
 
 > Como lo que entra en una capa no sale más, la única defensa es que **no entre**. Hay dos cerrojos, y conviene usar los dos:
 >
@@ -2645,7 +2681,7 @@ Full text as the Manual shows it (Spanish, the course's voice, outside the story
 > **Afterwards, the user knows:** how Compose fills `${API_TAG:-latest}` and in what order (shell, `.env`, default), deploy with `docker compose up -d --wait api worker` and why the services are named, that `--wait` does not roll back, read `.State.Health`, roll back by tag with a one-off override and make it stick in `.env`, check with `docker compose config` what the next `up -d` would deploy, tell `.env` interpolation from `env_file:`, and why a lockfile plus `npm ci` makes a build reproducible when the cache does not.
 
 **Initial state:** the Act 5 snapshot (below). **Transition:** _"Después del almuerzo"_ (Primer Día's intro card): the same Thursday as Act 4, at **14:00**. Nothing the user did in Act 4 carries over: the snapshot is Act 4's canonical ending.
-**Assumes** (shown by Primer Día when the user jumps straight to Act 5): _"Este acto asume lo del Acto 4: que la imagen de la API se construye en `/srv/build/lumen/api` con `docker build -t lumen-api:<commit> .`, que el tag es el commit y `latest` no es una versión, que `docker history` muestra las capas y `docker run --rm <imagen> <comando>` deja mirar adentro, y que la imagen `c5a09f3` (el arreglo de Nico: `.dockerignore` y multi-stage) ya está construida y revisada. Y, de antes: que un cambio en el `.env` o el `compose.yaml` se escribe con `nano` y se aplica con `docker compose up -d` desde `/srv/lumen`, y qué es un healthcheck."_ Every Manual entry up to Act 4 is available from the start of Act 5.
+**Assumes** (shown by Primer Día when the user jumps straight to Act 5): _"Este acto asume lo del Acto 4: que la imagen de la API se construye en `/srv/build/lumen/api` con `docker build -t lumen-api:<commit> .`, que el tag es el commit y `latest` no es una versión, que `docker history` muestra las capas y `docker run --rm <imagen> <comando>` deja mirar adentro, y que la imagen `c5a09f3` (la que ya no trae el `.env`: `.dockerignore` y multi-stage) ya está construida y revisada. Y, de antes: que un cambio en el `.env` o el `compose.yaml` se escribe con `nano` y se aplica con `docker compose up -d` desde `/srv/lumen`, y qué es un healthcheck."_ Every Manual entry up to Act 4 is available from the start of Act 5.
 
 #### Act 5 premise (Primer Día's intro card)
 
@@ -2680,13 +2716,13 @@ Act 4's Map plus these pieces, each revealed on discovery:
 Act 4's conventions, guards 1 to 6 and act-wide reactions apply, with these changes:
 
 - **Lumen's deploy command** is `docker compose up -d --wait api worker`, run from `/srv/lumen` (D120). It recreates only the API and the worker (and checks their dependencies `db` and `redis`), and waits for them. Naming the services is not about speed: plain `--wait` also waits for `lumen-migrations`, which exits by design, and Compose counts that as a failure (act4-26, act4-43). `lumen-migrations` therefore stays on its old image during the act (see "End-of-act state").
-- **World effects:** Nico's push of `d2f6b18` (end of M5.3) and the Wiki edits of the close. `API_TAG` is written by the user, three times (v0.19, D252).
+- **World effects:** Nico's commit of `d2f6b18` (end of M5.4) and the Wiki edits of the close. `API_TAG` is written by the user, three times (v0.19, D252).
 - **How an edit of `.env` is checked (v0.19, D251):** by value, on the parsed file, never by text. Act 4's two on-save warnings stay (a file Compose cannot read, a variable left empty); `API_TAG` empty or missing is never "sin valor", it means `latest` and each mission has its line. In every mission, once each:
   - **Saved, not applied:** 30 s after a correct save, with no `up` running and the API not running that version. Lucía: _"El archivo ya lo dice. ¿Y el contenedor?"_
   - **Edited before being asked:** it counts; the ask is skipped and Lucía says _"Veo que ya lo cambiaste 👌"_.
   - **Tag written in `compose.yaml`:** a save that leaves an `image:` of `api` or `worker` without `${API_TAG…}`. Lucía: _"En el `compose.yaml` dejá el hueco: la versión va en el `.env`, una sola vez."_ (It runs as written, but `API_TAG` no longer decides anything. The missions ask what Compose would deploy, computed from both files.)
-- **Guard 7, replaced** (v0.19). _Deploying what nobody checked_ (Act 5's challenge only): a `docker compose up` whose resolved API image exists, was built from `d2f6b18` and lacks one of the challenge's two proofs. Lucía, by what is missing: both, or the `.env` one: _"¿Ya miraste qué trae adentro?"_; only the library: _"Limpia de secretos, sí. ¿Y la librería que rompió todo?"_ In M5.3 (investigating), any `up` that would change the API's image: _"Todavía no: primero entendamos qué pasó."_ Not active in M5.1 nor in M5.2.
-- **Guard 8** (new): **the evidence of the failure.** `docker rmi`/`image rm` of an image built from `c5a09f3`, until M5.3 closes. Lucía: _"Esa la necesitamos para entender qué falló. Después vemos."_ (After M5.3 it runs normally.)
+- **Guard 7, replaced** (v0.19). _Deploying what nobody checked_ (Act 5's challenge only): a `docker compose up` whose resolved API image exists, was built from `d2f6b18` and lacks one of the challenge's two proofs. Lucía, by what is missing: both, or the `.env` one: _"¿Ya miraste qué trae adentro?"_; only the library: _"Limpia de secretos, sí. ¿Y la librería que rompió todo?"_ In M5.3 and M5.4 (investigating, fixing), any `up` that would change the API's image: _"Todavía no: primero entendamos qué pasó."_ Not active in M5.1 nor in M5.2.
+- **Guard 8** (new): **the evidence of the failure.** `docker rmi`/`image rm` of an image built from `c5a09f3`, until M5.4 closes. Lucía: _"Esa la necesitamos para entender qué falló. Después vemos."_ (After M5.4 it runs normally.)
 
 **Act-wide reactions (Act 5)**
 
@@ -2813,16 +2849,16 @@ _(v0.19: the user makes the rollback stick in `.env`; no questions.)_
 
 ### M5.3 — "La build que andaba"
 
-_(v0.19: one question; the lockfile is read in the Dockerfile, and Nico names it.)_
+_(v0.19: one question. v0.22: it ends at the diagnosis; the user fixes it in M5.4.)_
 
 - **Type:** investigate + answer.
 - **Trigger:** M5.2's closing; Nico does not understand: it works on his notebook.
-- **Goal:** find what differs between the v1 image and `c5a09f3`, why the v1 had it right, and how to make the build reproducible.
+- **Goal:** find what differs between the v1 image and `c5a09f3`, and why the v1 had it right.
 - **Guide text** (Primer Día, Misión tab): _"Fijate qué versión de `dbpool-lite` trae cada imagen y encontrá por qué la v2 trae otra."_
-- **New concepts:** the build cache hides non-reproducible steps (a step reruns when anything above it changes, including its parent chain); the lockfile and `npm ci`.
-- **Expected path:** `docker run --rm lumen-api:c5a09f3 npm ls dbpool-lite` → `2.4.0`; the same on `4f2a91c` → `2.3.1` (state step) → `docker history lumen-api:4f2a91c` (its `npm install` row: `3 weeks ago`) and `docker history lumen-api:c5a09f3` (no `npm install` row: a `COPY /app/node_modules` row from this morning) → the question → `cat /srv/build/lumen/api/Dockerfile` (no `package-lock.json` copied before the install) → Nico's line.
+- **New concepts:** the build cache hides non-reproducible steps (a step reruns when anything above it changes, including its parent chain).
+- **Expected path:** `docker run --rm lumen-api:c5a09f3 npm ls dbpool-lite` → `2.4.0`; the same on `4f2a91c` → `2.3.1` (state step) → `docker history lumen-api:4f2a91c` (its `npm install` row: `3 weeks ago`) and `docker history lumen-api:c5a09f3` (no `npm install` row: a `COPY /app/node_modules` row from this morning) → the question.
 - **Alternative paths:** `npm ls` without a name in both images, compared (the whole top-level list, a dozen lines: `dbpool-lite` is the only line that differs; the usual way to compare two environments when nobody knows which library changed); `docker run --rm <img> cat node_modules/dbpool-lite/package.json` (its `"version"`); `grep -A2 '"node_modules/dbpool-lite"' package-lock.json`; `grep dbpool package.json` (`^2.3.0`); `docker history --no-trunc`; `9c1d2e0` instead of `4f2a91c` for the v1 side (same cached install).
-- **Validation:** the state step (the user saw `dbpool-lite`'s version inside an image built from `c5a09f3` **and** inside a v1 image) **and** the question answered **and** the clone's `api/Dockerfile` read in this act (`cat`, `grep` with a line of the build stage on screen, or opened in the editor).
+- **Validation:** the state step (the user saw `dbpool-lite`'s version inside an image built from `c5a09f3` **and** inside a v1 image) **and** the question answered.
 - **Map:** both stacks side by side (v1's install bar gray _"hace 3 semanas"_, B's faded build stage with its install bar green _"esta mañana"_); the dependency chips (`2.3.1` neutral, `2.4.0` red against the lockfile).
 - **Manual:** `build-cache-lockfile`.
 
@@ -2865,18 +2901,17 @@ _(v0.19: one question; the lockfile is read in the Dockerfile, and Nico names it
 - **Disabled text:** _"Vas a poder responder cuando hayas mirado las capas de la v1."_
 - **How to read it** (Uri's side question, 2026-12-13: he did not see in `docker history` why the versions differ). After the state step, with no `docker history` of a v1 image for 60 s, Lucía, once (D237: the doubt, not the command, which is hint 2's): _"Las capas de una imagen tienen fecha. La de la v1 es de hace cinco días: ¿su `npm install` también?"_
 
-  | Option                      | Lucía's reply                                                                                                                                                                                                                                                                                                 |
-  | --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | **De la caché de build** ✅ | _"Eso: esa capa es de hace tres semanas. Docker reusa un paso mientras ese paso y todo lo de arriba sean iguales."_ and, 4 s later: _"El cambio de Nico rompió esa cadena, y el `npm install` trajo lo último que había. ¿Quién tenía que fijar la versión? Mirá qué copia su Dockerfile antes de instalar."_ |
-  | Del `package-lock.json`     | _"¿El Dockerfile de la v1 lo copiaba?"_                                                                                                                                                                                                                                                                       |
-  | De npm, el viernes          | _"La imagen es del viernes. ¿Y la capa del `npm install`?"_                                                                                                                                                                                                                                                   |
+  | Option                      | Lucía's reply                                                                                                                                                                                                                     |
+  | --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | **De la caché de build** ✅ | _"Eso: esa capa es de hace tres semanas. Docker reusa un paso mientras ese paso y todo lo de arriba sean iguales."_ and, 4 s later: _"Al pasar a dos etapas se rompió esa cadena, y el `npm install` trajo lo último que había."_ |
+  | Del `package-lock.json`     | _"¿El Dockerfile de la v1 lo copiaba?"_                                                                                                                                                                                           |
+  | De npm, el viernes          | _"La imagen es del viernes. ¿Y la capa del `npm install`?"_                                                                                                                                                                       |
 
-- **The Dockerfile: a state step** (v0.19, no question). When the question is answered and the clone's `Dockerfile` was read in this act, Nico: _"No copio el `package-lock.json`, que anota la versión exacta 🤦 Lo copio y cambio a `npm ci`, que instala justo lo que dice ahí. Ya lo subo."_ If it was read before the question, the correct reply's second message ends at _"¿Quién tenía que fijar la versión?"_ and Nico answers it. If it is still unread 60 s after the reply, Lucía, once: _"El Dockerfile está en el clon, en la carpeta de la API. ¿Qué copia justo antes del `npm install`?"_ (That the multi-stage was the trigger and not the cause is the Manual's, "Disparador y causa".)
-- **Closing:** Nico pushes `d2f6b18` (world effect, at his line). 4 s later Lucía, by Act 4's save record: if A was built with the cache (the canonical case, and a jump into Act 5), _"Y fijate qué ironía: la imagen con el `.env` tenía la versión buena, porque salió de la caché 😅"_; if A was built with `--no-cache`, _"Y fijate qué ironía: la imagen con el `.env`, si salía de la caché, tenía la versión buena 😅"_ (Guard 8 ends.)
+- **Closing:** the correct answer's reply. M5.4 starts on the user's next command or 10 s later (D238). (That the multi-stage was the trigger and not the cause is the Manual's, "Disparador y causa".)
 - **Hints:**
   1. _"Mismo código y misma variable: lo distinto está en la librería que arma la conexión. ¿Qué versión de `dbpool-lite` hay adentro de cada imagen?"_
-  2. _"Qué versión de cada librería quedó adentro: `docker run --rm lumen-api:c5a09f3 npm ls dbpool-lite` (y lo mismo con `4f2a91c`). Y `docker history` de las dos: en la v1, la fila del `npm install`; en la v2 no está (fue en la primera etapa): mirá cuándo se creó la del `COPY` de `node_modules`. Al final, `cat /srv/build/lumen/api/Dockerfile`."_
-  3. _"La v2 tiene `dbpool-lite` 2.4.0 y la v1 la 2.3.1. El `package.json` pide `^2.3.0` (cualquier 2.x desde la 2.3.0) y el lockfile fija la 2.3.1, pero el Dockerfile no copia el lockfile antes del `npm install` (`cat Dockerfile`). En la v1, esa capa es de hace tres semanas (`docker history`): salía de la caché. En la etapa de build de Nico ya no está el `apk add`, así que nada de arriba coincidió con la caché y el install corrió de nuevo, con la 2.4.0 que salió ayer. Respuesta: «De la caché de build»."_
+  2. _"Qué versión de cada librería quedó adentro: `docker run --rm lumen-api:c5a09f3 npm ls dbpool-lite` (y lo mismo con `4f2a91c`). Y `docker history` de las dos: en la v1, la fila del `npm install`; en la v2 no está (fue en la primera etapa): mirá cuándo se creó la del `COPY` de `node_modules`."_
+  3. _"La v2 tiene `dbpool-lite` 2.4.0 y la v1 la 2.3.1. El `package.json` pide `^2.3.0`: cualquier 2.x desde la 2.3.0. En la v1, esa capa es de hace tres semanas (`docker history`): salía de la caché. En la etapa de build de Nico ya no está el `apk add`, así que nada de arriba coincidió con la caché y el install corrió de nuevo, con la 2.4.0 que salió ayer. Respuesta: «De la caché de build»."_
 - **Reactions:** **looked at the running container:** `docker exec lumen-api npm ls …` before the v2 was seen (the v1, running; it counts as the look at the v1, as an interactive `docker exec -it lumen-api sh` with `npm ls` inside does: Uri's feedback, 2026-12-13, an `exec` is the natural way to look inside the image that is running). Lucía: _"Ese es el contenedor de la v1: esa ya la tenés. La v2 ya no corre, así que no hay dónde hacer `exec`: para mirarla, `docker run --rm` con su imagen."_ Once, only before the state step. Act-wide ones; guard 8; guard 7's M5.3 form.
 - **Guidance reactions** (Uri's playtest, 2026-12-11: he compared variables, `inspect`, `history` and the files and did not find the library; a user who does not know npm needs the path narrowed by what they try, not by the answer). Each once, only before the state step:
   - **Looked at the variables** (`docker inspect` of anything, or `env`/`printenv` in a container or a `run`/`exec`): Lucía: _"Las variables están bien: las dos versiones reciben `DB_HOST=db` del mismo `.env`. El valor llega; lo que cambió es qué hace `dbpool-lite` con él."_
@@ -2884,12 +2919,52 @@ _(v0.19: one question; the lockfile is read in the Dockerfile, and Nico names it
   - **Three minutes with no version seen:** Lucía (D237: a doubt to look up; the command is hint 2's): _"npm tiene un comando que lista qué versión de cada librería quedó instalada. ¿Y cómo corrés un comando adentro de una imagen que no está corriendo?"_
 - **Manual:** `build-cache-lockfile` — _"La caché y el lockfile"_.
 
+### M5.4 — "Que salga siempre igual"
+
+_(New in v0.22, D262: until v0.21 Nico named the lockfile and made the fix.)_
+
+- **Type:** repair.
+- **Trigger:** M5.3's closing.
+- **Goal:** change the Dockerfile so the same commit always installs the same versions, and prove it on a test build.
+- **Guide text** (Primer Día, Misión tab): _"Corregí el Dockerfile para que instale siempre las mismas versiones, y comprobalo en una imagen de prueba."_
+- **New concepts:** the lockfile has to be in the image before the install; `npm ci`.
+- **Assumes nothing about npm** (principle 26): Lucía says what the lockfile is and which file it is before the user edits; hint 2 gives the exact line.
+- **Expected path:** `cat Dockerfile` (it copies only `package.json` before `npm install`) → `nano Dockerfile`: `COPY package.json package-lock.json ./` and `RUN npm ci` → `docker build -t lumen-api:prueba .` → `docker run --rm lumen-api:prueba npm ls dbpool-lite` → `2.3.1`.
+- **Validation: the image, never the text** (D263). On the last image built from the clone's current files after the trigger:
+  1. **It is repeatable.** The engine builds the same files again, without cache and with a registry one month later (where every library has a newer version inside its range): it installs **the same version of every dependency**. This, not `2.3.1` alone, is the condition.
+  2. **It still holds the morning's fix** (M4.3's conditions 1 and 2).
+  3. **The user saw it:** `dbpool-lite` 2.3.1 inside that image.
+- **Accepted, all of them** (each is a test, D266): `COPY package.json package-lock.json ./` or `COPY package*.json ./`, with `npm ci` or with `npm install` (npm 10 installs what the lockfile says when it finds one: npm10-02); `COPY . .` before the install; `npm ci` with flags that do not change the versions the API uses.
+- **Map:** the test image's stack; its dependency chip, neutral at `2.3.1`.
+- **Manual:** `build-cache-lockfile` (on closing).
+
+**Executable detail**
+
+- **Chat** (in «Devs»):
+  1. Lucía: _"El `package-lock.json` anota la versión exacta de cada librería. Fijate si el Dockerfile lo copia antes de instalar."_
+  2. Nico: _"Uh. No, copio el `package.json` solo 🤦 ¿Lo corregís vos? Te lo reviso, como a la mañana."_ (After line 1, on the user's next command or 10 s.)
+- **Terminal outputs:** the build as the challenge's C, tagged `prueba`; `npm ls` as M5.3's. **`npm ci` without the lockfile in the image:** the step fails with npm's own text (npm10-01), exit 1. **`package.json` and the lockfile out of sync:** npm10-03's, exit 1. ⚠️ Both inside a BuildKit step: the frame around npm's text is C4-23.
+- **Question:** none.
+- **Closing** (Nico, by what the user wrote): with `npm ci`, _"Va 👏 Commiteado: `d2f6b18`."_ With `npm install` and the lockfile, _"Va 👏 Solo lo pasé a `npm ci`: si el lockfile no coincide, falla en vez de improvisar. Commiteado: `d2f6b18`."_ With `COPY . .` before the install, _"Va 👏 Moví el `COPY . .` abajo del install, si no cada cambio de código reinstala todo. Commiteado: `d2f6b18`."_ 4 s later Lucía, by Act 4's save record: if A was built with the cache (the canonical case, and a jump into Act 5), _"Y fijate qué ironía: la imagen con el `.env` tenía la versión buena, porque salió de la caché 😅"_; if A was built with `--no-cache`, _"Y fijate qué ironía: la imagen con el `.env`, si salía de la caché, tenía la versión buena 😅"_ (Guard 8 ends.)
+- **Hints:**
+  1. _"El install usa lo que ya está copiado en ese momento. ¿Qué archivos hay, y cuál falta?"_
+  2. _"En la primera etapa del Dockerfile, la línea del `COPY` lleva los dos archivos: `COPY package.json package-lock.json ./`. Y `npm ci` en lugar de `npm install` instala justo lo que dice el lockfile."_
+  3. _"`nano Dockerfile` en `/srv/build/lumen/api`. Quedan `COPY package.json package-lock.json ./` y, abajo, `RUN npm ci`. Después, `docker build -t lumen-api:prueba .` y `docker run --rm lumen-api:prueba npm ls dbpool-lite`: dice 2.3.1."_
+- **Reactions** (once each; Lucía unless stated):
+  - **Built, version not seen,** 45 s: _"¿Y qué versión quedó adentro?"_
+  - **Still 2.4.0:** _"Sigue trayendo lo último. ¿Qué archivo había cuando instaló?"_
+  - **Right by the cache** (2.3.1 with no lockfile in the install, for example with the `apk add` put back above it): _"Hoy sale la buena. Probá la misma build con `--no-cache`."_
+  - **One version pinned by hand** (only possible in the Dockerfile, `npm install dbpool-lite@2.3.1`: `package.json` is read-only): _"Esa queda fija. ¿Y las otras once?"_
+  - **The `.env` can enter again** (the `.dockerignore` or the second stage undone): _"Ojo, que volvió a entrar lo de la mañana."_
+  - **An `npm ci` that fails without the lockfile:** none for 30 s (npm's text says it); then _"¿Qué dice que le falta?"_
+  - Something the simulator does not build, `git checkout -- Dockerfile` and the act-wide ones: as in M4.3.
+
 ### Act 5 challenge — "La v2, ahora sí" _(unguided)_
 
 _(v0.19: the user writes the tag; no questions. Guard 7 holds the deploy until the image was checked.)_
 
 - **Type:** challenge.
-- **Trigger:** Lucía, after M5.3's closing (the user's next command or 10 s, D238).
+- **Trigger:** Lucía, after M5.4's closing (the user's next command or 10 s, D238).
 - **Goal:** deploy the fixed v2 end to end, without command help, **proving first** that the new image has neither of the day's two problems.
 - **Guide text** (Primer Día, Misión tab): _"Deployá la v2 arreglada. Sin sorpresas."_ (Terse on purpose, D124.)
 - **Validation:** **the two proofs**, after the trigger, on an image _built from `d2f6b18`_: _seen without the `.env`_ (Act 4's conventions) and its `dbpool-lite` version seen (`npm ls` or the module's `package.json`); the API _deployed with `d2f6b18`_ (API and worker) and `healthy` (with or without `--wait`); _what Compose would deploy_ is `lumen-api:d2f6b18`, from `.env`; a Browser purchase with 201 after the new `lumen-api` started.
@@ -2898,13 +2973,13 @@ _(v0.19: the user writes the tag; no questions. Guard 7 holds the deploy until t
 **Executable detail**
 
 - **Chat:**
-  1. _"Nico ya subió el arreglo. Deployá la v2 vos, de punta a punta, sin ayudita 😉"_
+  1. _"El arreglo ya tiene commit. Deployá la v2 vos, de punta a punta, sin ayudita 😉"_
   2. _"Antes de deployarla, comprobá que no tenga ninguno de los dos problemas de hoy."_
   3. When both proofs are on screen, Lucía: _"Limpia, y con la librería del lockfile 👌 Dale."_
   4. When the API is _deployed with `d2f6b18`_ and `healthy`, Caro, in «Tickets», no options: _"Me dijo Lucía que salió la v2 🎉 ¿Ya se puede comprar?"_ (This is the ask to buy.)
   5. When the purchase gets its 201, Lucía, in «Tickets»: _"Sí, Caro: lo probamos recién con una compra."_ Then Caro: _"¡Ya anda! Le aviso a Ventas 🙌"_ If the purchase came before line 4, line 4 is skipped and Lucía's line is _"Caro, salió la v2: ya se puede comprar, lo probamos recién."_
   6. The closing, below.
-- **Terminal outputs:** `git pull` → `api/Dockerfile | 4 ++--`, `1 file changed, 2 insertions(+), 2 deletions(-)` (same layout as Act 4's challenge); C's build (`transferring dockerfile: 420B`; `CACHED [build 2/6] WORKDIR /app`, `[build 3/6] COPY package.json package-lock.json ./`, `[build 4/6] RUN npm ci` about 18 s, the final stage's first three steps `CACHED`); `docker run --rm lumen-api:d2f6b18 ls -la /app` (no `.env`) and `… npm ls dbpool-lite` (`` `-- dbpool-lite@2.3.1 ``).
+- **Terminal outputs:** C's build (`transferring dockerfile: 420B`; `CACHED [build 2/6] WORKDIR /app`, `[build 3/6] COPY package.json package-lock.json ./`, `[build 4/6] RUN npm ci` about 18 s, the final stage's first three steps `CACHED`; if the user's test build had the same lines, those steps are `CACHED` too and it takes about 2 s); `docker run --rm lumen-api:d2f6b18 ls -la /app` (no `.env`) and `… npm ls dbpool-lite` (`` `-- dbpool-lite@2.3.1 ``).
 - **Questions:** none (v0.19).
 - **Deploy:** with `API_TAG=d2f6b18` in `.env`, `docker compose up -d --wait api worker` recreates API and worker on `d2f6b18`; `lumen-api` `healthy` 30 s after start; exit 0 after about 34 s (act4-27). Without `--wait`, or with plain `--wait` (the act-wide reaction, shortened to its first sentence), it is valid: the state counts.
 - **Hints,** by stage, concept only:
@@ -2912,7 +2987,6 @@ _(v0.19: the user writes the tag; no questions. Guard 7 holds the deploy until t
   - Before the deploy: _"La versión se cambia en un solo lugar, y el deploy espera a que quede sana."_
   - Before the purchase: _"Caro no pregunta por contenedores: pregunta si un cliente puede comprar. Probalo como un cliente, en el Navegador."_
 - **Reactions** (short, once each):
-  - **Built without pulling** (a build while `HEAD` is still `c5a09f3`): _"¿Trajiste el arreglo de Nico?"_
   - **The tag written before the image exists** (Compose's pull error, as M5.1's): _"¿Ya la construiste?"_
   - **Looked without dotfiles** (a listing of `/app` that hides them): _"Así no ves los que empiezan con punto 👀"_
   - **`latest`, or the line empty or deleted** (on save): _"`latest` hoy es la v1 😅"_
@@ -2940,12 +3014,12 @@ _(v0.19: no questions.)_ Lucía applies the four changes at once, with her first
 
 - **Not changed:** "Lo que todavía no tenemos" keeps "Alertas automáticas" (today too, Caro found out first). A registry is not added to it: the Wiki stays short.
 - **Closing lines** (Lucía):
-  1. _"Primer deploy, y no fue de los fáciles 😅 Encontraste un secreto en una imagen, volviste atrás sin drama y entendiste por qué una build que «andaba» no andaba."_
+  1. _"Primer deploy, y no fue de los fáciles 😅 Sacaste un secreto de una imagen, volviste atrás sin drama y dejaste una build que sale siempre igual."_
   2. _"Esta noche roto la contraseña de la base. Vos, a descansar 🙂"_
 - **Primer Día** (outside the story) shows the act card: _"Acto 5 completo · Deploy con red"_, the list _"Lo que resolviste"_ with the act's Manual entries, and buttons _"Repasar el Manual"_, _"Ir al Playground"_ (from now on the Playground starts at Act 5's end, D126) and _"Seguir: Acto 6 — ¿Dónde están los pedidos?"_ (shown as _"Próximamente"_ until Act 6 is implemented).
 
 **Unlocked concepts (Act 5):** `compose-wait`, `rollback-by-tag`, `compose-interpolation`, `build-cache-lockfile`.
-**Estimated length** (novice): intro and Lucía's `API_TAG` lines 1 min; M5.1 about 5.5 (the edit; the ~95 s wait, filled by Lucía's line and Caro's complaint; the question; the logs); M5.2 about 3.5 (rollback of ~34 s, the edit); M5.3 about 4.5 (`npm ls` twice, two `history`, the question, the Dockerfile); challenge about 5.5 (pull, build of ~30 s, two looks inside, the edit, deploy of ~34 s, purchase); Wiki close 0.5. **Total 19 to 21 minutes** (v0.19: three edits more, eight questions fewer; not playtested).
+**Estimated length** (novice): intro and Lucía's `API_TAG` lines 1 min; M5.1 about 5.5 (the edit; the ~95 s wait, filled by Lucía's line and Caro's complaint; the question; the logs); M5.2 about 3.5 (rollback of ~34 s, the edit); M5.3 about 4 (`npm ls` twice, two `history`, the question); M5.4, new, about 4.5 (the Dockerfile, the edit, a build of ~30 s, `npm ls`); challenge about 5 (build, two looks inside, the edit, deploy of ~34 s, purchase); Wiki close 0.5. **Total 23 to 25 minutes** (v0.22; not playtested). At the cap: if the playtest goes over, the first trim is the two `history` of M5.3.
 
 ### The Playground after Act 5
 
@@ -2962,7 +3036,7 @@ The second milestone of D126 (D162). Same rules as the first (section 4, "Playgr
 - **BuildKit, not the legacy builder.** Engine 29 builds with BuildKit (`docker build` is `docker buildx build`): no `Step 1/8 :`, no `---> Using cache`. The TTY view redraws in place, 80 columns in the Terminal; without a TTY, `--progress=plain` is the default. All of it goes to stderr. The frames are written from the act4 captures (act4-03, act4-09, act4-17).
 - **Cache rule simulated:** a step is `CACHED` when the same instruction with the same inputs (for `COPY`, the content of the copied files; for `RUN`, the command) sits on a cached parent. A change invalidates that step and everything after it. `--no-cache` runs everything. The base's `FROM` resolves to a fixed digest during the day (no new `node:20-alpine`), so `--pull` changes nothing. Every build, even fully cached, is a new image ID (provenance attestation).
 - **What `docker history` shows:** instructions, ages and sizes; never file names. Under BuildKit every row but the top one shows IMAGE `<missing>`. Cached rows keep their original age (act4-10); config rows take the age of the row below. A multi-stage image's history has only the final stage's rows, with `COPY --from` shown as `COPY /app/… ./…` (act4-18).
-- **Layers are immutable:** a later `rm` adds a whiteout in a new layer; the file stays in the lower one (Docker docs, Storage drivers). The acts state it and never simulate `RUN rm`.
+- **Layers are immutable:** a later `rm` adds a whiteout in a new layer; the file stays in the lower one (Docker docs, Storage drivers). Since v0.22 the simulator does it (M4.3 accepts the attempt and shows why it is not enough).
 - **`docker run <img> <cmd>` on node images:** the image's `ENTRYPOINT` (`docker-entrypoint.sh`) runs `<cmd>` if it is an executable (act4-13). `--entrypoint ls <img> -la /app` also works (act4-15).
 - **`--wait` does not roll back:** it starts like `up -d` and then waits; v1 is already replaced when it reports `unhealthy` (High, research 8.1; act4-28). Exit 1 on failure, 130 on `Ctrl+C`; a timeout says `application not healthy after <N>s`. Plain `--wait` fails on a one-off service that exits 0 (`container lumen-migrations exited (0)`, act4-26/43).
 - **Interpolation precedence:** shell environment > `.env` (or `--env-file`) > the `:-` default; `${VAR:-default}` uses the default for unset **or empty** (Compose docs; act4-36). `env_file:` sets the container's environment and plays no part in interpolation.
@@ -2987,6 +3061,10 @@ Run with `reference/capture-act4.sh` (outputs in `reference/outputs/act4-*.txt`;
 | C4-10 | `up -d --wait` healthy, unhealthy, rollback                              | Captured: act4-26, act4-27, act4-28, act4-31 (deploy command `up -d --wait api worker`)                                    |
 | C4-11 | `--wait` and `lumen-migrations`                                          | Captured: act4-26, act4-43 (plain `--wait` fails on its exit 0)                                                            |
 | C4-12 | `node:20-alpine` listed after a build?                                   | Captured: act4-05 (not listed)                                                                                             |
+| C4-22 | One stage with a `.dockerignore` only; `*` with `!` exceptions           | ⚠️ Pending (v0.22, needs a daemon)                                                                                         |
+| C4-23 | A `RUN npm ci` that fails without the lockfile, and out of sync          | ⚠️ Pending the BuildKit frame; npm's text captured: npm10-01, npm10-03                                                     |
+| C4-24 | `RUN rm .env` after the `COPY`: history and the lower layer              | ⚠️ Pending (v0.22, needs a daemon)                                                                                         |
+| C4-25 | `RUN npm ci --omit=dev` before `npm run build`                           | ⚠️ Pending (v0.22, needs a daemon)                                                                                         |
 | C4-13 | `Ctrl+C` during the wait                                                 | Captured: act4-34, act4-41 (`^C`, exit 130, containers kept)                                                               |
 | C4-14 | `.State.Health` after the failure                                        | Captured: act4-29                                                                                                          |
 | C4-15 | `config --images`, override, empty default                               | Captured: act4-32, act4-35, act4-36                                                                                        |
@@ -2996,6 +3074,16 @@ Run with `reference/capture-act4.sh` (outputs in `reference/outputs/act4-*.txt`;
 | C4-19 | `docker push` without a registry                                         | Captured: act4-25                                                                                                          |
 | C4-20 | `--wait-timeout` shorter than the failure                                | Captured: act4-42                                                                                                          |
 | C4-21 | bash with a literal `<commit>` in `docker build -t lumen-api:<commit> .` | Not run; the message is bash's (technical verification, round 3); at the end of a line, the `newline` syntax error, exit 2 |
+
+#### Design decisions (iteration 21, Acts 4 and 5: the user fixes the Dockerfile)
+
+- **D262** _The user makes both fixes; Nico hands them over, reviews and commits._ M4.3 and M5.4 are new. _Why:_ Uri, 2026-12-28; principle 21 (a character never does what the act teaches). The repo is still Nico's, so his review is the story's reason.
+- **D263** _The image is validated, never the text._ Each mission lists properties of the result, and any Dockerfile that has them passes. _Why:_ Uri's doubt: there are many right ways. A text check would reject valid ones, and `2.3.1` or "no `.env` in the listing" alone would accept wrong ones (the cache, a deleted file, `RUN rm`).
+- **D264** _Nico's commit always has the canonical files._ His line says what he added or changed over the user's. _Why:_ Act 5's incident needs B exactly (its first stage breaks the cache), and every later act starts from `c5a09f3` and `d2f6b18`.
+- **D265** _Multi-stage stays Nico's in Act 4,_ and is read at the close. _Why:_ `.dockerignore` is one line and solves it; writing two stages from nothing belongs to a course about building images. Whoever does it passes.
+- **D266** _Gate before building the missions: a corpus of answers._ Agents without context solve each mission, each in their own way; every answer runs in the simulator and is sorted by hand into valid or not. The mission ships when at least 95% of the valid ones pass and none of the invalid ones does. The corpus stays as tests. _Why:_ nobody can list every way in advance.
+- **D267** _Test builds use the tag `prueba`,_ and a commit tag needs a clean clone. _Why:_ the act teaches that a commit tag says what is inside; an uncommitted build would make it lie.
+- **D268** _Commits happen in the clone; `git pull` leaves both acts._ _Why:_ with the user's edits there, a real pull would stop on local changes, and solving that teaches git, not Docker (principle 26).
 
 #### Design decisions (iteration 8, Acts 4 and 5)
 
@@ -3111,6 +3199,16 @@ Full text as the Manual shows it (Spanish, the course's voice, outside the story
 
 ## 7. Commands the simulator must support (Acts 1 to 9)
 
+**Added in v0.22 (D262–D268; Acts 4 and 5, the user edits the Dockerfile):**
+
+- **Clone:** `api/Dockerfile` and `api/.dockerignore` writable during M4.3 and M5.4 only. `git status` and `git diff` show the uncommitted change; `git checkout -- <file>` and `git restore <file>` undo it. A build records whether the tree was clean.
+- **Dockerfile, new:** `RUN` with `&&` and `;` chains (one layer; it stops at the first failure), `COPY --chown`, `ARG` (with `--build-arg`), `HEALTHCHECK`, `LABEL`, `ADD` of local files (as `COPY`).
+- **`RUN`, new:** `rm`, `mkdir`, `cp`, `mv`, `chown`, `chmod` and `echo` on the image's files, the removed ones kept in the layer below; `npm ci`/`npm install` with `--omit=dev`, `--production`, `--no-audit`, `--no-fund`, `--ignore-scripts`; `npm install <pkg>@<version>`; `npm cache clean --force`; `apk add` with or without `--no-cache`, `apk update`. ⚠️ With `--omit=dev` before the build, `tsc` is missing and `npm run build` fails, as in real life: exit 127, `sh: tsc: not found`.
+- **npm's errors** are the captured ones (npm10-01, npm10-03), whole. Today's text is cut short.
+- **Something real that is not simulated** says so, never as an error of the user: `simulador: en Docker de verdad <instrucción> funciona; acá todavía no. Probá de otra forma.` **An image that exists on Docker Hub and is not in the world** (`node:22-alpine`) gets that line too: today it answers `not found`, which is false.
+- **Engine, two properties of an image:** _`.env`-proof_ (over every layer of the final image, with the file present in the context) and _repeatable_ (the same files built without cache against a later registry install the same versions). Both run the simulator again on a copy; the world does not change.
+- **Engine:** Nico's two commits write the canonical files over the user's.
+
 **Added in v0.19 (D250–D259; details in section 0, "The user edits and deploys; fewer questions"):**
 
 - **Files:** `/srv/lumen/.env` and `compose.yaml` are owned by `dev` and writable in every act and on both hosts; the read-only opening and its `simulador:` status line are gone. Saving (from `nano`, or a shell redirection onto the file) emits a "file saved" event: host, path, the parsed result or Compose's error for it, and what changed against the previous version.
@@ -3222,7 +3320,7 @@ Full text as the Manual shows it (Spanish, the course's voice, outside the story
 - **docker run** with a `lumen-api` image: a command after the image overrides `CMD` and runs through node's `docker-entrypoint.sh` (executables run as is, act4-13); `--rm`; `--entrypoint <cmd>` (act4-15); `-it … sh`. Inside the images: `ls` (BusyBox format), `cat`, `sh`, `npm ls [pkg]` (npm's ASCII tree and a trailing blank line, act4-21), `node -v` (`v20.x`, implementation data). Without a command: the API starts outside `lumen_default` and logs `getaddrinfo ENOTFOUND db` every 5 s (attached without `-d`, `Ctrl+C` stops it; `-d` runs it in the background).
 - **docker push:** act4-25's lines, collapsed to one `<12-hex>: Waiting` per layer, then `push access denied, repository does not exist or may require authorization: server message: insufficient_scope: authorization failed`, exit 1.
 - **Not simulated (honest messages, exit 1):** `docker save`, `docker load`, `docker builder prune` (guard 3 in Acts 4–7; in the Playground before Act 8's milestone, `todavía no está disponible`; **superseded from Act 8 on**, where it is simulated with its prompt and table, section 7's Act 8 list), `docker buildx` subcommands other than `build`, `docker build --secret` (`todavía no está disponible`; the Manual mentions it).
-- **World effects from the engine:** Nico's push of `c5a09f3` (end of M4.2); Lucía's deletion of `api/.env` (Act 4's close).
+- **World effects from the engine:** Nico's commit of `c5a09f3` (end of M4.3); Lucía's deletion of `api/.env` (Act 4's close).
 - **Map:** the build bench (with the greyed, then crossed-out, `.env` node), layer stacks (cached/new, multi-stage), the leaked-file chip (pinned once the stack is there), tag chips and their moves, untagged nodes (builds without `-t`, `docker tag` moves) and fading nodes (an image whose only tag a `build -t` took), the staging ghost.
 - **Engine, Act 4:** a third person in Charla (Nico); guards 5 (by origin), 6 (by origin) and 7 (no deploy in the morning); "built from `<sha>`" and "looked inside" as state conditions over every image of that origin; state steps that replace questions (M4.2); a Manual entry available from a character's line, before its mission closes (`docker-build`); the close's entry (`keep-out`) unlocked by the act's close, with no question (v0.19).
 
@@ -3237,7 +3335,7 @@ Full text as the Manual shows it (Spanish, the course's voice, outside the story
 - **Daemon:** healthcheck results in `State.Health.Log` (last 5 entries: `Start`, `End`, `ExitCode`, `Output`; act4-29: `ExitCode` 22 and curl's progress meter), `FailingStreak`; the API's `/health` per image (200 `{"status":"ok"}`, or 503 `{"status":"error","database":"down"}` on B).
 - **Apps (chapter):** the API and the worker by image: v1, A and C normal; B logs `ERROR [Database] connect ECONNREFUSED 127.0.0.1:3306` every 5 s, answers 500 on `/products` and `/checkout`, 503 on `/health`; the worker on B does not send emails (they wait in `queue:emails` and go out after the rollback).
 - **Browser:** the store's catalog error state (_"No pudimos cargar los productos. Probá de nuevo en unos minutos."_) when `/api/products` answers 500.
-- **World effects from the engine:** Nico's push of `d2f6b18` (end of M5.3); the Act 5 Wiki edits (W5–W8, all at the close's first line). `API_TAG` is the user's in every mission (v0.19).
+- **World effects from the engine:** Nico's commit of `d2f6b18` (end of M5.4); the Act 5 Wiki edits (W5–W8, all at the close's first line). `API_TAG` is the user's in every mission (v0.19).
 - **Map:** the `API_TAG` link (no value), health dots and the `--wait` hourglass (failed, cut), the transient override chip, dependency chips.
 - **Engine, Act 5:** guard 7 in its Act 5 form and guard 8; "API deployed with `<tag>`" (API **and** worker) and "what Compose would deploy" (from the files, shell variables excluded) as state conditions; a record of how `c5a09f3` was deployed (file or override), which picks M5.2's variant; a mission branch triggered by state before its question (M5.1's early rollback, with a character's quoted evidence); state steps that replace questions (M5.1, M5.3, the challenge); a proof made of several state conditions (seen without the `.env`, saw a dependency's version) that both sends a line and opens guard 7; reactions on shell-session state (`export`).
 
