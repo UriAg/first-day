@@ -1,0 +1,28 @@
+refund-apart (valid, on act4/shared-tests/optional-reply): accepted
+  A function only for cards. The common type does not change.
+
+refund-type (valid, on act4/shared-tests/optional-reply): accepted
+  A small type of its own, that only the cards keep.
+
+optional-refund (valid, on act4/shared-tests/optional-reply): accepted
+  `refund` is optional in the common type, and cancelling asks if it is there.
+
+promise-and-ask (weak, on act4/shared-tests/optional-reply): accepted
+  Everybody promises `refund`, and whoever cancels has to know that QR lies.
+
+common-refund (wrong, on act4/shared-tests/optional-reply): rejected
+  `refund` in the common type: the button fails for QR.
+  fails: qr-goes-to-administration: it breaks: Error: QR has no refunds
+  fails: cancelled: it breaks: Error: QR has no refunds
+
+silent-refund (wrong, on act4/shared-tests/optional-reply): rejected
+  The QR `refund` does nothing: nobody gives the money back.
+  fails: qr-goes-to-administration: refunded: expected {"listed":1,"refunded":0,"calls":[]}, got {"listed":0,"refunded":54500,"calls":[]}
+
+refund-only-said (wrong, on act4/shared-tests/optional-reply): rejected
+  Says the card was refunded and never asks the provider.
+  fails: card-is-refunded: calls: expected [{"url":"https://cards.example/refunds","amount":54500}], got []
+
+nothing-changed (wrong, on act4/shared-tests/optional-reply): rejected
+  Every refund is still done by hand.
+  fails: card-is-refunded: refunded: expected {"listed":0,"refunded":54500}, got {"listed":1,"refunded":0}

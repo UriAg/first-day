@@ -34,7 +34,8 @@
     ├── engine/                   Generic mission engine
     ├── simulators/
     │   ├── shell/                Generic shell: tokenizer, virtual filesystem and builtins
-    │   └── docker/               Docker state model and commands
+    │   ├── docker/               Docker state model and commands
+    │   └── typescript/           A TypeScript project: files, real compiler, isolated runner
     ├── visualizations/           Map and diagrams
     └── chapters/
         ├── catalog.ts            Course catalog

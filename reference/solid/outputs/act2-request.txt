@@ -1,0 +1,24 @@
+on-default-parameter (valid, on act2/incident/default-parameter): accepted
+  One call with another moment.
+
+on-from-the-edge (valid, on act2/incident/from-the-edge): accepted
+  One call to the cart with another moment.
+
+on-clock-function (valid, on act2/incident/clock-function): accepted
+  One call with a clock that says Friday.
+
+on-faked-clock (valid, on act2/incident/faked-clock): accepted
+  Has to open the rule now to let the moment in.
+
+copied-rule (weak, on act2/incident/faked-clock): accepted
+  Writes the rule again inside the panel. It passes: Act 1 all over.
+
+moment-ignored (wrong, on act2/incident/faked-clock): rejected
+  Asks for today and forgets the moment.
+  fails: price-on-friday: Friday: expected 40000, got 36000
+  fails: price-does-not-read-the-clock: 2026-01-01T12:00:00Z: expected 40000, got 36000
+
+utc-moment (wrong, on act2/incident/faked-clock): rejected
+  Copies the rule with the day in UTC: the same bug again.
+  fails: price-on-the-last-night: Thursday: expected 36000, got 40000
+  fails: price-does-not-read-the-clock: 2029-01-01T12:00:00Z: expected 36000, got 40000

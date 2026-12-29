@@ -1,0 +1,14 @@
+act1: the cart says 40000
+act1: the card pays 45000
+act1: the abandoned cart email says 40000
+act1: the invoice of an order from before the cap says Total: $ 40.000
+act2: the cart with the coupon, on Sunday 20:59 45000
+act2: the cart with the coupon, on Sunday 21:00 50000
+act2: the cart with the coupon, on Sunday 22:00 50000
+act2: a rejected card, and its emails rejected: Confirmamos tu pedido 1042
+act3: with pickup only where the compiler asks, the price is 0
+act3: and the email says Tu pedido llega a tu domicilio.
+act4: a pending QR read as paid leaves the order preparing
+act4: a pending QR read as rejected leaves the order cancelled
+act4: cancelling a card order gives back 0
+act5: the packing slip of a gift says 2 x Lámpara: $ 50.000

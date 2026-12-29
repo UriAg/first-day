@@ -1,0 +1,28 @@
+optional-reply (valid, on act4/pending/third-answer): accepted
+  The shared tests accept a third answer, for whoever has one.
+
+conditional-test (valid, on act4/pending/third-answer): accepted
+  Registers the test only for the provider that can wait.
+
+qr-only-test (valid, on act4/pending/third-answer): accepted
+  A test of its own for QR, next to the shared ones.
+
+only-not-paid (wrong, on act4/pending/third-answer): rejected
+  Checks that it is not `paid`: the version that rejects gets through.
+  fails: catches-pending-as-rejected: every test passes with the broken provider
+
+no-expectation (wrong, on act4/pending/third-answer): rejected
+  Calls the provider and expects nothing.
+  fails: catches-pending-as-paid: every test passes with the broken provider
+  fails: catches-pending-as-rejected: every test passes with the broken provider
+
+nothing-added (wrong, on act4/pending/third-answer): rejected
+  Leaves the shared tests as they were: all green.
+  fails: catches-pending-as-paid: every test passes with the broken provider
+  fails: catches-pending-as-rejected: every test passes with the broken provider
+
+wrong-expectation (wrong, on act4/pending/third-answer): rejected
+  Expects `rejected` from a QR that nobody paid yet.
+  fails: tests-pass: today: "a QR nobody paid yet is pending" fails with AssertionError: expected 'pending' to be 'rejected' // Object.is equality
+  fails: accepts-the-good-providers: "a QR nobody paid yet is pending" fails with AssertionError: expected 'pending' to be 'rejected' // Object.is equality
+  fails: catches-pending-as-rejected: every test passes with the broken provider

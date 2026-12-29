@@ -1,0 +1,31 @@
+on-sixth-option (valid, on act5/gift/sixth-option): accepted
+  A seventh option, and the three documents answer again.
+
+on-optional-option (valid, on act5/gift/optional-option): accepted
+  Another option that can be left out.
+
+on-slip-taken-out (valid, on act5/gift/slip-taken-out): accepted
+  The packing slip is out of it; the email still has to answer.
+  shown: normal-slip-keeps-the-price: it has none
+
+on-three-documents (valid, on act5/gift/three-documents): accepted
+  Only the invoice changes.
+  shown: normal-slip-keeps-the-price: it has none
+
+invoice-taken-out (valid, on act5/gift/slip-taken-out): accepted
+  Takes the invoice out as well: the function is left with one document.
+  shown: normal-slip-keeps-the-price: it has none
+
+last-line-replaced (weak, on act5/gift/sixth-option): accepted
+  Cuts the last line of the shared function and writes another: it breaks when that function grows.
+
+every-document (wrong, on act5/gift/slip-taken-out): rejected
+  Changes the last line of the shared function: the email says it too.
+  shown: normal-slip-keeps-the-price: it has none
+  fails: email-is-unchanged: email: expected ["Hola Ana Ríos. Ya recibimos tu pago.","2 x Lámpara: $ 50.000","Envío: $ 4.500","Total: $ 54.500","IVA incluido: $ 9.459","Entrega: Envío a domicilio, Belgrano 120","Tu pedido llega a tu domicilio.","Gracias por comprar en Lumen."], got ["Hola Ana Ríos. Ya recibimos tu pago.","2 x Lámpara: $ 50.000","Envío: $ 4.500","Total: $ 54.500","IVA incluido: $ 9.459","Entrega: Envío a domicilio, Belgrano 120","Tu pedido llega a tu domicilio.","Cambios: 30 días con el ticket de regalo."]
+
+added-at-the-end (wrong, on act5/gift/slip-taken-out): rejected
+  Adds the new line and leaves the thanks.
+  fails: footer-replaces-the-thanks: the invoice still says thanks
+  fails: rest-of-the-invoice: normal: expected ["Factura B del pedido 1042","Fecha: 2027-01-18","CUIL: 27-30111222-4","Cliente: Ana Ríos","2 x Lámpara: $ 50.000","Descuento: -$ 5.000","Envío: $ 4.500","Total: $ 49.500","IVA incluido: $ 8.591","Gracias por comprar en Lumen."], got ["Factura B del pedido 1042","Fecha: 2027-01-18","CUIL: 27-30111222-4","Cliente: Ana Ríos","2 x Lámpara: $ 50.000","Descuento: -$ 5.000","Envío: $ 4.500","Total: $ 49.500","IVA incluido: $ 8.591","Gracias por comprar en Lumen.","Gracias por comprar en Lumen."]
+  shown: normal-slip-keeps-the-price: it has none

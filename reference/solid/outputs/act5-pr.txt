@@ -1,0 +1,5 @@
+closed (valid, on act5): accepted
+  The payments type stays.
+
+merged (valid, on act5): accepted
+  Lucía removes the type: each caller sees the account and reads the answer of each provider.

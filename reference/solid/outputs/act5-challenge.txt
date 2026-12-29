@@ -1,0 +1,35 @@
+rule-apart (valid, on act5/footer/invoice-taken-out): accepted
+  The wholesale rule has its own file, and the invoice names it.
+  shown: normal-slip-keeps-the-price: it has none
+
+inside-the-coupon (weak, on act5/footer/invoice-taken-out): accepted
+  Writes it in the function of coupons, whose name stops being true.
+  shown: normal-slip-keeps-the-price: it has none
+
+chooser (valid, on act5/footer/invoice-taken-out): accepted
+  A function above both rules chooses one; the four places that asked for the coupon ask it.
+  shown: normal-slip-keeps-the-price: it has none
+
+on-sixth-option (valid, on act5/footer/on-sixth-option): accepted
+  With the shared function, the email names the discount as well.
+
+under-the-cap (wrong, on act5/footer/invoice-taken-out): rejected
+  Uses the cap of the coupons for wholesale.
+  fails: wholesale-total: cart: expected 47000, got 49500
+  fails: wholesale-has-no-coupon: charge: expected 47000, got 49500
+  shown: normal-slip-keeps-the-price: it has none
+
+recalculated-in-the-invoice (wrong, on act5/footer/invoice-taken-out): rejected
+  The invoice works the discount out again, with the percentage of today.
+  fails: wholesale-invoice-says-what-was-charged: discount: expected 5000, got 7500
+  shown: normal-slip-keeps-the-price: it has none
+
+invoice-not-told (wrong, on act5/footer/invoice-taken-out): rejected
+  Charges well, and the invoice says only "Descuento".
+  fails: wholesale-invoice: it does not name it
+  shown: normal-slip-keeps-the-price: it has none
+
+only-the-charge (wrong, on act5/footer/invoice-taken-out): rejected
+  Changes the order and not the cart.
+  fails: wholesale-total: cart: expected 47000, got 54500
+  shown: normal-slip-keeps-the-price: it has none

@@ -1,0 +1,32 @@
+default-parameter (valid, on act2/request/on-default-parameter): accepted
+  The charge comes in as a parameter with a default value.
+
+from-the-edge (valid, on act2/request/on-default-parameter): accepted
+  `orders-api.ts` chooses the provider and the payment receives it.
+
+provider-object (valid, on act2/request/on-default-parameter): accepted
+  Receives a small object with a `charge` method.
+
+decision-apart (valid, on act2/request/on-default-parameter): accepted
+  Takes the decision out to a function that needs no provider.
+
+faked-network (weak, on act2/request/on-default-parameter): accepted
+  The test replaces the network for everybody and knows the words of the provider.
+
+test-uses-the-network (wrong, on act2/request/on-default-parameter): rejected
+  The test calls the real provider.
+  fails: tests-pass: today: "a rejected card gets no confirmation" fails with Error: There is no network in the tests: https://cards.example/charges
+  fails: test-seen-failing-then-passing: it failed for another reason: Error: There is no network in the tests: https://cards.example/charges
+
+hidden-network (wrong, on act2/request/on-default-parameter): rejected
+  The test catches the error of the network, so it can never fail for the right reason.
+  fails: tests-pass: today: "a rejected card gets no confirmation" fails with Error: This test tried to use the network 1 time(s)
+  fails: test-seen-failing-then-passing: it failed for another reason: Error: This test tried to use the network 1 time(s)
+
+nobody-gets-email (wrong, on act2/request/on-default-parameter): rejected
+  Removes the confirmation for everybody.
+  fails: approved-card-gets-the-email: nobody writes to them
+
+test-after-the-fix (wrong, on act2/request/on-default-parameter): rejected
+  Fixes first and writes the test later: it was never seen failing.
+  fails: test-seen-failing-then-passing: no test was seen failing

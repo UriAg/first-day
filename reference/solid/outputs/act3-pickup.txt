@@ -1,0 +1,19 @@
+every-place (valid, on act3): accepted
+  Finds the price, the label and the email.
+
+email-missed (weak, on act3): accepted
+  Stops when the compiler is quiet: the email still says "domicilio".
+  shown: pickup-email: the email of storePickup says "Hola Ana Ríos. Ya recibimos tu pago. Tu pedido llega a tu domicilio."
+
+only-the-compiler (weak, on act3): accepted
+  Does only what the compiler asked: label and email are wrong.
+  shown: pickup-label: the packing slip: expected "Entrega: Retiro en el local", got "Entrega: Envío a domicilio"
+  shown: pickup-email: the email of storePickup says "Hola Ana Ríos. Ya recibimos tu pago. Tu pedido llega a tu domicilio."
+
+price-wrong (wrong, on act3): rejected
+  Charges pickup as if the post office did it.
+  fails: pickup-price: the charge of storePickup: expected 50000, got 53000
+
+compiler-silenced (wrong, on act3): rejected
+  Adds the type and gives the price a silent default.
+  fails: pickup-price: the charge of storePickup: expected 50000, got 54500

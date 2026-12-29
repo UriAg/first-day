@@ -1,0 +1,29 @@
+on-shared-rule-everywhere (valid, on act1/incident/shared-rule-everywhere): accepted
+  The rule changes in its only place.
+
+on-shared-rule (valid, on act1/incident/shared-rule): accepted
+  Changes the rule and finds the copy of the email.
+
+on-exported-from-the-checkout (valid, on act1/incident/exported-from-the-checkout): accepted
+  Changes the rule, and the email asks the checkout too.
+
+on-checkout-uses-cart (valid, on act1/incident/checkout-uses-cart): accepted
+  Changes the cart, and the email asks the cart too.
+
+three-copies (weak, on act1/incident/copied-cap): accepted
+  Changes the three copies by hand. It passes, and it cost three files.
+
+email-missed (wrong, on act1/incident/shared-rule): rejected
+  Changes the shared rule and never finds the copy of the email.
+  fails: email-agrees: the price in the email: expected 45000, got 40000
+
+checkout-missed (wrong, on act1/incident/copied-cap): rejected
+  Changes the cart and the email, not the charge.
+  fails: cart-equals-charge: cart against charge: expected 45000, got 46000
+  fails: charge-skips-sale-items: the charge: expected [4000,46000], got [5000,45000]
+
+coupon-off-with-any-sale-item (wrong, on act1/incident/shared-rule-everywhere): rejected
+  One item on sale turns the whole coupon off.
+  fails: cart-skips-sale-items: the cart: expected [4000,46000], got [0,50000]
+  fails: charge-skips-sale-items: the charge: expected [4000,46000], got [0,50000]
+  fails: email-agrees: the price in the email: expected 46000, got 50000

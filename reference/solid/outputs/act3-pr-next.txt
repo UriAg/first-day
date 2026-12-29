@@ -1,0 +1,5 @@
+on-closed (valid, on act3/pr/closed): accepted
+  The type and the two modules change, and the invoice prints it.
+
+on-merged (valid, on act3/pr/merged): accepted
+  One line, next to the others.
