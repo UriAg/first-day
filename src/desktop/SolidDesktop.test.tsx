@@ -2,8 +2,9 @@
 import { EditorView } from '@codemirror/view';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { JudgeRequest, Judgement, SolidJudge } from '../chapters/solid';
+import type { JudgeRequest, Judgement, LumenProjectEvent, SolidJudge } from '../chapters/solid';
 import { fixture } from '../chapters/solid/tests/fixture';
+import { loadProgress } from '../engine';
 import { jumpToAct } from './jumpToAct';
 import { ClockContext, createSimClock } from './simClock';
 import { loadWorkspace, type SavedWorkspace } from './solid/savedWorkspace';
@@ -19,7 +20,7 @@ const CART = 'src/cart/cart-summary.ts';
 const NOTHING = { modules: [], edges: [] };
 
 /** Right when the cart says so, or when the shared rule of the team is there. */
-function answerTo({ files, step }: JudgeRequest): Judgement {
+function answerTo({ files, step, orders }: JudgeRequest): Judgement {
   const text = files[CART] ?? '';
   const right = text.includes('RIGHT') || 'src/coupons/discount.ts' in files;
   const errors = text.includes('BROKEN')
@@ -48,7 +49,17 @@ function answerTo({ files, step }: JudgeRequest): Judgement {
     tests: {
       status: 'done',
       ok: true,
-      files: [],
+      // Only the versions of a pull request, which are tried with no orders.
+      files:
+        orders.length === 0
+          ? [
+              {
+                file: 'src/a.test.ts',
+                errors: [],
+                tests: ['one', 'two'].map((name) => ({ name: [name], status: 'passed' as const })),
+              },
+            ]
+          : [],
       calls: [],
       attempts: [],
       console: [],
@@ -207,6 +218,7 @@ describe('writing and saving', () => {
     expect(project()).toHaveTextContent('Sin guardar');
     await save();
     expect(project()).toHaveTextContent('Todavía no. Mirá qué falta en Tests');
+    expect(button('Falta 1')).toBeInTheDocument();
     expect(project()).toHaveTextContent('Esperábamos $ 45.000 y da $ 40.000.');
     type('// RIGHT\n');
     fireEvent.keyDown(screen.getByRole('tree'), { key: 's', ctrlKey: true });
@@ -261,7 +273,7 @@ describe('writing and saving', () => {
     openCart();
     type('// RIGHT as \n');
     await save();
-    expect(project()).toHaveTextContent('Falló: El compilador mira todo');
+    expect(project()).toHaveTextContent('Falta: El compilador mira todo');
     expect(project()).toHaveTextContent('Todavía no.');
     expect(goal()).toHaveTextContent('Que digan lo mismo');
   });
@@ -301,6 +313,58 @@ describe('writing and saving', () => {
   });
 });
 
+describe('what the save that closes a mission gave', () => {
+  const solve = async () => {
+    show();
+    await wait();
+    openCart();
+    type('// RIGHT\n');
+    await save();
+  };
+  const SOLVED = 'Pasa lo que se revisa acá.';
+
+  it('stays until the player asks for the next orders', async () => {
+    await solve();
+    expect(orders()).toHaveTextContent(SOLVED);
+    expect(orders()).toHaveTextContent('$ 45.000antes $ 40.000');
+    await click('Ver los pedidos de lo que sigue');
+    expect(orders()).not.toHaveTextContent(SOLVED);
+  });
+
+  it('or until the next request is read, in the chat', async () => {
+    await solve();
+    await wait(5_000);
+    expect(orders()).toHaveTextContent(SOLVED);
+    openApp('Charla');
+    await wait(500);
+    expect(orders()).toHaveTextContent(SOLVED);
+    await wait(15_000);
+    expect(orders()).not.toHaveTextContent(SOLVED);
+  });
+
+  it('or as the goal in Primer Día', async () => {
+    await solve();
+    goal();
+    expect(orders()).not.toHaveTextContent(SOLVED);
+  });
+});
+
+it('going to a window that was already in front counts, by its launcher or by itself', async () => {
+  const opened = () => {
+    const loaded = loadProgress<LumenProjectEvent>(localStorage, 'solid');
+    const events = loaded.status === 'ok' ? loaded.progress.engine.events : [];
+    return events.flatMap((event) => (event.type === 'app.opened' ? [event.app] : []));
+  };
+  show();
+  await wait();
+  expect(opened()).toEqual([]);
+  await click('Abrir Proyecto');
+  expect(opened()).toEqual(['proyecto']);
+  fireEvent.pointerDown(within(orders()).getByRole('heading', { name: /Carrito de Ana/ }));
+  await wait();
+  expect(opened()).toEqual(['proyecto', 'pedidos']);
+});
+
 describe('the judge', () => {
   it('says when it could not come, and tries again with what was waiting', async () => {
     load = () => Promise.reject(new Error('offline'));
@@ -325,6 +389,10 @@ describe('the judge', () => {
     await wait();
     expect(project()).toHaveTextContent('Preparando el compilador');
     expect(orders()).toHaveTextContent('Armando los pedidos');
+    // There is something to do meanwhile.
+    expect(orders()).toHaveTextContent('Carrito de Ana Ríos');
+    await click('Leer la bienvenida del equipo');
+    expect(screen.getByRole('dialog', { name: 'Navegador web' })).toBeInTheDocument();
   });
 });
 
@@ -456,7 +524,7 @@ describe('ways out', () => {
     expect(code()).toMatch(/^\/\/ mine/);
   });
 
-  it('the last hint puts the team’s version, after asking, and it can be undone', async () => {
+  it('the last hint puts the team’s version, after asking, and there is no way back once it closes', async () => {
     show();
     await wait();
     openCart();
@@ -474,11 +542,9 @@ describe('ways out', () => {
     await click('Sí, reemplazarlo');
     expect(goal()).toHaveTextContent('La PR de Nico');
     expect(screen.getByRole('treeitem', { name: /^discount\.ts/ })).toBeInTheDocument();
-    // The mission closed with it: the player's code goes on in the next one.
-    await click('Deshacer');
-    openCart();
-    expect(code()).toMatch(/^\/\/ mine/);
-    expect(screen.queryByRole('treeitem', { name: /^discount\.ts/ })).toBeNull();
+    // The mission closed with it: the player's old code would break the next one.
+    expect(project()).toHaveTextContent('Pusimos la versión del equipo. La historia sigue');
+    expect(screen.queryByRole('button', { name: 'Deshacer' })).toBeNull();
   });
 
   it('restarting the act brings its project back, also with a save on its way', async () => {
@@ -520,7 +586,7 @@ describe('a pull request', () => {
     await closePull();
     expect(project()).toHaveTextContent('Dijiste: «En la que tiene la PR». Mirá qué pasó.');
     expect(screen.getByRole('region', { name: 'Con la pull request' })).toHaveTextContent(
-      '3 archivos5 lugares',
+      /3 archivos5 lugares.*Pasan los 2 tests/,
     );
     expect(screen.getByRole('region', { name: 'Sin la pull request' })).toHaveTextContent(
       '2 archivos3 lugares',

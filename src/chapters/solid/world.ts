@@ -150,7 +150,7 @@ export function applyJudged(
   if (judged.status === 'done') {
     if (judged.works) next.lastGood = files;
     const tests = failedForItsReason(judged);
-    if (tests.length > 0 && isStillBroken(judged) && saysWhen(step, files))
+    if (asksForARed(judged) && tests.length > 0 && isStillBroken(judged) && saysWhen(step, files))
       next.red = { files, tests };
   }
   return { world: next, events: [{ type: 'project.saved', ...summaryOf(next, judged) }] };
@@ -163,6 +163,10 @@ const ABOUT_TESTS = [
   'tests-pass-any-day',
   'test-seen-failing-then-passing',
 ];
+
+/** Elsewhere, a test that fails is only a test that fails. */
+const asksForARed = ({ checks }: Judgement) =>
+  checks.some(({ id }) => id === 'test-seen-failing-then-passing');
 
 /** After the fix, a test that fails proves nothing about the bug: it must not replace the red. */
 const isStillBroken = ({ checks }: Judgement) =>

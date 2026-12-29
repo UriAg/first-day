@@ -19,11 +19,14 @@ const DONE: Record<Undo['what'], string> = {
 export function ProjectWindow({
   workspace,
   state,
+  closed = false,
   code,
   pull,
 }: {
   workspace: Workspace;
   state: Pick<WorkspaceState, 'judge' | 'undo' | 'unsaved'>;
+  /** What the last way out was for is over: the story goes on from there, and there is no undo. */
+  closed?: boolean;
   code: ProjectAppProps;
   /** `fresh`: the mission is about it, and it was not opened yet. */
   pull: (PullRequestViewProps & { fresh: boolean; onOpen: () => void }) | null;
@@ -73,10 +76,11 @@ export function ProjectWindow({
       )}
       {undo && shown === 'code' && (
         <Strip
-          action={{ label: 'Deshacer', onClick: workspace.undo }}
+          {...(closed ? {} : { action: { label: 'Deshacer', onClick: workspace.undo } })}
           onClose={workspace.dismissUndo}
         >
           {DONE[undo.what]}
+          {closed && ' La historia sigue desde acá.'}
         </Strip>
       )}
       {/* The editor stays behind the pull request: its cursor and its undo are the player's. */}

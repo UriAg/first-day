@@ -31,7 +31,7 @@ import {
 } from '../../chapters/solid';
 import type { Entry } from '../../engine';
 import type { Project } from '../../simulators/typescript/project';
-import type { OpenTabs } from '../project';
+import type { OpenTabs, TestCount } from '../project';
 import { saveWorkspace, type SavedWorkspace } from './savedWorkspace';
 
 /** What the orders and the map draw: the last answer there is about the code. */
@@ -44,10 +44,15 @@ interface View {
 /** What the last way out left, and how to take it back. */
 export interface Undo {
   what: 'last-good' | 'mission' | 'solution' | 'red';
+  /** The mission it was for. */
+  mission: string | null;
   /** What the player had, and what was put in its place. */
   before: Project;
   after: Project;
 }
+
+/** What the save that closed a mission gave: in view until the player gets to the next request. */
+export type Solved = Pick<Judgement, 'orders'> & { earlier: Judgement | null };
 
 export interface WorkspaceState extends SavedWorkspace {
   /** The compiler and the checks: they are heavy, and come after the desktop opens. */
@@ -57,6 +62,7 @@ export interface WorkspaceState extends SavedWorkspace {
   view: View | null;
   /** The view of the save before, for what changed. */
   earlier: Judgement | null;
+  solved: Solved | null;
   undo: Undo | null;
   /** The browser has no room for the project. */
   unsaved: boolean;
@@ -105,6 +111,7 @@ export class Workspace {
       running: false,
       view: null,
       earlier: null,
+      solved: null,
       undo: null,
       unsaved: false,
     };
@@ -180,7 +187,7 @@ export class Workspace {
   persist = (): void => {
     clearTimeout(this.timer);
     this.timer = undefined;
-    const { world, effectSeq, answer, settled, asked, compared, tabs } = this.state;
+    const { world, effectSeq, answer, settled, asked, compared, tried, tabs } = this.state;
     const saved = saveWorkspace(this.slug, {
       world,
       effectSeq,
@@ -188,6 +195,7 @@ export class Workspace {
       settled,
       asked,
       compared,
+      ...(tried ? { tried } : {}),
       tabs,
     });
     if (saved === this.state.unsaved) this.set({ unsaved: !saved });
@@ -235,7 +243,7 @@ export class Workspace {
     if (!judge) return;
     const { key } = this;
     this.asking = true;
-    this.set({ running: true, asked: world.save });
+    this.set({ running: true, asked: world.save, solved: null });
     this.persist();
     judge.ask(judgeRequest(world), { replaces: 'save' }).then(
       (result) => {
@@ -312,15 +320,28 @@ export class Workspace {
     const last = fresh.at(-1);
     if (!last) return;
     let { world, settled } = this.state;
+    const { answer, view, earlier } = this.state;
+    // The next mission brings its own orders: what the player has just fixed must be seen first.
+    const judged = answer?.judged;
+    const closes = fresh.some(({ effect }) => effect.startsWith('step:'));
+    const solved =
+      closes && judged?.status === 'done' && judged.passes && view?.judgement === judged
+        ? { orders: judged.orders, earlier }
+        : null;
     for (const { effect } of fresh) {
       const next = applyEffect(world, effect);
       // The files that the story adds are not a change of the player's.
       if (settled === world.save) settled = next.save;
       world = next;
     }
-    this.set({ world, settled, effectSeq: last.seq });
+    this.set({ world, settled, effectSeq: last.seq, ...(closes ? { solved } : {}) });
     this.persist();
   }
+
+  /** The player got to the next request: its orders come in. */
+  release = (): void => {
+    if (this.state.solved) this.set({ solved: null });
+  };
 
   /**
    * The project of the start of an act. It may be called while React draws, which reads it at once:
@@ -336,6 +357,7 @@ export class Workspace {
       running: false,
       view: null,
       earlier: null,
+      solved: null,
       undo: null,
     };
   }
@@ -354,6 +376,7 @@ export class Workspace {
     const { files, drafts } = this.state.world;
     const undo = what && {
       what,
+      mission: this.mission,
       before: { ...files, ...drafts },
       after: moved.world.files,
     };
@@ -374,19 +397,14 @@ export class Workspace {
   };
 
   /**
-   * Takes back the last way out. If it closed the mission, the player's code goes on in the next
-   * one, with the files that the story added since.
+   * Takes back the last way out. Once it closed its mission nobody offers it: the player's old code
+   * would come back into the next one, with what was solved broken again.
    */
   undo = (): void => {
     const { undo, world } = this.state;
     if (!undo) return;
-    const added = Object.entries(world.files).filter(([path]) => !(path in undo.after));
-    this.move(
-      undoRestore(world) ?? {
-        world: setFiles(world, { ...Object.fromEntries(added), ...undo.before }),
-        events: [{ type: 'project.restored', to: 'undone' }],
-      },
-    );
+    const back = undoRestore(world);
+    if (back) this.move(back);
   };
 
   dismissUndo = (): void => this.set({ undo: null });
@@ -419,14 +437,32 @@ export class Workspace {
       return judge.ask({ files, before: files, act, step: null, red: null, orders: [] });
     });
     // Both are the team's, with their costs known: without a judge there is still what to compare.
-    void Promise.allSettled(tries).then(() => {
+    void Promise.allSettled(tries).then(([merged, closed]) => {
       this.trying.delete(id);
       if (this.judge !== judge || epoch !== this.epoch) return;
-      this.set({ compared: [...this.state.compared, id] });
+      const tests = {
+        ...countOf('merged', merged),
+        ...countOf('closed', closed),
+      };
+      this.set({
+        compared: [...this.state.compared, id],
+        tried: { ...this.state.tried, [id]: tests },
+      });
       this.persist();
       this.report([{ type: 'pr.compared', id }]);
     });
   }
+}
+
+/** How many tests of a version passed. Nothing, if it could not be tried. */
+function countOf(
+  side: 'merged' | 'closed',
+  tried: PromiseSettledResult<Awaited<ReturnType<SolidJudge['ask']>>> | undefined,
+): Partial<Record<'merged' | 'closed', TestCount>> {
+  if (tried?.status !== 'fulfilled' || tried.value?.status !== 'done') return {};
+  const all = tried.value.answer.tests.files.flatMap(({ tests }) => tests);
+  const passed = all.filter(({ status }) => status === 'passed').length;
+  return all.length === 0 ? {} : { [side]: { passed, total: all.length } };
 }
 
 /** Something changed since the last answer, or since the start if there is none. */

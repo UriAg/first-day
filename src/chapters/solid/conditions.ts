@@ -1,7 +1,7 @@
 /** Conditions for the missions, over what the last save gave. */
 import type { Condition } from '../../engine';
 import type { ExtraLine } from './content';
-import type { CheckVerdict } from './judge/types';
+import type { CheckVerdict, Cost } from './judge/types';
 import type { OrderRow, RowId } from './views';
 import type { LumenProjectEvent } from './events';
 import { isJudged, type SolidWorld } from './world';
@@ -95,6 +95,31 @@ export const onlyFails =
     world.judged.checks.every(
       (check) => check.passed || check.level !== 'required' || check.id === id,
     );
+
+/** The reason of a check that fails, unless the code breaks. */
+export function reasonOf(world: SolidWorld, id: string): string | null {
+  const reason = verdictOf(world, id)?.reason;
+  return reason && !reason.startsWith('it breaks:') ? reason : null;
+}
+
+/**
+ * What the code says of a shipping type that nobody wrote (the `*-is-watched` checks): it answers
+ * something (`says`; `undefined`, when it finds nothing), or it stops when an order comes. Null when
+ * the compiler asks for it.
+ */
+export function answerToUnknown(
+  world: SolidWorld,
+  id: string,
+): { says: string } | { breaks: true } | null {
+  const reason = reasonOf(world, id) ?? '';
+  const [, says] = /^it compiles, and it answers "(.*)"$/s.exec(reason) ?? [];
+  if (says !== undefined) return { says };
+  return reason.startsWith('it compiles, and then it breaks') ? { breaks: true } : null;
+}
+
+/** What the change cost since the mission began, tests apart. */
+export const costNow = ({ judged }: SolidWorld): Cost =>
+  judged?.status === 'done' ? judged.cost : { files: 0, places: 0, added: 0, touched: 0, tests: 0 };
 
 /** What «Pedidos» shows of an order. */
 export function rowOf({ judged }: SolidWorld, order: string, row: RowId): OrderRow | undefined {

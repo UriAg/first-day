@@ -401,7 +401,7 @@ function CoursePanel({
             <button
               type="button"
               className="catalog__ghost"
-              title={acts[1].assumes}
+              title={acts[1].assumes && plain(acts[1].assumes)}
               onClick={() => onJump(course, acts[1]?.index ?? 0)}
             >
               {course.known}: empezar en el {actShort(acts[1].title)}

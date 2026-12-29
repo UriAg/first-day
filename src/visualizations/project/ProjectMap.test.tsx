@@ -58,6 +58,18 @@ describe('the map of a project', () => {
   });
 });
 
+it('writes on an arrow, and says it with the module it leaves from', () => {
+  const imports = props.imports.map((one) =>
+    one.to === 'clock' ? { ...one, label: 'lo lee sola' } : one,
+  );
+  const { container } = render(<ProjectMap {...props} imports={imports} />);
+  expect(screen.getByText('lo lee sola')).toBeVisible();
+  expect(container.querySelectorAll('.project-map__edge--outside')).toHaveLength(1);
+  expect(
+    screen.getByRole('button', { name: /^cap\.ts\..*importa Reloj \(lo lee sola\)/ }),
+  ).toBeVisible();
+});
+
 describe('its layout', () => {
   const box = (id: string, folder: string | null = null) => ({ id, folder, height: 30 });
 
@@ -86,6 +98,19 @@ describe('its layout', () => {
         expect(apart).toBe(true);
       }
     }
+  });
+
+  it('takes the width of each column, and leaves room for the labels', () => {
+    const wide = (id: string, width: number) => ({ ...box(id), width });
+    const edge = { from: 'a', to: 'b' };
+    const plain = layoutProject([wide('a', 100), wide('b', 150)], [edge]);
+    const told = layoutProject([wide('a', 100), wide('b', 150)], [{ ...edge, label: 110 }]);
+    expect(told.width).toBeGreaterThan(plain.width);
+    const [a, b] = ['a', 'b'].map((id) => told.boxes.get(id));
+    const at = told.labels[0]?.x ?? NaN;
+    expect(at - 55).toBeGreaterThan((a?.x ?? 0) + 100);
+    expect(at + 55).toBeLessThan(b?.x ?? 0);
+    expect(plain.labels).toEqual([null]);
   });
 
   it('survives folders that import each other, and a project with nothing', () => {

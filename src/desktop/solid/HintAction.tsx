@@ -55,7 +55,11 @@ export function ApplySolution({ red, onApply }: { red: boolean; onApply: () => v
   }
   return (
     <div className="hint-action" role="alert">
-      <span>Reemplaza tu proyecto por el del equipo. Lo podés deshacer.</span>
+      <span>
+        {red
+          ? 'Reemplaza tu proyecto por el del equipo. Lo podés deshacer.'
+          : 'Reemplaza tu proyecto por el del equipo. Si con eso queda resuelto, seguís desde ahí y tu versión no vuelve.'}
+      </span>
       <button
         type="button"
         className="hint-action__yes"

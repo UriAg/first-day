@@ -1,5 +1,6 @@
 /** What each entry point answered, as the cards of the Orders window. */
 import {
+  isNotWritten,
   MARKS,
   ORDER_TITLES,
   PAYMENT_WORDS,
@@ -148,6 +149,14 @@ function errorOf({
     return {
       title: 'No es lo que dice la Wiki',
       message: `${message} devolvió otra cosa que la que espera el resto de Lumen.`,
+    };
+  }
+  if (isNotWritten(message)) {
+    return {
+      title: 'Todavía no está escrita',
+      message: `Cuando escribas ${message.split(' ')[0] ?? ''}, acá vas a ver qué contesta.`,
+      pending: true,
+      ...(at ? { at } : {}),
     };
   }
   return { message, ...(at ? { at } : {}) };

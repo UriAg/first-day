@@ -35,6 +35,54 @@ export const ACT_CARDS = {
       uses: ['test', 'expect', 'new Date'],
     },
   },
+  act3: {
+    title: 'Acto 3: Lo esperé en casa',
+    assumes:
+      'Este acto asume que sabés buscar en todo el proyecto, usar una función de otro archivo y leer el resultado de los tests.',
+    preview: {
+      summary:
+        'Agregás el retiro en el local, y un cliente se queda esperando en su casa. Hacés que olvidarse un lugar no compile, y ese mismo día llega otro envío nuevo.',
+      topics: [
+        'Tipos con una lista de valores',
+        'Que el compilador marque lo que falta',
+        'Un caso nuevo o una pregunta nueva',
+        'OCP',
+      ],
+      uses: ['switch', 'Record', 'never'],
+    },
+  },
+  act4: {
+    title: 'Acto 4: Pagado, pero no',
+    assumes:
+      "Este acto asume que sabés leer un test, pasar una función como parámetro y leer un tipo con una lista de valores, como `'paid' | 'rejected'`.",
+    preview: {
+      summary:
+        'Entra un segundo proveedor de pagos que contesta algo que el primero nunca dijo. Lo que elijas contestar decide si el pedido sale, se cancela o espera.',
+      topics: [
+        'Un contrato es más que sus tipos',
+        'Los mismos tests para dos proveedores',
+        'Pedir solo lo que se usa',
+        'LSP e ISP',
+      ],
+      uses: ['interface', 'describe', '?'],
+    },
+  },
+  act5: {
+    title: 'Acto 5: Un caso especial más',
+    assumes:
+      'Este acto asume que sabés mover una función a otro archivo, leer los tests y los problemas del compilador, y que un pago puede quedar `paid`, `rejected` o `pending`.',
+    preview: {
+      summary:
+        'Un regalo llegó con el precio en el paquete. Decidís si sumás una opción más a una función que ya tiene cinco o si sacás un documento de ahí, y vivís con lo que elegiste.',
+      topics: [
+        'Funciones con muchas opciones',
+        'Deshacer sin romper',
+        'Cuándo una pieza compartida conviene',
+        'Dónde va cada cambio',
+      ],
+      uses: ['boolean', 'interface', 'import'],
+    },
+  },
 } satisfies Record<string, Omit<ActChoice, 'index'>>;
 
 /**

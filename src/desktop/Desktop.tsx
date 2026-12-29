@@ -47,6 +47,10 @@ interface DesktopProps {
   onFocusChange?: (appId: string | null) => void;
   /** Reports the apps the user can see (not minimized, not mostly covered), in focus or not. */
   onVisibleChange?: (appIds: string[]) => void;
+  /** The user went to an app by its launcher or its window, even if it was already in front. */
+  onUseApp?: (appId: string) => void;
+  /** Where the notifications start (px): lower, when a window has its buttons in that corner. */
+  notificationsTop?: number | undefined;
   /** The menu's "Cerrar sesión": goes back to the course catalog. */
   onLogout?: () => void;
 }
@@ -98,6 +102,8 @@ export function Desktop({
   onDismissNotification,
   onFocusChange,
   onVisibleChange,
+  onUseApp,
+  notificationsTop,
   onLogout,
 }: DesktopProps) {
   const [state, dispatch] = useReducer(windowsReducer, undefined, () =>
@@ -145,6 +151,12 @@ export function Desktop({
     },
     [byId, state],
   );
+
+  /** From a launcher, an icon or the menu. */
+  const launch = (appId: string) => {
+    open(appId);
+    onUseApp?.(appId);
+  };
 
   // An app opened from outside (compared during render, without an effect).
   const [handledOpen, setHandledOpen] = useState<number | undefined>(undefined);
@@ -252,9 +264,9 @@ export function Desktop({
                   type="button"
                   className={`desktop-icon${selectedIcon === a.id ? ' desktop-icon--selected' : ''}`}
                   onClick={() => setSelectedIcon(a.id)}
-                  onDoubleClick={() => open(a.id)}
+                  onDoubleClick={() => launch(a.id)}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter') open(a.id);
+                    if (e.key === 'Enter') launch(a.id);
                   }}
                 >
                   <a.icon size={48} />
@@ -276,7 +288,11 @@ export function Desktop({
           />
         )}
 
-        <ol className="notifications" aria-label="Notificaciones">
+        <ol
+          className="notifications"
+          aria-label="Notificaciones"
+          style={notificationsTop === undefined ? undefined : { top: notificationsTop }}
+        >
           {notifications.map((n) => (
             <NotificationToast
               key={n.id}
@@ -313,6 +329,7 @@ export function Desktop({
               focused={focused}
               minimized={w.minimized}
               dispatch={dispatch}
+              onUse={() => onUseApp?.(w.appId)}
               snapTargetAt={snapTargetAt}
               onSnapPreview={setSnapPreview}
             >
@@ -342,7 +359,7 @@ export function Desktop({
         highlight={highlight}
         showUtc={showUtc}
         onLogout={onLogout}
-        open={open}
+        open={launch}
         dispatch={dispatch}
       />
     </div>

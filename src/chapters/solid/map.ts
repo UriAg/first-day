@@ -3,6 +3,7 @@ import type { ImportGraph, Project } from '../../simulators/typescript';
 import type { Shape } from './judge/types';
 import type { Judged, SolidWorld } from './world';
 import { touchedFiles } from './world';
+import { isNotWritten } from './orderTexts';
 
 export interface MapModule {
   id: string;
@@ -30,6 +31,8 @@ export interface MapImport {
   change?: 'added' | 'removed';
   /** Each end changes when somebody different asks. */
   otherOwner: boolean;
+  /** What is worth saying of it: how the rule knows what time it is. */
+  label?: string;
 }
 
 export interface MapOutside {
@@ -97,7 +100,10 @@ export function projectMap(world: SolidWorld): MapData | null {
     ...old
       .filter((arrow) => !nowKeys.has(key(arrow)))
       .map((arrow) => ({ ...arrow, change: 'removed' as const })),
-  ].map((arrow) => ({ ...arrow, otherOwner: haveOtherOwners(arrow) }));
+  ].map((arrow) => {
+    const label = arrow.to === 'clock' ? howItReadsTheClock(arrow.from, shape, files) : undefined;
+    return { ...arrow, otherOwner: haveOtherOwners(arrow), ...(label ? { label } : {}) };
+  });
 
   const touched = new Set(touchedFiles(world));
   const broken = brokenModules(judged);
@@ -173,6 +179,20 @@ function unresolved({ from, specifier }: ImportGraph['edges'][number]): string |
   return `${parts.join('/').replace(/\.ts$/, '')}.ts`;
 }
 
+/** Only of the rule of the coupon: by itself, or as the value of a parameter that nobody gave. */
+function howItReadsTheClock(from: string, { outside }: Shape, files: Project): string | undefined {
+  const code = files[from] ?? '';
+  if (isTest(from) || !rulePlaces({ [from]: code }).length) return undefined;
+  const lines = code.split('\n');
+  const uses = outside.filter(({ file, what }) => file === from && what === 'clock');
+  const byDefault = uses.every(({ line }) => {
+    const [found, before = ''] =
+      /^(.*?)=\s*(?:\(\)\s*=>\s*)?(?:new Date\b|Date\.now\b)/.exec(lines[line - 1] ?? '') ?? [];
+    return found !== undefined && !/\b(?:const|let|var)\s+\w+\s*(?::[^=]*)?$/.test(before);
+  });
+  return byDefault ? 'si nadie le dice otra cosa' : 'lo lee sola';
+}
+
 function haveOtherOwners({ from, to }: Arrow): boolean {
   const [a, b] = [ownerOf(from), ownerOf(to)];
   return a !== undefined && b !== undefined && a !== b;
@@ -181,6 +201,10 @@ function haveOtherOwners({ from, to }: Arrow): boolean {
 function brokenModules(judged: Extract<Judged, { status: 'done' }>): Set<string> {
   return new Set([
     ...judged.errors.flatMap(({ file }) => file ?? []),
-    ...judged.orders.flatMap(({ rows }) => rows.flatMap(({ error }) => error?.at?.file ?? [])),
+    ...judged.orders.flatMap(({ rows }) =>
+      rows.flatMap(({ error }) =>
+        error && !isNotWritten(error.message) ? (error.at?.file ?? []) : [],
+      ),
+    ),
   ]);
 }

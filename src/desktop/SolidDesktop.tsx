@@ -5,6 +5,7 @@ import {
   manualEntry,
   solidContent,
   solidPlayground,
+  WIKI_WELCOME_URL,
   wikiPages,
   WORK,
   type AppId,
@@ -31,6 +32,7 @@ import { useSimClock } from './simClock';
 import { ApplySolution, HintPlaces } from './solid/HintAction';
 import { mapProps } from './solid/mapProps';
 import { sampleOrders } from './solid/orderCards';
+import { OrdersWait } from './solid/OrdersWait';
 import { ProjectWindow } from './solid/ProjectWindow';
 import { preparedPullRequest, stageOf } from './solid/pullRequest';
 import { resultsOf } from './solid/results';
@@ -51,6 +53,8 @@ const HINT_LEVELS = ['Pista', 'Dónde mirar', 'Solución explicada'];
 const WIKI_SPACES = ['API', 'Plataforma', 'Producto', 'Soporte', 'Recursos humanos'];
 const NO_DESK: MissionDesk = {};
 const TICK_MS = 1_000;
+/** Under the buttons of Proyecto, also with its tabs and a strip of Primer Día over them (px). */
+const NOTIFICATIONS_TOP = 150;
 
 /** Pedidos and Proyecto side by side, and both usable from 1024 px on. */
 const ORDERS_PLACE = { x: 0, y: 0, width: 0.4, height: 1 };
@@ -223,7 +227,9 @@ export function SolidDesktop({
     !playground && {
       pullRequest: prepared.pullRequest,
       ...stageOf(card, chapter, state, world),
-      ...(work.compared.includes(card.id) ? { result: prepared.result } : {}),
+      ...(work.compared.includes(card.id)
+        ? { result: { ...prepared.result, tests: work.tried?.[card.id] ?? {} } }
+        : {}),
       fresh: world.pullRequests[card.id] === undefined,
       onOpen: () => workspace.openPullRequest(card.id),
       onPredict: (option: string) => missions.answer(card.question, option),
@@ -234,11 +240,25 @@ export function SolidDesktop({
 
   // --- Pedidos --------------------------------------------------------------------------------------
 
+  // What the save that closed a mission gave stays until the player gets to the next request.
+  const { solved } = work;
   const orders = useMemo(
-    () => sampleOrders(view?.judgement.orders ?? [], earlier?.orders, { showUtc }),
-    [view, earlier, showUtc],
+    () =>
+      sampleOrders(
+        solved?.orders ?? view?.judgement.orders ?? [],
+        (solved ? solved.earlier : earlier)?.orders,
+        { showUtc },
+      ),
+    [solved, view, earlier, showUtc],
   );
   const [order, setOrder] = useState('');
+  const nextOrders = useCallback(() => {
+    if (workspace.getState().solved) setOrder('');
+    workspace.release();
+  }, [workspace]);
+  // The last mission of an act has none after it.
+  const lastSolved = !playground && state.actDone && results.status.kind === 'ok';
+  const ordersSolved = solved ? { onNext: nextOrders } : lastSolved ? {} : undefined;
   const ordersNotice =
     results.status.kind === 'running' ||
     results.status.kind === 'unsaved' ||
@@ -288,9 +308,17 @@ export function SolidDesktop({
 
   // --- The story: chat, notifications, Primer Día ----------------------------------------------------
 
+  // The next request was read: in the chat, or as the goal in Primer Día (`onFocusChange`).
+  const reportStory = useCallback<typeof reportEvents>(
+    (events) => {
+      if (events.some(({ type }) => type === 'chat.caughtUp')) nextOrders();
+      reportEvents(events);
+    },
+    [reportEvents, nextOrders],
+  );
   const story = useCourseStory({
     chapter,
-    missions,
+    missions: { ...missions, report: reportStory },
     company: LUMEN,
     lead: LUMEN.people.nico.id,
     world,
@@ -314,9 +342,10 @@ export function SolidDesktop({
       storyFocus(app);
       if (app === lastFocus.current) return;
       lastFocus.current = app;
+      if (app === GUIDE_APP.id) nextOrders();
       if (app) wentTo(app as AppId);
     },
-    [storyFocus, wentTo],
+    [storyFocus, wentTo, nextOrders],
   );
   const onVisibleChange = useCallback(
     (apps: string[]) => {
@@ -325,6 +354,9 @@ export function SolidDesktop({
     },
     [storyVisible],
   );
+
+  // Clicking what is already in front moves no focus, and it is going there all the same.
+  const onUseApp = useCallback((app: string) => wentTo(app as AppId), [wentTo]);
 
   const layers = useMemo(
     () => (playground ? new Set(solidPlayground.mapLayers) : revealed(chapter, state)),
@@ -364,10 +396,11 @@ export function SolidDesktop({
       onDesktop: true,
       pinned: true,
       render: () => (
-        <div className="solid-app" onPointerDownCapture={() => wentTo('proyecto')}>
+        <div className="solid-app">
           <ProjectWindow
             workspace={workspace}
             state={work}
+            closed={work.undo?.mission !== missionId || (!playground && state.actDone)}
             pull={pull || null}
             code={{
               ...results,
@@ -397,7 +430,7 @@ export function SolidDesktop({
       onDesktop: true,
       pinned: true,
       render: (ctx) => (
-        <div className="solid-app" onPointerDownCapture={() => wentTo('pedidos')}>
+        <div className="solid-app">
           {orders.length > 0 ? (
             <OrdersApp
               orders={orders}
@@ -405,22 +438,30 @@ export function SolidDesktop({
               onSelect={setOrder}
               onOpenPlace={(place) => openPlace(place, ctx)}
               {...(ordersNotice ? { notice: ordersNotice } : {})}
+              {...(ordersSolved ? { solved: ordersSolved } : {})}
             />
           ) : (
-            <div className="orders-wait" role="status">
-              {work.judge === 'failed' ? (
-                <>
-                  <span>No pudimos traer el compilador, así que no hay pedidos para mostrar.</span>
-                  <button type="button" onClick={workspace.load}>
-                    Reintentar
-                  </button>
-                </>
-              ) : results.status.kind === 'endless' ? (
-                'Tu código no terminaba, así que no hay pedidos para mostrar.'
-              ) : (
-                'Armando los pedidos con el código del proyecto…'
-              )}
-            </div>
+            <OrdersWait
+              orders={world.orders}
+              why={
+                work.judge === 'failed'
+                  ? 'failed'
+                  : results.status.kind === 'endless'
+                    ? 'endless'
+                    : 'loading'
+              }
+              actions={
+                work.judge === 'failed'
+                  ? [{ label: 'Reintentar', onClick: workspace.load }]
+                  : [
+                      { label: 'Ver el código', onClick: () => ctx.openApp('proyecto') },
+                      {
+                        label: 'Leer la bienvenida del equipo',
+                        onClick: () => openLink(WIKI_WELCOME_URL, ctx),
+                      },
+                    ]
+              }
+            />
           )}
         </div>
       ),
@@ -456,7 +497,7 @@ export function SolidDesktop({
     {
       ...GUIDE_APP,
       // The map goes from left to right.
-      defaultSize: { width: 860, height: 600 },
+      defaultSize: { width: 960, height: 640 },
       render: (ctx) => (
         <Guide
           {...story.guide}
@@ -494,6 +535,8 @@ export function SolidDesktop({
       initial={layout.map((id) => ({ id }))}
       onFocusChange={onFocusChange}
       onVisibleChange={onVisibleChange}
+      onUseApp={onUseApp}
+      notificationsTop={NOTIFICATIONS_TOP}
     />
   );
 }

@@ -26,7 +26,7 @@ import {
 } from '../readings';
 import { manualBefore } from '../texts';
 import { createWorld, testsNameADate, touchedFiles } from '../world';
-import { at, caro, nico, vera } from './people';
+import { at, caro, nico, prediction, vera } from './people';
 
 const RULE = 'src/coupons/discount.ts';
 const RULE_TEST = 'src/coupons/discount.test.ts';
@@ -73,14 +73,6 @@ const byStage =
   (first: string, second: string): ((ctx: Parameters<SolidCondition>[0]) => string) =>
   (ctx) =>
     wasSeenFailing(ctx) ? second : first;
-
-/** Every option is accepted: the comparison takes the prediction up. */
-const prediction = (id: string, text: string) => ({
-  id,
-  text,
-  correct: true,
-  reply: [nico('Anotado. Ahora decidí.')],
-});
 
 export const act2: SolidAct = {
   id: 'act2',
@@ -395,9 +387,9 @@ export const act2: SolidAct = {
           // Its card has the question too: here it comes once there is something to answer about.
           askWhenOpen: true,
           options: [
-            prediction('with', 'En la que tiene la PR'),
-            prediction('without', 'En la que no la tiene'),
-            prediction('same', 'En las dos es lo mismo'),
+            prediction('with', 'En la que tiene la PR', 'Anotado. Ahora decidí.'),
+            prediction('without', 'En la que no la tiene', 'Anotado. Ahora decidí.'),
+            prediction('same', 'En las dos es lo mismo', 'Anotado. Ahora decidí.'),
           ],
         },
       ],

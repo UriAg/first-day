@@ -15,6 +15,8 @@ export interface RequestedCheck {
   group?: string;
   label: string;
   passed: boolean | null;
+  /** It does not pass because the player's code stops halfway, and not because it is not done. */
+  broken?: boolean;
   /** What it gave, or what was expected. */
   detail?: string;
 }
@@ -30,7 +32,10 @@ export interface TypeEscapeNote {
 /** What the last save gave. `idle`: nothing was changed or run yet. */
 export type SaveStatus =
   | { kind: 'idle' | 'unsaved' | 'running' | 'ok' }
+  /** Errors in the player's code. */
   | { kind: 'problems'; count: number }
+  /** The code works, and does not do yet everything that was asked. */
+  | { kind: 'missing'; count: number }
   /** The code was stopped at the time limit. */
   | { kind: 'endless'; at?: Place };
 

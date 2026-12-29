@@ -25,7 +25,13 @@ export interface OrderCard {
   /** What is wrong with it: a few words, and the value in the card they are about. */
   marks?: readonly { text: string; value?: string }[];
   /** The code failed: there is nothing else to show. */
-  error?: { title?: string; message: string; at?: Place };
+  error?: {
+    title?: string;
+    message: string;
+    at?: Place;
+    /** It is not the player's mistake: it was left for them to write. */
+    pending?: boolean;
+  };
 }
 
 /** Two cards that should say the same and do not. */
@@ -57,6 +63,8 @@ export interface OrdersAppProps {
    * last one never ended and these are from before.
    */
   notice?: 'unsaved' | 'running' | 'errors' | 'endless';
+  /** What was asked works, and these are its orders. `onNext` brings the ones of what comes next. */
+  solved?: { onNext?: (() => void) | undefined };
 }
 
 const TITLES: Record<OrderCardKind, string> = {
@@ -77,7 +85,14 @@ const NOTICES = {
 };
 
 /** What each sample order looks like to the customer, made by the player's code. */
-export function OrdersApp({ orders, selected, onSelect, onOpenPlace, notice }: OrdersAppProps) {
+export function OrdersApp({
+  orders,
+  selected,
+  onSelect,
+  onOpenPlace,
+  notice,
+  solved,
+}: OrdersAppProps) {
   const order = orders.find(({ id }) => id === selected) ?? orders[0];
 
   const onKeyDown = (e: KeyboardEvent<HTMLUListElement>) => {
@@ -91,13 +106,25 @@ export function OrdersApp({ orders, selected, onSelect, onOpenPlace, notice }: O
 
   return (
     <div className="orders">
+      {solved && (
+        <div className="orders__solved" role="status">
+          <span>
+            <strong>✓ Pasa lo que se revisa acá.</strong> Así sale ahora con tu código.
+          </span>
+          {solved.onNext && (
+            <button type="button" onClick={solved.onNext}>
+              Ver los pedidos de lo que sigue
+            </button>
+          )}
+        </div>
+      )}
       <div className="orders__body">
         {orders.length > 1 && (
           <nav className="orders__list" aria-label="Pedidos de prueba">
             <h2>Pedidos de prueba</h2>
             <ul onKeyDown={onKeyDown}>
               {orders.map((item) => {
-                const health = healthOf(item);
+                const health = healthOf(item, solved !== undefined);
                 return (
                   <li key={item.id}>
                     <button
@@ -107,9 +134,11 @@ export function OrdersApp({ orders, selected, onSelect, onOpenPlace, notice }: O
                     >
                       <strong>{item.title}</strong>
                       <span className="orders__detail">{item.detail}</span>
-                      <span className={`orders__health orders__health--${health.kind}`}>
-                        {health.text}
-                      </span>
+                      {health && (
+                        <span className={`orders__health orders__health--${health.kind}`}>
+                          {health.text}
+                        </span>
+                      )}
                     </button>
                   </li>
                 );
@@ -156,14 +185,25 @@ export function OrdersApp({ orders, selected, onSelect, onOpenPlace, notice }: O
 
 const titleOf = (card: OrderCard) => card.title ?? TITLES[card.kind];
 
-function healthOf({ cards, mismatches = [] }: SampleOrder) {
-  const broken = cards.filter((card) => card.error).length;
-  if (broken > 0) return { kind: 'broken', text: 'Tu código se cortó' };
+/**
+ * What is known of an order, for the list. That nothing in it is marked does not make it right (a
+ * price can be wrong in every card), so then it only says what it costs, or how it ended.
+ */
+function healthOf({ cards, mismatches = [] }: SampleOrder, solved: boolean) {
+  const errors = cards.flatMap(({ error }) => error ?? []);
+  if (errors.length > 0 && errors.every(({ pending }) => pending))
+    return { kind: 'changed', text: 'Falta escribir' };
+  if (errors.length > 0) return { kind: 'broken', text: 'Tu código se cortó' };
   const wrong = mismatches.length + cards.filter((card) => card.marks?.length).length;
   if (wrong > 0) return { kind: 'broken', text: count(wrong, 'diferencia', 'diferencias') };
   const changed = cards.filter((card) => card.before).length;
+  // The delivery time says nothing about how an order is.
+  const figure = cards.find(
+    (card) => card.figure !== undefined && card.kind !== 'delivery',
+  )?.figure;
+  if (solved && figure !== undefined) return { kind: 'right', text: figure };
   if (changed > 0) return { kind: 'changed', text: count(changed, 'cambio', 'cambios') };
-  return { kind: 'right', text: 'Todo coincide' };
+  return figure === undefined ? null : { kind: 'plain', text: figure };
 }
 
 function Mismatch({ mismatch, cards }: { mismatch: OrderMismatch; cards: readonly OrderCard[] }) {
@@ -201,7 +241,15 @@ function Card({
 }) {
   const [seeBefore, setSeeBefore] = useState(false);
   const { error, before, figure, text } = card;
-  const state = error ? 'broken' : wrong.length > 0 ? 'different' : before ? 'changed' : 'right';
+  const state = error
+    ? error.pending
+      ? 'pending'
+      : 'broken'
+    : wrong.length > 0
+      ? 'different'
+      : before
+        ? 'changed'
+        : 'right';
   const values = wrong.flatMap(({ value }) => value ?? []);
   const at = error?.at;
   const title = titleOf(card);
@@ -222,6 +270,9 @@ function Card({
         {state === 'broken' && (
           <span className="order-card__tag order-card__tag--different">Error</span>
         )}
+        {state === 'pending' && (
+          <span className="order-card__tag order-card__tag--changed">Falta escribir</span>
+        )}
         {before && !error && (
           <span className="order-card__tag order-card__tag--changed">Cambió</span>
         )}
@@ -229,7 +280,7 @@ function Card({
       {error ? (
         <div className="order-card__error">
           <strong>{error.title ?? 'Tu código se cortó acá'}</strong>
-          <code>{error.message}</code>
+          {error.pending ? <p>{error.message}</p> : <code>{error.message}</code>}
           {at && onOpenPlace && (
             <button type="button" onClick={() => onOpenPlace(at)}>
               Ir a {nameOf(at.file)}:{at.line}

@@ -93,6 +93,32 @@ describe('the orders', () => {
     expect(card('Factura').querySelector('ins')).toHaveTextContent('Total: 2');
   });
 
+  it('says of an order with nothing marked only what it costs, and not that it is right', () => {
+    const plain = (id: string, card: Partial<SampleOrder['cards'][number]>): SampleOrder => ({
+      id,
+      title: `Pedido ${id}`,
+      detail: '',
+      cards: [{ id: 'cart', kind: 'cart', ...card }],
+    });
+    const list = [
+      plain('4', { figure: '$ 50.000' }),
+      plain('5', { text: 'Total: 1' }),
+      plain('6', { error: { message: 'Falta.', pending: true } }),
+    ];
+    const app = (props = {}) => (
+      <OrdersApp orders={list} selected="4" onSelect={vi.fn()} {...props} />
+    );
+    const { rerender } = render(app());
+    const items = () => screen.getAllByRole('listitem').map((item) => item.textContent);
+    expect(items()).toEqual(['Pedido 4$ 50.000', 'Pedido 5', 'Pedido 6Falta escribir']);
+    expect(screen.queryByRole('status')).toBeNull();
+    const onNext = vi.fn();
+    rerender(app({ solved: { onNext } }));
+    expect(screen.getByRole('status')).toHaveTextContent('Pasa lo que se revisa acá.');
+    fireEvent.click(screen.getByRole('button', { name: 'Ver los pedidos de lo que sigue' }));
+    expect(onNext).toHaveBeenCalled();
+  });
+
   it('tells the state of each order in the list, which the arrows walk', () => {
     const onSelect = vi.fn();
     show('1', { onSelect });

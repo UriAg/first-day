@@ -28,6 +28,13 @@ export function mapProps(
   const outside = map.outside.filter(
     ({ id }) => layers.has('outside') || layers.has(`outside:${id}`),
   );
+  const rule = new Set(map.modules.filter(({ tags }) => tags.length > 0).map(({ id }) => id));
+  const ownerOf = (path: string) => map.modules.find(({ id }) => id === path)?.owner;
+  const isShown = (owner = '') => layers.has('owners') || layers.has(`owners:${owner}`);
+  /** Whoever imports the rule and changes when somebody else asks. That arrow names both. */
+  const crosses = ({ to, otherOwner }: { to: string; otherOwner: boolean }) =>
+    otherOwner && rule.has(to) && isShown(ownerOf(to));
+  const crossing = new Set(map.imports.filter(crosses).map(({ from }) => from));
   const drawn = new Set([...map.modules, ...outside].map(({ id }) => id));
   return {
     modules: map.modules.map(({ id, owner, touched, broken, missing, watched, tags }) => {
@@ -35,7 +42,7 @@ export function mapProps(
       return {
         id,
         ...(named(id) || state ? {} : { label: HIDDEN }),
-        ...(owner && (layers.has('owners') || layers.has(`owners:${owner}`)) ? { owner } : {}),
+        ...(owner && (isShown(owner) || crossing.has(id)) ? { owner } : {}),
         ...(state ? { state } : {}),
         ...(watched && layers.has('watched') ? { watched } : {}),
         ...(tags.length > 0 && layers.has('rule') ? { tags } : {}),
@@ -44,11 +51,16 @@ export function mapProps(
     outside,
     imports: map.imports
       .filter(({ to, change }) => change !== 'removed' && drawn.has(to))
-      .map(({ from, to, typeOnly, change }) => ({
-        from,
-        to,
-        typeOnly,
-        ...(change ? { state: 'touched' as const } : {}),
-      })),
+      .map((one) => {
+        const { from, to, typeOnly, change } = one;
+        const label = crosses(one) ? 'lo pide otra gente' : one.label;
+        return {
+          from,
+          to,
+          typeOnly,
+          ...(change ? { state: 'touched' as const } : {}),
+          ...(label ? { label } : {}),
+        };
+      }),
   };
 }

@@ -4,6 +4,7 @@ import {
   checkGroup,
   explain,
   explainReason,
+  isNotWritten,
   type MissionDesk,
 } from '../../chapters/solid';
 import type { ProjectAppProps, RequestedCheck, SaveStatus } from '../project';
@@ -11,14 +12,19 @@ import { count } from '../project/text';
 import { hasChanges, type WorkspaceState } from './workspace';
 
 type Results = Pick<ProjectAppProps, 'status' | 'problems' | 'tests'> &
-  Required<Pick<ProjectAppProps, 'checks' | 'checked' | 'seenFailing' | 'escapes'>> & {
+  Required<
+    Pick<ProjectAppProps, 'checks' | 'checked' | 'seenFailing' | 'expectedToFail' | 'escapes'>
+  > & {
     summary?: string;
   };
 
 /** Told by the compiler's panel and by the project's tests: they are not listed again. */
 const TOLD_APART = ['compiles', 'tests-pass'];
 
-const EMPTY = { problems: [], tests: [], escapes: [], checked: false };
+/** They look at the tests, and not at what the code does. */
+const ABOUT_TESTS = ['tests-pass-any-day', 'test-seen-failing-then-passing', ...TOLD_APART];
+
+const EMPTY = { problems: [], tests: [], escapes: [], checked: false, expectedToFail: [] };
 
 /** `desk`: what the open mission lists. `deskOf`: the one of the mission that the answer is about. */
 export function resultsOf(
@@ -54,29 +60,58 @@ export function resultsOf(
     // It breaks because it does not compile: the panel says so already.
     const why = passed || errors.length > 0 ? undefined : explainReason(reason ?? '');
     const detail = group && passed ? 'No compila: te avisa.' : why;
-    return [{ id, label, passed, ...(group ? { group } : {}), ...(detail ? { detail } : {}) }];
+    // It is not that something is missing: what is written stops halfway.
+    const broken =
+      errors.length === 0 &&
+      !passed &&
+      /it breaks: /.test(reason ?? '') &&
+      !isNotWritten(reason ?? '');
+    return [
+      {
+        id,
+        label,
+        passed,
+        ...(broken ? { broken } : {}),
+        ...(group ? { group } : {}),
+        ...(detail ? { detail } : {}),
+      },
+    ];
   });
   const { extra = [], comparison = '' } = deskOf(answer.mission);
   for (const { id, label, holds } of extra) {
     checks.push({ id, label, passed: holds(judged) });
   }
-  const failed =
-    tests.files.flatMap((file) => [
-      ...file.errors,
-      ...file.tests.filter((test) => test.status === 'failed'),
-    ]).length + checks.filter((check) => !check.passed).length;
+  // With the bug still there, the test that shows it has to fail.
+  const bugIsThere = judged.checks.some(
+    ({ id, level, passed }) => level === 'required' && !passed && !ABOUT_TESTS.includes(id),
+  );
+  const expectedToFail = bugIsThere ? seenFailing : [];
+  const failedTests = tests.files.flatMap(({ file, errors: broken, tests: ran }) => [
+    ...broken.map(() => file),
+    ...ran
+      .filter(({ status }) => status === 'failed')
+      .map(({ name }) => [file, ...name].join(' > ')),
+  ]);
+  const wrong =
+    failedTests.filter((name) => !expectedToFail.includes(name)).length +
+    checks.filter(({ broken }) => broken).length;
+  const missing = checks.filter(({ passed, broken }) => !passed && !broken).length;
   const right = (step === null ? works : passes) && extra.every(({ holds }) => holds(judged));
   const problems = errors.map((error) => ({ ...error, explanation: explain(error.code) }));
   const status: SaveStatus = right
     ? { kind: 'ok' }
-    : { kind: 'problems', count: Math.max(1, errors.length || failed) };
+    : errors.length + wrong > 0
+      ? { kind: 'problems', count: errors.length || wrong }
+      : { kind: 'missing', count: Math.max(1, missing) };
 
   const summary = [
     errors.length > 0
       ? `No compila: ${count(errors.length, 'problema', 'problemas')}.`
       : right
         ? 'Anda: compila y pasa lo que se revisa acá.'
-        : 'Todavía no. Mirá qué falta en Tests, o el pedido en Pedidos.',
+        : status.kind === 'missing' && failedTests.length > 0
+          ? 'Tu test falla con el error todavía ahí: es lo que buscábamos. Ahora, el arreglo.'
+          : 'Todavía no. Mirá qué falta en Tests, o el pedido en Pedidos.',
     ...(right && cost.files > 0
       ? [
           `Este cambio: ${count(cost.files, 'archivo', 'archivos')}, ${count(cost.places, 'lugar', 'lugares')}.`,
@@ -91,6 +126,7 @@ export function resultsOf(
     checked: true,
     checks,
     seenFailing,
+    expectedToFail,
     // `x as any` is two ways of not looking at one line.
     escapes: escapes.filter(
       ({ file, line }, i) =>

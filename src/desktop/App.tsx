@@ -95,6 +95,7 @@ function CourseCatalog({ onOpen }: { onOpen: (opened: Opened) => void }) {
       .then((desktop) => {
         if (act !== undefined) desktop.jump(act);
         onOpen({ course, playground, desktop });
+        desktop.preload?.();
       })
       .catch(() => onOpen({ course, playground, failed: true }));
   };

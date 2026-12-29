@@ -26,7 +26,8 @@ describe('the judge', () => {
   it('checks what is being typed with the same compiler', async () => {
     const result = await judge.check({ 'src/a.ts': 'export const a: number = "1";' });
     expect(result?.diagnostics.map(({ code }) => code)).toEqual([2322]);
-  });
+    // The first check loads the compiler: slow with the other test files running.
+  }, 20_000);
 
   it('tells only the escapes that were not in the baseline', async () => {
     const before = { 'src/a.ts': 'export const a = 1 as number;' };

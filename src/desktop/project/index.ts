@@ -17,6 +17,8 @@ export type {
   PullRequest,
   PullRequestDecision,
   PullRequestResult,
+  PullRequestTests,
   PullRequestViewProps,
+  TestCount,
 } from './PullRequestView';
 export type { OpenRequest, Problem, RequestedCheck, SaveStatus, TypeEscapeNote } from './types';

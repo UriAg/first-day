@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import type { ProjectDiff } from '../../simulators/typescript/project';
 import { Markdown } from '../apps/Markdown';
 import { DiffCount, DiffFiles } from './DiffFiles';
@@ -17,6 +17,12 @@ export interface PullRequest {
   diff: ProjectDiff;
 }
 
+export interface TestCount {
+  passed: number;
+  total: number;
+}
+export type PullRequestTests = { merged?: TestCount; closed?: TestCount };
+
 export interface PullRequestResult {
   /** The request that arrived, in one sentence. */
   request: string;
@@ -25,6 +31,8 @@ export interface PullRequestResult {
   closed: ProjectDiff;
   /** Instead of counting the lines of the diffs. */
   cost?: { merged: ChangeCost; closed: ChangeCost };
+  /** The tests of each version, with the request in it. */
+  tests?: PullRequestTests;
   /** What came of the prediction: "Menos archivos en la que no la tiene: 2 contra 3." */
   outcome?: string;
   /** What to take from it. Markdown. */
@@ -50,6 +58,7 @@ export function PullRequestView(props: PullRequestViewProps) {
   const { number, title, author, description, diff } = pullRequest;
   const decided = stage === 'result';
   const state = decided ? (decision ?? 'open') : 'open';
+  const decide = useRef<HTMLDivElement>(null);
   return (
     <div className="pull">
       <header className="pull__header">
@@ -72,6 +81,16 @@ export function PullRequestView(props: PullRequestViewProps) {
             {count(diff.files.length, 'archivo', 'archivos')}
           </span>
           <DiffCount added={diff.added} removed={diff.removed} />
+          {!decided && (
+            // Only where the question is under the whole change (project.css).
+            <button
+              type="button"
+              className="pull__jump"
+              onClick={() => decide.current?.scrollIntoView?.({ block: 'start' })}
+            >
+              Ir a decidir ↓
+            </button>
+          )}
         </p>
       </header>
 
@@ -94,7 +113,9 @@ export function PullRequestView(props: PullRequestViewProps) {
             </div>
             <DiffFiles diff={diff} />
           </div>
-          <Decision {...props} />
+          <div className="pull__aside" ref={decide}>
+            <Decision {...props} />
+          </div>
         </div>
       )}
     </div>
@@ -122,7 +143,7 @@ function Decision({
       >
         <fieldset disabled={!asking}>
           <legend>
-            <span className="pull__step">1. Antes de decidir</span>
+            <span className="pull__step">1. Tu predicción</span>
             {question.text}
           </legend>
           {question.options.map((option) => (
@@ -197,11 +218,13 @@ function Result({ question, prediction, decision, result }: PullRequestViewProps
           title="Con la pull request"
           cost={result.cost?.merged ?? costOf(result.merged)}
           mine={decision === 'merged'}
+          {...(result.tests?.merged ? { tests: result.tests.merged } : {})}
         />
         <Version
           title="Sin la pull request"
           cost={result.cost?.closed ?? costOf(result.closed)}
           mine={decision === 'closed'}
+          {...(result.tests?.closed ? { tests: result.tests.closed } : {})}
         />
       </div>
       {result.conclusion && (
@@ -223,7 +246,17 @@ const COSTS: [keyof ChangeCost, string, string][] = [
   ['lines', 'línea', 'líneas'],
 ];
 
-function Version({ title, cost, mine }: { title: string; cost: ChangeCost; mine: boolean }) {
+function Version({
+  title,
+  cost,
+  mine,
+  tests,
+}: {
+  title: string;
+  cost: ChangeCost;
+  mine: boolean;
+  tests?: TestCount;
+}) {
   return (
     <section className="pull__version" data-mine={mine} aria-label={title}>
       <h3>
@@ -237,6 +270,13 @@ function Version({ title, cost, mine }: { title: string; cost: ChangeCost; mine:
           </li>
         ))}
       </ul>
+      {tests && (
+        <p className="pull__tests" data-ok={tests.passed === tests.total}>
+          {tests.passed === tests.total
+            ? `✓ Pasan los ${tests.total} tests`
+            : `✗ Pasan ${tests.passed} de ${tests.total} tests`}
+        </p>
+      )}
     </section>
   );
 }

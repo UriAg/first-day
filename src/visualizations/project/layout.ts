@@ -9,11 +9,15 @@ export interface LayoutBox {
   /** What it is drawn inside of; alone if it has none. */
   folder: string | null;
   height: number;
+  /** How wide it would like to be. A column takes the width of its widest one. */
+  width?: number;
 }
 
 export interface LayoutEdge {
   from: string;
   to: string;
+  /** The room its label needs between the columns, if it has one. */
+  label?: number;
 }
 
 export interface Rect {
@@ -30,16 +34,20 @@ export interface Layout {
   folders: Map<string, Rect>;
   /** One SVG path per edge, in the same order. */
   paths: string[];
+  /** The middle of the label of each edge, in the same order. Null for the ones with none. */
+  labels: ({ x: number; y: number } | null)[];
 }
 
-export const BOX_WIDTH = 176;
+const BOX_WIDTH = 176;
 const PAD = 10;
 const TITLE = 24;
 const GAP = 6;
-const COLUMN_GAP = 58;
+const COLUMN_GAP = 44;
 const ROW_GAP = 16;
 const LANE = 12;
 const MARGIN = 12;
+/** Between a label and the columns at its sides. */
+const LABEL_ROOM = 14;
 
 interface Item {
   key: string;
@@ -109,13 +117,31 @@ export function layoutProject(boxes: readonly LayoutBox[], edges: readonly Layou
 
   placeRows(columns, neighbors);
 
+  // How wide each column is, and the room after it: more where a label has to fit.
+  const widths = columns.map((column) =>
+    Math.max(0, ...column.flatMap(({ boxes: own }) => own.map(({ width = BOX_WIDTH }) => width))),
+  );
+  const gaps = columns.map(() => COLUMN_GAP);
+  for (const { from, to, label = 0 } of edges) {
+    const [source, target] = [groupOf.get(from), groupOf.get(to)];
+    if (!source || !target || source.rank === target.rank) continue;
+    const at = target.rank > source.rank ? source.rank : source.rank - 1;
+    gaps[at] = Math.max(gaps[at] ?? 0, label + LABEL_ROOM);
+  }
+  const boxWidth = (rank: number) => widths[rank] ?? 0;
+  const columnX = (rank: number) =>
+    widths
+      .slice(0, rank)
+      .reduce((x, width, i) => x + width + PAD * 2 + (gaps[i] ?? COLUMN_GAP), MARGIN);
+
   const top = Math.min(0, ...columns.flat().map((item) => item.y));
   const result: Layout = {
-    width: MARGIN * 2 + columns.length * columnWidth - COLUMN_GAP,
+    width: columnX(columns.length) - (gaps.at(-1) ?? 0) + MARGIN,
     height: 0,
     boxes: new Map(),
     folders: new Map(),
     paths: [],
+    labels: [],
   };
   for (const item of columns.flat()) {
     item.y += MARGIN - top;
@@ -125,16 +151,27 @@ export function layoutProject(boxes: readonly LayoutBox[], edges: readonly Layou
     const x = columnX(group.rank);
     const { y, height } = group;
     if (group.folder !== null) {
-      result.folders.set(group.folder, { x, y, width: BOX_WIDTH + PAD * 2, height });
+      result.folders.set(group.folder, {
+        x,
+        y,
+        width: boxWidth(group.rank) + PAD * 2,
+        height,
+      });
     }
     let boxY = group.folder === null ? y : y + TITLE;
     for (const box of group.boxes) {
-      result.boxes.set(box.id, { x: x + PAD, y: boxY, width: BOX_WIDTH, height: box.height });
+      result.boxes.set(box.id, {
+        x: x + PAD,
+        y: boxY,
+        width: boxWidth(group.rank),
+        height: box.height,
+      });
       boxY += box.height + GAP;
     }
   }
 
-  result.paths = edges.map(({ from, to }) => {
+  result.paths = edges.map(({ from, to, label }, i) => {
+    result.labels[i] = null;
     const a = result.boxes.get(from);
     const b = result.boxes.get(to);
     const source = groupOf.get(from);
@@ -148,6 +185,7 @@ export function layoutProject(boxes: readonly LayoutBox[], edges: readonly Layou
       const shift = Math.sign(middle(b) - middle(a)) * 7;
       const start = middle(a) + shift;
       const end = middle(b) - shift;
+      if (label) result.labels[i] = { x: out, y: (start + end) / 2 };
       return `M${x},${start} C${out},${start} ${out},${end} ${x},${end}`;
     }
     const step = Math.sign(target.rank - source.rank);
@@ -157,6 +195,8 @@ export function layoutProject(boxes: readonly LayoutBox[], edges: readonly Layou
     let y = middle(a);
     const curveTo = (nextX: number, nextY: number) => {
       const half = (x + nextX) / 2;
+      // Next to where it leaves: there is where the room for it is.
+      if (label) result.labels[i] ??= { x: half, y: (y + nextY) / 2 };
       path += ` C${half},${y} ${half},${nextY} ${nextX},${nextY}`;
       x = nextX;
       y = nextY;
@@ -164,7 +204,7 @@ export function layoutProject(boxes: readonly LayoutBox[], edges: readonly Layou
     for (let rank = source.rank + step; rank !== target.rank; rank += step) {
       const lane = laneAt(to, rank);
       const left = columnX(rank);
-      const right = left + BOX_WIDTH + PAD * 2;
+      const right = left + boxWidth(rank) + PAD * 2;
       curveTo(ahead ? left : right, lane.y + LANE / 2);
       x = ahead ? right : left;
       path += ` H${x}`;
@@ -174,9 +214,6 @@ export function layoutProject(boxes: readonly LayoutBox[], edges: readonly Layou
   });
   return result;
 }
-
-const columnWidth = BOX_WIDTH + PAD * 2 + COLUMN_GAP;
-const columnX = (rank: number) => MARGIN + rank * columnWidth;
 
 interface Link {
   source: Item;

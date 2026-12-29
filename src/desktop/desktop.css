@@ -850,6 +850,26 @@
 .guide__context {
   font-size: 13px;
 }
+.guide__help {
+  padding: 5px 14px;
+  border: 1px solid #a8741a;
+  border-radius: 4px;
+  background: #fffaf0;
+  color: #3b2f16;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.guide__help:hover:not(:disabled) {
+  background: #fff;
+}
+.guide__help:disabled {
+  border-color: transparent;
+  background: none;
+  opacity: 0.6;
+  cursor: default;
+}
 .guide__notice {
   margin: 0;
   padding: 6px 16px;
@@ -923,6 +943,9 @@
   font: inherit;
   text-align: left;
   cursor: pointer;
+}
+.notification__body > svg {
+  flex: none;
 }
 .notification__body > span {
   min-width: 0;

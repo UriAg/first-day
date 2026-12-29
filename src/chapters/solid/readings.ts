@@ -3,6 +3,7 @@
  * in many ways, so these only choose what somebody says, and never block.
  */
 import type { Judgement } from './judge/types';
+import { costOf } from '../../../reference/solid/harness/cost.ts';
 import { rulePlaces } from './map';
 import type { Project } from '../../simulators/typescript/project';
 import type { SolidWorld } from './world';
@@ -34,7 +35,8 @@ export interface TestText {
   text: string;
 }
 
-const isTestFile = (path: string) => path.endsWith('.test.ts');
+/** Also the tests that providers share: `provider-tests.ts`. */
+const isTestFile = (path: string) => /(?:\.test|-tests)\.ts$/.test(path);
 
 const testCode = (files: Project) =>
   Object.entries(files).flatMap(([file, code]) =>
@@ -235,4 +237,97 @@ export function movedEntry({ actBase, before, files }: SolidWorld): string | nul
     }
   }
   return null;
+}
+
+/** The rest of Lumen can call this function of `src/orders-api.ts`. */
+export const hasEntry = (files: Project, name: string): boolean =>
+  entriesOf(files['src/orders-api.ts'] ?? '').has(name);
+
+// --- Shipping types ---
+
+/** The code already names this shipping type. */
+export const knowsShipping = (files: Project, kind: string): boolean =>
+  Object.values(files).some((code) => new RegExp(`\\b${kind}\\b`).test(withoutComments(code)));
+
+/** The price has a `default` for whatever comes. One that only takes `never` answers nobody. */
+export const priceAnswersForAll = (files: Project): boolean =>
+  /\bdefault\s*:(?![^}]*never)/i.test(
+    withoutComments(files['src/shipping/shipping-price.ts'] ?? ''),
+  );
+
+/** The delivery times that Caro asked for are somewhere in the code. */
+export const saysTheTimes = (files: Project): boolean =>
+  Object.values(files).some((code) => /3 a 5 días|2 a 4 días|En el día/.test(code));
+
+/**
+ * Where the delivery times went: a column in the table that was there (it changes at every row), or
+ * something new that leaves the rest alone. Null when it is neither.
+ */
+export function timesWent({ before, files }: SolidWorld): 'column' | 'apart' | null {
+  const changed = Object.keys(before)
+    .filter((path) => path !== 'src/orders-api.ts' && files[path] !== before[path])
+    .map((path) => costOf({ [path]: before[path] ?? '' }, { [path]: files[path] ?? '' }));
+  if (changed.some(({ places }) => places >= 4)) return 'column';
+  return changed.every(({ touched }) => touched === 0) ? 'apart' : null;
+}
+
+// --- Payments ---
+
+/** Every provider has to have a `refund` that promises to work: the QR's cannot keep it. */
+export function refundIsPromised(files: Project): boolean {
+  const contract = /(?:interface PaymentProvider\b|type PaymentProvider\s*=)[^{]*\{([^}]*)\}/;
+  return Object.values(files).some((code) =>
+    /\brefund\s*(?:\([^)]*\)\s*:|:\s*\([^)]*\)\s*=>)\s*void\b/.test(
+      contract.exec(withoutComments(code))?.[1] ?? '',
+    ),
+  );
+}
+
+// --- Documents ---
+
+const PACKING_SLIP = 'src/warehouse/packing-slip.ts';
+const inInvoices = (files: Project) =>
+  Object.keys(files).filter((path) => path.startsWith('src/invoices/'));
+
+const usesRenderDocument = (files: Project, path: string): boolean =>
+  /\brenderDocument\b/.test(withoutComments(files[path] ?? ''));
+
+/** The packing slip still comes out of the function that the documents share. */
+export const slipIsShared = (files: Project): boolean => usesRenderDocument(files, PACKING_SLIP);
+
+export const invoiceIsShared = (files: Project): boolean =>
+  inInvoices(files).some((path) => usesRenderDocument(files, path));
+
+/** The invoice takes the last line off what the shared function gave, whatever it is. */
+export const invoiceCutsTheLastLine = (files: Project): boolean =>
+  invoiceIsShared(files) &&
+  inInvoices(files).some((path) =>
+    /\.slice\(\s*0\s*,\s*-1\s*\)|\.pop\(\)|\.splice\(\s*-1/.test(
+      withoutComments(files[path] ?? ''),
+    ),
+  );
+
+// --- Wholesale customers ---
+
+const COUPON_RULE = 'src/coupons/discount.ts';
+
+/**
+ * Where the wholesale discount went: `inside` the function of the coupon, in a file `apart` that this
+ * function asks, or `above` both rules. Null when it is none of these.
+ */
+export function wholesaleWent(files: Project): 'inside' | 'apart' | 'above' | null {
+  const code = Object.entries(files).flatMap(([path, text]) =>
+    isTestFile(path) ? [] : [{ path, text: withoutComments(text) }],
+  );
+  const percent = code.filter(({ text }) => /\b0?\.(?:15|85)\b|\b(?:15|85)\b/.test(text));
+  const [only] = percent;
+  if (!only || percent.length > 1) return null;
+  const [coupon = ''] =
+    /\bcouponDiscount\b[^]*?\n\}/.exec(withoutComments(files[COUPON_RULE] ?? '')) ?? [];
+  if (/wholesale/i.test(coupon)) return only.path === COUPON_RULE ? 'inside' : 'apart';
+  // Who chooses between the two rules. An invoice only names the discount.
+  const choosers = code.filter(
+    ({ path, text }) => /\.wholesale\b/.test(text) && !/^src\/(?:invoices|documents)\//.test(path),
+  );
+  return choosers.length === 1 ? 'above' : null;
 }

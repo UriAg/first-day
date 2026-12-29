@@ -58,6 +58,8 @@ export interface ProjectAppProps {
   checks?: readonly RequestedCheck[];
   /** `file > describe > test`: the tests the player saw failing for the right reason. */
   seenFailing?: readonly string[];
+  /** Of those, the ones that have to fail for now: they are not a mistake of the player's. */
+  expectedToFail?: readonly string[];
   escapes?: readonly TypeEscapeNote[];
   /** The compiler has looked at the code at least once (default: yes). */
   checked?: boolean;
@@ -95,6 +97,7 @@ export function ProjectApp({
   tests,
   checks,
   seenFailing,
+  expectedToFail = [],
   escapes,
   checked = true,
   summary,
@@ -116,7 +119,9 @@ export function ProjectApp({
   const [backOpen, setBackOpen] = useState(false);
   const [panel, setPanel] = useState<'problems' | 'tests'>(
     // After a reload: where the last run told what happened.
-    status.kind === 'endless' || (status.kind === 'problems' && problems.length === 0)
+    status.kind === 'endless' ||
+      status.kind === 'missing' ||
+      (status.kind === 'problems' && problems.length === 0)
       ? 'tests'
       : 'problems',
   );
@@ -141,7 +146,7 @@ export function ProjectApp({
   const [seenStatus, setSeenStatus] = useState(status.kind);
   if (status.kind !== seenStatus) {
     setSeenStatus(status.kind);
-    if (status.kind === 'problems' || status.kind === 'endless') {
+    if (status.kind === 'problems' || status.kind === 'missing' || status.kind === 'endless') {
       setPanel(status.kind === 'problems' && problems.length > 0 ? 'problems' : 'tests');
       setPanelOpen(true);
     } else if (status.kind === 'ok') setPanel('tests');
@@ -282,11 +287,17 @@ export function ProjectApp({
     return own.length > 0 ? own : NO_PROBLEMS;
   }, [problems, active]);
   const failedTests =
-    tests.flatMap((file) => file.tests).filter((test) => test.status === 'failed').length +
+    tests.flatMap(({ file, tests: ran }) =>
+      ran.filter(
+        ({ status: ended, name }) =>
+          ended === 'failed' && !expectedToFail.includes([file, ...name].join(' > ')),
+      ),
+    ).length +
     tests.filter((file) => file.errors.length > 0).length +
-    (checks ?? []).filter((check) => check.passed === false).length;
+    (checks ?? []).filter((check) => check.broken).length;
+  const missing = (checks ?? []).filter((check) => check.passed === false && !check.broken).length;
   const ran = tests.length > 0 || (checks ?? []).some((check) => check.passed);
-  const allPassed = ran && status.kind !== 'endless' && !tests.some(hasFailed);
+  const allPassed = ran && missing === 0 && status.kind !== 'endless' && !tests.some(hasFailed);
   const paths = useMemo(() => Object.keys(files), [files]);
   const canGoBack = lastWorking !== undefined && diffProject(lastWorking, files).files.length > 0;
 
@@ -561,6 +572,8 @@ export function ProjectApp({
                   Tests
                   {failedTests > 0 ? (
                     <b className="project-badge project-badge--error">{failedTests}</b>
+                  ) : missing > 0 ? (
+                    <b className="project-badge project-badge--missing">{missing}</b>
                   ) : (
                     allPassed && <b className="project-badge project-badge--ok">✓</b>
                   )}
@@ -632,13 +645,20 @@ function StatusChip({ status, onOpen }: { status: SaveStatus; onOpen: () => void
     running: 'Probando…',
     ok: 'Todo bien',
     problems: status.kind === 'problems' ? count(status.count, 'problema', 'problemas') : '',
+    missing:
+      status.kind === 'missing' ? (status.count === 1 ? 'Falta 1' : `Faltan ${status.count}`) : '',
     endless: 'El código no terminaba',
   }[status.kind];
   const className = `project-status project-status--${status.kind}`;
   return (
     <span role="status">
-      {status.kind === 'problems' || status.kind === 'endless' ? (
-        <button type="button" className={className} title="Ver qué pasó" onClick={onOpen}>
+      {status.kind === 'problems' || status.kind === 'missing' || status.kind === 'endless' ? (
+        <button
+          type="button"
+          className={className}
+          title={status.kind === 'missing' ? 'Ver qué falta' : 'Ver qué pasó'}
+          onClick={onOpen}
+        >
           {text}
         </button>
       ) : (

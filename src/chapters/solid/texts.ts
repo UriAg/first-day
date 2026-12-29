@@ -3,6 +3,7 @@
  * labels of the checks. They are read from the script, their source of truth, so they never drift.
  */
 import script from '../../../chapters/solid/script.md?raw';
+import { isNotWritten } from './orderTexts';
 
 export interface ManualEntry {
   id: string;
@@ -90,6 +91,12 @@ export function pesos(amount: number): string {
   return `$ ${String(amount).replace(/\B(?=(\d{3})+$)/g, '.')}`;
 }
 
+/** «1 archivo», «4 archivos». */
+export const files = (count: number): string => `${count} ${count === 1 ? 'archivo' : 'archivos'}`;
+
+/** To quote a line inside a sentence, which has its own period. */
+export const withoutPeriod = (line: string): string => line.replace(/\.$/, '');
+
 /** A value of a reason, as the player reads it. Null for what only means something to us. */
 function readable(text: string): string | null {
   let value: unknown;
@@ -105,19 +112,37 @@ function readable(text: string): string | null {
   return items.length === 0 || items.length > 3 || items.includes(null) ? null : items.join(' y ');
 }
 
+/** Of two lists that go together, the pairs that differ, each one once: an amount is said once. */
+function onlyWhatDiffers(expected: string, got: string): [string, string] {
+  try {
+    const [right, wrong] = [JSON.parse(expected), JSON.parse(got)] as unknown[];
+    if (!Array.isArray(right) || !Array.isArray(wrong) || right.length !== wrong.length)
+      return [expected, got];
+    const pairs = right.map((one, i) => [one, wrong[i]].map((value) => JSON.stringify(value)));
+    const told = pairs.filter(
+      ([a, b], i) => a !== b && pairs.findIndex(([c, d]) => a === c && b === d) === i,
+    );
+    const side = (at: 0 | 1) => `[${told.map((pair) => pair[at]).join()}]`;
+    return [side(0), side(1)];
+  } catch {
+    return [expected, got];
+  }
+}
+
 /**
  * Why a check does not pass, from the reason that the check gives, which is for us: in English and
  * with values. Nothing when the reason has nothing to add to the label.
  */
 export function explainReason(reason: string): string | undefined {
+  if (isNotWritten(reason)) return 'Todavía no está escrita.';
   const [, thrown] = /it breaks: (?:Error: )?(.+)/.exec(reason) ?? [];
   if (thrown) return `Tu código se cortó: ${thrown}`;
   const [, answer] = /it compiles, and it answers "(.*)"$/s.exec(reason) ?? [];
-  if (answer !== undefined) return `Compila, y responde «${answer}».`;
+  if (answer !== undefined) return `Compila, y responde «${withoutPeriod(answer)}».`;
   const [, late] = /it compiles, and then it breaks: (?:Error: )?(.+)/.exec(reason) ?? [];
   if (late) return `Compila, y se corta cuando llega un pedido: ${late}`;
   const [, expected = '', got = ''] = /expected (.+), got (.+)$/s.exec(reason) ?? [];
-  const [right, wrong] = [readable(expected), readable(got)];
+  const [right, wrong] = onlyWhatDiffers(expected, got).map(readable);
   return right && wrong && right !== wrong ? `Esperábamos ${right} y da ${wrong}.` : undefined;
 }
 

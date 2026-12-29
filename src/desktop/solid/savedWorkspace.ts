@@ -3,7 +3,7 @@
  * on it. Apart from the engine's progress, under its own key and version.
  */
 import type { Judged, SolidWorld } from '../../chapters/solid';
-import type { OpenTabs } from '../project';
+import type { OpenTabs, PullRequestTests } from '../project';
 import { storage } from '../storage';
 
 const VERSION = 1;
@@ -27,6 +27,8 @@ export interface SavedWorkspace {
   asked: number | null;
   /** Pull requests whose comparison was already seen. */
   compared: readonly string[];
+  /** By pull request, the tests of its two versions. A save from before this has none. */
+  tried?: Readonly<Record<string, PullRequestTests>>;
   tabs: OpenTabs | null;
 }
 

@@ -97,7 +97,7 @@ The [teaching principles](../../docs/content/teaching-principles.md) apply. Note
    - A check whose reason starts with `it breaks:` does not fire a reaction, because the code is probably half written. «Pedidos» shows the error. The exceptions say so (`button-fails`, `card-breaks`).
 4. **Numbers and texts** that come from the player's code are written `{así}` and filled with the real value.
 5. **Three hints, also in challenges.** Exception to the template: in a course where you write code, one conceptual hint can leave a novice with no way out. Nobody offers them; the player asks.
-6. **Applying the solution.** Level 3 has a button outside the story, «Seguir con la versión del equipo». It replaces the whole project with the state of the case named in each mission: its base, the chain of its `from` and its own files. Copying only its files would break a player who used other names. It warns first: «Reemplaza tu proyecto por el del equipo. Lo podés deshacer.» In missions with a `red` project it also replaces `red` with the case's own, or the last check could never pass.
+6. **Applying the solution.** Level 3 has a button outside the story, «Seguir con la versión del equipo». It replaces the whole project with the state of the case named in each mission: its base, the chain of its `from` and its own files. Copying only its files would break a player who used other names. It warns first: «Reemplaza tu proyecto por el del equipo. Si con eso queda resuelto, seguís desde ahí y tu versión no vuelve.» Once the mission closes there is no «Deshacer»: the player's old code would come into the next request with the last one broken again. The half that only puts the failing test can be undone, and says so: «Reemplaza tu proyecto por el del equipo. Lo podés deshacer.» In missions with a `red` project it also replaces `red` with the case's own, or the last check could never pass.
 7. **A pull request never changes the player's project.** Both versions are prepared copies. That way a decision never breaks the next mission.
 8. **Closings:** a closing plus the next trigger never add up to more than three messages.
 9. **Entering an act directly** unlocks the Manual entries of the previous ones.
@@ -115,9 +115,13 @@ The [teaching principles](../../docs/content/teaching-principles.md) apply. Note
 ### Texts of the windows
 
 - Save with everything right: «Anda: compila y pasa lo que se revisa acá.» It never says that everything asked is done: some checks are only shown.
-- Save with something missing: «Todavía no. Mirá qué falta en Tests, o el pedido en Pedidos.»
+- Save with something missing: «Todavía no. Mirá qué falta en Tests, o el pedido en Pedidos.» Next to the button, «Falta 1» or «Faltan {n}». «{n} problemas» is only for the player's own mistakes: it does not compile, a test that should pass fails, or the code stops halfway.
+- Save with the test that shows the bug failing, and the bug still there: «Tu test falla con el error todavía ahí: es lo que buscábamos. Ahora, el arreglo.»
+- «Pedidos» after the save that closes a mission: the same orders, with «Pasa lo que se revisa acá. Así sale ahora con tu código.» The ones of the next mission come in when its request is read (in the chat or in Primer Día), or with «Ver los pedidos de lo que sigue».
+- «Pedidos», in the list: how many differences are marked. With none, only the amount: nobody says that an order is right, because its price can be wrong in every document.
+- A function that the story left to be written: «Todavía no está escrita». It is not an error.
 - Compiler errors: «No compila: {n} problemas.» and one line for each (section 8).
-- Failure of a check: its label (section 7) and «Esperábamos {x} y da {y}.»
+- Failure of a check: its label (section 7) and «Esperábamos {x} y da {y}.» Each pair of values is said once.
 - Code that throws in «Pedidos»: «Tu código se cortó acá: {mensaje}»
 - Escapes: «Le pediste al compilador que no mire {n} líneas. No es un error.»
 - Cost: «Este cambio: {n} archivos, {m} lugares.»
@@ -486,8 +490,8 @@ Lo que pasó: «Menos archivos en la que no la tiene: 2 contra 3.»
   - Merged: Nico: «Uh, mirá: el pago ahora anda llevando un formato que no usa. La saco. La hora la necesitábamos cambiar, y el formato no lo cambia nadie.»
 - **manualOnOpen:** `pass-a-function`. **manual:** `stable-things`.
 - **order view:** both copies produce the same receipt: «Cobramos $ 50.000 de tu tarjeta.» In Act 2 the window uses an order of $ 50.000, because shipping does not exist yet. The checks use their own order, of $ 54.500.
-- **test panel:** the tests of both copies, all passing.
-- **map:** two small maps. In the merged one, the line of `formatPrice` crosses `checkout` in another color, with «lo lleva y no lo usa».
+- **test panel:** nothing new. The card says how many tests pass in each copy.
+- **map:** nothing new. The two versions are compared on the card, by their costs, their tests and their changes.
 
 ### Act 2 challenge «Confirmamos tu rechazo»
 
@@ -561,10 +565,10 @@ Lo que pasó: «Menos archivos en la que no la tiene: 2 contra 3.»
 - **trap:** the compiler complains only in `shipping-price.ts`. The label ends in a `return` for everything else and the email has a `default`, so both compile and say «domicilio».
 - **reactions:**
 
-| Id          | When                                           | Case                               | Says                                                                                             |
-| ----------- | ---------------------------------------------- | ---------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `not-free`  | `pickup-price` fails and the price is a number | `price-wrong`, `compiler-silenced` | Caro: «A un cliente que retira en el local le cobramos {monto} de envío. Ahí es gratis.»         |
-| `old-moved` | `old-price`, `old-label` or `old-email` fails  |                                    | Caro: «Cambió algo en los envíos de siempre. Los de domicilio y correo tienen que quedar igual.» |
+| Id          | When                                                   | Case                               | Says                                                                                             |
+| ----------- | ------------------------------------------------------ | ---------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `not-free`  | `pickup-price` fails and the charge is a higher number | `price-wrong`, `compiler-silenced` | Caro: «A un cliente que retira en el local le cobramos {monto} de envío. Ahí es gratis.»         |
+| `old-moved` | `old-price`, `old-label` or `old-email` fails          |                                    | Caro: «Cambió algo en los envíos de siempre. Los de domicilio y correo tienen que quedar igual.» |
 
 - **hints:**
   1. «Un tipo de envío nuevo tiene un precio, un nombre y algo que decirle al cliente. ¿Quién sabe cada cosa?»
@@ -583,8 +587,8 @@ Lo que pasó: «Menos archivos en la que no la tiene: 2 contra 3.»
 
 - **type:** `repair`. **step:** `act3/guard`.
 - **trigger**, by state:
-  - `pickup-email` or `pickup-label` failed: 1. Caro: «Un cliente eligió retirar en el local, y nosotros le dijimos que le llegaba al domicilio. Esperó toda la mañana en su casa.» 2. Nico: «Compilaba, y por eso lo subí. Voy a agregar un envío inventado, `drone`, y quiero que cada lugar que falte me marque un error.»
-  - All right: 1. Nico: «Te lo digo porque a mí, con el correo, se me pasó el mail: salieron cuarenta diciendo «llega a tu domicilio». Compilaba.» 2. Nico: «Voy a agregar un envío inventado, `drone`, y quiero que cada lugar que falte me marque un error.»
+  - The packing slip or the email of a store pickup says «domicilio»: 1. Caro: «Un cliente eligió retirar en el local, y nosotros le dijimos que le llegaba al domicilio. Esperó toda la mañana en su casa.» 2. Nico: «Compilaba, y por eso lo subí. Voy a agregar un envío inventado, `drone`, y quiero que cada lugar que falte me marque un error.»
+  - Neither does: 1. Nico: «Te lo digo porque a mí, con el correo, se me pasó el mail: salieron cuarenta diciendo «llega a tu domicilio». Compilaba.» 2. Nico: «Voy a agregar un envío inventado, `drone`, y quiero que cada lugar que falte me marque un error.»
 - **goal:** «Que el retiro en el local diga lo correcto en todos lados, y que un tipo de envío nuevo no compile hasta tener precio, nombre y texto en el mail.»
 - **new_concepts:** a complete table (`Record`) and a checked `switch` (with or without `never`).
 - **required_change:** none in behavior: the next omission must be a compiler error.
@@ -592,14 +596,15 @@ Lo que pasó: «Menos archivos en la que no la tiene: 2 contra 3.»
 - **alternative_paths:** `complete-switch`, `assert-never`, `never-with-fallback`, `const-never`, `table-per-operation`, `one-table`, `type-from-the-table`.
 - **reactions.** `{respuesta}` is what the check's reason quotes:
 
-| Id               | When                                                                                  | Case                              | Says                                                                                                    |
-| ---------------- | ------------------------------------------------------------------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `still-home`     | `pickup-email` or `pickup-label` fails                                                | `pickup-email-still-wrong`        | Caro: «Probé el retiro en el local y todavía me dice que llega al domicilio.»                           |
-| `breaks-late`    | `label-is-watched` or `email-is-watched` fails with «it compiles, and then it breaks» | `throwing-default`                | Nico: «Agregué `drone` y compiló. El error saltó recién cuando entró un pedido.»                        |
-| `says-undefined` | One of the two fails with «it answers "undefined"»                                    | `list-with-find`, `type-left-out` | Nico: «Agregué `drone`, compiló, y al cliente le salió escrito `undefined`.»                            |
-| `label-silent`   | `label-is-watched` fails with a text                                                  | `label-forgotten`                 | Nico: «Agregué `drone` y compiló. En el papel del paquete dice «{respuesta}».»                          |
-| `email-silent`   | `email-is-watched` fails with a text                                                  | `partial-table`                   | Nico: «Agregué `drone` y compiló. El mail le dice al cliente «{respuesta}».»                            |
-| `price-silent`   | `price-is-watched` fails                                                              | `price-default-left`              | Nico: «Agregué `drone` y compiló. Le inventó un precio. ¿Quién contesta por él en `shipping-price.ts`?» |
+| Id               | When                                                                        | Case                              | Says                                                                                                    |
+| ---------------- | --------------------------------------------------------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `still-home`     | `pickup-email` or `pickup-label` fails, and one of the two says «domicilio» | `pickup-email-still-wrong`        | Caro: «Probé el retiro en el local y todavía me dice que llega al domicilio.»                           |
+| `store-not-said` | `pickup-email` fails in another way                                         |                                   | Caro: «El mail del retiro tiene que decir que es en el local, y nada de domicilio ni de correo.»        |
+| `breaks-late`    | Any `*-is-watched` fails with «it compiles, and then it breaks»             | `throwing-default`                | Nico: «Agregué `drone` y compiló. El error saltó recién cuando entró un pedido.»                        |
+| `says-undefined` | Any of them fails with «it answers "undefined"»                             | `list-with-find`, `type-left-out` | Nico: «Agregué `drone` y compiló. Cuando el código busca lo suyo, encuentra `undefined`.»               |
+| `label-silent`   | `label-is-watched` fails with a text                                        | `label-forgotten`                 | Nico: «Agregué `drone` y compiló. En el papel del paquete dice «{respuesta}».»                          |
+| `email-silent`   | `email-is-watched` fails with a text                                        | `partial-table`                   | Nico: «Agregué `drone` y compiló. El mail le dice al cliente «{respuesta}».»                            |
+| `price-silent`   | `price-is-watched` fails with a number                                      | `price-default-left`              | Nico: «Agregué `drone` y compiló. Le inventó un precio. ¿Quién contesta por él en `shipping-price.ts`?» |
 
 - **hints:**
   - While `price-is-watched` fails, the three hints are this one: «En `shipping-price.ts` hay un `default` que contesta por todos. Sacalo y escribí `case 'storePickup': return 0;`.»
@@ -627,13 +632,13 @@ Lo que pasó: «Menos archivos en la que no la tiene: 2 contra 3.»
 - **alternative_paths:** `on-complete-switch`, `on-assert-never`, `on-table-per-operation` (4 files), `on-one-table` (2), `on-type-from-the-table` (1).
 - **reactions:**
 
-| Id              | When                     | Case                                            | Says                                                                            |
-| --------------- | ------------------------ | ----------------------------------------------- | ------------------------------------------------------------------------------- |
-| `no-24-hours`   | `express-email` fails    | `email-copied-from-home`, `email-without-hours` | Caro: «El que pagó express recibió un mail que no dice nada de las 24 horas.»   |
-| `default-back`  | Any `*-is-watched` fails | `back-to-default`                               | Nico: «Compila, pero volví a probar con `drone` y ya no me avisa. ¿Qué cambió?» |
-| `express-price` | `express-price` fails    |                                                 | Caro: «El express sale $ 9.000, y en el carrito aparece {monto}.»               |
-| `express-label` | `express-label` fails    |                                                 | Caro: «En el depósito el papel dice «{respuesta}», y ese paquete era express.»  |
-| `old-moved`     | Any `old-*` fails        |                                                 | Caro: «El express anda, pero se cambió algo en los otros envíos.»               |
+| Id              | When                                                                                   | Case                                            | Says                                                                            |
+| --------------- | -------------------------------------------------------------------------------------- | ----------------------------------------------- | ------------------------------------------------------------------------------- |
+| `no-24-hours`   | `express-email` fails, the code already names `express`, and the email does not say 24 | `email-copied-from-home`, `email-without-hours` | Caro: «El que pagó express recibió un mail que no dice nada de las 24 horas.»   |
+| `default-back`  | Any `*-is-watched` fails                                                               | `back-to-default`                               | Nico: «Compila, pero volví a probar con `drone` y ya no me avisa. ¿Qué cambió?» |
+| `express-price` | `express-price` fails, and the cart shows another number                               |                                                 | Caro: «El express sale $ 9.000, y en el carrito aparece {monto}.»               |
+| `express-label` | `express-label` fails                                                                  |                                                 | Caro: «En el depósito el papel dice «{respuesta}», y ese paquete era express.»  |
+| `old-moved`     | Any `old-*` fails, and express is right                                                |                                                 | Caro: «El express anda, pero se cambió algo en los otros envíos.»               |
 
 - **hints:**
   1. «Esta vez no hace falta que te acuerdes de los lugares. Agregá el tipo y leé los problemas.»
@@ -641,7 +646,7 @@ Lo que pasó: «Menos archivos en la que no la tiene: 2 contra 3.»
   3. «Agregá `'express'` al tipo. Después, en cada lugar que marque: precio `9000`, nombre `'Envío express'` y un texto como `'Tu pedido llega en 24 horas con envío express.'`. El compilador nombra los lugares; el texto correcto lo tenés que poner vos.»
 - **solution (button):** `cases/act3/express/on-table-per-operation`.
 - **closing**, by files touched:
-  - One or two: Nico: «Una fila nueva y ya está todo el envío.»
+  - One or two, with one place in each: Nico: «Una fila nueva y ya está todo el envío.»
   - More: Nico: «{n} archivos, y no tuviste que acordarte de ninguno.»
 - **manual:** `ocp`.
 - **order view:** order 1042 with «Envío express».
@@ -656,7 +661,7 @@ Lo que pasó: «Menos archivos en la que no la tiene: 2 contra 3.»
   2. Vera: «Necesito el número de CUIL o CUIT en las dos facturas, debajo del nombre.»
 - **goal:** «Leé la pull request de Nico, decidí si se mergea y mirá qué pasa con el pedido de Vera.»
 - **new_concepts:** none. It compares the shape of M3.2 with a case where it does not pay.
-- **the card:** title «Una condición en lugar de tres archivos». Diff: `cases/act3/pr/merged` against `cases/act3/express/on-table-per-operation`: 3 files, 5 lines more and 28 less. Note on the card: «`Customer['kind']` es el tipo del campo `kind` de un cliente: `'person'` o `'company'`.»
+- **the card:** number 15, title «Una condición en lugar de tres archivos». Diff: `cases/act3/pr/merged` against `cases/act3/express/on-table-per-operation`: 3 files, 5 lines more and 28 less. Note on the card: «`Customer['kind']` es el tipo del campo `kind` de un cliente: `'person'` o `'company'`.» Then, for whoever enters the act directly: «Mergear es sumar el cambio; cerrar, descartarlo. Se prueba en dos copias de la versión del equipo. Tu proyecto no se toca.»
 - **question** `m34-predict`, every option accepted. Ask, Nico: «Antes de decidir: el número de Vera, ¿en qué versión es menos trabajo?» Options: «En la que tiene la PR», «En la que no la tiene», «En las dos es lo mismo». Reply to all, Nico: «Anotado. Decidí.»
 - **buttons and comparison:**
 
@@ -680,7 +685,7 @@ Lo que pasó: «Menos trabajo en la que tiene la PR: 1 línea en 1 archivo contr
 - **manual:** `two-cases`.
 - **order view:** both copies print the same two invoices: «CUIL: 27-30111222-4» for Ana and «CUIT: 30-70111222-9» for Bar El Faro.
 - **test panel:** tests of both copies, all passing.
-- **map:** two small maps, with the boxes that Vera's request touches in each.
+- **map:** nothing new: the card compares both versions, as in M2.4.
 
 ### Act 3 challenge «¿Cuándo llega?»
 
@@ -708,6 +713,7 @@ Lo que pasó: «Menos trabajo en la que tiene la PR: 1 línea en 1 archivo contr
 - **closing**, by state:
   - New file or function: Nico: «Agregaste algo nuevo y lo que ya estaba no se tocó.»
   - A column in one table: Nico: «Pasaste por cada fila de la tabla: {n} líneas en {m} lugares. Aparte serían tres lugares, con más líneas. Las dos sirven.»
+  - Neither (it also rewrote something that was there): nothing.
 - **manual:** `new-kind-or-new-question`.
 - **order view:** the four shipping types with price, name, email and «Llega en».
 - **test panel:** the block of `drone` with a fourth line, «Tiempo».
@@ -753,16 +759,15 @@ Lo que pasó: «Menos trabajo en la que tiene la PR: 1 línea en 1 archivo contr
 - **alternative_paths:** `third-answer`, `switch-both-sides` (an unknown word waits), `tables`. `other-word` passes the checks and is asked to change the name.
 - **reactions:**
 
-| Id                          | When                                                            | Case                                                                                                                                           | Says                                                                                                                    |
-| --------------------------- | --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `no-money`                  | `pending-is-not-paid` fails                                     | `pending-as-paid`                                                                                                                              | Vera: «Salió el paquete de un pedido con QR, y en la cuenta no entró nada. ¿Quién dijo que estaba pago?»                |
-| `no-order`                  | `pending-is-not-rejected` fails                                 | `pending-as-rejected`                                                                                                                          | Caro: «Un cliente pagó el QR a los diez minutos y el pedido ya estaba cancelado. Tenemos su plata y no tenemos pedido.» |
-| `their-word`                | The third answer is `pending` (condition of M4.1, not a check)  | «La respuesta nueva se llama `pending`»                                                                                                        |
-| `pending-is-our-word` fails | `word-of-the-provider`                                          | Nico: «`PENDING` es como lo dice el proveedor del QR. ¿Y si el próximo dice `IN_PROCESS`? Nuestro tipo tiene palabras nuestras, en minúscula.» |
-| `payment-deaf`              | Only `pending-order-waits` fails                                | `payment-not-told`                                                                                                                             | Nico: «El proveedor ya avisa que falta el pago, y el pedido salió igual. ¿Quién decide eso en el checkout?»             |
-| `expired-waits`             | `expired-is-rejected` fails                                     | `expired-waits`                                                                                                                                | Caro: «Hay un pedido esperando un QR que venció. Ese ya no se puede pagar.»                                             |
-| `known-changed`             | `known-answers-are-right` fails, and its reason names a card    |                                                                                                                                                | Vera: «Un pago que antes salía bien ahora queda distinto. Fijate en los aprobados y los rechazados.»                    |
-| `other-word`                | Every check passes and the third answer is another word of ours | `other-word`                                                                                                                                   | Nico: «Anda. Una cosa: la web ya espera esa respuesta con el nombre `pending`. ¿Se lo cambiás?»                         |
+| Id              | When                                                              | Case                   | Says                                                                                                                                           |
+| --------------- | ----------------------------------------------------------------- | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `no-money`      | `pending-is-not-paid` fails, and the order is being prepared      | `pending-as-paid`      | Vera: «Salió el paquete de un pedido con QR, y en la cuenta no entró nada. ¿Quién dijo que estaba pago?»                                       |
+| `no-order`      | The order of a QR that nobody paid yet ends cancelled             | `pending-as-rejected`  | Caro: «Un cliente pagó el QR a los diez minutos y el pedido ya estaba cancelado. Tenemos su plata y no tenemos pedido.»                        |
+| `their-word`    | `pending-is-our-word` fails                                       | `word-of-the-provider` | Nico: «`PENDING` es como lo dice el proveedor del QR. ¿Y si el próximo dice `IN_PROCESS`? Nuestro tipo tiene palabras nuestras, en minúscula.» |
+| `payment-deaf`  | Only `pending-order-waits` fails, and the order is being prepared | `payment-not-told`     | Nico: «El proveedor ya avisa que falta el pago, y el pedido salió igual. ¿Quién decide eso en el checkout?»                                    |
+| `expired-waits` | `expired-is-rejected` fails, and the order waits                  | `expired-waits`        | Caro: «Hay un pedido esperando un QR que venció. Ese ya no se puede pagar.»                                                                    |
+| `known-changed` | `known-answers-are-right` fails, and its reason names a card      |                        | Vera: «Un pago que antes salía bien ahora queda distinto. Fijate en los aprobados y los rechazados.»                                           |
+| `other-word`    | Every check passes and the third answer is another word of ours   | `other-word`           | Nico: «Anda. Una cosa: la web ya espera esa respuesta con el nombre `pending`. ¿Se lo cambiás?»                                                |
 
 - **question** `m41-who`, asked when every condition holds. `skip`: `no-money` or `no-order` already fired. Ask, Nico: «Si con el QR sin pagar hubiéramos contestado `paid`, ¿quién se daba cuenta?»
 
@@ -796,14 +801,15 @@ Lo que pasó: «Menos trabajo en la que tiene la PR: 1 línea en 1 archivo contr
 - **alternative_paths:** `conditional-test`, `qr-only-test`, and `optional-reply`, whose test leaves early for the cards: it passes and checks nothing there.
 - **reactions:**
 
-| Id               | When                                                                               | Case                | Says                                                                                                      |
-| ---------------- | ---------------------------------------------------------------------------------- | ------------------- | --------------------------------------------------------------------------------------------------------- |
-| `good-one-fails` | `accepts-the-good-providers` fails                                                 | `wrong-expectation` | Nico: «Tu prueba falla con el QR bueno. ¿Qué tiene que contestar mientras nadie pagó?»                    |
-| `not-asked`      | Both `catches-*` fail, `provider-tests.ts` changed and `providers.test.ts` did not |                     | Nico: «Tu prueba no llega a preguntarle nada al QR. Falta decir qué contesta él, en `providers.test.ts`.» |
-| `both-pass`      | Both `catches-*` fail and a test was added                                         | `no-expectation`    | Nico: «Los dos mentirosos pasaron tu prueba. Llama al proveedor, ¿y después qué mira?»                    |
-| `one-passes`     | Only `catches-pending-as-rejected` fails                                           | `only-not-paid`     | Nico: «El que dice `paid` cayó. El que dice `rejected` pasó: tampoco es `paid`.»                          |
-| `other-passes`   | Only `catches-pending-as-paid` fails                                               |                     | Nico: «El que dice `rejected` cayó. El que dice `paid` pasó tu prueba.»                                   |
-| `nothing-yet`    | Both `catches-*` fail and no test was added                                        | `nothing-added`     | Nico: «Está todo verde, y los dos mentirosos también pasan. Falta tu pregunta.»                           |
+| Id                | When                                                                                                 | Case                | Says                                                                                                                              |
+| ----------------- | ---------------------------------------------------------------------------------------------------- | ------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `cards-asked-too` | `accepts-the-good-providers` fails in a new test of the group `cards`                                |                     | Nico: «Tu prueba también se la hace a las tarjetas, y ellas no tienen un «todavía no pagó». ¿Cómo la salteás cuando no hay dato?» |
+| `good-one-fails`  | It fails in another new test, by an expectation                                                      | `wrong-expectation` | Nico: «Tu prueba falla con el QR bueno. ¿Qué tiene que contestar mientras nadie pagó?»                                            |
+| `not-asked`       | Both `catches-*` fail, a test was added, `provider-tests.ts` changed and `providers.test.ts` did not |                     | Nico: «Tu prueba no llega a preguntarle nada al QR. Falta decir qué contesta él, en `providers.test.ts`.»                         |
+| `both-pass`       | Both `catches-*` fail and a test was added                                                           | `no-expectation`    | Nico: «Los dos mentirosos pasaron tu prueba. Llama al proveedor, ¿y después qué mira?»                                            |
+| `one-passes`      | Only `catches-pending-as-rejected` fails                                                             | `only-not-paid`     | Nico: «El que dice `paid` cayó. El que dice `rejected` pasó: tampoco es `paid`.»                                                  |
+| `other-passes`    | Only `catches-pending-as-paid` fails                                                                 |                     | Nico: «El que dice `rejected` cayó. El que dice `paid` pasó tu prueba.»                                                           |
+| `nothing-yet`     | Both `catches-*` fail and no test was added                                                          | `nothing-added`     | Nico: «Está todo verde, y los dos mentirosos también pasan. Falta tu pregunta.»                                                   |
 
 - **hints:**
   1. «Mirá las dos pruebas que ya están: cada una le da al proveedor una respuesta y espera una palabra. ¿Cuál es la tercera?»
@@ -830,14 +836,14 @@ Lo que pasó: «Menos trabajo en la que tiene la PR: 1 línea en 1 archivo contr
 - **alternative_paths:** `refund-apart`, `refund-type`, `optional-refund`. Weak: `promise-and-ask`.
 - **reactions.** `test-must-refund` is the only one in the course that speaks with a compiler error:
 
-| Id                 | When                                                                                                 | Case               | Says                                                                                                               |
-| ------------------ | ---------------------------------------------------------------------------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------ |
-| `test-must-refund` | A compiler error in `pay-order.test.ts` whose whole text names `refund` (TS2345, on its second line) | `common-refund`    | Nico: «Mirá quién se quejó: un test de cobrar, que nunca devuelve nada. ¿Por qué tiene que saber de devoluciones?» |
-| `button-fails`     | `qr-goes-to-administration` starts with `it breaks:`                                                 | `common-refund`    | Caro: «Toco cancelar en un pedido con QR y me sale un error. El pedido sigue ahí.»                                 |
-| `card-breaks`      | `card-is-refunded` starts with `it breaks:`                                                          |                    | Caro: «Toco cancelar en un pedido con tarjeta y me sale un error: «{mensaje}».»                                    |
-| `nobody-refunds`   | `qr-goes-to-administration` fails                                                                    | `silent-refund`    | Vera: «Un cliente de QR dice que le prometimos la plata. No la devolvió nadie, y en mi lista no está.»             |
-| `only-said`        | `card-is-refunded` fails, and the code says it was refunded                                          | `refund-only-said` | Vera: «La pantalla dice que se devolvió, y el proveedor de tarjetas no tiene ninguna devolución de $ 54.500.»      |
-| `still-by-hand`    | `card-is-refunded` fails, something changed, and the card order is still in Vera's list              |                    | Vera: «Las de tarjeta me siguen llegando para devolver a mano.»                                                    |
+| Id                 | When                                                                                                   | Case               | Says                                                                                                               |
+| ------------------ | ------------------------------------------------------------------------------------------------------ | ------------------ | ------------------------------------------------------------------------------------------------------------------ |
+| `test-must-refund` | A compiler error in `pay-order.test.ts` whose whole text names `refund` (TS2345, on its second line)   | `common-refund`    | Nico: «Mirá quién se quejó: un test de cobrar, que nunca devuelve nada. ¿Por qué tiene que saber de devoluciones?» |
+| `button-fails`     | `qr-goes-to-administration` starts with `it breaks:`                                                   | `common-refund`    | Caro: «Toco cancelar en un pedido con QR y me sale un error. El pedido sigue ahí.»                                 |
+| `card-breaks`      | `card-is-refunded` starts with `it breaks:`                                                            |                    | Caro: «Toco cancelar en un pedido con tarjeta y me sale un error: «{mensaje}».»                                    |
+| `nobody-refunds`   | `qr-goes-to-administration` fails, and the order is not in Vera's list                                 | `silent-refund`    | Vera: «Un cliente de QR dice que le prometimos la plata. No la devolvió nadie, y en mi lista no está.»             |
+| `only-said`        | `card-is-refunded` fails, the code says it was refunded, and the provider got no refund of that amount | `refund-only-said` | Vera: «La pantalla dice que se devolvió, y el proveedor de tarjetas no tiene ninguna devolución de $ 54.500.»      |
+| `still-by-hand`    | `card-is-refunded` fails, something changed, and the card order is still in Vera's list                |                    | Vera: «Las de tarjeta me siguen llegando para devolver a mano.»                                                    |
 
 - **hints:**
   1. «Uno de los dos proveedores no puede devolver plata. ¿Tiene sentido que el tipo que comparten diga que sí?»
@@ -887,12 +893,12 @@ Lo que pasó: «Menos trabajo en la que tiene la PR: 1 línea en 1 archivo contr
 - **alternative_paths:** `sixth-option` (4 files, 6 lines), `optional-option` (2 files, 4 lines), `slip-taken-out` (1 file, 8 lines), `three-documents` (5 files, 50 lines).
 - **reactions:**
 
-| Id              | When                                                     | Case                       | Says                                                                                                           |
-| --------------- | -------------------------------------------------------- | -------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `invoice-lost`  | `invoice-is-unchanged` fails                             | `gift-inside-the-function` | Vera: «La factura de un regalo salió distinta. La factura la recibe el que paga: tiene que decir los precios.» |
-| `email-changed` | `email-is-unchanged` fails                               |                            | Caro: «Cambió el mail de confirmación. El que compró el regalo sí quiere ver cuánto pagó.»                     |
-| `what-to-pack`  | `slip-says-what-to-pack` fails                           | `products-hidden`          | Caro: «Del depósito preguntan qué va en el paquete, para quién y a dónde. En el papel falta algo de eso.»      |
-| `still-priced`  | Only `gift-hides-the-price` fails, and something changed |                            | Caro: «El papel del regalo todavía dice «{respuesta}».»                                                        |
+| Id              | When                                                              | Case                       | Says                                                                                                           |
+| --------------- | ----------------------------------------------------------------- | -------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `invoice-lost`  | `invoice-is-unchanged` fails, and the gift's invoice has no price | `gift-inside-the-function` | Vera: «La factura de un regalo salió distinta. La factura la recibe el que paga: tiene que decir los precios.» |
+| `email-changed` | `email-is-unchanged` fails                                        |                            | Caro: «Cambió el mail de confirmación. El que compró el regalo sí quiere ver cuánto pagó.»                     |
+| `what-to-pack`  | `slip-says-what-to-pack` fails                                    | `products-hidden`          | Caro: «Del depósito preguntan qué va en el paquete, para quién y a dónde. En el papel falta algo de eso.»      |
+| `still-priced`  | Only `gift-hides-the-price` fails, and something changed          |                            | Caro: «El papel del regalo todavía dice «{respuesta}».»                                                        |
 
 - **hints:**
   1. «El papel del paquete, ¿cuánto usa de esa función? Podés sumarle una opción más, o puede escribir sus líneas él.»
@@ -920,13 +926,13 @@ Lo que pasó: «Menos trabajo en la que tiene la PR: 1 línea en 1 archivo contr
 - **alternative_paths:** `on-sixth-option` (5 files), `on-optional-option` (3), `on-slip-taken-out` (4), `on-three-documents` (2), `invoice-taken-out` (2). Weak: `last-line-replaced`.
 - **reactions:**
 
-| Id             | When                                                                | Case               | Says                                                                                                                                                   |
-| -------------- | ------------------------------------------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `email-too`    | `email-is-unchanged` fails                                          | `every-document`   | Caro: «A una clienta el mail le dice «{línea}». Eso, ¿no era para la factura?» `{línea}` is the line of the email that changed, not the check's reason |
-| `thanks-too`   | `footer-replaces-the-thanks` fails and `footer-of-each-case` passes | `added-at-the-end` | Vera: «Quedaron las dos líneas, la nueva y el gracias. La nueva va en lugar del gracias.»                                                              |
-| `other-lines`  | `rest-of-the-invoice` fails                                         |                    | Vera: «Cambió algo más en la factura. Solo tenía que cambiar la última línea.»                                                                         |
-| `missing-case` | `footer-of-each-case` fails, and some case already works            |                    | Vera: «Falta uno de los tres casos: empresa, retiro o regalo.»                                                                                         |
-| `slip-moved`   | `gift-hides-the-price` or `slip-says-what-to-pack` fails            |                    | Caro: «La factura salió bien, y se rompió el papel del paquete.»                                                                                       |
+| Id             | When                                                                               | Case               | Says                                                                                                                                                   |
+| -------------- | ---------------------------------------------------------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `email-too`    | `email-is-unchanged` fails, and a line of the invoice is in the email              | `every-document`   | Caro: «A una clienta el mail le dice «{línea}». Eso, ¿no era para la factura?» `{línea}` is the line of the email that changed, not the check's reason |
+| `thanks-too`   | `footer-replaces-the-thanks` fails and `footer-of-each-case` passes                | `added-at-the-end` | Vera: «Quedaron las dos líneas, la nueva y el gracias. La nueva va en lugar del gracias.»                                                              |
+| `other-lines`  | `rest-of-the-invoice` fails                                                        |                    | Vera: «Cambió algo más en la factura. Solo tenía que cambiar la última línea.»                                                                         |
+| `missing-case` | `footer-of-each-case` fails, and some case already works                           |                    | Vera: «Falta alguno de los tres casos: empresa, retiro o regalo.»                                                                                      |
+| `slip-moved`   | `gift-hides-the-price` or `slip-says-what-to-pack` fails, and the invoice is right |                    | Caro: «La factura salió bien, y se rompió el papel del paquete.»                                                                                       |
 
 - **hints:**
   1. «Hoy esa última línea la escribe `renderDocument` para todos. ¿Quién tendría que saber de empresas, retiros y regalos?»
@@ -936,22 +942,12 @@ Lo que pasó: «Menos trabajo en la que tiene la PR: 1 línea en 1 archivo contr
 - **closing**, by state:
   - `lines.slice(0, -1)` or `pop()` in the invoice (`last-line-replaced`): Nico: «Anda. Ahora la factura corta la última línea, sea cual sea. Si alguien suma otra abajo, va a cortar esa.»
   - The invoice uses `renderDocument`: Nico: «{n} archivos para una línea de la factura. Mirá abajo cuánto costaba de la otra manera.»
-  - The invoice writes its lines: Nico: «Quedó todo en facturas. Al mail ni lo rozaste.»
+  - The invoice writes its lines, and only `src/invoices/` changed: Nico: «Quedó todo en facturas. Al mail ni lo rozaste.» If something else changed: nothing.
 - **manual:** `undo-abstraction`.
 - **order view:** the invoices of a company, a pickup, a gift and a normal order, with their last line marked.
 - **test panel:** the labels.
 - **map:** the grid of M5.1, with the option the player added, or without the documents that left.
-- **comparison**, next to the player's own numbers. It shows the change on the versions they did not choose:
-
-| Version                               | First, the gift       | Then, the footer      |
-| ------------------------------------- | --------------------- | --------------------- |
-| «Sexta opción para todos»             | 4 archivos, 6 líneas  | 5 archivos, 15 líneas |
-| «Sexta opción que se puede omitir»    | 2 archivos, 4 líneas  | 3 archivos, 13 líneas |
-| «Sacar el papel»                      | 1 archivo, 8 líneas   | 4 archivos, 14 líneas |
-| «Sacar el papel y después la factura» | 1 archivo, 8 líneas   | 2 archivos, 24 líneas |
-| «Los tres documentos por separado»    | 5 archivos, 50 líneas | 2 archivos, 11 líneas |
-
-Text under it: «Separar todo cuesta mucho una vez. Una opción que se puede omitir salió barata las dos veces. Lo que no se ve en la tabla es cuánto hay que leer para tocar la factura sin miedo.»
+- **comparison**, next to the player's own numbers. The panel has one line, with the files; the whole table is in the Manual entry that this mission unlocks (`undo-abstraction`): «En archivos, primero el regalo y después el pie: sexta opción para todos, 4 y 5; sexta opción que se puede omitir, 2 y 3; sacar el papel, 1 y 4; sacar el papel y después la factura, 1 y 2; los tres documentos por separado, 5 y 2. Con las líneas, en el Manual: «Desarmar algo compartido».»
 
 ### M5.3 «La PR de Lucía»
 
@@ -962,7 +958,7 @@ Text under it: «Separar todo cuesta mucho una vez. Una opción que se puede omi
 - **when the card is opened** (reaction `review-cards`, on `pr.opened`): Vera: «Otra cosa. El banco ahora deja algunas tarjetas en revisión. Ese pedido también tiene que esperar.» The question comes after it. The word `in_review` is on the card and in the Wiki, never in her mouth.
 - **goal:** «Leé la pull request de Lucía, decidí si se mergea y mirá qué pasa con las tarjetas en revisión.»
 - **new_concepts:** what a shared piece protects.
-- **the card:** title «Ver la cuenta donde se cobra». Diff: `cases/act5/pr/merged` against `base/act5`: 10 files, 7 of code and 3 of tests, counting the ones it deletes: `provider-for.ts`, `provider-tests.ts` and `providers.test.ts`. Note on the card: «El proveedor de tarjetas suma la respuesta `in_review`.»
+- **the card:** number 21, title «Ver la cuenta donde se cobra». Diff: `cases/act5/pr/merged` against `base/act5`: 10 files, 7 of code and 3 of tests, counting the ones it deletes: `provider-for.ts`, `provider-tests.ts` and `providers.test.ts`. Note on the card: «El proveedor de tarjetas suma la respuesta `in_review`.» Then, for whoever enters the act directly: «Mergear es sumar el cambio; cerrar, descartarlo. Se prueba en dos copias de la versión del equipo. Tu proyecto no se toca.»
 - **question** `m53-predict`, every option accepted. Ask, Nico: «Antes de decidir: cuando una tarjeta quede en revisión, ¿qué versión te avisa si falta un cambio?»
 
 | Option               | Reply                               |
@@ -995,9 +991,9 @@ Text under it: «Sin la PR hay un solo lugar para cambiar. Con la PR hay dos, y 
   - Closed: Lucía: «Me convenció lo del reintento. La cuenta la miro en `src/payments/`, que cada proveedor tiene la suya.»
   - Merged: Lucía: «Uh, el reintento le dice «rechazada» a alguien que está en revisión, y esa persona vuelve a pagar. La saco. La cuenta la miro en `src/payments/`.»
 - **manual:** `abstraction-that-pays`.
-- **order view:** «Pagar» and «Reintentar» with a card in review, in each version.
+- **order view:** once the card is opened, «Pagar» and «Reintentar» with a card in review, in the player's code: today it is rejected. The two versions are in the comparison.
 - **test panel:** the tests of each version. The deleted ones, crossed out.
-- **map:** two small maps. Closed: `pay-order` and `retry-payment` point to the contract, and the word `in_review` is inside one box. Merged: each one points to both providers, and the word has to be in two.
+- **map:** nothing new: the card compares both versions, as in M2.4.
 
 ### Act 5 challenge «Mayoristas»
 
@@ -1012,15 +1008,15 @@ Text under it: «Sin la PR hay un solo lugar para cambiar. Con la PR hay dos, y 
 - **alternative_paths:** `rule-apart` (3 files), `chooser` (7), `on-sixth-option` (3; the confirmation email then names the discount too, and that is fine). Weak: `inside-the-coupon` (2).
 - **reactions:**
 
-| Id               | When                                                                        | Case                          | Says                                                                                                                 |
-| ---------------- | --------------------------------------------------------------------------- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `capped`         | `wholesale-total` fails and the discount is 5000                            | `under-the-cap`               | Caro: «A un mayorista con $ 50.000 en lámparas le descontó $ 5.000. Tendrían que ser $ 7.500: ellos no tienen tope.» |
-| `not-everywhere` | `wholesale-total` fails and the cart, the charge and the email do not agree | `only-the-charge`             | Caro: «A un mayorista el carrito le dice un precio, y le cobramos otro. Esto ya lo viví.»                            |
-| `both-discounts` | `wholesale-has-no-coupon` fails and `wholesale-total` passes                |                               | Caro: «Un mayorista puso BIENVENIDA10 y el precio cambió. El cupón no se suma.»                                      |
-| `everybody`      | `others-pay-the-same` fails                                                 |                               | Caro: «Una clienta común pagó distinto. El 15 % es solo para mayoristas.»                                            |
-| `not-that-day`   | `wholesale-invoice-says-what-was-charged` fails                             | `recalculated-in-the-invoice` | Vera: «Una factura de diciembre dice {monto} de descuento, y a ese cliente le descontamos $ 5.000.»                  |
-| `not-named`      | `wholesale-invoice` fails and `wholesale-total` passes                      | `invoice-not-told`            | Vera: «El monto está bien. La línea dice «Descuento» a secas, y necesito distinguirlos.»                             |
-| `all-wholesale`  | `other-invoices-do-not` fails                                               |                               | Vera: «Ahora todas las facturas dicen «Descuento mayorista», hasta las de cupón.»                                    |
+| Id               | When                                                                                        | Case                          | Says                                                                                                                                                                                                                                     |
+| ---------------- | ------------------------------------------------------------------------------------------- | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `capped`         | `wholesale-total` fails and the discount is 5000                                            | `under-the-cap`               | Caro: «A un mayorista con $ 50.000 en lámparas le descontó $ 5.000. Tendrían que ser $ 7.500: ellos no tienen tope.»                                                                                                                     |
+| `not-everywhere` | `wholesale-total` fails and the cart, the charge and the email do not agree                 | `only-the-charge`             | Caro: «A un mayorista el carrito le dice un precio, y le cobramos otro. Esto ya lo viví.» If only the email is different: «A un mayorista el carrito le dice un precio, y el mail del carrito que dejó a medias, otro. Esto ya lo viví.» |
+| `both-discounts` | `wholesale-has-no-coupon` fails and `wholesale-total` passes                                |                               | Caro: «Un mayorista puso BIENVENIDA10 y el precio cambió. El cupón no se suma.»                                                                                                                                                          |
+| `everybody`      | `others-pay-the-same` fails                                                                 |                               | Caro: «Una clienta común pagó distinto. El 15 % es solo para mayoristas.»                                                                                                                                                                |
+| `not-that-day`   | `wholesale-invoice-says-what-was-charged` fails                                             | `recalculated-in-the-invoice` | Vera: «Una factura de diciembre dice {monto} de descuento, y a ese cliente le descontamos $ 5.000.»                                                                                                                                      |
+| `not-named`      | `wholesale-invoice` fails, `wholesale-total` passes and the line says «Descuento: -$ 7.500» | `invoice-not-told`            | Vera: «El monto está bien. La línea dice «Descuento» a secas, y necesito distinguirlos.»                                                                                                                                                 |
+| `all-wholesale`  | `other-invoices-do-not` fails                                                               |                               | Vera: «Ahora todas las facturas dicen «Descuento mayorista», hasta las de cupón.»                                                                                                                                                        |
 
 - **hints:**
   1. «Hay dos cosas distintas: cuánto se descuenta hoy, que lo decide Ventas, y qué dice la factura de algo ya cobrado. ¿Quién sabe cada una?»
@@ -1030,13 +1026,16 @@ Text under it: «Sin la PR hay un solo lugar para cambiar. Con la PR hay dos, y 
 - **closing**, by state:
   - A function above both rules (`chooser`): Nico: «Tocaste {n} archivos y cada función volvió a llamarse como lo que hace. Es una buena razón.»
   - The percentage has its own file: Nico: «El 15 vive en su archivo y la factura no hace cuentas. Bien.»
-  - The percentage is inside `discount.ts` (`inside-the-coupon`): Nico: «Anda, y son tres líneas. Eso sí: `couponDiscount` ahora descuenta sin cupón. El que la lea en marzo va a dudar.»
+  - The percentage is inside `discount.ts` (`inside-the-coupon`): Nico: «Anda, y son {n} líneas. Eso sí: `couponDiscount` ahora descuenta sin cupón. El que la lea en marzo va a dudar.» `{n}` counts the lines added, in words.
+  - None of these (the rule is copied in several places): nothing.
 - **manual:** `after-solid`.
 - **order view:** «Bar El Faro, mayorista»: cart, charge ($ 47.000 with shipping), abandoned cart email ($ 42.500, products only) and invoice. Its December order, with $ 5.000 of discount. And a customer who is not wholesale.
 - **test panel:** the labels.
 - **map:** the complete map, with the tags «Ventas» and «Administración», the contract of payments and what the player touched in the challenge.
 
 ### Act 5 closing, and the end of the course
+
+On the card of the act, outside the story: «Terminaste el curso. El proyecto queda como lo dejó el equipo, para probar lo que quieras.»
 
 1. Nico: «Con esto cerramos el mes. Varias veces lo resolviste distinto de como lo hubiera hecho yo, y anduvo igual.»
 2. Caro: «Y hoy nadie me preguntó por qué le cobramos otra cosa. Gracias.»
@@ -1501,6 +1500,18 @@ Then the table of section 8, without its last column.
 > Vas a repetir unas líneas, y al principio parece un paso atrás. Después de verlas separadas suele quedar claro qué era realmente común: acá, escribir un precio y calcular el IVA, que ya estaban aparte.
 >
 > No hace falta desarmar todo. Podés sacar el que molesta y dejar el resto.
+>
+> Lo que costaba cada manera, con los dos pedidos de este acto:
+>
+> | Versión                             | Primero, el regalo    | Después, el pie       |
+> | ----------------------------------- | --------------------- | --------------------- |
+> | Sexta opción para todos             | 4 archivos, 6 líneas  | 5 archivos, 15 líneas |
+> | Sexta opción que se puede omitir    | 2 archivos, 4 líneas  | 3 archivos, 13 líneas |
+> | Sacar el papel                      | 1 archivo, 8 líneas   | 4 archivos, 14 líneas |
+> | Sacar el papel y después la factura | 1 archivo, 8 líneas   | 2 archivos, 24 líneas |
+> | Los tres documentos por separado    | 5 archivos, 50 líneas | 2 archivos, 11 líneas |
+>
+> Separar todo cuesta mucho una vez. Una opción que se puede omitir salió barata las dos veces. Lo que no se ve en la tabla es cuánto hay que leer para tocar la factura sin miedo.
 
 #### `abstraction-that-pays`: «Una pieza compartida que conviene» (M5.3)
 
@@ -1540,7 +1551,7 @@ For a novice who can write a small function and has never written a test. Nobody
 | 4   | M4.1: 8. M4.2: 6. Challenge: 7                   | 1                 | 22    |
 | 5   | M5.1: 6. M5.2: 6. M5.3: 4. Challenge: 7          | 1                 | 24    |
 
-Acts 2 and 5 have one minute of margin. If a playtest passes 25, what goes first is M2.4 in Act 2 and the comparison table of M5.2 in Act 5.
+Acts 2 and 5 have one minute of margin. If a playtest passes 25, what goes first is M2.4 in Act 2 and the comparison of M5.2 in Act 5.
 
 ### Field notes
 

@@ -11,6 +11,8 @@ import type { ActChoice } from '../engine';
 export interface CourseDesktop {
   /** Simulated time (UTC ms) at which the course starts. */
   start: number;
+  /** Starts bringing what is heavy, while the player is still at the login screen. */
+  preload?: () => void;
   /** Its Playground's clock, if it has one: where it starts, and where it was left. */
   playground?: { start: number; savedNow: () => number | undefined };
   /** Leaves the course saved at the start of an act (its place in the chapter). */

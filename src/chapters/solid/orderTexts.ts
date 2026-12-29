@@ -1,6 +1,9 @@
 /** The words of «Pedidos»: how each order, each document and each mark is called. */
 import type { MismatchCode, RowId } from './views';
 
+/** A function that the story left for the player to write: it is not that their code broke. */
+export const isNotWritten = (message: string): boolean => / is not written yet$/.test(message);
+
 /** By the order's id in `SAMPLES`: its name in the list, and what makes it different. */
 export const ORDER_TITLES: Readonly<Record<string, { title: string; detail: string }>> = {
   // Act 1
@@ -33,11 +36,11 @@ export const ORDER_TITLES: Readonly<Record<string, { title: string; detail: stri
   person: { title: 'Ana Ríos', detail: 'Una persona, con CUIL' },
   company: { title: 'Bar El Faro', detail: 'Una empresa, con CUIT' },
   // Act 4
-  'card-approved': { title: 'Tarjeta aprobada', detail: 'El proveedor contesta `approved`' },
-  'card-declined': { title: 'Tarjeta rechazada', detail: 'El proveedor contesta `declined`' },
-  'qr-credited': { title: 'QR pagado', detail: 'El proveedor contesta `CREDITED`' },
-  'qr-pending': { title: 'QR sin pagar', detail: 'El proveedor contesta `PENDING`' },
-  'qr-expired': { title: 'QR vencido', detail: 'El proveedor contesta `EXPIRED`' },
+  'card-approved': { title: 'Tarjeta aprobada', detail: 'El proveedor contesta approved' },
+  'card-declined': { title: 'Tarjeta rechazada', detail: 'El proveedor contesta declined' },
+  'qr-credited': { title: 'QR pagado', detail: 'El proveedor contesta CREDITED' },
+  'qr-pending': { title: 'QR sin pagar', detail: 'El proveedor contesta PENDING' },
+  'qr-expired': { title: 'QR vencido', detail: 'El proveedor contesta EXPIRED' },
   'cancelled-card': { title: 'Cancelar, pagado con tarjeta', detail: 'Pedido 1042' },
   'cancelled-qr': { title: 'Cancelar, pagado con QR', detail: 'Pedido 1042' },
   // Act 5
@@ -47,7 +50,7 @@ export const ORDER_TITLES: Readonly<Record<string, { title: string; detail: stri
   'company-paid': { title: 'Una empresa', detail: 'Bar El Faro' },
   'card-in-review': {
     title: 'Tarjeta en revisión',
-    detail: 'El proveedor contesta `in_review`',
+    detail: 'El proveedor contesta in_review',
   },
   wholesale: { title: 'Bar El Faro, mayorista', detail: 'Compra de hoy' },
   'wholesale-december': { title: 'Bar El Faro, en diciembre', detail: 'Pedido 1003' },

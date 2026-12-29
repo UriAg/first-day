@@ -30,6 +30,8 @@ export interface ProjectMapImport {
   /** Only its types are imported: hidden until asked for. */
   typeOnly?: boolean;
   state?: 'touched' | 'broken';
+  /** A few words on the arrow: "lo lee sola". */
+  label?: string;
 }
 
 export interface ProjectMapProps {
@@ -49,7 +51,21 @@ const folderOf = (path: string) => path.slice(0, Math.max(0, path.lastIndexOf('/
 
 const LINE = 30;
 const CHIPS = 22;
-const SCALE = { min: 0.8, max: 1.25 };
+const SCALE = { min: 0.72, max: 1.25 };
+
+/** Nothing is measured on the page: a letter of each size is about this wide. */
+const LETTER = { name: 7.6, chip: 6.3, label: 6.2 };
+const BOX = { min: 104, max: 190 };
+
+function widthOf({ id, label, owner, state, watched, tags }: ProjectMapModule): number {
+  const icons = (state ? 18 : 0) + (watched ? 20 : 0);
+  const chips = [owner ?? '', tags?.join(' · ') ?? ''].map((text) => text.length);
+  const width = Math.max(
+    (label ?? nameOf(id)).length * LETTER.name + icons,
+    Math.max(...chips) * LETTER.chip + 16,
+  );
+  return Math.min(BOX.max, Math.max(BOX.min, Math.ceil(width) + 20));
+}
 
 /** The modules of a project and who imports whom, from left to right. */
 export function ProjectMap({ modules, outside = [], imports, relevant, onOpen }: ProjectMapProps) {
@@ -92,11 +108,16 @@ export function ProjectMap({ modules, outside = [], imports, relevant, onOpen }:
       ...shown.map((m) => ({
         id: m.id,
         folder: groupOf(m.id),
+        width: widthOf(m),
         height: LINE + CHIPS * (Number(Boolean(m.owner)) + Number(Boolean(m.tags?.length))),
       })),
-      ...outside.map((one) => ({ id: one.id, folder: null, height: LINE + 14 })),
+      ...outside.map((one) => ({ id: one.id, folder: null, width: 130, height: LINE + 14 })),
     ],
-    drawn,
+    drawn.map(({ from, to, label }) => ({
+      from,
+      to,
+      ...(label ? { label: label.length * LETTER.label + 12 } : {}),
+    })),
   );
 
   const owners = [...new Set(modules.flatMap((m) => m.owner ?? []))];
@@ -115,7 +136,13 @@ export function ProjectMap({ modules, outside = [], imports, relevant, onOpen }:
     nameOf(module);
   const describe = (module: ProjectMapModule) => {
     const names = (ids: string[]) => [...new Set(ids)].map(labelOf);
-    const uses = names(imports.filter((one) => one.from === module.id).map((one) => one.to));
+    const uses = [
+      ...new Set(
+        imports
+          .filter((one) => one.from === module.id)
+          .map(({ to, label }) => labelOf(to) + (label ? ` (${label})` : '')),
+      ),
+    ];
     const usedBy = names(imports.filter((one) => one.to === module.id).map((one) => one.from));
     return [
       labelOf(module.id),
@@ -210,11 +237,27 @@ export function ProjectMap({ modules, outside = [], imports, relevant, onOpen }:
                   <path
                     key={`${one.from}>${one.to}${one.typeOnly ? ':types' : ''}`}
                     d={path}
-                    className={`project-map__edge project-map__edge--${tone}${dim ? ' project-map__edge--dim' : ''}${one.typeOnly ? ' project-map__edge--types' : ''}`}
+                    className={`project-map__edge project-map__edge--${tone}${dim ? ' project-map__edge--dim' : ''}${one.typeOnly ? ' project-map__edge--types' : ''}${outside.some(({ id: end }) => end === one.to) ? ' project-map__edge--outside' : ''}`}
                     markerEnd={`url(#${id}-${tone})`}
                   />
                 ))}
             </svg>
+            {drawn.map((one, i) => {
+              const at = layout.labels[i];
+              return (
+                at && (
+                  <span
+                    key={`${one.from}>${one.to}`}
+                    className="project-map__label"
+                    data-tone={one.state ?? 'plain'}
+                    data-dim={isDim(one.from) || isDim(one.to)}
+                    style={{ left: at.x, top: at.y }}
+                  >
+                    {one.label}
+                  </span>
+                )
+              );
+            })}
             {shown.map((module) => (
               <button
                 key={module.id}

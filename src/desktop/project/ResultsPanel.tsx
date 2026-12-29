@@ -129,11 +129,12 @@ export function TestList({
         <section key={group} aria-label={group}>
           <h3 className="test-list__group">{inline(group)}</h3>
           <ul>
-            {checks
-              .filter((check) => (check.group ?? REQUESTED) === group)
-              .map((check) => (
-                <CheckLine key={check.id} check={check} />
-              ))}
+            {failedFirst(
+              checks.filter((check) => (check.group ?? REQUESTED) === group),
+              (check) => check.passed === false,
+            ).map((check) => (
+              <CheckLine key={check.id} check={check} />
+            ))}
           </ul>
         </section>
       ))}
@@ -188,8 +189,8 @@ export function TestList({
   );
 }
 
-function CheckLine({ check: { label, passed, detail } }: { check: RequestedCheck }) {
-  const state = passed === null ? 'pending' : passed ? 'passed' : 'failed';
+function CheckLine({ check: { label, passed, broken, detail } }: { check: RequestedCheck }) {
+  const state = passed === null ? 'pending' : passed ? 'passed' : broken ? 'failed' : 'missing';
   return (
     <li className={`test-list__test test-list__test--${state}`}>
       <span className="test-list__name">
@@ -199,7 +200,7 @@ function CheckLine({ check: { label, passed, detail } }: { check: RequestedCheck
             <span className="visually-hidden">Sin probar: </span>
           </span>
         ) : (
-          <Mark ok={passed} />
+          <Mark ok={passed} missing={state === 'missing'} />
         )}
         <span>
           {inline(label)}
@@ -260,11 +261,11 @@ function Failure({ error, file, onOpen }: { error: RunError; file: string; onOpe
 const diffClass = (line: string) =>
   /^\s*-/.test(line) ? 'test-list__expected' : /^\s*\+/.test(line) ? 'test-list__received' : '';
 
-function Mark({ ok }: { ok: boolean }) {
+function Mark({ ok, missing = false }: { ok: boolean; missing?: boolean }) {
   return (
-    <span className={`test-mark test-mark--${ok ? 'ok' : 'failed'}`}>
+    <span className={`test-mark test-mark--${ok ? 'ok' : missing ? 'missing' : 'failed'}`}>
       <span aria-hidden="true">{ok ? '✓' : '✗'}</span>
-      <span className="visually-hidden">{ok ? 'Pasó: ' : 'Falló: '}</span>
+      <span className="visually-hidden">{ok ? 'Pasó: ' : missing ? 'Falta: ' : 'Falló: '}</span>
     </span>
   );
 }

@@ -25,11 +25,11 @@ const ROWS = [
   'reminder',
   'payment',
   'retry',
+  'cancellation',
   'emails',
   'invoice',
   'packing-slip',
   'delivery-time',
-  'cancellation',
   'sales-price',
 ] as const;
 

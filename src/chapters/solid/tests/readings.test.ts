@@ -2,14 +2,21 @@ import { describe, expect, it } from 'vitest';
 import type { Project } from '../../../simulators/typescript';
 import {
   hourWithNoZone,
+  invoiceCutsTheLastLine,
+  invoiceIsShared,
   momentsInTests,
   movedEntry,
   newTests,
+  priceAnswersForAll,
+  refundIsPromised,
   ruleTakesTheMoment,
+  slipIsShared,
   testsAreTooEarly,
   testsFakeTheClock,
   testsFakeTheNetwork,
   testsOf,
+  timesWent,
+  wholesaleWent,
 } from '../readings';
 import { createWorld, testsNameADate, type SolidWorld } from '../world';
 import { STATES } from './reference';
@@ -119,5 +126,80 @@ describe('the shape of the solution', () => {
     ).toBeNull();
     const without = Object.entries(files('act2')).filter(([path]) => path !== API);
     expect(movedEntry(world(Object.fromEntries(without)))).toBe('viewCart');
+  });
+});
+
+describe('the code of Acts 3 to 5', () => {
+  const PRICE = 'src/shipping/shipping-price.ts';
+  const INVOICE = 'src/invoices/invoice.ts';
+  const went = (id: string) => world(state(id).files, state(id).before);
+
+  it('no solution moves what the rest of Lumen calls', () => {
+    for (const id of Object.keys(STATES).filter((one) => /^act[345]\//.test(one)))
+      expect(movedEntry(world(files(id), files(id.slice(0, 4)))), id).toBeNull();
+  });
+
+  it('a price that answers for any shipping, and not one that only takes `never`', () => {
+    const price = (last: string) =>
+      priceAnswersForAll({ [PRICE]: `switch (kind) {\n  case 'home': return 1;\n  ${last}\n}` });
+    expect(priceAnswersForAll(files('act3/pickup/zero-by-default'))).toBe(true);
+    expect(priceAnswersForAll(files('act3/pickup/every-place'))).toBe(false);
+    expect(price('default: return 0;')).toBe(true);
+    expect(price('// default: return 0;')).toBe(false);
+    expect(price('default: return assertNever(kind);')).toBe(false);
+    expect(price('default: { const nobody: never = kind; return nobody; }')).toBe(false);
+  });
+
+  it('where the times went', () => {
+    for (const name of ['new-table', 'new-switch'])
+      expect(timesWent(went(`act3/challenge/${name}`)), name).toBe('apart');
+    for (const name of ['column-in-one-table', 'column-in-type-table'])
+      expect(timesWent(went(`act3/challenge/${name}`)), name).toBe('column');
+  });
+
+  it('a type that promises refunds for everybody', () => {
+    for (const name of ['refund-apart', 'refund-type', 'optional-refund', 'promise-and-ask'])
+      expect(refundIsPromised(files(`act4/challenge/${name}`)), name).toBe(
+        name === 'promise-and-ask',
+      );
+    const says = (field: string) =>
+      refundIsPromised({ 'src/a.ts': `interface PaymentProvider {\n  ${field}\n}` });
+    expect(says('refund: (order: Order) => void;')).toBe(true);
+    // This one says that it can fail.
+    expect(says('refund(order: Order): boolean;')).toBe(false);
+  });
+
+  it('tests that the providers share count as tests', () => {
+    expect(newTests(went('act4/shared-tests/conditional-test')).map(({ name }) => name)).toEqual([
+      'says pending while the money may still come',
+    ]);
+    expect(newTests(went('act4/shared-tests/nothing-added'))).toEqual([]);
+  });
+
+  it('which documents still come out of the shared function', () => {
+    const shared = (id: string) => [slipIsShared(files(id)), invoiceIsShared(files(id))];
+    expect(shared('act5')).toEqual([true, true]);
+    expect(shared('act5/gift/slip-taken-out')).toEqual([false, true]);
+    expect(shared('act5/footer/invoice-taken-out')).toEqual([false, false]);
+    expect(invoiceCutsTheLastLine(files('act5/footer/last-line-replaced'))).toBe(true);
+    expect(invoiceCutsTheLastLine(files('act5/footer/on-sixth-option'))).toBe(false);
+    const own = { [INVOICE]: 'const last = lines.pop();' };
+    expect(invoiceCutsTheLastLine(own)).toBe(false);
+  });
+
+  it('where the wholesale discount went', () => {
+    for (const [name, where] of [
+      ['rule-apart', 'apart'],
+      ['on-sixth-option', 'apart'],
+      ['inside-the-coupon', 'inside'],
+      ['chooser', 'above'],
+    ] as const)
+      expect(wholesaleWent(files(`act5/challenge/${name}`)), name).toBe(where);
+    const chooser = files('act5/challenge/chooser');
+    const REMINDER = 'src/emails/abandoned-cart.ts';
+    // Two places choose: nothing is above both rules.
+    const twice = { ...chooser, [REMINDER]: 'const price = cart.customer.wholesale ? a : b;' };
+    expect(wholesaleWent(twice)).toBeNull();
+    expect(wholesaleWent(files('act5'))).toBeNull();
   });
 });

@@ -16,11 +16,11 @@ export {
   type SolutionId,
   type StepId,
 } from './project';
-export { MARKS, ORDER_TITLES, PAYMENT_WORDS, ROW_TITLES } from './orderTexts';
+export { isNotWritten, MARKS, ORDER_TITLES, PAYMENT_WORDS, ROW_TITLES } from './orderTexts';
 export { solidPlayground } from './playground';
 export { ORDERS_OF, SAMPLES, type Payment, type Sample } from './samples';
 export type { Mismatch, MismatchCode, OrderRow, OrderView, RowId, Shown } from './views';
 export * from './texts';
-export { knowsUtc, wikiPages, type StoryPlace, type WikiPage } from './wiki';
+export { knowsUtc, WIKI_WELCOME_URL, wikiPages, type StoryPlace, type WikiPage } from './wiki';
 export * from './world';
 export { costOf } from '../../../reference/solid/harness/cost.ts';

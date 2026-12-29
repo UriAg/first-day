@@ -289,7 +289,7 @@ describe('the challenge of Act 2', () => {
           expect.stringMatching(/^nico: Dos veces lo mismo/),
           expect.stringMatching(/^nico: Y el formato quedó como estaba/),
         ]);
-      expect.soft(play.state.finished, name).toBe(true);
+      expect.soft(play.state.actDone, name).toBe(true);
     }
   });
 
@@ -360,7 +360,7 @@ describe('Act 2 with help', () => {
     play.decide('act2/pr', 'closed');
     play.compare('act2/pr');
     await use();
-    expect(play.state.finished).toBe(true);
+    expect(play.state.actDone).toBe(true);
   });
 
   it('every place of a hint is in the code that the mission begins with', async () => {
