@@ -119,7 +119,7 @@ export const fixture: SolidContent = {
       extra: [NO_NEW_ESCAPES],
       places: [{ hint: 2, file: 'src/checkout/create-order.ts', find: 'Math.min' }],
       solution: { id: 'act1/incident/shared-rule' },
-      comparison: 'Con otra: 9 archivos, 9 lugares.',
+      cost: (touched) => `Tocaste ${touched} de 9.`,
     },
     'M1.2': {
       pullRequest: {

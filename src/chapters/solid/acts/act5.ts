@@ -14,7 +14,14 @@ import {
 } from '../conditions';
 import type { MissionDesk, SolidAct } from '../content';
 import { afterSave } from '../reactions';
-import { invoiceCutsTheLastLine, invoiceIsShared, slipIsShared, wholesaleWent } from '../readings';
+import {
+  documentOptions,
+  invoiceCutsTheLastLine,
+  invoiceIsShared,
+  slipIsShared,
+  wholesalePlaces,
+  wholesaleWent,
+} from '../readings';
 import { files, manualBefore, pesos, withoutPeriod } from '../texts';
 import { createWorld, touchedFiles, type SolidWorld } from '../world';
 import { at, caro, lucia, nico, prediction, vera } from './people';
@@ -148,7 +155,9 @@ export const act5: SolidAct = {
       closing: ({ world }) => [
         slipIsShared(world.files)
           ? nico(
-              'Quedó, con una cosa más adentro de esa función. Vamos a ver cómo le va con lo próximo.',
+              touchedFiles(world).includes(SHARED)
+                ? 'Quedó, con una cosa más adentro de esa función. Vamos a ver cómo le va con lo próximo.'
+                : 'Quedó. El papel sigue saliendo de la función de los tres.',
             )
           : nico(
               'Ese papel ya no depende de las cinco opciones. Repetiste un par de líneas, y no me molesta.',
@@ -167,6 +176,9 @@ export const act5: SolidAct = {
         ),
         vera(
           'Retiro en el local: «Traé esta factura para retirar en el local.» Regalos: «Cambios: 30 días con el ticket de regalo.» En las demás, igual.',
+        ),
+        vera(
+          'Si una compra entra en dos casos, vale el primero, en ese orden: empresa, retiro, regalo.',
         ),
       ],
       goal: 'Que la última línea de la factura cambie para empresas, retiros en el local y regalos. El mail y el papel quedan igual.',
@@ -201,6 +213,21 @@ export const act5: SolidAct = {
           say: vera('Falta alguno de los tres casos: empresa, retiro o regalo.'),
         },
         {
+          id: 'two-at-once',
+          applies: all(answersWrong('footer-when-two-meet'), checkPasses('footer-of-each-case')),
+          say: vera(
+            'Una empresa que retira en el local tiene que decir lo de la empresa. Vale el primero de la lista.',
+          ),
+        },
+        {
+          id: 'slip-too',
+          applies: answersWrong('slip-has-no-invoice-line'),
+          say: ({ world }) =>
+            caro(
+              `Del depósito me mandan un papel que dice «${withoutPeriod(/^it says "(.*)"$/s.exec(reasonOf(world, 'slip-has-no-invoice-line') ?? '')?.[1] ?? '')}». Eso, ¿no era para la factura?`,
+            ),
+        },
+        {
           id: 'slip-moved',
           applies: all(
             footerIsRight,
@@ -218,15 +245,21 @@ export const act5: SolidAct = {
         if (invoiceCutsTheLastLine(world.files))
           return [
             nico(
-              'Anda. Ahora la factura corta la última línea, sea cual sea. Si alguien suma otra abajo, va a cortar esa.',
+              'Anda. Ahora la factura pisa la última línea, sea cual sea. Si alguien suma otra abajo, se pierde esa.',
             ),
           ];
-        if (invoiceIsShared(world.files))
+        if (invoiceIsShared(world.files)) {
+          const options = documentOptions(world.files);
           return [
-            nico(
-              `${files(costNow(world).files)} para una línea de la factura. Mirá abajo cuánto costaba de la otra manera.`,
-            ),
+            options > 5
+              ? nico(
+                  `Anda. \`renderDocument\` ya va por ${LINES[options] ?? options} opciones, y el que la abra tiene que saber para qué documento es cada una.`,
+                )
+              : nico(
+                  'Anda. La última línea la sigue escribiendo la función de los tres documentos.',
+                ),
           ];
+        }
         return touchedFiles(world).every((path) => path.startsWith('src/invoices/'))
           ? [nico('Quedó todo en facturas. Al mail ni lo rozaste.')]
           : [];
@@ -249,7 +282,7 @@ export const act5: SolidAct = {
           ),
         ];
       },
-      goal: 'Leé la pull request de Lucía, decidí si se mergea y mirá qué pasa con las tarjetas en revisión.',
+      goal: 'En el Proyecto, abrí la pestaña «Pull request de Lucía», leela y decidí si se mergea. Después mirá qué pasa con las tarjetas en revisión.',
       questions: [
         {
           id: 'm53-predict',
@@ -292,7 +325,7 @@ export const act5: SolidAct = {
               'Uh, el reintento le dice «rechazada» a alguien que está en revisión, y esa persona vuelve a pagar. La saco. La cuenta la miro en `src/payments/`.',
             )
           : lucia(
-              'Me convenció lo del reintento. La cuenta la miro en `src/payments/`, que cada proveedor tiene la suya.',
+              'Listo, cerrada. Vi en la comparación lo del reintento. La cuenta la miro en `src/payments/`, que cada proveedor tiene la suya.',
             ),
       ],
       manual: ['abstraction-that-pays'],
@@ -340,6 +373,14 @@ export const act5: SolidAct = {
               ),
       },
       {
+        id: 'panel-left-out',
+        applies: all(answersWrong('sales-panel-agrees'), checkPasses('wholesale-total')),
+        say: ({ world }) =>
+          caro(
+            `En Ventas abrieron el panel con un mayorista y dice ${pesos(Number(answerOf(world, 'sales-panel-agrees')?.got))}. En la tienda paga $ 42.500, sin el envío.`,
+          ),
+      },
+      {
         id: 'both-discounts',
         applies: all(answersWrong('wholesale-has-no-coupon'), checkPasses('wholesale-total')),
         say: caro('Un mayorista puso BIENVENIDA10 y el precio cambió. El cupón no se suma.'),
@@ -379,11 +420,18 @@ export const act5: SolidAct = {
     ]),
     hints: [
       'Hay dos cosas distintas: cuánto se descuenta hoy, que lo decide Ventas, y qué dice la factura de algo ya cobrado. ¿Quién sabe cada una?',
-      "El carrito, el cobro y el mail le preguntan a `couponDiscount`, en `src/coupons/discount.ts`. Una regla nueva puede tener su archivo y usarse antes que la otra: `if (guest.member) return memberPrice(room);`. En la factura, el nombre de la línea se elige así: `const title = guest.member ? 'Socio' : 'Visita';`.",
+      "El carrito, el cobro, el mail y el panel de Ventas le preguntan a `couponDiscount`, en `src/coupons/discount.ts`. Una regla nueva puede tener su archivo y usarse antes que la otra: `if (guest.member) return memberPrice(room);`. En la factura, el nombre de la línea se elige así: `const title = guest.member ? 'Socio' : 'Visita';`.",
       'Una posible: `src/customers/wholesale-discount.ts` con el 15 %, y al empezar `couponDiscount`, `if (cart.customer.wholesale) return wholesaleDiscount(cart);`. En la factura cambiás solo el nombre de la línea: el monto sigue siendo `order.discount`, que guarda lo de ese día. Lo discutible es que `couponDiscount` ahora responde por algo que no es un cupón. Una función arriba de las dos lo evita, y toca siete archivos.',
     ],
     closing: ({ world }) => {
       const cost = costNow(world);
+      const copies = wholesalePlaces(world.files).length;
+      if (copies > 1)
+        return [
+          nico(
+            `Anda. El 15 % quedó escrito en ${files(copies)}: cuando Ventas lo cambie, hay que acordarse de los ${copies}.`,
+          ),
+        ];
       switch (wholesaleWent(world.files)) {
         case 'above':
           return [
@@ -407,9 +455,9 @@ export const act5: SolidAct = {
   },
   closing: [
     nico(
-      'Con esto cerramos el mes. Varias veces lo resolviste distinto de como lo hubiera hecho yo, y anduvo igual.',
+      'Con esto cerramos el mes. Los mayoristas ya pagan su precio, y las facturas viejas dicen lo que se cobró.',
     ),
-    caro('Y hoy nadie me preguntó por qué le cobramos otra cosa. Gracias.'),
+    caro('Probé carrito, cobro, mail y panel, y los cuatro dicen lo mismo. Gracias.'),
   ],
   estimatedMinutes: 24,
 };
@@ -431,6 +479,8 @@ export const act5Desks: Readonly<Record<string, MissionDesk>> = {
   'M5.2': {
     checks: [
       'footer-of-each-case',
+      'footer-when-two-meet',
+      'slip-has-no-invoice-line',
       'footer-replaces-the-thanks',
       'rest-of-the-invoice',
       'gift-hides-the-price',
@@ -443,8 +493,7 @@ export const act5Desks: Readonly<Record<string, MissionDesk>> = {
       { hint: 2, file: TYPES, find: 'interface Order' },
     ],
     solution: { id: 'act5/footer/invoice-taken-out' },
-    comparison:
-      'En archivos, primero el regalo y después el pie: sexta opción para todos, 4 y 5; sexta opción que se puede omitir, 2 y 3; sacar el papel, 1 y 4; sacar el papel y después la factura, 1 y 2; los tres documentos por separado, 5 y 2. Con las líneas, en el Manual: «Desarmar algo compartido».',
+    cost: (touched) => `Tocaste ${files(touched)} para cambiar la última línea de la factura.`,
   },
   'M5.3': {
     pullRequest: {
@@ -475,6 +524,7 @@ export const act5Desks: Readonly<Record<string, MissionDesk>> = {
   'M5.challenge': {
     checks: [
       'wholesale-total',
+      'sales-panel-agrees',
       'wholesale-has-no-coupon',
       'others-pay-the-same',
       'wholesale-invoice',
@@ -482,7 +532,7 @@ export const act5Desks: Readonly<Record<string, MissionDesk>> = {
       'other-invoices-do-not',
       'gift-hides-the-price',
       'slip-says-what-to-pack',
-      'email-is-unchanged',
+      'other-emails-are-unchanged',
     ],
     places: [
       { hint: 2, file: COUPON, find: 'function couponDiscount' },

@@ -126,13 +126,11 @@ describe('M4.1', () => {
 
 describe('M4.2', () => {
   it('takes any test that both liars fail', async () => {
-    await closes(
-      atM42,
-      'act4/shared-tests',
-      ['conditional-test', 'qr-only-test', 'optional-reply'].map(
-        (name) => [name, /^nico: Cayeron los dos/] as const,
-      ),
-    );
+    await closes(atM42, 'act4/shared-tests', [
+      ['conditional-test', /^nico: Cayeron los dos\. El próximo proveedor/],
+      ['optional-reply', /^nico: Cayeron los dos\. El próximo proveedor/],
+      ['qr-only-test', /^nico: Cayeron los dos\. Tu prueba le pregunta solo al QR/],
+    ]);
   });
 
   it('says one thing of each mistake', async () => {

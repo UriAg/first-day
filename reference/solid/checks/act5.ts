@@ -9,6 +9,7 @@ import {
   normalNetwork,
   order,
   pesos,
+  priceAt,
   type Order,
 } from './lumen.ts';
 import type { Env, Project, Step } from './types.ts';
@@ -20,6 +21,12 @@ const PAID = {
   gift: order({ gift: true }),
   pickup: order({ shipping: 'storePickup', shippingPrice: 0, total: 50000 }),
   company: order({ customer: bar }),
+};
+/** They are in two of the groups: the first one of the list of Vera wins. */
+const MIXED = {
+  companyPickup: order({ customer: bar, shipping: 'storePickup', shippingPrice: 0, total: 50000 }),
+  companyGift: order({ customer: bar, gift: true }),
+  pickupGift: order({ gift: true, shipping: 'storePickup', shippingPrice: 0, total: 50000 }),
 };
 const VAT: Record<number, number> = { 49500: 8591, 54500: 9459, 50000: 8678 };
 
@@ -57,15 +64,17 @@ const invoiceOf = (of: Order, closing: string[] = [THANKS]) => [
 
 const all = Object.values(PAID);
 
-const emailIsUnchanged = check(
-  'email-is-unchanged',
-  'The confirmation email is the same, gifts too',
-  (project) =>
+const emailsAreUnchanged = (id: string, what: string) =>
+  check(id, what, (project) =>
     firstProblem(
       all.map((of) =>
         differs('email', api(project).pay(of, 'card').emails[0]?.body.split('\n'), emailOf(of)),
       ),
     ),
+  );
+const emailIsUnchanged = emailsAreUnchanged(
+  'email-is-unchanged',
+  'The confirmation email is the same, gifts too',
 );
 
 const slip = (project: Project, of: Order) => api(project).packingSlipFor(of);
@@ -113,6 +122,26 @@ const footer = [
       }),
     ),
   ),
+  check('footer-when-two-meet', 'Of two cases, the first of the list wins', (project) =>
+    firstProblem(
+      (
+        [
+          [MIXED.companyPickup, /empresa/i],
+          [MIXED.companyGift, /empresa/i],
+          [MIXED.pickupGift, /local/i],
+        ] as const
+      ).map(([of, says]) => {
+        const last = api(project).invoiceFor(of).at(-1) ?? '';
+        return says.test(last) ? null : `the last line says "${last}"`;
+      }),
+    ),
+  ),
+  check('slip-has-no-invoice-line', 'The packing slip does not take the new lines', (project) => {
+    const taken = closings
+      .flatMap(([of]) => slip(project, of))
+      .find((text) => /tu empresa|esta factura|^cambios/i.test(text));
+    return taken ? `it says "${taken}"` : null;
+  }),
   check('footer-replaces-the-thanks', 'It replaces the thanks', (project) =>
     closings.some(([of]) => api(project).invoiceFor(of).includes(THANKS))
       ? 'the invoice still says thanks'
@@ -215,6 +244,9 @@ export const ACT5: Step[] = [
           differs('email', amountIn(api(project).remindCart(bulk).body), 42500),
         ]),
       ),
+      check('sales-panel-agrees', 'The Sales panel gives the same price', (project) =>
+        differs('panel', priceAt(project, bulk, '2027-01-29T10:00:00-03:00'), 42500),
+      ),
       check('wholesale-has-no-coupon', 'A coupon adds nothing to it', (project) =>
         differs(
           'charge',
@@ -241,7 +273,8 @@ export const ACT5: Step[] = [
         mayorista(project, PAID.normal).says ? 'it names it for everybody' : null,
       ),
       ...slips,
-      emailIsUnchanged,
+      // The email of a wholesale customer may name the discount or not: nobody asked.
+      emailsAreUnchanged('other-emails-are-unchanged', 'The email of the others is the same'),
     ],
   },
 ];

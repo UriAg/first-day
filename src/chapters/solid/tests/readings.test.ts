@@ -17,6 +17,11 @@ import {
   testsOf,
   timesWent,
   wholesaleWent,
+  codeSwapsTheClock,
+  documentOptions,
+  payTakesTheProvider,
+  ruleHasItsOwnZone,
+  wholesalePlaces,
 } from '../readings';
 import { createWorld, testsNameADate, type SolidWorld } from '../world';
 import { STATES } from './reference';
@@ -201,5 +206,22 @@ describe('the code of Acts 3 to 5', () => {
     const twice = { ...chooser, [REMINDER]: 'const price = cart.customer.wholesale ? a : b;' };
     expect(wholesaleWent(twice)).toBeNull();
     expect(wholesaleWent(files('act5'))).toBeNull();
+  });
+
+  it('who changes the clock, takes the three hours away or keeps copies', () => {
+    expect(codeSwapsTheClock(files('act2/request/on-clock-function'))).toBe(false);
+    expect(codeSwapsTheClock({ 'src/a.ts': 'globalThis.Date = Fake;' })).toBe(true);
+    expect(ruleHasItsOwnZone(files('act2/incident/default-parameter'))).toBe(false);
+    const RULE = 'src/coupons/discount.ts';
+    const own = (files('act2/incident/default-parameter')[RULE] ?? '')
+      .replace(/^import \{ storeDay.*\n/m, '')
+      .replace('storeDay(now)', 'new Date(now.getTime() - 3 * 60 * 60 * 1000).toISOString()');
+    expect(ruleHasItsOwnZone({ [RULE]: own })).toBe(true);
+    expect(payTakesTheProvider(files('act2/challenge/default-parameter'))).toBe(true);
+    expect(payTakesTheProvider(files('act2'))).toBe(false);
+    expect(documentOptions(files('act5'))).toBe(5);
+    expect(documentOptions(files('act5/footer/on-sixth-option'))).toBe(7);
+    expect(wholesalePlaces(files('act5'))).toEqual([]);
+    expect(wholesalePlaces(files('act5/challenge/copied-in-four-places'))).toHaveLength(4);
   });
 });

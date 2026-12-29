@@ -20,6 +20,7 @@ export function ProjectWindow({
   workspace,
   state,
   closed = false,
+  teamVersion = false,
   code,
   pull,
 }: {
@@ -27,10 +28,13 @@ export function ProjectWindow({
   state: Pick<WorkspaceState, 'judge' | 'undo' | 'unsaved'>;
   /** What the last way out was for is over: the story goes on from there, and there is no undo. */
   closed?: boolean;
+  /** The act has just begun, from the team's code: the player's own did not come along. */
+  teamVersion?: boolean;
   code: ProjectAppProps;
   /** `fresh`: the mission is about it, and it was not opened yet. */
   pull: (PullRequestViewProps & { fresh: boolean; onOpen: () => void }) | null;
 }) {
+  const [toldTeam, setToldTeam] = useState(false);
   const [tab, setTab] = useState<'code' | 'pull'>('code');
   const shown = pull ? tab : 'code';
   const { undo } = state;
@@ -72,6 +76,12 @@ export function ProjectWindow({
       {state.unsaved && (
         <Strip bad>
           El navegador no tiene lugar para guardar tu código: si cerrás esta pestaña, se pierde.
+        </Strip>
+      )}
+      {teamVersion && !toldTeam && !undo && shown === 'code' && (
+        <Strip onClose={() => setToldTeam(true)}>
+          Este acto empieza con la versión del equipo. Si venís del acto anterior, tu código no
+          sigue acá.
         </Strip>
       )}
       {undo && shown === 'code' && (

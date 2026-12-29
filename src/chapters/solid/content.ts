@@ -70,8 +70,11 @@ export interface MissionDesk {
   /** The button of its last hint. A function, when it depends on what the player brings. */
   solution?: TeamSolution | ((world: SolidWorld) => TeamSolution);
   pullRequest?: PullRequestCard;
-  /** Next to what the change cost: «Con las tres copias: 3 archivos, 5 lugares.» */
-  comparison?: string;
+  /**
+   * What the change cost, said in one sentence once it passes, by the files that it touched. Only
+   * where it helps, and only about what the player did.
+   */
+  cost?: (touched: number) => string;
 }
 
 export interface SolidContent {

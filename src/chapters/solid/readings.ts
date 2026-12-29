@@ -178,6 +178,29 @@ export const ruleTakesTheMoment = (files: Project): boolean =>
     /(?:function \w+|=)\s*\([^()]*,/.test(withoutComments(files[path] ?? '')),
   );
 
+/** The rule takes the three hours away by itself, and `storeDay` was already there for that. */
+export const ruleHasItsOwnZone = (files: Project): boolean =>
+  rulePlaces(files).some((path) => {
+    const code = withoutComments(files[path] ?? '');
+    return !/\bstoreDay\b/.test(code) && /\b3\s*\*\s*60\b|\b10_?800_?000\b|-03:00/.test(code);
+  });
+
+/** The project itself, and not a test, puts another clock for everybody. */
+export const codeSwapsTheClock = (files: Project): boolean =>
+  Object.entries(files).some(
+    ([path, code]) =>
+      !isTestFile(path) &&
+      /\bglobalThis\b[^;\n]*\bDate\b|^\s*Date(?:\.now)?\s*=[^=]/m.test(withoutComments(code)),
+  );
+
+/** A test puts another network for the whole program. */
+export const testsSwapTheNetwork = (files: Project): boolean =>
+  testCode(files).some(({ code }) => /\bhttpPost\b/.test(code));
+
+/** `payOrder` takes something else than the order: who to charge with. */
+export const payTakesTheProvider = (files: Project): boolean =>
+  /\bpayOrder\s*(?:=\s*)?\([^()]*,/.test(withoutComments(files['src/checkout/pay-order.ts'] ?? ''));
+
 // --- What the rest of Lumen calls ---
 
 const ENTRIES = ['src/orders-api.ts', 'src/sales/price-at.ts'];
@@ -285,6 +308,13 @@ export function refundIsPromised(files: Project): boolean {
 
 // --- Documents ---
 
+/** How many options the function that the documents share has now. */
+export function documentOptions(files: Project): number {
+  const code = withoutComments(files['src/documents/render-document.ts'] ?? '');
+  const [, fields = ''] = /\bDocumentOptions\b[^{]*\{([^}]*)\}/.exec(code) ?? [];
+  return [...fields.matchAll(/\w+\??\s*:/g)].length;
+}
+
 const PACKING_SLIP = 'src/warehouse/packing-slip.ts';
 const inInvoices = (files: Project) =>
   Object.keys(files).filter((path) => path.startsWith('src/invoices/'));
@@ -298,11 +328,11 @@ export const slipIsShared = (files: Project): boolean => usesRenderDocument(file
 export const invoiceIsShared = (files: Project): boolean =>
   inInvoices(files).some((path) => usesRenderDocument(files, path));
 
-/** The invoice takes the last line off what the shared function gave, whatever it is. */
+/** The invoice takes off, or writes over, the last line of the shared function, whatever it is. */
 export const invoiceCutsTheLastLine = (files: Project): boolean =>
   invoiceIsShared(files) &&
   inInvoices(files).some((path) =>
-    /\.slice\(\s*0\s*,\s*-1\s*\)|\.pop\(\)|\.splice\(\s*-1/.test(
+    /\.slice\(\s*0\s*,\s*-1\s*\)|\.pop\(\)|\.splice\(\s*-1|\.length\s*-\s*1\s*\]\s*=[^=]/.test(
       withoutComments(files[path] ?? ''),
     ),
   );
@@ -310,6 +340,14 @@ export const invoiceCutsTheLastLine = (files: Project): boolean =>
 // --- Wholesale customers ---
 
 const COUPON_RULE = 'src/coupons/discount.ts';
+
+/** The files that know the 15 %, tests apart. */
+export const wholesalePlaces = (files: Project): string[] =>
+  Object.keys(files).filter(
+    (path) =>
+      !isTestFile(path) &&
+      /\b0?\.(?:15|85)\b|\b(?:15|85)\b/.test(withoutComments(files[path] ?? '')),
+  );
 
 /**
  * Where the wholesale discount went: `inside` the function of the coupon, in a file `apart` that this

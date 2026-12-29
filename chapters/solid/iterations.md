@@ -33,3 +33,15 @@
   - **Where the reviews met:** in M4.2 one asked for a test registered under a condition and the other for a `const` that keeps the check inside the closure. Both are in.
 - **Not taken:** in M4.2 the technical wording (`if (!waiting) return;`), because the other form checks more. An unchanged save in Act 4's challenge stays silent. The two pull requests of Acts 2 and 3 keep their question: only the payoff and M5.3 changed.
 - **Not timed yet:** every length is still an estimate. Act 2 goes first.
+
+### Blind playtests of the whole course (2026-12-29)
+
+Three agents that had not read the script: a novice in Acts 1 and 2, a novice in Acts 3 to 5, and a stubborn practitioner in the whole course. All finished with no hints. Their minutes are guesses, so the lengths are still not measured.
+
+- **Broken:** the Project window lost its title bar in the pull request. The browser scrolled the window from the inside. Fixed at the root, with an e2e test that fails on the version they played.
+- **False praise:** several closings and counts spoke of a design that the player had not made. Now every line reads the code or the results, and there is a neutral one when nothing can be told (section 1, rule 10). The counts line speaks only of files, and only in M1.3 and M5.2.
+- **Weak passes with no cost:** the final challenge let the Sales panel go on with the old price (`sales-panel-agrees` is new), and copies of the 15 % were not named. M5.2 passed with the invoice's line on the packing slip (`slip-has-no-invoice-line`), and did not say which case wins when two meet (`footer-when-two-meet`). Whoever fakes the clock or the network for the whole program is told what was not done.
+- **The code of one act does not follow to the next:** it was only said on the last screen. A strip says it when each act begins, and the catalog no longer promises it.
+- **Answers given away:** the «Cuándo no» of DIP and OCP moved to the entries that open after each pull request, and M4.1's panel no longer lists the design before the first save.
+- **142 cases** now, four of them new: `slip-too`, `gift-first`, `panel-left-out`, `copied-in-four-places`.
+- **Not taken:** carrying the player's code across acts (each act's checks need a known start, and a weak design would make the next act harder for the wrong reason); blocking weak designs; a mark in «Pedidos» on Friday's wrong price in M2.3; practising ISP by hand; naming the order in «Esperábamos {x} y da {y}»; a shorter pull request in M5.3.

@@ -224,7 +224,7 @@ describe('writing and saving', () => {
     fireEvent.keyDown(screen.getByRole('tree'), { key: 's', ctrlKey: true });
     await wait();
     expect(project()).toHaveTextContent(
-      'Anda: compila y pasa lo que se revisa acá. Este cambio: 1 archivo, 2 lugares. Con otra: 9 archivos, 9 lugares.',
+      'Anda: compila y pasa lo que se revisa acá. Tocaste 1 de 9.',
     );
     expect(orders()).toHaveTextContent('$ 45.000antes $ 40.000');
     expect(goal()).toHaveTextContent('La PR de Nico');

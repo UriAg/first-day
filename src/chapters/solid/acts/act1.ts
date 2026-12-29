@@ -14,7 +14,7 @@ import {
 import type { MissionDesk, SolidAct } from '../content';
 import { rulePlaces } from '../map';
 import { afterSave, editedEarly } from '../reactions';
-import { pesos } from '../texts';
+import { files, pesos } from '../texts';
 import { createWorld, touchedFiles } from '../world';
 import { caro, nico, THURSDAY, vera } from './people';
 
@@ -55,7 +55,7 @@ export const act1: SolidAct = {
           id: 'm11-rule',
           ask: [nico('¿Qué hace el cobro que el carrito no hace?')],
           gate: opened(CHECKOUT),
-          disabledText: 'Vas a poder responder cuando hayas abierto el archivo que hace el cobro.',
+          disabledText: 'Para responder, abrí el archivo que hace el cobro.',
           options: [
             {
               id: 'vat',
@@ -300,7 +300,16 @@ export const act1: SolidAct = {
       'Es en `src/invoices/invoice.ts`, entre los productos y el total. Fijate en `src/orders/types.ts` qué guarda un `Order`. Un monto ya guardado se escribe así: `` `Propina: ${formatPesos(ticket.tip)}` ``.',
       'El pedido guarda lo que se descontó: `` `Descuento: -${formatPesos(order.discount)}` ``. La regla cambió dos veces desde noviembre, así que volver a calcularla da otro número. Nuestra versión además saltea la línea cuando no hubo descuento.',
     ],
-    closing: [vera('Ahora sí cierra. Se la mando al cliente. Gracias.')],
+    closing: ({ world }) => [
+      vera('Ahora sí cierra. Se la mando al cliente. Gracias.'),
+      ...(rulePlaces(world.before).length > 1 && rulePlaces(world.files).length === 1
+        ? [
+            nico(
+              'Vi que juntaste la regla del cupón en un solo archivo. El próximo cambio de Ventas es uno.',
+            ),
+          ]
+        : []),
+    ],
     manual: ['same-code-different-owner'],
     mapReveal: ['owners'],
   },
@@ -339,7 +348,10 @@ export const act1Desks: Readonly<Record<string, MissionDesk>> = {
     ],
     places: [{ hint: 3, file: 'src/emails/abandoned-cart.ts', find: 'percent' }],
     solution: { id: 'act1/request/on-shared-rule-everywhere' },
-    comparison: 'Con las tres copias: 3 archivos, 5 lugares.',
+    cost: (touched) =>
+      touched === 1
+        ? 'Tocaste 1 archivo. Con las tres copias eran 3.'
+        : `Tocaste ${files(touched)}.`,
   },
   'M1.challenge': {
     checks: ['invoice-says-what-was-charged', 'invoice-total-is-unchanged', 'prices-are-unchanged'],

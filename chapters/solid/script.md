@@ -14,7 +14,7 @@
 - `role`: «Dev del equipo API».
 - `moment`: a Thursday in January, your first day in the API team. The Docker course is not needed.
 - `topic`: «Diseño de software».
-- `premise`: «Cambiás código de verdad y, a los minutos, el pedido siguiente cae sobre lo que acabás de escribir.»
+- `premise`: «Cambiás código de verdad y, a los minutos, el pedido siguiente cae sobre ese código.»
 - `known`: «Ya escribo TypeScript».
 - `usesTitle`: «Lo que vas a usar en el código».
 - `workspace`: `{ tools: 'un editor de código', main: 'el Proyecto' }`.
@@ -101,7 +101,9 @@ The [teaching principles](../../docs/content/teaching-principles.md) apply. Note
 7. **A pull request never changes the player's project.** Both versions are prepared copies. That way a decision never breaks the next mission.
 8. **Closings:** a closing plus the next trigger never add up to more than three messages.
 9. **Entering an act directly** unlocks the Manual entries of the previous ones.
-10. **A prediction is always picked up.** Every option is accepted, and the comparison opens with what the player said: «Dijiste: «{opción}». Mirá qué pasó.» Under it, «Lo que pasó», given in each mission.
+10. **Nobody praises what the player did not do.** Every closing, reaction and count names only what is read in the code or in the results. When nothing can be told apart, the line is neutral. A design that passes and will cost later is told, once, with what it costs.
+11. **Each act starts from the team's version**, so the code of one act does not follow the player to the next. A strip over the Project says it from Act 2 on, outside the story, until the player changes something or closes it: «Este acto empieza con la versión del equipo. Si venís del acto anterior, tu código no sigue acá.» Inside an act, the next request always lands on the player's own code.
+12. **A prediction is always picked up.** Every option is accepted, and the comparison opens with what the player said: «Dijiste: «{opción}». Mirá qué pasó.» Under it, «Lo que pasó», given in each mission.
 
 ### Reactions of every act
 
@@ -124,7 +126,11 @@ The [teaching principles](../../docs/content/teaching-principles.md) apply. Note
 - Failure of a check: its label (section 7) and «Esperábamos {x} y da {y}.» Each pair of values is said once.
 - Code that throws in «Pedidos»: «Tu código se cortó acá: {mensaje}»
 - Escapes: «Le pediste al compilador que no mire {n} líneas. No es un error.»
-- Cost: «Este cambio: {n} archivos, {m} lugares.»
+- Cost: one sentence, only in the missions that give it (**cost**), and only about what the player did since the mission began: «Tocaste {n} archivos.» It speaks of files. Places and lines are only in the comparison of a pull request, with a note under it: «Un lugar es un grupo de líneas seguidas que cambian.»
+- A strip when an act starts from the team's version (rule 11).
+- `vi.mock`, `vi.spyOn`, `vi.stubGlobal` and the rest that is not here: «Este Vitest no tiene `vi.{nombre}`. Para elegir qué contesta algo de afuera, pasáselo a la función como parámetro. Para la hora, está `vi.setSystemTime`.»
+- «Los tests dan lo mismo cualquier día» is not told while some test fails: there is nothing to compare yet.
+- «Cambió», in «Pedidos», compares with the last version that worked, not with a save that did not compile.
 
 ---
 
@@ -182,7 +188,7 @@ The [teaching principles](../../docs/content/teaching-principles.md) apply. Note
 - **new_concepts:** a rule copied in several places.
 - **base_code:** `src/cart/cart-summary.ts`, `src/checkout/create-order.ts`.
 - **required_change:** none, it is a diagnosis. The state cannot show it, so it is asked.
-- **question** `m11-rule`, gate: `create-order.ts` was opened. `disabledText`: «Vas a poder responder cuando hayas abierto el archivo que hace el cobro.»
+- **question** `m11-rule`, gate: `create-order.ts` was opened. `disabledText`: «Para responder, abrí el archivo que hace el cobro.»
   - ask, Nico: «¿Qué hace el cobro que el carrito no hace?»
 
 | Option                             |     | Reply                                                                                                            |
@@ -278,7 +284,7 @@ The [teaching principles](../../docs/content/teaching-principles.md) apply. Note
 - **manual:** `srp`.
 - **order view:** adds «Carrito con una manta en oferta»: 2 Taza at $ 10.000 and 1 Manta at $ 30.000 on sale, VERANO20. Expected: $ 46.000 in cart, charge and email.
 - **test panel:** the seven labels, `email-agrees` only after the first save.
-- **comparison:** «Este cambio: {n} archivos, {m} lugares. Con las tres copias: 3 archivos, 5 lugares.»
+- **cost:** «Tocaste {n} archivos.» With one, also: «Con las tres copias eran 3.»
 - **map:** each module gets a tag with who asks for its changes. `cart`, `checkout`, `coupons` and `emails`: «Ventas».
 
 ### Act 1 challenge «La factura de noviembre»
@@ -306,7 +312,7 @@ The [teaching principles](../../docs/content/teaching-principles.md) apply. Note
   2. «Es en `src/invoices/invoice.ts`, entre los productos y el total. Fijate en `src/orders/types.ts` qué guarda un `Order`. Un monto ya guardado se escribe así: `` `Propina: ${formatPesos(ticket.tip)}` ``.»
   3. «El pedido guarda lo que se descontó: `` `Descuento: -${formatPesos(order.discount)}` ``. La regla cambió dos veces desde noviembre, así que volver a calcularla da otro número. Nuestra versión además saltea la línea cuando no hubo descuento.»
 - **solution (button):** `cases/act1/challenge/only-when-there-is-one`.
-- **closing:** Vera: «Ahora sí cierra. Se la mando al cliente. Gracias.»
+- **closing:** Vera: «Ahora sí cierra. Se la mando al cliente. Gracias.» If the rule had copies when the challenge began and now it is in one file, also Nico: «Vi que juntaste la regla del cupón en un solo archivo. El próximo cambio de Ventas es uno.»
 - **manual:** `same-code-different-owner`.
 - **order view:** «Pedido de noviembre»: 2 Lámpara, VERANO20, charged $ 40.000, with its invoice. And today's order, with its invoice.
 - **test panel:** the labels of the three checks.
@@ -341,11 +347,11 @@ The [teaching principles](../../docs/content/teaching-principles.md) apply. Note
 - **type:** `answer`
 - **trigger:**
   1. Caro: «Buen día. VERANO20 valía hasta el domingo a la medianoche y dejó de descontar a las 21. Tengo once clientes que pagaron de más.»
-  2. Nico: «Hoy es lunes y el cupón ya venció, así que probándolo no lo vamos a ver. Mirá el código.»
+  2. Nico: «Hoy es lunes y el cupón ya venció, así que en la tienda no se ve. En Pedidos te dejé el domingo, hora por hora. Mirá el código.»
 - **goal:** «Encontrá por qué el cupón dejó de andar a las 21 del domingo.»
 - **new_concepts:** an input that is not in the parameters.
 - **base_code:** `src/coupons/discount.ts`, `src/coupons/coupons.ts`.
-- **question** `m21-why`, gate: `discount.ts` was opened. `disabledText`: «Vas a poder responder cuando hayas abierto la regla del cupón.»
+- **question** `m21-why`, gate: `discount.ts` was opened. `disabledText`: «Para responder, abrí la regla del cupón.»
   - ask, Nico: «¿Por qué justo a las 21?»
 
 | Option                                     |     | Reply                                                                                                |
@@ -410,7 +416,7 @@ The [teaching principles](../../docs/content/teaching-principles.md) apply. Note
   2. «En `src/dates/store-day.ts` ya hay una función que hace eso, y la factura la usa. Usar una función de otro archivo se ve así: `import { lateFee } from '../rates/rates'` arriba, y `lateFee(days)` en la línea de la cuenta.»
   3. «En `src/coupons/discount.ts`: `const today = storeDay(now)`, con `import { storeDay } from '../dates/store-day'`. `storeDay` resta las tres horas antes de quedarse con la fecha, y por eso el domingo dura hasta las doce de la noche de acá.»
 - **solution (button):** stage 1, `cases/act2/incident/default-parameter/red`. Stage 2, `cases/act2/incident/default-parameter`.
-- **closing:** Nico: «Quedó, y ese domingo lo podemos volver a correr cualquier día.» With `faked-clock`, instead: Nico: «Quedó. La regla sigue mirando el reloj sola, y el test se lo cambia por afuera.»
+- **closing:** Nico: «Quedó, y ese domingo lo podemos volver a correr cualquier día.» With `faked-clock`, instead: Nico: «Anda. La regla sigue mirando el reloj sola, y el test se lo cambia por afuera. El que quiera el precio de otro día no se lo puede pedir.» If the rule takes away the three hours by itself, without `storeDay`, also: Nico: «Una cosa: restar las tres horas ya estaba escrito, en `src/dates/store-day.ts`. Ahora está dos veces.»
 - **manualOnOpen:** `reading-a-test`, `pass-it-in`. **manual:** `test-you-saw-fail`.
 - **order view:** «El mismo domingo, con tu código»: 20:59, 21:00, 22:00, 23:59 and Monday 00:00. The Manual says that this window can move the clock, and that at a job the test does it.
 - **test panel:** every test, with the player's on top. After `red`, the note «Lo viste fallar».
@@ -443,22 +449,23 @@ The [teaching principles](../../docs/content/teaching-principles.md) apply. Note
   3. «`return linesTotal(cart.lines) - couponDiscount(cart, moment)`, con sus dos `import`. Si tu regla todavía lee el reloj sola, primero dale el parámetro: `couponDiscount(cart: Cart, now = new Date())`. Si recibe una función en vez de una hora, pasale `() => moment`. No la copies acá: quedaría escrita en dos lugares.»
 - **solution (button):** `cases/act2/request/on-default-parameter`.
 - **closing**, by state:
-  - The rule's file was not touched, and `price-at.ts` calls it: Nico: «Una llamada con otra fecha, y ya está.»
-  - The rule was opened: Nico: «Tuviste que abrir la regla para que acepte la fecha. Desde ahora cualquiera se la puede pasar.»
-  - Another file uses `percent` too (`copied-rule`): Nico: «Da bien. Pero la cuenta del cupón quedó escrita dos veces, como el jueves.»
+  - The code of the project changes the clock (`globalThis.Date`, `Date = …`): Nico: «Da bien, pero para eso le cambiás la hora a todo el programa. Si algo más pregunta la hora en ese momento, le contesta el viernes.»
+  - The rule takes the moment, its file was not touched, and `price-at.ts` calls it: Nico: «Una llamada con otra fecha, y ya está.»
+  - The rule was opened, and takes the moment: Nico: «Tuviste que abrir la regla para que acepte la fecha. Desde ahora cualquiera se la puede pasar.»
+  - Another file uses `percent` too (`copied-rule`): Nico: «Da bien. Pero la cuenta del cupón quedó escrita dos veces.»
+  - None of these: Nico: «Da bien. Le paso el panel a Ventas.»
 - **manual:** `dip`.
 - **order view:** «Panel de Ventas»: 1 Silla at $ 40.000 with VUELTA10. «Hoy $ 36.000», «jueves 22:00 $ 36.000», «viernes $ 40.000».
 - **test panel:** the labels of the checks.
 - **map:** `sales` appears. With a parameter, one arrow to `coupons`. With a copy, a second badge «regla del cupón».
-- **comparison:** «Este cambio: {n} archivos.» and, for reference, «Con la regla mirando el reloj sola: 2 archivos, 4 lugares.»
 
 ### M2.4 «La PR de Nico»
 
 - **type:** `answer` (judgment). **steps:** `act2/pr`, `act2/pr-next`. The player decides and does not write: the subject is reading a change before accepting it.
 - **trigger:**
-  1. Nico: «Me gustó lo de pasar la hora por parámetro, así que hice lo mismo con `formatPesos`. Te dejé la pull request en el Proyecto.»
+  1. Nico: «Me gustó lo de pasar la hora por parámetro, así que hice lo mismo con `formatPesos`. Te dejé la pull request en el Proyecto.» If the player's rule does not take the moment: «La hora conviene pasarla por parámetro, así la elige el que llama. Hice lo mismo con `formatPesos`: te dejé la pull request en el Proyecto.»
   2. Vera: «Desde mañana necesito que, al pagar, salga un mail con el recibo de lo que se cobró.»
-- **goal:** «Leé la pull request de Nico, decidí si se mergea y mirá qué pasa con el pedido de Vera.»
+- **goal:** «En el Proyecto, abrí la pestaña «Pull request de Nico», leela y decidí si se mergea. Después mirá qué pasa con el recibo que pide Vera.»
 - **new_concepts:** a function as a parameter. A pull request, said on the card.
 - **the card:** number 12, title «Pasar el formato de precios como parámetro». Text: «Una pull request, o PR, es un cambio que alguien propone: vos decidís si entra (mergear) o no (cerrar). Se prueba en dos copias de la versión del equipo. Tu proyecto no se toca.» Diff: `cases/act2/pr/merged` against `cases/act2/request/on-default-parameter`: 4 files, 11 places.
 - **question** `m24-predict`, before the buttons, asked when the pull request is opened. Every option is accepted. Ask, Nico: «Antes de decidir: el recibo de Vera, ¿en qué versión toca menos archivos?»
@@ -486,7 +493,7 @@ Lo que pasó: «Menos archivos en la que no la tiene: 2 contra 3.»
   2. «En los cambios de la PR, mirá qué funciones reciben `formatPrice` y cuáles lo usan de verdad. Fijate en `src/orders-api.ts`: ahora tiene que saber cómo se escribe un precio.»
   3. «Conviene cerrarla. `formatPesos` siempre da lo mismo para el mismo número y nadie necesita otro, así que pasarlo no resuelve nada, y cada función del camino tiene que recibirlo. Con la PR, el recibo toca un archivo más: 3 en vez de 2.»
 - **closing**, by decision:
-  - Closed: Nico: «Tenés razón, la cierro. La hora la necesitábamos cambiar; el formato no lo cambia nadie.»
+  - Closed: Nico: «Listo, cerrada. La hora la necesitábamos cambiar; el formato no lo cambia nadie.»
   - Merged: Nico: «Uh, mirá: el pago ahora anda llevando un formato que no usa. La saco. La hora la necesitábamos cambiar, y el formato no lo cambia nadie.»
 - **manualOnOpen:** `pass-a-function`. **manual:** `stable-things`.
 - **order view:** both copies produce the same receipt: «Cobramos $ 50.000 de tu tarjeta.» In Act 2 the window uses an order of $ 50.000, because shipping does not exist yet. The checks use their own order, of $ 54.500.
@@ -520,7 +527,7 @@ Lo que pasó: «Menos archivos en la que no la tiene: 2 contra 3.»
   2. «Es en `src/checkout/pay-order.ts`, y el test va al lado, en `pay-order.test.ts`. Las primeras líneas copialas de `discount.test.ts` y cambiá lo que importan: `sampleOrder` y `payOrder`. Una función también se pasa por parámetro: `function buy(item: Item, ask = askBank)`, y adentro `ask(item)`. En el test: `buy(sampleItem, () => 'no')`.»
   3. «Primero `payOrder(order: Order, charge = chargeCard)` y adentro `charge(order)`. El test: `expect(payOrder(sampleOrder, () => 'rejected').emails).toEqual([])`. Miralo fallar. Después, el arreglo: el mail sale solo si `payment === 'paid'`. El test decide qué contesta el proveedor, y por eso no hace falta la red.»
 - **solution (button):** first `cases/act2/challenge/default-parameter/red`, then `cases/act2/challenge/default-parameter`.
-- **closing:** Caro: «Probé con una tarjeta sin fondos y no llegó nada. Le aviso al cliente.» With `faked-network`, instead: Nico: «Anda. Una cosa: tu test sabe que el proveedor dice `declined`. Si cambian esa palabra, se cae un test de mails.»
+- **closing:** Caro: «Probé con una tarjeta sin fondos y no llegó nada. Le aviso al cliente.» If the test puts another `httpPost` for the whole program and `payOrder` still takes only the order, also Nico: «`payOrder` sigue decidiendo sola a quién llamar, y tu test le cambia la red por afuera. Cuando haya otro proveedor, hay que abrirla.» With `faked-network`, instead: Nico: «Anda. Una cosa: tu test sabe que el proveedor dice `declined`. Si cambian esa palabra, se cae un test de mails.»
 - **order view:** two payments of order 1042: «Tarjeta aprobada» and «Tarjeta rechazada», each with its emails.
 - **test panel:** the player's test, with «Lo viste fallar».
 - **map:** a second dashed node, «el proveedor de tarjetas». The arrow leaves `pay-order` as the player left it.
@@ -556,7 +563,7 @@ Lo que pasó: «Menos archivos en la que no la tiene: 2 contra 3.»
 - **trigger:**
   1. Caro: «Abrimos el local. Desde hoy se puede elegir «Retiro en el local», y es gratis.»
   2. Nico: «La web lo manda como `storePickup`. Los tipos de envío están en `src/shipping/shipping-kind.ts`.»
-- **goal:** «Que se pueda elegir el retiro en el local, gratis, y que el cliente lea lo correcto.»
+- **goal:** «Que se pueda elegir el retiro en el local, y que sea gratis.» It does not promise the texts: no check blocks them here, and M3.2 is about them.
 - **new_concepts:** a type with a closed list of values (union).
 - **base_code:** `src/shipping/`, `src/emails/order-confirmed.ts`.
 - **required_change:** a third value in `ShippingKind`.
@@ -624,7 +631,7 @@ Lo que pasó: «Menos archivos en la que no la tiene: 2 contra 3.»
 - **type:** `intervene`. **step:** `act3/express`.
 - **trigger:**
   1. Caro: «Hoy mismo sale el «Envío express»: $ 9.000, y el mail tiene que decir que llega en 24 horas.»
-  2. Nico: «En el código es `express`. Agregalo al tipo y guardá, a ver a dónde te manda.»
+  2. Nico: «En el código es `express`. Sumalo a la lista de envíos y guardá, a ver a dónde te manda.»
 - **goal:** «Que se pueda elegir el envío express, con su precio, su nombre y su texto en el mail.»
 - **new_concepts:** none for the hands; the name OCP arrives at the close.
 - **required_change:** a fourth value, on the design the player just made.
@@ -659,7 +666,7 @@ Lo que pasó: «Menos archivos en la que no la tiene: 2 contra 3.»
 - **trigger:**
   1. Nico: «Otra mía. Las facturas de persona y de empresa están cada una en su archivo, más una tabla que las junta. Lo cambié por una condición.»
   2. Vera: «Necesito el número de CUIL o CUIT en las dos facturas, debajo del nombre.»
-- **goal:** «Leé la pull request de Nico, decidí si se mergea y mirá qué pasa con el pedido de Vera.»
+- **goal:** «En el Proyecto, abrí la pestaña «Pull request de Nico», leela y decidí si se mergea. Después mirá qué pasa con el número que pide Vera.»
 - **new_concepts:** none. It compares the shape of M3.2 with a case where it does not pay.
 - **the card:** number 15, title «Una condición en lugar de tres archivos». Diff: `cases/act3/pr/merged` against `cases/act3/express/on-table-per-operation`: 3 files, 5 lines more and 28 less. Note on the card: «`Customer['kind']` es el tipo del campo `kind` de un cliente: `'person'` o `'company'`.» Then, for whoever enters the act directly: «Mergear es sumar el cambio; cerrar, descartarlo. Se prueba en dos copias de la versión del equipo. Tu proyecto no se toca.»
 - **question** `m34-predict`, every option accepted. Ask, Nico: «Antes de decidir: el número de Vera, ¿en qué versión es menos trabajo?» Options: «En la que tiene la PR», «En la que no la tiene», «En las dos es lo mismo». Reply to all, Nico: «Anotado. Decidí.»
@@ -718,7 +725,6 @@ Lo que pasó: «Menos trabajo en la que tiene la PR: 1 línea en 1 archivo contr
 - **order view:** the four shipping types with price, name, email and «Llega en».
 - **test panel:** the block of `drone` with a fourth line, «Tiempo».
 - **map:** a grid of shipping types against questions (price, name, email, time). The cells the player touched in M3.3 make a row; the ones of the challenge, a column.
-- **comparison:** «Tabla o función nueva: 2 archivos, 3 lugares, 18 a 20 líneas. Columna en una sola tabla: 2 archivos, 7 lugares, 11 líneas.»
 
 ### Act 3 closing
 
@@ -755,7 +761,7 @@ Lo que pasó: «Menos trabajo en la que tiene la PR: 1 línea en 1 archivo contr
 - **base_code:** `src/payments/payment.ts`, `src/payments/qr-provider.ts`, `src/checkout/pay-order.ts`.
 - **required_change:** the provider answers three things and our type admits two.
 - **trap:** `PENDING` has no place in `ChargeStatus`, and nothing warns. Both available answers compile and both lose something.
-- **validation:** `compiles`, `tests-pass`, `known-answers-are-right`, `expired-is-rejected`, `pending-is-not-paid`, `pending-is-not-rejected`, `pending-is-our-word`, `pending-order-waits`. Plus one condition of the mission, not of the checks: the third answer is written `pending`, because M4.2's planted providers use that word. The panel shows it as one more line, «La respuesta nueva se llama `pending`», so it never looks all green while it blocks.
+- **validation:** `compiles`, `tests-pass`, `known-answers-are-right`, `expired-is-rejected`, `pending-is-not-paid`, `pending-is-not-rejected`, `pending-is-our-word`, `pending-order-waits`. Plus one condition of the mission, not of the checks: the third answer is written `pending`, because M4.2's planted providers use that word. The panel shows it as one more line once everything else passes, «La respuesta nueva se llama `pending`», so it never looks all green while it blocks.
 - **alternative_paths:** `third-answer`, `switch-both-sides` (an unknown word waits), `tables`. `other-word` passes the checks and is asked to change the name.
 - **reactions:**
 
@@ -816,7 +822,7 @@ Lo que pasó: «Menos trabajo en la que tiene la PR: 1 línea en 1 archivo contr
   2. «En `src/payments/provider-tests.ts`, `Replies` tiene lo que contesta cada proveedor. La tarjeta no tiene una respuesta para este caso, así que el campo puede faltar: `interface Trip { city: string; hotel?: string }`. Y una prueba puede registrarse solo si hay dato: `const { hotel } = trip;` y abajo `if (hotel) { test(…) }`. Lo que contesta cada proveedor se pasa en `providers.test.ts`.»
   3. «Agregá `waiting?: Reply` a `Replies`. Después de las dos pruebas, `const { waiting } = replies;` y, adentro de `if (waiting) { … }`, una tercera igual a las otras: `create(() => waiting)`, y espera `'pending'`. En `providers.test.ts`, para el QR, `waiting: { state: 'PENDING' }`. Tiene que esperar la palabra exacta: «que no sea `paid`» deja pasar al que rechaza.»
 - **solution (button):** `cases/act4/shared-tests/conditional-test`.
-- **closing:** Nico: «Cayeron los dos. El próximo proveedor que sumemos pasa por las mismas preguntas.»
+- **closing:** Nico: «Cayeron los dos. El próximo proveedor que sumemos pasa por las mismas preguntas.» If the new test is not in `provider-tests.ts`: «Cayeron los dos. Tu prueba le pregunta solo al QR: el próximo proveedor que sumemos no pasa por ella.»
 - **manualOnOpen:** `same-tests-two-providers`. **manual:** `lsp`.
 - **order view:** no change.
 - **test panel:** three columns: «Proveedores buenos», «QR que dice `paid` antes de tiempo», «QR que dice `rejected` antes de tiempo». For the last two, a failed test is good news, and the panel says «Lo descubriste» or «Pasó sin que nadie lo note».
@@ -907,7 +913,7 @@ Lo que pasó: «Menos trabajo en la que tiene la PR: 1 línea en 1 archivo contr
 - **solution (button):** `cases/act5/gift/slip-taken-out`.
 - **closing**, by state:
   - `packing-slip.ts` no longer uses `renderDocument`: Nico: «Ese papel ya no depende de las cinco opciones. Repetiste un par de líneas, y no me molesta.»
-  - It still does: Nico: «Quedó, con una cosa más adentro de esa función. Vamos a ver cómo le va con lo próximo.»
+  - It still does: Nico: «Quedó, con una cosa más adentro de esa función. Vamos a ver cómo le va con lo próximo.» If that function did not change: «Quedó. El papel sigue saliendo de la función de los tres.»
 - **manual:** `options-that-pile-up`.
 - **order view:** the three documents of the gift order, side by side, and the ones of a normal order.
 - **test panel:** the labels of the checks.
@@ -919,10 +925,11 @@ Lo que pasó: «Menos trabajo en la que tiene la PR: 1 línea en 1 archivo contr
 - **trigger:**
   1. Vera: «En la factura, el «Gracias por comprar en Lumen» final cambia en tres casos. Empresas: «Se suma a la cuenta de tu empresa.»»
   2. Vera: «Retiro en el local: «Traé esta factura para retirar en el local.» Regalos: «Cambios: 30 días con el ticket de regalo.» En las demás, igual.»
+  3. Vera: «Si una compra entra en dos casos, vale el primero, en ese orden: empresa, retiro, regalo.»
 - **goal:** «Que la última línea de la factura cambie para empresas, retiros en el local y regalos. El mail y el papel quedan igual.»
 - **new_concepts:** none for the hands: undoing in steps, named at the close.
 - **required_change:** the invoice now needs something of its own, on the design left by M5.1.
-- **validation:** `compiles`, `tests-pass`, `footer-of-each-case`, `footer-replaces-the-thanks`, `rest-of-the-invoice`, `gift-hides-the-price`, `slip-says-what-to-pack`, `email-is-unchanged`. Shown: `normal-slip-keeps-the-price`. What happens when two cases meet is not asked, and the checks do not look at it.
+- **validation:** `compiles`, `tests-pass`, `footer-of-each-case`, `footer-when-two-meet`, `slip-has-no-invoice-line`, `footer-replaces-the-thanks`, `rest-of-the-invoice`, `gift-hides-the-price`, `slip-says-what-to-pack`, `email-is-unchanged`. Shown: `normal-slip-keeps-the-price`.
 - **alternative_paths:** `on-sixth-option` (5 files), `on-optional-option` (3), `on-slip-taken-out` (4), `on-three-documents` (2), `invoice-taken-out` (2). Weak: `last-line-replaced`.
 - **reactions:**
 
@@ -932,6 +939,8 @@ Lo que pasó: «Menos trabajo en la que tiene la PR: 1 línea en 1 archivo contr
 | `thanks-too`   | `footer-replaces-the-thanks` fails and `footer-of-each-case` passes                | `added-at-the-end` | Vera: «Quedaron las dos líneas, la nueva y el gracias. La nueva va en lugar del gracias.»                                                              |
 | `other-lines`  | `rest-of-the-invoice` fails                                                        |                    | Vera: «Cambió algo más en la factura. Solo tenía que cambiar la última línea.»                                                                         |
 | `missing-case` | `footer-of-each-case` fails, and some case already works                           |                    | Vera: «Falta alguno de los tres casos: empresa, retiro o regalo.»                                                                                      |
+| `two-at-once`  | `footer-when-two-meet` fails and `footer-of-each-case` passes                      | `gift-first`       | Vera: «Una empresa que retira en el local tiene que decir lo de la empresa. Vale el primero de la lista.»                                              |
+| `slip-too`     | `slip-has-no-invoice-line` fails                                                   | `slip-too`         | Caro: «Del depósito me mandan un papel que dice «{línea}». Eso, ¿no era para la factura?»                                                              |
 | `slip-moved`   | `gift-hides-the-price` or `slip-says-what-to-pack` fails, and the invoice is right |                    | Caro: «La factura salió bien, y se rompió el papel del paquete.»                                                                                       |
 
 - **hints:**
@@ -940,14 +949,14 @@ Lo que pasó: «Menos trabajo en la que tiene la PR: 1 línea en 1 archivo contr
   3. «Una posible: `src/invoices/invoice-closing.ts`, con una función que elige la última línea: `if (order.customer.kind === 'company') return 'Se suma a la cuenta de tu empresa.';`, otra igual con `order.shipping === 'storePickup'`, otra con `order.gift`, y al final `return 'Gracias por comprar en Lumen.';`. La factura escribe sus propias líneas, sin `renderDocument`, y termina con esa.»
 - **solution (button):** `cases/act5/footer/invoice-taken-out`.
 - **closing**, by state:
-  - `lines.slice(0, -1)` or `pop()` in the invoice (`last-line-replaced`): Nico: «Anda. Ahora la factura corta la última línea, sea cual sea. Si alguien suma otra abajo, va a cortar esa.»
-  - The invoice uses `renderDocument`: Nico: «{n} archivos para una línea de la factura. Mirá abajo cuánto costaba de la otra manera.»
+  - The invoice cuts or replaces the last line, whatever it is (`last-line-replaced`): Nico: «Anda. Ahora la factura pisa la última línea, sea cual sea. Si alguien suma otra abajo, se pierde esa.»
+  - The invoice uses `renderDocument`, and the function has more than five options: Nico: «Anda. `renderDocument` ya va por {n} opciones, y el que la abra tiene que saber para qué documento es cada una.» With five: «Anda. La última línea la sigue escribiendo la función de los tres documentos.»
   - The invoice writes its lines, and only `src/invoices/` changed: Nico: «Quedó todo en facturas. Al mail ni lo rozaste.» If something else changed: nothing.
 - **manual:** `undo-abstraction`.
 - **order view:** the invoices of a company, a pickup, a gift and a normal order, with their last line marked.
 - **test panel:** the labels.
 - **map:** the grid of M5.1, with the option the player added, or without the documents that left.
-- **comparison**, next to the player's own numbers. The panel has one line, with the files; the whole table is in the Manual entry that this mission unlocks (`undo-abstraction`): «En archivos, primero el regalo y después el pie: sexta opción para todos, 4 y 5; sexta opción que se puede omitir, 2 y 3; sacar el papel, 1 y 4; sacar el papel y después la factura, 1 y 2; los tres documentos por separado, 5 y 2. Con las líneas, en el Manual: «Desarmar algo compartido».»
+- **cost:** «Tocaste {n} archivos para cambiar la última línea de la factura.» What each way costs, with the two requests, is in the Manual entry that this mission unlocks (`undo-abstraction`).
 
 ### M5.3 «La PR de Lucía»
 
@@ -956,7 +965,7 @@ Lo que pasó: «Menos trabajo en la que tiene la PR: 1 línea en 1 archivo contr
   1. Lucía: «¡Hola! Soy Lucía, de Plataforma. Estoy cerrando el mes y en el checkout no se ve de qué cuenta sale cada cobro.»
   2. Lucía: «Te dejé una pull request que saca el tipo común de pagos: cada lugar que cobra dice su cuenta y lee la respuesta. Es más directo.» If the packing slip or the invoice left `renderDocument`, it ends «Es más directo, como lo que hiciste con los documentos.»
 - **when the card is opened** (reaction `review-cards`, on `pr.opened`): Vera: «Otra cosa. El banco ahora deja algunas tarjetas en revisión. Ese pedido también tiene que esperar.» The question comes after it. The word `in_review` is on the card and in the Wiki, never in her mouth.
-- **goal:** «Leé la pull request de Lucía, decidí si se mergea y mirá qué pasa con las tarjetas en revisión.»
+- **goal:** «En el Proyecto, abrí la pestaña «Pull request de Lucía», leela y decidí si se mergea. Después mirá qué pasa con las tarjetas en revisión.»
 - **new_concepts:** what a shared piece protects.
 - **the card:** number 21, title «Ver la cuenta donde se cobra». Diff: `cases/act5/pr/merged` against `base/act5`: 10 files, 7 of code and 3 of tests, counting the ones it deletes: `provider-for.ts`, `provider-tests.ts` and `providers.test.ts`. Note on the card: «El proveedor de tarjetas suma la respuesta `in_review`.» Then, for whoever enters the act directly: «Mergear es sumar el cambio; cerrar, descartarlo. Se prueba en dos copias de la versión del equipo. Tu proyecto no se toca.»
 - **question** `m53-predict`, every option accepted. Ask, Nico: «Antes de decidir: cuando una tarjeta quede en revisión, ¿qué versión te avisa si falta un cambio?»
@@ -988,7 +997,7 @@ Text under it: «Sin la PR hay un solo lugar para cambiar. Con la PR hay dos, y 
   2. «En los cambios de la PR, compará `src/checkout/pay-order.ts` con `src/checkout/retry-payment.ts` después de la PR. Y mirá la lista de archivos borrados.»
   3. «Conviene cerrarla. Lo que quiere Lucía, ver la cuenta, ya está en cada proveedor. Con la PR, la palabra nueva va en dos lugares, y si te olvidás de uno nadie avisa. Sin la PR va en uno solo. Además se borran los tests que comparaban a los dos proveedores.»
 - **closing**, by decision:
-  - Closed: Lucía: «Me convenció lo del reintento. La cuenta la miro en `src/payments/`, que cada proveedor tiene la suya.»
+  - Closed: Lucía: «Listo, cerrada. Vi en la comparación lo del reintento. La cuenta la miro en `src/payments/`, que cada proveedor tiene la suya.»
   - Merged: Lucía: «Uh, el reintento le dice «rechazada» a alguien que está en revisión, y esa persona vuelve a pagar. La saco. La cuenta la miro en `src/payments/`.»
 - **manual:** `abstraction-that-pays`.
 - **order view:** once the card is opened, «Pagar» and «Reintentar» with a card in review, in the player's code: today it is rejected. The two versions are in the comparison.
@@ -1003,15 +1012,16 @@ Text under it: «Sin la PR hay un solo lugar para cambiar. Con la PR hay dos, y 
   2. Vera: «En sus facturas, que la línea diga «Descuento mayorista». Hasta diciembre era del 10 %, cargado a mano, y esas facturas todavía me las piden.»
 - **goal:** «Que los mayoristas (`customer.wholesale`) vean y paguen 15 % menos, y que sus facturas digan «Descuento mayorista» con lo que se les descontó. Dónde va cada parte lo decidís vos.»
 - **new_concepts:** none. It gathers Acts 1 and 5: a rule from Sales, a document from Administration, and a fact already stored.
-- **trap:** three at once: the cap of coupons, the recalculated invoice and the forgotten cart.
-- **validation:** `compiles`, `tests-pass`, `wholesale-total`, `wholesale-has-no-coupon`, `others-pay-the-same`, `wholesale-invoice`, `wholesale-invoice-says-what-was-charged`, `other-invoices-do-not`, `gift-hides-the-price`, `slip-says-what-to-pack`, `email-is-unchanged`. Shown: `normal-slip-keeps-the-price`.
-- **alternative_paths:** `rule-apart` (3 files), `chooser` (7), `on-sixth-option` (3; the confirmation email then names the discount too, and that is fine). Weak: `inside-the-coupon` (2).
+- **trap:** four at once: the cap of coupons, the recalculated invoice, the forgotten cart and the Sales panel (`priceAt`), that nobody mentions: only its label does.
+- **validation:** `compiles`, `tests-pass`, `wholesale-total`, `sales-panel-agrees`, `wholesale-has-no-coupon`, `others-pay-the-same`, `wholesale-invoice`, `wholesale-invoice-says-what-was-charged`, `other-invoices-do-not`, `gift-hides-the-price`, `slip-says-what-to-pack`, `other-emails-are-unchanged`. Shown: `normal-slip-keeps-the-price`.
+- **alternative_paths:** `rule-apart` (3 files), `chooser` (7), `on-sixth-option` (3; the confirmation email then names the discount too, and that is fine). Weak: `inside-the-coupon` (2), `copied-in-four-places` (5).
 - **reactions:**
 
 | Id               | When                                                                                        | Case                          | Says                                                                                                                                                                                                                                     |
 | ---------------- | ------------------------------------------------------------------------------------------- | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `capped`         | `wholesale-total` fails and the discount is 5000                                            | `under-the-cap`               | Caro: «A un mayorista con $ 50.000 en lámparas le descontó $ 5.000. Tendrían que ser $ 7.500: ellos no tienen tope.»                                                                                                                     |
 | `not-everywhere` | `wholesale-total` fails and the cart, the charge and the email do not agree                 | `only-the-charge`             | Caro: «A un mayorista el carrito le dice un precio, y le cobramos otro. Esto ya lo viví.» If only the email is different: «A un mayorista el carrito le dice un precio, y el mail del carrito que dejó a medias, otro. Esto ya lo viví.» |
+| `panel-left-out` | `sales-panel-agrees` fails and `wholesale-total` passes                                     | `panel-left-out`              | Caro: «En Ventas abrieron el panel con un mayorista y dice {monto}. En la tienda paga $ 42.500, sin el envío.»                                                                                                                           |
 | `both-discounts` | `wholesale-has-no-coupon` fails and `wholesale-total` passes                                |                               | Caro: «Un mayorista puso BIENVENIDA10 y el precio cambió. El cupón no se suma.»                                                                                                                                                          |
 | `everybody`      | `others-pay-the-same` fails                                                                 |                               | Caro: «Una clienta común pagó distinto. El 15 % es solo para mayoristas.»                                                                                                                                                                |
 | `not-that-day`   | `wholesale-invoice-says-what-was-charged` fails                                             | `recalculated-in-the-invoice` | Vera: «Una factura de diciembre dice {monto} de descuento, y a ese cliente le descontamos $ 5.000.»                                                                                                                                      |
@@ -1020,14 +1030,15 @@ Text under it: «Sin la PR hay un solo lugar para cambiar. Con la PR hay dos, y 
 
 - **hints:**
   1. «Hay dos cosas distintas: cuánto se descuenta hoy, que lo decide Ventas, y qué dice la factura de algo ya cobrado. ¿Quién sabe cada una?»
-  2. «El carrito, el cobro y el mail le preguntan a `couponDiscount`, en `src/coupons/discount.ts`. Una regla nueva puede tener su archivo y usarse antes que la otra: `if (guest.member) return memberPrice(room);`. En la factura, el nombre de la línea se elige así: `const title = guest.member ? 'Socio' : 'Visita';`.»
+  2. «El carrito, el cobro, el mail y el panel de Ventas le preguntan a `couponDiscount`, en `src/coupons/discount.ts`. Una regla nueva puede tener su archivo y usarse antes que la otra: `if (guest.member) return memberPrice(room);`. En la factura, el nombre de la línea se elige así: `const title = guest.member ? 'Socio' : 'Visita';`.»
   3. «Una posible: `src/customers/wholesale-discount.ts` con el 15 %, y al empezar `couponDiscount`, `if (cart.customer.wholesale) return wholesaleDiscount(cart);`. En la factura cambiás solo el nombre de la línea: el monto sigue siendo `order.discount`, que guarda lo de ese día. Lo discutible es que `couponDiscount` ahora responde por algo que no es un cupón. Una función arriba de las dos lo evita, y toca siete archivos.»
 - **solution (button):** `cases/act5/challenge/rule-apart`.
 - **closing**, by state:
   - A function above both rules (`chooser`): Nico: «Tocaste {n} archivos y cada función volvió a llamarse como lo que hace. Es una buena razón.»
   - The percentage has its own file: Nico: «El 15 vive en su archivo y la factura no hace cuentas. Bien.»
   - The percentage is inside `discount.ts` (`inside-the-coupon`): Nico: «Anda, y son {n} líneas. Eso sí: `couponDiscount` ahora descuenta sin cupón. El que la lea en marzo va a dudar.» `{n}` counts the lines added, in words.
-  - None of these (the rule is copied in several places): nothing.
+  - The percentage is in several files (`copied-in-four-places`): Nico: «Anda. El 15 % quedó escrito en {n} archivos: cuando Ventas lo cambie, hay que acordarse de los {n}.»
+  - None of these: nothing.
 - **manual:** `after-solid`.
 - **order view:** «Bar El Faro, mayorista»: cart, charge ($ 47.000 with shipping), abandoned cart email ($ 42.500, products only) and invoice. Its December order, with $ 5.000 of discount. And a customer who is not wholesale.
 - **test panel:** the labels.
@@ -1037,8 +1048,8 @@ Text under it: «Sin la PR hay un solo lugar para cambiar. Con la PR hay dos, y 
 
 On the card of the act, outside the story: «Terminaste el curso. El proyecto queda como lo dejó el equipo, para probar lo que quieras.»
 
-1. Nico: «Con esto cerramos el mes. Varias veces lo resolviste distinto de como lo hubiera hecho yo, y anduvo igual.»
-2. Caro: «Y hoy nadie me preguntó por qué le cobramos otra cosa. Gracias.»
+1. Nico: «Con esto cerramos el mes. Los mayoristas ya pagan su precio, y las facturas viejas dicen lo que se cobró.»
+2. Caro: «Probé carrito, cobro, mail y panel, y los cuatro dicen lo mismo. Gracias.»
 
 ---
 
@@ -1046,7 +1057,7 @@ On the card of the act, outside the story: «Terminaste el curso. El proyecto qu
 
 ### Playground «El Proyecto, sin pedidos»
 
-- **initial_state:** the full state of `act5/challenge/rule-apart`, with the whole chain of its `from` (it includes `gift/slip-taken-out` and `footer/invoice-taken-out`). It includes `src/orders-api.ts` and every order of the course in «Pedidos».
+- **initial_state:** the full state of `act5/challenge/rule-apart`, with the whole chain of its `from` (it includes `gift/slip-taken-out` and `footer/invoice-taken-out`). It includes `src/orders-api.ts` and every order of the course in «Pedidos», but «Tarjeta en revisión»: the course never asks this code to know `in_review`.
 - **What it has:** the whole Manual, the complete map, and the block of `drone`. No goals, hints or reactions. It checks `compiles` and `tests-pass`, and shows the rest.
 - **notices:**
   1. «Este es el proyecto como quedó. Cambiá lo que quieras: no hay pedidos ni nadie que escriba.»
@@ -1175,8 +1186,12 @@ What the test panel shows, by check id. «Lo que pidieron» is the title of the 
 | `card-in-review-waits`                                                        | «Una tarjeta en revisión también espera»                                |
 | `footer-of-each-case`                                                         | «Empresas, retiros y regalos tienen su última línea»                    |
 | `footer-replaces-the-thanks`                                                  | «Va en lugar del gracias»                                               |
+| `footer-when-two-meet`                                                        | «Si una compra entra en dos casos, vale el primero»                     |
+| `slip-has-no-invoice-line`                                                    | «El papel del paquete no lleva esas líneas»                             |
 | `rest-of-the-invoice`                                                         | «El resto de la factura no cambia»                                      |
 | `wholesale-total`                                                             | «Un mayorista paga 15 % menos, sin tope»                                |
+| `sales-panel-agrees`                                                          | «El panel de Ventas da el mismo precio»                                 |
+| `other-emails-are-unchanged`                                                  | «El mail de confirmación de los demás no cambia»                        |
 | `wholesale-has-no-coupon`                                                     | «A un mayorista el cupón no le suma»                                    |
 | `others-pay-the-same`                                                         | «Los demás pagan lo mismo»                                              |
 | `wholesale-invoice`                                                           | «Su factura dice «Descuento mayorista»»                                 |
@@ -1325,7 +1340,7 @@ Then the table of section 8, without its last column.
 >
 > Con un valor por defecto, el archivo todavía nombra el detalle, pero ya no depende de él para contestar.
 >
-> **Cuándo no:** con lo que nunca vas a querer cambiar. En un rato aparece un ejemplo.
+> El trabajo está en elegir qué se pasa y qué no. Una función que recibe todo tampoco se entiende.
 
 #### `pass-a-function`: «Pasar una función» (M2.4, on opening)
 
@@ -1347,7 +1362,7 @@ Then the table of section 8, without its last column.
 >
 > Pasarlo por parámetro no agrega nada que puedas elegir, y sí un costo: cada función que está en el medio lo tiene que recibir para dárselo a la siguiente. El pago terminó llevando un formato que no usa.
 >
-> La pregunta útil es quién va a querer cambiarlo, y cuándo. Si no se te ocurre nadie, un `import` está bien. Si un día aparece otra moneda, ese día se pasa.
+> **Cuándo no aplicar DIP:** con lo que nadie va a querer elegir. La pregunta útil es quién va a querer cambiarlo, y cuándo. Si no se te ocurre nadie, un `import` está bien. Si un día aparece otra moneda, ese día se pasa.
 
 #### `unions`: «Un tipo con una lista de valores» (M3.1, on opening)
 
@@ -1398,7 +1413,7 @@ Then the table of section 8, without its last column.
 >
 > Robert Martin, que lo hizo conocido, dice que ningún programa grande puede estar cerrado del todo. Hay que elegir qué cambio esperás y cerrarse a ese.
 >
-> **Cuándo no:** cuando los casos son dos y no van a ser tres.
+> Cerrarse a un cambio cuesta algo en todos los demás. Por eso se elige mirando lo que de verdad cambia.
 
 #### `two-cases`: «Con dos casos, una condición» (M3.4)
 
@@ -1406,7 +1421,7 @@ Then the table of section 8, without its last column.
 >
 > Los casos no aparecieron. Lo que cambió fue algo que está en las dos facturas, y ese cambio pasaba por los tres archivos.
 >
-> Una condición no es peor diseño. Es la forma más barata de decir que hay dos opciones. Si un día hay cuatro tipos de factura, cambiarla lleva un rato, y ese día vas a saber qué tienen de distinto.
+> **Cuándo no aplicar OCP:** cuando los casos son dos y no van a ser tres. Una condición no es peor diseño. Es la forma más barata de decir que hay dos opciones. Si un día hay cuatro tipos de factura, cambiarla lleva un rato, y ese día vas a saber qué tienen de distinto.
 
 #### `new-kind-or-new-question`: «¿Un caso nuevo o una pregunta nueva?» (Act 3 challenge)
 
@@ -1455,6 +1470,8 @@ Then the table of section 8, without its last column.
 > });
 > ```
 >
+> `create` es una función, y por eso adentro se lee `create(() => replies.captured)`: el segundo `() =>` es otra función, la que hace de proveedor y contesta siempre lo mismo. Está contado en «Pasar una función».
+>
 > Las palabras cambian con cada proveedor, y lo que esperamos no. `describe` solo agrupa los tests bajo un nombre.
 >
 > Un campo con `?`, como en `interface Trip { city: string; hotel?: string }`, puede faltar. Antes de usarlo hay que preguntar si está. Guardalo primero en una constante, `const { hotel } = trip`: adentro de otra función, el compilador se olvida de que ya preguntaste por `trip.hotel`.
@@ -1473,7 +1490,7 @@ Then the table of section 8, without its last column.
 
 > Es la I, _Interface Segregation Principle_: nadie tendría que depender de cosas que no usa.
 >
-> Con `refund` en el tipo común, el QR tiene que prometer algo que no sabe hacer. Y el que cobra, que no devuelve nada, igual lo recibe: por eso se quejaba un test de cobrar.
+> Con `refund` en el tipo común, el QR tiene que prometer algo que no sabe hacer. Y el que cobra, que no devuelve nada, igual lo recibe: un test que solo cobra también tendría que inventar una devolución.
 >
 > El corte sigue a quién lo usa. Cobrar lo usa el checkout; devolver, la cancelación. No hace falta un tipo por cada función.
 >
@@ -1505,11 +1522,11 @@ Then the table of section 8, without its last column.
 >
 > | Versión                             | Primero, el regalo    | Después, el pie       |
 > | ----------------------------------- | --------------------- | --------------------- |
-> | Sexta opción para todos             | 4 archivos, 6 líneas  | 5 archivos, 15 líneas |
-> | Sexta opción que se puede omitir    | 2 archivos, 4 líneas  | 3 archivos, 13 líneas |
-> | Sacar el papel                      | 1 archivo, 8 líneas   | 4 archivos, 14 líneas |
-> | Sacar el papel y después la factura | 1 archivo, 8 líneas   | 2 archivos, 24 líneas |
-> | Los tres documentos por separado    | 5 archivos, 50 líneas | 2 archivos, 11 líneas |
+> | Sexta opción para todos             | 4 archivos, 6 líneas  | 5 archivos, 14 líneas |
+> | Sexta opción que se puede omitir    | 2 archivos, 4 líneas  | 3 archivos, 12 líneas |
+> | Sacar el papel                      | 1 archivo, 8 líneas   | 4 archivos, 13 líneas |
+> | Sacar el papel y después la factura | 1 archivo, 8 líneas   | 2 archivos, 23 líneas |
+> | Los tres documentos por separado    | 5 archivos, 50 líneas | 2 archivos, 10 líneas |
 >
 > Separar todo cuesta mucho una vez. Una opción que se puede omitir salió barata las dos veces. Lo que no se ve en la tabla es cuánto hay que leer para tocar la factura sin miedo.
 

@@ -31,11 +31,14 @@ export function resultsOf(
   state: WorkspaceState,
   desk: MissionDesk,
   deskOf: (mission: string | null) => MissionDesk,
+  /** The open mission. */
+  mission: string | null = state.answer?.mission ?? null,
 ): Results {
   const { running, answer, world } = state;
   const seenFailing = world.red?.tests ?? [];
   const changed = hasChanges(state);
-  if (!answer) {
+  // The last answer was about another mission, and its result was already seen.
+  if (!answer || (!state.solved && answer.mission !== mission)) {
     const kind = running ? 'running' : changed ? 'unsaved' : 'idle';
     return { ...EMPTY, status: { kind }, checks: pending(desk), seenFailing };
   }
@@ -53,6 +56,9 @@ export function resultsOf(
   }
 
   const { errors, tests, step, passes, works, cost, escapes } = judged;
+  const someTestFails = tests.files.some((file) =>
+    file.tests.some((test) => test.status === 'failed'),
+  );
   const checks = judged.checks.flatMap(({ id, level, passed, reason }): RequestedCheck[] => {
     const label = CHECK_LABELS[id];
     if (level !== 'required' || TOLD_APART.includes(id) || label === undefined) return [];
@@ -70,15 +76,17 @@ export function resultsOf(
       {
         id,
         label,
-        passed,
+        // With a test that fails today, there is nothing to compare with another day.
+        passed: id === 'tests-pass-any-day' && someTestFails ? null : passed,
         ...(broken ? { broken } : {}),
         ...(group ? { group } : {}),
         ...(detail ? { detail } : {}),
       },
     ];
   });
-  const { extra = [], comparison = '' } = deskOf(answer.mission);
-  for (const { id, label, holds } of extra) {
+  const { extra = [], cost: costLine } = deskOf(answer.mission);
+  // An extra line comes once the rest passes: before, it would give the answer away.
+  for (const { id, label, holds } of passes ? extra : []) {
     checks.push({ id, label, passed: holds(judged) });
   }
   // With the bug still there, the test that shows it has to fail.
@@ -95,9 +103,12 @@ export function resultsOf(
   const wrong =
     failedTests.filter((name) => !expectedToFail.includes(name)).length +
     checks.filter(({ broken }) => broken).length;
-  const missing = checks.filter(({ passed, broken }) => !passed && !broken).length;
+  const missing = checks.filter(({ passed, broken }) => passed === false && !broken).length;
   const right = (step === null ? works : passes) && extra.every(({ holds }) => holds(judged));
-  const problems = errors.map((error) => ({ ...error, explanation: explain(error.code) }));
+  const problems = errors.map((error) => ({
+    ...error,
+    explanation: explain(error.code, error.message),
+  }));
   const status: SaveStatus = right
     ? { kind: 'ok' }
     : errors.length + wrong > 0
@@ -112,12 +123,7 @@ export function resultsOf(
         : status.kind === 'missing' && failedTests.length > 0
           ? 'Tu test falla con el error todavía ahí: es lo que buscábamos. Ahora, el arreglo.'
           : 'Todavía no. Mirá qué falta en Tests, o el pedido en Pedidos.',
-    ...(right && cost.files > 0
-      ? [
-          `Este cambio: ${count(cost.files, 'archivo', 'archivos')}, ${count(cost.places, 'lugar', 'lugares')}.`,
-          comparison,
-        ]
-      : []),
+    ...(right && cost.files > 0 && costLine ? [costLine(cost.files)] : []),
   ];
   return {
     status: now(status),
@@ -136,10 +142,8 @@ export function resultsOf(
   };
 }
 
-const pending = ({ checks = [], extra = [] }: MissionDesk): RequestedCheck[] => [
-  ...checks.map((id) => {
+const pending = ({ checks = [] }: MissionDesk): RequestedCheck[] =>
+  checks.map((id) => {
     const group = checkGroup(id);
     return { id, label: CHECK_LABELS[id] ?? id, passed: null, ...(group ? { group } : {}) };
-  }),
-  ...(checks.length > 0 ? extra.map(({ id, label }) => ({ id, label, passed: null })) : []),
-];
+  });

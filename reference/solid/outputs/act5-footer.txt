@@ -29,3 +29,12 @@ added-at-the-end (wrong, on act5/gift/slip-taken-out): rejected
   fails: footer-replaces-the-thanks: the invoice still says thanks
   fails: rest-of-the-invoice: normal: expected ["Factura B del pedido 1042","Fecha: 2027-01-18","CUIL: 27-30111222-4","Cliente: Ana Ríos","2 x Lámpara: $ 50.000","Descuento: -$ 5.000","Envío: $ 4.500","Total: $ 49.500","IVA incluido: $ 8.591","Gracias por comprar en Lumen."], got ["Factura B del pedido 1042","Fecha: 2027-01-18","CUIL: 27-30111222-4","Cliente: Ana Ríos","2 x Lámpara: $ 50.000","Descuento: -$ 5.000","Envío: $ 4.500","Total: $ 49.500","IVA incluido: $ 8.591","Gracias por comprar en Lumen.","Gracias por comprar en Lumen."]
   shown: normal-slip-keeps-the-price: it has none
+
+slip-too (wrong, on act5/gift/sixth-option): rejected
+  The packing slip still uses the shared function, and it takes the new lines as well.
+  fails: slip-has-no-invoice-line: it says "Se suma a la cuenta de tu empresa."
+
+gift-first (wrong, on act5/gift/slip-taken-out): rejected
+  Of two cases, it takes the last of the list.
+  fails: footer-when-two-meet: the last line says "Traé esta factura para retirar en el local."
+  shown: normal-slip-keeps-the-price: it has none

@@ -161,14 +161,16 @@ act5/pr-next                                      files   places    added  touch
   on-merged                                           2        2        2        0        0
 
 act5/footer                                       files   places    added  touched    tests
-  on-sixth-option                                     5        7       15        1        0
-  on-optional-option                                  3        5       13        1        0
-  on-slip-taken-out                                   4        6       14        1        0
-  on-three-documents                                  2        3       11        1        0
-  invoice-taken-out                                   2        5       24        9        0
-  last-line-replaced                                  2        4       12        1        0
-  every-document                                      2        3       11        1        0
-  added-at-the-end                                    2        4       12        1        0
+  on-sixth-option                                     5        7       14        1        0
+  on-optional-option                                  3        5       12        1        0
+  on-slip-taken-out                                   4        6       13        1        0
+  on-three-documents                                  2        3       10        1        0
+  invoice-taken-out                                   2        5       23        9        0
+  last-line-replaced                                  2        4       11        1        0
+  every-document                                      2        3       10        1        0
+  added-at-the-end                                    2        4       11        1        0
+  slip-too                                            2        3       12        1        0
+  gift-first                                          2        5       23        9        0
 
 act5/challenge                                    files   places    added  touched    tests
   rule-apart                                          3        5       12        1        0
@@ -179,3 +181,5 @@ act5/challenge                                    files   places    added  touch
   recalculated-in-the-invoice                         3        5       16        1        0
   invoice-not-told                                    2        3       10        0        0
   only-the-charge                                     3        5       12        2        0
+  panel-left-out                                      4        5       11        4        0
+  copied-in-four-places                               5        6       17        5        0

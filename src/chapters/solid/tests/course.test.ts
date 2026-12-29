@@ -74,7 +74,11 @@ describe('the whole course', () => {
     // Act 5: the shared function keeps growing.
     actStarts(play, 5, 'M5.1');
     await goesOn('act5/gift/sixth-option', /^nico: Quedó, con una cosa más/, 'M5.2');
-    await goesOn('act5/footer/on-sixth-option', /^nico: 5 archivos para una línea/, 'M5.3');
+    await goesOn(
+      'act5/footer/on-sixth-option',
+      /^nico: Anda\. `renderDocument` ya va por siete opciones/,
+      'M5.3',
+    );
     expect(play.chat.at(-1)).toMatch(/Es más directo\.$/);
     decide(play, 'act5/pr', ['m53-predict', 'with'], 'merged');
     play.reload();

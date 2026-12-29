@@ -124,3 +124,11 @@ export const amountIn = (text: string): number | null => {
   const found = /\$ ?([\d.]+\d|\d)/.exec(text);
   return found?.[1] ? Number(found[1].replaceAll('.', '')) : null;
 };
+
+/** For the Sales panel: `priceAt`, which has a file of its own. */
+export const priceAt = (project: Project, of: Cart, moment: string, env: Partial<Env> = {}) => {
+  const panel = project.load('src/sales/price-at', env) as unknown as {
+    priceAt(cart: Cart, moment: Date): number;
+  };
+  return panel.priceAt(of, new Date(moment));
+};

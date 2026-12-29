@@ -99,6 +99,8 @@
   border-radius: 8px 8px 4px 4px;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
   overflow: hidden;
+  /* Hidden can still be scrolled by the browser (focus, a radio), and the title bar would leave. */
+  overflow: clip;
 }
 .window--active {
   box-shadow: 0 14px 40px rgba(0, 0, 0, 0.6);

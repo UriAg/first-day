@@ -14,6 +14,7 @@ import {
   type SolidContent,
   type SolidJudge,
   type SolidWorld,
+  isUntouched,
 } from '../chapters/solid';
 import { PLAYGROUND_ACT } from '../chapters/solid/actCards';
 import { LUMEN } from '../companies';
@@ -208,8 +209,8 @@ export function SolidDesktop({
   const files = useMemo(() => ({ ...world.files, ...world.drafts }), [world.files, world.drafts]);
   const desk = (missionId && desks[missionId]) || NO_DESK;
   const results = useMemo(
-    () => resultsOf(work, desk, (id) => (id && desks[id]) || NO_DESK),
-    [work, desk, desks],
+    () => resultsOf(work, desk, (id) => (id && desks[id]) || NO_DESK, missionId),
+    [work, desk, desks, missionId],
   );
 
   // The act's pull request stays in the window after its mission: the player goes on reading.
@@ -401,6 +402,7 @@ export function SolidDesktop({
             workspace={workspace}
             state={work}
             closed={work.undo?.mission !== missionId || (!playground && state.actDone)}
+            teamVersion={!playground && state.act > 1 && !state.actDone && isUntouched(world)}
             pull={pull || null}
             code={{
               ...results,

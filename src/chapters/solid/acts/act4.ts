@@ -290,8 +290,12 @@ export const act4: SolidAct = {
         'En `src/payments/provider-tests.ts`, `Replies` tiene lo que contesta cada proveedor. La tarjeta no tiene una respuesta para este caso, así que el campo puede faltar: `interface Trip { city: string; hotel?: string }`. Y una prueba puede registrarse solo si hay dato: `const { hotel } = trip;` y abajo `if (hotel) { test(…) }`. Lo que contesta cada proveedor se pasa en `providers.test.ts`.',
         "Agregá `waiting?: Reply` a `Replies`. Después de las dos pruebas, `const { waiting } = replies;` y, adentro de `if (waiting) { … }`, una tercera igual a las otras: `create(() => waiting)`, y espera `'pending'`. En `providers.test.ts`, para el QR, `waiting: { state: 'PENDING' }`. Tiene que esperar la palabra exacta: «que no sea `paid`» deja pasar al que rechaza.",
       ],
-      closing: [
-        nico('Cayeron los dos. El próximo proveedor que sumemos pasa por las mismas preguntas.'),
+      closing: ({ world }) => [
+        newTests(world).some(({ file }) => file === SHARED_TESTS)
+          ? nico('Cayeron los dos. El próximo proveedor que sumemos pasa por las mismas preguntas.')
+          : nico(
+              'Cayeron los dos. Tu prueba le pregunta solo al QR: el próximo proveedor que sumemos no pasa por ella.',
+            ),
       ],
       manual: ['lsp'],
     },
@@ -399,14 +403,8 @@ export const act4: SolidAct = {
 
 export const act4Desks: Readonly<Record<string, MissionDesk>> = {
   'M4.1': {
-    checks: [
-      'known-answers-are-right',
-      'expired-is-rejected',
-      'pending-is-not-paid',
-      'pending-is-not-rejected',
-      'pending-is-our-word',
-      'pending-order-waits',
-    ],
+    // The rest would give the design away: they come with the first save.
+    checks: ['known-answers-are-right', 'expired-is-rejected'],
     extra: [OUR_WORD],
     places: [
       { hint: 2, file: CONTRACT, find: 'type ChargeStatus' },

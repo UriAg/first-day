@@ -1212,6 +1212,8 @@ button.diff__path:hover {
 /* ---------- Pull request ---------- */
 
 .pull {
+  /* What is only for screen readers is absolute: it has to stay inside this scroll. */
+  position: relative;
   flex: 1;
   min-width: 0;
   min-height: 0;
@@ -1494,6 +1496,11 @@ button.diff__path:hover {
   padding: 10px 14px;
   border-radius: 8px;
   background: #e6f4ef;
+}
+.pull__note {
+  margin: 6px 0 0;
+  color: #53606d;
+  font-size: 13px;
 }
 .pull__conclusion p {
   margin: 0;

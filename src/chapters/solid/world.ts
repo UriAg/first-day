@@ -115,6 +115,11 @@ export function setFiles(world: SolidWorld, files: Project): SolidWorld {
   return { ...world, files, drafts: Object.fromEntries(drafts), save: world.save + 1 };
 }
 
+/** Nobody has written yet in the project that the act began with. The story may have added files. */
+export const isUntouched = ({ files, drafts, actBase }: SolidWorld): boolean =>
+  Object.keys(drafts).length === 0 &&
+  Object.entries(actBase).every(([path, text]) => files[path] === text);
+
 export const hasDrafts = (world: SolidWorld): boolean => Object.keys(world.drafts).length > 0;
 
 /** The files changed since the mission began, tests included. */

@@ -116,7 +116,13 @@ export class Workspace {
       unsaved: false,
     };
     const judged = saved.answer?.judged;
-    if (judged?.status === 'done' && judged.save === saved.world.save) {
+    // An answer that closed its mission is not about the orders of the one that is open.
+    const asked = saved.world.orders.join();
+    const isAboutThese =
+      judged?.status === 'done' &&
+      judged.save === saved.world.save &&
+      judged.orders.map(({ id }) => id).join() === asked;
+    if (isAboutThese) {
       this.state.view = { judgement: judged, key: this.key };
     }
   }
@@ -283,7 +289,8 @@ export class Workspace {
     const sameCode = view?.key.split(' ')[1] === key.split(' ')[1];
     return {
       view: { judgement, key },
-      earlier: sameCode ? this.state.earlier : (view?.judgement ?? null),
+      // Against the last version that worked: one that did not compile changed everything.
+      earlier: sameCode || !view?.judgement.works ? this.state.earlier : view.judgement,
     };
   }
 

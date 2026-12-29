@@ -9,7 +9,7 @@ afterAll(() => {
 });
 
 it('gives every solution the verdict, the failed checks and the reasons of the capture', async () => {
-  expect(ALL_CASES).toHaveLength(138);
+  expect(ALL_CASES).toHaveLength(142);
   for (const info of ALL_CASES) {
     const result = await judge.ask(requestFor(info));
     if (result?.status !== 'done') throw new Error(`${idOf(info)}: ${JSON.stringify(result)}`);

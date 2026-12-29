@@ -108,7 +108,7 @@ export const act3: SolidAct = {
           'La web lo manda como `storePickup`. Los tipos de envío están en `src/shipping/shipping-kind.ts`.',
         ),
       ],
-      goal: 'Que se pueda elegir el retiro en el local, gratis, y que el cliente lea lo correcto.',
+      goal: 'Que se pueda elegir el retiro en el local, y que sea gratis.',
       manualOnOpen: ['unions'],
       complete: stepPasses('act3/pickup'),
       reactions: afterSave([
@@ -243,7 +243,9 @@ export const act3: SolidAct = {
         caro(
           'Hoy mismo sale el «Envío express»: $ 9.000, y el mail tiene que decir que llega en 24 horas.',
         ),
-        nico('En el código es `express`. Agregalo al tipo y guardá, a ver a dónde te manda.'),
+        nico(
+          'En el código es `express`. Sumalo a la lista de envíos y guardá, a ver a dónde te manda.',
+        ),
       ],
       goal: 'Que se pueda elegir el envío express, con su precio, su nombre y su texto en el mail.',
       complete: stepPasses('act3/express'),
@@ -320,7 +322,7 @@ export const act3: SolidAct = {
         ),
         vera('Necesito el número de CUIL o CUIT en las dos facturas, debajo del nombre.'),
       ],
-      goal: 'Leé la pull request de Nico, decidí si se mergea y mirá qué pasa con el pedido de Vera.',
+      goal: 'En el Proyecto, abrí la pestaña «Pull request de Nico», leela y decidí si se mergea. Después mirá qué pasa con el número que pide Vera.',
       questions: [
         {
           id: 'm34-predict',
@@ -469,7 +471,5 @@ export const act3Desks: Readonly<Record<string, MissionDesk>> = {
     checks: [...OLD, 'time-of-each-type', ...WATCHED, 'time-is-watched'],
     places: [{ hint: 2, file: API }],
     solution: { id: 'act3/challenge/new-table' },
-    comparison:
-      'Tabla o función nueva: 2 archivos, 3 lugares, 18 a 20 líneas. Columna en una sola tabla: 2 archivos, 7 lugares, 11 líneas.',
   },
 };

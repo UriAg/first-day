@@ -15,14 +15,18 @@ import type { MissionDesk, SolidAct } from '../content';
 import { rulePlaces } from '../map';
 import { afterSave, editedEarly, type SaveReaction } from '../reactions';
 import {
+  codeSwapsTheClock,
   failedTests,
   hourWithNoZone,
   newTests,
   newTestsThatFail,
+  payTakesTheProvider,
+  ruleHasItsOwnZone,
   ruleTakesTheMoment,
   testsAreTooEarly,
   testsFakeTheClock,
   testsFakeTheNetwork,
+  testsSwapTheNetwork,
 } from '../readings';
 import { manualBefore } from '../texts';
 import { createWorld, testsNameADate, touchedFiles } from '../world';
@@ -103,7 +107,7 @@ export const act2: SolidAct = {
           'Buen día. VERANO20 valía hasta el domingo a la medianoche y dejó de descontar a las 21. Tengo once clientes que pagaron de más.',
         ),
         nico(
-          'Hoy es lunes y el cupón ya venció, así que probándolo no lo vamos a ver. Mirá el código.',
+          'Hoy es lunes y el cupón ya venció, así que en la tienda no se ve. En Pedidos te dejé el domingo, hora por hora. Mirá el código.',
         ),
       ],
       goal: 'Encontrá por qué el cupón dejó de andar a las 21 del domingo.',
@@ -112,7 +116,7 @@ export const act2: SolidAct = {
           id: 'm21-why',
           ask: [nico('¿Por qué justo a las 21?')],
           gate: opened(RULE),
-          disabledText: 'Vas a poder responder cuando hayas abierto la regla del cupón.',
+          disabledText: 'Para responder, abrí la regla del cupón.',
           options: [
             {
               id: 'last-day',
@@ -284,8 +288,17 @@ export const act2: SolidAct = {
       ],
       closing: ({ world: { files } }) => [
         testsFakeTheClock(files) && !ruleTakesTheMoment(files)
-          ? nico('Quedó. La regla sigue mirando el reloj sola, y el test se lo cambia por afuera.')
+          ? nico(
+              'Anda. La regla sigue mirando el reloj sola, y el test se lo cambia por afuera. El que quiera el precio de otro día no se lo puede pedir.',
+            )
           : nico('Quedó, y ese domingo lo podemos volver a correr cualquier día.'),
+        ...(ruleHasItsOwnZone(files)
+          ? [
+              nico(
+                'Una cosa: restar las tres horas ya estaba escrito, en `src/dates/store-day.ts`. Ahora está dos veces.',
+              ),
+            ]
+          : []),
       ],
       manual: ['test-you-saw-fail'],
     },
@@ -349,11 +362,16 @@ export const act2: SolidAct = {
       ],
       closing: ({ world }) => {
         const rules = rulePlaces(world.files);
-        if (rules.length > 1) {
+        if (codeSwapsTheClock(world.files)) {
           return [
-            nico('Da bien. Pero la cuenta del cupón quedó escrita dos veces, como el jueves.'),
+            nico(
+              'Da bien, pero para eso le cambiás la hora a todo el programa. Si algo más pregunta la hora en ese momento, le contesta el viernes.',
+            ),
           ];
         }
+        if (rules.length > 1)
+          return [nico('Da bien. Pero la cuenta del cupón quedó escrita dos veces.')];
+        if (!ruleTakesTheMoment(world.files)) return [nico('Da bien. Le paso el panel a Ventas.')];
         return [
           touchedFiles(world).some((path) => rules.includes(path))
             ? nico(
@@ -369,15 +387,17 @@ export const act2: SolidAct = {
       title: 'La PR de Nico',
       type: 'answer',
       effects: ['step:none', 'orders:unshipped-approved'],
-      trigger: [
+      trigger: ({ world }) => [
         nico(
-          'Me gustó lo de pasar la hora por parámetro, así que hice lo mismo con `formatPesos`. Te dejé la pull request en el Proyecto.',
+          ruleTakesTheMoment(world.files)
+            ? 'Me gustó lo de pasar la hora por parámetro, así que hice lo mismo con `formatPesos`. Te dejé la pull request en el Proyecto.'
+            : 'La hora conviene pasarla por parámetro, así la elige el que llama. Hice lo mismo con `formatPesos`: te dejé la pull request en el Proyecto.',
         ),
         vera(
           'Desde mañana necesito que, al pagar, salga un mail con el recibo de lo que se cobró.',
         ),
       ],
-      goal: 'Leé la pull request de Nico, decidí si se mergea y mirá qué pasa con el pedido de Vera.',
+      goal: 'En el Proyecto, abrí la pestaña «Pull request de Nico», leela y decidí si se mergea. Después mirá qué pasa con el recibo que pide Vera.',
       manualOnOpen: ['pass-a-function'],
       questions: [
         {
@@ -406,7 +426,7 @@ export const act2: SolidAct = {
               'Uh, mirá: el pago ahora anda llevando un formato que no usa. La saco. La hora la necesitábamos cambiar, y el formato no lo cambia nadie.',
             )
           : nico(
-              'Tenés razón, la cierro. La hora la necesitábamos cambiar; el formato no lo cambia nadie.',
+              'Listo, cerrada. La hora la necesitábamos cambiar; el formato no lo cambia nadie.',
             ),
       ],
       manual: ['stable-things'],
@@ -492,6 +512,15 @@ export const act2: SolidAct = {
             'Anda. Una cosa: tu test sabe que el proveedor dice `declined`. Si cambian esa palabra, se cae un test de mails.',
           )
         : caro('Probé con una tarjeta sin fondos y no llegó nada. Le aviso al cliente.'),
+      ...(testsSwapTheNetwork(world.files) &&
+      !testsFakeTheNetwork(world.files) &&
+      !payTakesTheProvider(world.files)
+        ? [
+            nico(
+              '`payOrder` sigue decidiendo sola a quién llamar, y tu test le cambia la red por afuera. Cuando haya otro proveedor, hay que abrirla.',
+            ),
+          ]
+        : []),
     ],
   },
   closing: [
@@ -543,7 +572,6 @@ export const act2Desks: Readonly<Record<string, MissionDesk>> = {
       { hint: 3, file: RULE, find: 'function couponDiscount' },
     ],
     solution: { id: 'act2/request/on-default-parameter' },
-    comparison: 'Con la regla mirando el reloj sola: 2 archivos, 4 lugares.',
   },
   'M2.4': {
     pullRequest: {

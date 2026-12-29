@@ -11,7 +11,7 @@ import {
   testsPass,
   today,
 } from './common.ts';
-import { amountIn, api, cart, line, MONDAY, normalNetwork, order } from './lumen.ts';
+import { amountIn, api, cart, line, MONDAY, normalNetwork, order, priceAt } from './lumen.ts';
 import type { Env, Project, Step } from './types.ts';
 
 const verano = cart({ couponCode: 'VERANO20' });
@@ -29,13 +29,6 @@ const pricesAt = (project: Project, now: string, of = verano) => {
 };
 
 const same = (price: number) => [price, price, price];
-
-const priceAt = (project: Project, of: typeof verano, moment: string, env: Partial<Env> = {}) => {
-  const panel = project.load('src/sales/price-at', env) as unknown as {
-    priceAt(cart: typeof verano, moment: Date): number;
-  };
-  return panel.priceAt(of, new Date(moment));
-};
 
 const declined: Env['network'] = () => ({ status: 'declined' });
 

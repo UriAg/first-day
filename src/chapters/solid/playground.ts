@@ -11,7 +11,8 @@ export const solidPlayground: Playground<SolidWorld> & { start: number; welcome:
   start: Date.parse(now),
   initialState: () => ({
     ...createWorld('act5', { now, files: solution(teamSolution('act5/challenge')) }),
-    orders: Object.keys(SAMPLES),
+    // The code of the course never learns `in_review`: that order would look wrong for ever.
+    orders: Object.keys(SAMPLES).filter((id) => id !== 'card-in-review'),
   }),
   manual: MANUAL.map(({ id }) => id),
   mapLayers: ['names', 'rule', 'owners', 'outside', 'watched'],

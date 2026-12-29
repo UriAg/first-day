@@ -79,7 +79,7 @@ describe('M2.2', () => {
       ['default-parameter', /^nico: Quedó, y ese domingo/],
       ['from-the-edge', /^nico: Quedó, y ese domingo/],
       ['clock-function', /^nico: Quedó, y ese domingo/],
-      ['faked-clock', /^nico: Quedó\. La regla sigue mirando el reloj sola/],
+      ['faked-clock', /^nico: Anda\. La regla sigue mirando el reloj sola/],
     ] as const) {
       const { said, closed } = await verdict(atM22, `act2/incident/${name}`);
       expect.soft(closed, name).toBe(true);
@@ -207,6 +207,31 @@ describe('M2.3', () => {
     }
   });
 
+  it('does not praise passing the moment to whoever changed the clock of the program', async () => {
+    const play = await atM23('faked-clock')();
+    play.write(
+      PRICE_AT,
+      `import { viewCart } from '../orders-api';
+import type { Cart } from '../orders/types';
+
+export function priceAt(cart: Cart, moment: Date): number {
+  const real = globalThis.Date;
+  (globalThis as any).Date = class extends real {
+    constructor(asked?: number) {
+      super(asked ?? moment.getTime());
+    }
+  };
+  const { total } = viewCart(cart);
+  globalThis.Date = real;
+  return total;
+}
+`,
+    );
+    const said = await play.save();
+    expect(said.find((line) => line.startsWith('nico: Da bien'))).toMatch(/le cambiás la hora/);
+    expect(said.find((line) => /formatPesos/.test(line))).toMatch(/^nico: La hora conviene/);
+  });
+
   it('says one thing of each mistake', async () => {
     for (const [name, says] of [
       ['moment-ignored', 'caro: Le pregunto por el viernes y me da el precio de hoy.'],
@@ -245,7 +270,7 @@ describe('M2.3', () => {
 describe('M2.4', () => {
   it('asks once the pull request is open, and both decisions go on', async () => {
     for (const [decision, says] of [
-      ['closed', /^nico: Tenés razón, la cierro/],
+      ['closed', /^nico: Listo, cerrada/],
       ['merged', /^nico: Uh, mirá: el pago ahora anda llevando/],
     ] as const) {
       const play = await atM24();

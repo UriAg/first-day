@@ -55,8 +55,7 @@ export const courses: Course[] = [
     topic: 'Diseño de software',
     company: 'lumen',
     role: 'Dev del equipo API',
-    premise:
-      'Cambiás código de verdad y, a los minutos, el pedido siguiente cae sobre lo que acabás de escribir.',
+    premise: 'Cambiás código de verdad y, a los minutos, el pedido siguiente cae sobre ese código.',
     status: 'preview',
     known: 'Ya escribo TypeScript',
     usesTitle: 'Lo que vas a usar en el código',

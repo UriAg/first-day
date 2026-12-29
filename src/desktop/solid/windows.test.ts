@@ -94,6 +94,16 @@ describe('what the last save gave', () => {
     const fixed = after({ 'test-seen-failing-then-passing': 'no' }, ['on Sunday'], [RED]);
     expect(fixed.status).toEqual({ kind: 'problems', count: 1 });
   });
+
+  it('while a test fails, nobody says that the tests depend on the day', () => {
+    const { checks, status } = after(
+      { [SUNDAY]: 'no', 'tests-pass-any-day': 'no' },
+      ['on Sunday'],
+      [RED],
+    );
+    expect(checks.find(({ id }) => id === 'tests-pass-any-day')?.passed).toBeNull();
+    expect(status).toEqual({ kind: 'missing', count: 1 });
+  });
 });
 
 describe('the layers of the map', () => {

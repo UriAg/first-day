@@ -95,16 +95,20 @@ describe('M5.1', () => {
 describe('M5.2', () => {
   it('closes by where the last line went', async () => {
     await closes(atM52, 'act5/footer', [
-      ['on-sixth-option', /^nico: 5 archivos para una línea/, 'sixth-option'],
-      ['on-optional-option', /^nico: 3 archivos para una línea/, 'optional-option'],
-      ['on-slip-taken-out', /^nico: 4 archivos para una línea/],
-      ['on-three-documents', /^nico: Quedó todo en facturas/, 'three-documents'],
-      ['invoice-taken-out', /^nico: Quedó todo en facturas/],
       [
-        'last-line-replaced',
-        /^nico: Anda\. Ahora la factura corta la última línea/,
+        'on-sixth-option',
+        /^nico: Anda\. `renderDocument` ya va por siete opciones/,
         'sixth-option',
       ],
+      [
+        'on-optional-option',
+        /^nico: Anda\. `renderDocument` ya va por siete opciones/,
+        'optional-option',
+      ],
+      ['on-slip-taken-out', /^nico: Anda\. `renderDocument` ya va por seis opciones/],
+      ['on-three-documents', /^nico: Quedó todo en facturas/, 'three-documents'],
+      ['invoice-taken-out', /^nico: Quedó todo en facturas/],
+      ['last-line-replaced', /^nico: Anda\. Ahora la factura pisa la última línea/, 'sixth-option'],
     ]);
   });
 
@@ -115,6 +119,12 @@ describe('M5.2', () => {
         /^caro: .* el mail le dice «Cambios: 30 días con el ticket de regalo»\. Eso/,
       ],
       ['added-at-the-end', /^vera: Quedaron las dos líneas/],
+      ['gift-first', /^vera: Una empresa que retira en el local tiene/],
+      [
+        'slip-too',
+        /^caro: Del depósito me mandan un papel que dice «Se suma a la cuenta/,
+        'sixth-option',
+      ],
     ]);
     const play = await atM52()();
     const { files } = stateOf('act5/footer/invoice-taken-out');
@@ -146,7 +156,7 @@ describe('M5.3', () => {
 
   it('Vera writes when the card opens, before the question, and both decisions go on', async () => {
     for (const [decision, says] of [
-      ['closed', /^lucia: Me convenció lo del reintento/],
+      ['closed', /^lucia: Listo, cerrada\./],
       ['merged', /^lucia: Uh, el reintento le dice «rechazada»/],
     ] as const) {
       const play = await atM53()();
@@ -205,6 +215,7 @@ describe('the challenge of Act 5', () => {
       ['inside-the-coupon', /^nico: Anda, y son tres líneas/, ''],
       ['chooser', /^nico: Tocaste 7 archivos y cada función/, ''],
       ['on-sixth-option', /^nico: El 15 vive en su archivo/, 'sixth-option on-sixth-option'],
+      ['copied-in-four-places', /^nico: Anda\. El 15 % quedó escrito en 4 archivos/, ''],
     ] as const) {
       const { said, play } = await verdict(atChallenge(from), `act5/challenge/${name}`);
       expect
@@ -212,7 +223,7 @@ describe('the challenge of Act 5', () => {
         .toEqual([
           expect.stringMatching(says),
           expect.stringMatching(/^nico: Con esto cerramos el mes/),
-          expect.stringMatching(/^caro: Y hoy nadie me preguntó/),
+          expect.stringMatching(/^caro: Probé carrito, cobro, mail y panel/),
         ]);
       expect.soft(play.state.finished, name).toBe(true);
     }
@@ -223,6 +234,7 @@ describe('the challenge of Act 5', () => {
       ['under-the-cap', /^caro: A un mayorista con \$ 50\.000 en lámparas/],
       ['only-the-charge', /^caro: .* y le cobramos otro\. Esto ya lo viví\.$/],
       ['recalculated-in-the-invoice', /^vera: Una factura de diciembre dice \$ 7\.500 de/],
+      ['panel-left-out', /^caro: En Ventas abrieron el panel .* dice \$ 50\.000\./],
       ['invoice-not-told', /^vera: El monto está bien\. La línea dice «Descuento» a secas/],
     ]);
   });

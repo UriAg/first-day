@@ -59,7 +59,15 @@ export const EXPLANATIONS: Readonly<Record<number, string>> = Object.fromEntries
 
 const NOT_EXPLAINED = 'Este no lo tenemos explicado. Leé el archivo y la línea: suele alcanzar.';
 
-export const explain = (code: number): string => EXPLANATIONS[code] ?? NOT_EXPLAINED;
+/** What Vitest has and this one does not: whoever knows it will try it. */
+const NOT_HERE = /^Property '(\w+)' does not exist on type 'Vi'/;
+
+export function explain(code: number, message = ''): string {
+  const [, missing] = NOT_HERE.exec(message) ?? [];
+  if (missing)
+    return `Este Vitest no tiene \`vi.${missing}\`. Para elegir qué contesta algo de afuera, pasáselo a la función como parámetro. Para la hora, está \`vi.setSystemTime\`.`;
+  return EXPLANATIONS[code] ?? NOT_EXPLAINED;
+}
 
 // --- Checks ---
 

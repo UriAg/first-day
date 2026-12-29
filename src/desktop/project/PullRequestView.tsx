@@ -58,9 +58,16 @@ export function PullRequestView(props: PullRequestViewProps) {
   const { number, title, author, description, diff } = pullRequest;
   const decided = stage === 'result';
   const state = decided ? (decision ?? 'open') : 'open';
+  const page = useRef<HTMLDivElement>(null);
   const decide = useRef<HTMLDivElement>(null);
+  // Only this page: `scrollIntoView` would also scroll the window, and its title would be gone.
+  const goDecide = () => {
+    if (!page.current || !decide.current) return;
+    const { top } = decide.current.getBoundingClientRect();
+    page.current.scrollTop += top - page.current.getBoundingClientRect().top - 12;
+  };
   return (
-    <div className="pull">
+    <div className="pull" ref={page}>
       <header className="pull__header">
         <h2>
           {title} <span className="pull__number">#{number}</span>
@@ -83,11 +90,7 @@ export function PullRequestView(props: PullRequestViewProps) {
           <DiffCount added={diff.added} removed={diff.removed} />
           {!decided && (
             // Only where the question is under the whole change (project.css).
-            <button
-              type="button"
-              className="pull__jump"
-              onClick={() => decide.current?.scrollIntoView?.({ block: 'start' })}
-            >
+            <button type="button" className="pull__jump" onClick={goDecide}>
               Ir a decidir ↓
             </button>
           )}
@@ -227,6 +230,7 @@ function Result({ question, prediction, decision, result }: PullRequestViewProps
           {...(result.tests?.closed ? { tests: result.tests.closed } : {})}
         />
       </div>
+      <p className="pull__note">Un lugar es un grupo de líneas seguidas que cambian.</p>
       {result.conclusion && (
         <div className="pull__conclusion">
           <Markdown source={result.conclusion} />
