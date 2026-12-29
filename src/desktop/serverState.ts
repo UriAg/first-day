@@ -70,7 +70,8 @@ export function saveServer(slug: string, server: SavedServer): void {
   try {
     storage()?.setItem(key(slug), JSON.stringify({ version: VERSION, ...server }));
   } catch {
-    // Full or blocked storage: a reload starts the act's server again from its snapshot.
+    // No room: the server saved before is older than the progress, and would pass as good.
+    forgetServer(slug);
   }
 }
 

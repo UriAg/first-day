@@ -23,7 +23,9 @@ export function serverLost(): boolean {
   if (!state || state.actDone || state.finished) return false;
   const act = currentAct(dockerChapter, state);
   if (READ_ONLY_ACTS.has(act.id)) return false;
-  if (state.mission === 0 && loaded.progress.replay.length === 0) return false;
+  // In its first mission, only if the user already ran something on a server.
+  const ranOnServer = state.events.some((e) => e.type === 'shell.line' && e.host !== undefined);
+  if (state.mission === 0 && !ranOnServer) return false;
   if (!loadServer(slug, state.act, state.seq)) return true;
   return !!stagingFor(act.id) && !loadServer(stagingSlugOf(slug), state.act, state.seq);
 }

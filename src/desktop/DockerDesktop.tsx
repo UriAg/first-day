@@ -407,6 +407,7 @@ export function DockerDesktop({
   playground = false,
   onPlayground,
   restartOnOpen = false,
+  fromOtherTab = false,
 }: {
   onLogout: () => void;
   /** The Playground: the same prod-01 without missions, guards or reactions (script, Act 3). */
@@ -414,6 +415,8 @@ export function DockerDesktop({
   onPlayground?: () => void;
   /** The act starts over as the desktop opens (its saved server was missing). */
   restartOnOpen?: boolean;
+  /** Taken from another tab, not from the catalog: an act that is complete stays at its closing. */
+  fromOtherTab?: boolean;
 }) {
   const clock = useSimClock();
 
@@ -425,7 +428,7 @@ export function DockerDesktop({
   });
   const { state, answer, hint, restart, next } = missions;
   // Coming back with the act complete: the catalog's button already said "Empezar el Acto N".
-  const comeBack = useRef(state.actDone && !state.finished && !playground);
+  const comeBack = useRef(state.actDone && !state.finished && !playground && !fromOtherTab);
   useEffect(() => {
     if (comeBack.current) next();
     comeBack.current = false;

@@ -17,7 +17,7 @@ import {
   type TranscriptEntry,
 } from '../engine';
 import { forgetTimes } from './chatTimes';
-import { forgetServer } from './serverState';
+import { forgetServer, stagingSlugOf } from './serverState';
 import { markNoticeSeen, storage } from './storage';
 
 /** An act the catalog offers to jump to. `index` is its place in `chapter.acts`. */
@@ -57,6 +57,7 @@ export function jumpToAct<W, E extends EngineEvent>(chapter: Chapter<W, E>, inde
   if (!store) return;
   clearProgress(store, chapter.slug);
   forgetServer(chapter.slug);
+  forgetServer(stagingSlugOf(chapter.slug));
   forgetTimes(chapter.slug);
   clearJump(chapter.slug);
   if (index === 0) return;

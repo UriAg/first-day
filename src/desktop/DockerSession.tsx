@@ -17,13 +17,18 @@ interface Props {
 
 export function DockerSession(props: Props) {
   const { tab, take } = useCourseTab(dockerChapter.slug);
+  const [taken, setTaken] = useState(false);
   if (tab === 'asking') return null;
   if (tab !== 'mine') {
+    const takeIt = () => {
+      setTaken(true);
+      take();
+    };
     return (
       <SessionNotice
         title="Ya tenés este curso abierto en otra pestaña"
         actions={[
-          { label: tab === 'taking' ? 'Pasando…' : 'Seguir en esta', onClick: take },
+          { label: tab === 'taking' ? 'Pasando…' : 'Seguir en esta', onClick: takeIt },
           { label: 'Volver al catálogo', onClick: props.onLogout },
         ]}
       >
@@ -33,11 +38,11 @@ export function DockerSession(props: Props) {
     );
   }
   // The key: entering or leaving the Playground is another desktop.
-  return <Checked key={props.playground ? 'playground' : 'acts'} {...props} />;
+  return <Checked key={props.playground ? 'playground' : 'acts'} {...props} taken={taken} />;
 }
 
 /** The desktop, unless the act's server is missing: then the user decides first. */
-function Checked({ onLogout, playground, onPlayground }: Props) {
+function Checked({ onLogout, playground, onPlayground, taken }: Props & { taken: boolean }) {
   const [choice, setChoice] = useState<'ask' | 'restart' | 'go'>(() =>
     !playground && serverLost() ? 'ask' : 'go',
   );
@@ -62,6 +67,7 @@ function Checked({ onLogout, playground, onPlayground }: Props) {
       playground={playground}
       onPlayground={onPlayground}
       restartOnOpen={choice === 'restart'}
+      fromOtherTab={taken}
     />
   );
 }
