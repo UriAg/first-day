@@ -30,14 +30,14 @@
 └── src/                          The app
     ├── catalog/                  Primer Día course catalog (UI, outside the story)
     ├── companies/                Reusable fictional companies: Lumen, …
-    ├── desktop/                  The simulated "OS" (UI): desktop, windows, apps
+    ├── desktop/                  The simulated "OS" (UI): desktop, windows, apps, and each course's desktop
     ├── engine/                   Generic mission engine
     ├── simulators/
     │   ├── shell/                Generic shell: tokenizer, virtual filesystem and builtins
     │   └── docker/               Docker state model and commands
     ├── visualizations/           Map and diagrams
     └── chapters/
-        ├── catalog.ts            Course catalog
+        ├── catalog.ts            Course catalog, with the wording of each course outside the story
         └── docker/               The script translated into data for the engine
 ```
 

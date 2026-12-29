@@ -72,6 +72,7 @@ import { composeCall, dockerCall, dockerCalls } from './lines';
 import { COMPOSE_PATH, ENV_PATH } from '../world/effects';
 import { plain, printed } from './resources';
 import { closingThenWait, nextCommandOr45s } from './shared';
+import { ACT_CARDS } from '../actCards';
 
 type LumenMission = Mission<DockerWorld, LumenEvent>;
 type LumenReaction = Reaction<DockerWorld, LumenEvent>;
@@ -1225,26 +1226,10 @@ const wikiClose: LumenMission = {
 
 export const act5: Act<DockerWorld, LumenEvent> = {
   id: 'act5',
-  title: 'Acto 5 — Deploy con red',
+  // Its title, preview and what it assumes: also the catalog's, which does not load the act.
+  ...ACT_CARDS.act5,
   initialState: act5World,
   transition: [],
-  // What the catalog shows before jumping here (script, "Act previews").
-  preview: {
-    summary:
-      'La v2 va a producción. Deployás esperando a que quede sana, aprendés a volver atrás por tag, y comparás dos imágenes que deberían ser iguales.',
-    topics: [
-      'Deploy que espera al healthcheck',
-      'Volver atrás por tag',
-      'Variables del .env en el compose',
-      'La caché de build y el lockfile',
-    ],
-    commands: [
-      'docker compose up -d --wait',
-      'API_TAG=… docker compose up',
-      'docker compose config --images',
-      'npm ls',
-    ],
-  },
   intro: 'Después del almuerzo',
   premise:
     'Después del almuerzo. La imagen de la v2 está lista y revisada: ahora va a producción. Deployar es fácil; lo que importa es saber si quedó sana y cómo volver atrás si no.',
@@ -1258,8 +1243,6 @@ export const act5: Act<DockerWorld, LumenEvent> = {
     ),
     lucia('Caro, de Soporte, nos avisa si la tienda falla.'),
   ],
-  assumes:
-    'Este acto asume lo del Acto 4: que la imagen de la API se construye en `/srv/build/lumen/api` con `docker build -t lumen-api:<commit> .`, que el tag es el commit y `latest` no es una versión, que `docker history` muestra las capas y `docker run --rm <imagen> <comando>` deja mirar adentro, y que la imagen `c5a09f3` (el arreglo de Nico: `.dockerignore` y multi-stage) ya está construida y revisada. Y, de antes: que un cambio en el `.env` o el `compose.yaml` se escribe con `nano` y se aplica con `docker compose up -d` desde `/srv/lumen`, y qué es un healthcheck.',
   // Every entry up to Act 4 is available from the start of Act 5.
   manual: MANUAL.filter((e) => e.act <= 4).map((e) => e.id),
   mapStart: ['all', 'env-file', 'resources', 'images', 'act5'],

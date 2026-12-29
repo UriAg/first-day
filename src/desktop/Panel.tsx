@@ -7,6 +7,7 @@ import { formatShortcut, shortcutsOf, type AppDefinition } from './types';
 import type { WindowAction, WindowState } from './windows/windowManager';
 
 interface PanelProps {
+  company: string;
   apps: AppDefinition[];
   windows: WindowState[];
   titles: Record<string, string>;
@@ -21,6 +22,7 @@ interface PanelProps {
 
 /** Bottom panel: menu, pinned launchers, open windows and the tray with the clock. */
 export function Panel({
+  company,
   apps,
   windows,
   titles,
@@ -99,7 +101,7 @@ export function Panel({
       </div>
 
       <div className="panel__tray">
-        <span title="Conectado a la red de Lumen" aria-label="Red conectada">
+        <span title={`Conectado a la red de ${company}`} aria-label="Red conectada">
           <NetworkIcon />
         </span>
         <span title="Volumen" aria-label="Volumen">
@@ -109,7 +111,7 @@ export function Panel({
           ES
         </span>
         <Clock />
-        <ImmersiveButton />
+        <ImmersiveButton terminal={apps.some((a) => a.id === 'terminal')} />
       </div>
     </footer>
   );
@@ -125,14 +127,14 @@ const launcherTitle = (app: AppDefinition) => {
  * Fullscreen with the keyboard locked: the simulated computer keeps the shortcuts the operating
  * system would take (Ctrl+Alt+T, Alt+Tab). Only Chromium browsers can lock the keyboard.
  */
-function ImmersiveButton() {
+function ImmersiveButton({ terminal }: { terminal: boolean }) {
   const { supported, active, locks, toggle } = useImmersive();
   if (!supported) return null;
   const title = active
     ? 'Salir de pantalla completa (o mantené Esc apretado)'
     : locks
       ? 'Pantalla completa: los atajos como Ctrl+Alt+T quedan dentro de la compu simulada, no en tu sistema. Para salir, mantené Esc apretado.'
-      : 'Pantalla completa. Tu navegador no deja capturar los atajos del sistema: para otra terminal usá Alt+T.';
+      : `Pantalla completa. Tu navegador no deja capturar los atajos del sistema${terminal ? ': para otra terminal usá Alt+T' : ''}.`;
   return (
     <button
       type="button"

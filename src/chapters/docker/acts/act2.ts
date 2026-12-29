@@ -64,6 +64,7 @@ import { composeCall, dockerCall, dockerCalls, namesTheFile, pipelines } from '.
 import { PROJECT, PROJECT_DIR, isLook, listingShows, look, names, resolveContainer } from './look';
 import { printed } from './resources';
 import { closingThenWait, dockerOnNotebook, nextCommandOr45s } from './shared';
+import { ACT_CARDS } from '../actCards';
 
 type LumenMission = Mission<DockerWorld, LumenEvent>;
 type LumenReaction = Reaction<DockerWorld, LumenEvent>;
@@ -996,27 +997,11 @@ const restartedByHand = (ctx: LumenCtx): boolean =>
 
 export const act2: Act<DockerWorld, LumenEvent> = {
   id: 'act2',
-  title: 'Acto 2 — Error en el checkout',
+  // Its title, preview and what it assumes: also the catalog's, which does not load the act.
+  ...ACT_CARDS.act2,
   initialState: act2World,
   // "Al día siguiente": no chat lines; Primer Día tells the jump (see `intro`).
   transition: [],
-  // What the catalog shows before jumping here (script, "Act previews").
-  preview: {
-    summary:
-      'Los clientes no pueden pagar. Reproducís el error, seguís la pista en los logs y hacés que el checkout vuelva a andar.',
-    topics: [
-      'Buscar en los logs',
-      'De dónde saca un contenedor sus variables',
-      'Aplicar un cambio de configuración',
-      'Verificar de punta a punta',
-    ],
-    commands: [
-      'docker logs --since',
-      'docker exec … env',
-      'docker compose config',
-      'docker compose up -d',
-    ],
-  },
   intro: 'Al día siguiente',
   // Only when the act is entered from the catalog (D246; script, "Entering an act directly").
   recap: [
@@ -1028,8 +1013,6 @@ export const act2: Act<DockerWorld, LumenEvent> = {
     ),
     lucia('Caro es de Soporte: cuando un cliente se queja, nos escribe a nosotros.'),
   ],
-  assumes:
-    'Este acto asume que ya sabés usar `docker ps`, `logs`, `exec` e `inspect`, y que el proyecto de Lumen está en `/srv/lumen`.',
   // Every Prologue and Act 1 entry is available from the start of Act 2.
   manual: MANUAL.filter((e) => e.act <= 1).map((e) => e.id),
   // Act 1 closed with the map complete; the next day starts from it.

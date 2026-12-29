@@ -12,6 +12,8 @@ export interface Site {
 }
 
 interface BrowserProps {
+  /** The company whose sites it reaches. */
+  company: string;
   sites: Site[];
   /** Bookmarks: urls from `sites`. */
   bookmarks: string[];
@@ -33,7 +35,7 @@ interface BrowserProps {
  * The desktop web browser: tab, history buttons, address bar and bookmarks.
  * Only the company's sites exist; anything else shows an honest simulator notice.
  */
-export function Browser({ sites, bookmarks, request, onLoad, renderOther }: BrowserProps) {
+export function Browser({ company, sites, bookmarks, request, onLoad, renderOther }: BrowserProps) {
   const [history, setHistory] = useState<string[]>([HOME]);
   const [index, setIndex] = useState(0);
   const current = history[index] ?? HOME;
@@ -185,7 +187,7 @@ export function Browser({ sites, bookmarks, request, onLoad, renderOther }: Brow
           <div className="browser__offline">
             <h2>Este sitio no existe en la simulación</h2>
             <p>
-              La notebook de Lumen solo tiene acceso a los sitios de la empresa. Probá con los
+              La notebook de {company} solo tiene acceso a los sitios de la empresa. Probá con los
               marcadores.
             </p>
             <code>{current}</code>

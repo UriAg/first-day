@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LUMEN } from '../companies';
 import {
-  NEXT_ACT_SOON,
   CHAPTER_END,
-  isLastAct,
   WIKI_PAGES,
   browseServer,
   dockerChapter,
@@ -33,7 +31,6 @@ import { prodSudoer } from '../chapters/docker/world/act8';
 import { baseDirs, baseFiles, baseMeta, serverFiles } from '../chapters/docker/world/files';
 import { applyEffect, applyWorldEffect } from '../chapters/docker/world/effects';
 import { createFS, type VirtualFS } from '../simulators/shell';
-import { clearJump, jumpedTo } from './jumpToAct';
 import {
   forgetServer,
   loadPlayground,
@@ -52,33 +49,13 @@ import {
   notebookFilesWithStaging,
   notebookMeta,
 } from '../chapters/docker/world/notebook';
-import {
-  actManual,
-  context,
-  currentAct,
-  currentMission,
-  goalOf,
-  missionsOf,
-  pendingQuestion,
-  revealed,
-  moreHints,
-  shownHints,
-  type Entry,
-} from '../engine';
+import { currentAct, revealed, type Entry } from '../engine';
 import { SystemMap } from '../visualizations';
 import type { DockerWorld } from '../simulators/docker';
-import {
-  loadChatTimes,
-  loadEffectTimes,
-  saveChatTimes,
-  saveEffectTimes,
-  type ChatTimes,
-  type EffectTimes,
-} from './chatTimes';
-import { dayLabel, formatStamp, formatTime, parseStamp } from './clock';
+import { loadEffectTimes, saveEffectTimes, type EffectTimes } from './chatTimes';
 import { Browser, type Site } from './apps/Browser';
-import { Chat, type ChatConversation } from './apps/Chat';
-import { Guide, type ActCard, type TabId } from './apps/Guide';
+import { Chat } from './apps/Chat';
+import { Guide } from './apps/Guide';
 import {
   Store,
   type CheckoutResult,
@@ -90,16 +67,17 @@ import { ServerPage } from './apps/ServerPage';
 import { serverPageTitle, type ServerPageView } from './apps/serverPageView';
 import { Wiki } from './apps/Wiki';
 import { normalizeUrl } from './apps/url';
+import type { SessionStart } from './CourseSession';
 import { Desktop } from './Desktop';
 import { DockerServer } from './dockerServer';
-import { BrowserIcon, ChatIcon, GuideIcon, TerminalIcon } from './icons';
-import { useNow, useSimClock } from './simClock';
+import { BrowserIcon, TerminalIcon } from './icons';
+import { useSimClock } from './simClock';
 import { markNoticeSeen, noticeSeen, storage } from './storage';
 import { Terminal } from './terminal/Terminal';
-import type { AppContext, AppDefinition, DesktopNotification } from './types';
-import { useChatPlayback, useMissions, type PlayedMessage } from './useMissions';
+import type { AppContext, AppDefinition } from './types';
+import { useMissions } from './useMissions';
+import { CHAT_APP, GUIDE_APP, useCourseStory } from './useCourseStory';
 import { useShellSession, withServers, type OtherServer } from './useShellSession';
-import { plainText } from './apps/markdownText';
 import type { Workstation, WorkstationEvent } from '../simulators/ssh';
 
 /*
@@ -117,43 +95,8 @@ const SESSION = {
   ssh: { server: PROD_01, address: NOTEBOOK_ADDRESS },
 };
 
-const CHAT_ID = 'charla';
 const BROWSER_ID = 'navegador';
-const GUIDE_ID = 'primer-dia';
-const LUCIA = LUMEN.people.lucia;
-const PEOPLE = Object.values(LUMEN.people);
-// The group conversations: «Tickets» (Support, everyone) and «Devs» (D195, D196).
-const CHANNELS = [LUMEN.channels.tickets, LUMEN.channels.team];
-const channelName = (id: string) => CHANNELS.find((c) => c.id === id)?.name ?? id;
-const personOf = (id: string) => PEOPLE.find((p) => p.id === id) ?? LUCIA;
-/**
- * The conversation a message belongs to: the channel it was said in, else its author's chat with
- * the user, or, for an answer, the asker's.
- */
-const conversationOf = (m: { from: string; to?: string }) =>
-  m.to ?? (m.from === 'me' ? LUCIA.id : m.from);
-const actDays = new Map<number, string>();
-/** An act's first day: for messages of saves from before each message kept its day. */
-function actDay(index: number): string | undefined {
-  const known = actDays.get(index);
-  if (known) return known;
-  const act = dockerChapter.acts[index];
-  if (!act) return undefined;
-  const day = new Date(act.initialState().now).toISOString().slice(0, 10);
-  actDays.set(index, day);
-  return day;
-}
-
-/** Per conversation, the seq of its latest message from someone else. */
-const latestSeqs = (played: readonly PlayedMessage[]): Record<string, number> => {
-  const latest: Record<string, number> = {};
-  for (const m of played) {
-    if (m.from === 'me') continue;
-    const c = conversationOf(m);
-    latest[c] = Math.max(latest[c] ?? -1, m.seq);
-  }
-  return latest;
-};
+const HINT_LEVELS = ['Pista', 'Comando', 'Solución explicada'];
 const STORE_URL = normalizeUrl(LUMEN.sites.store);
 
 /** recos's picks in a product's answer (Act 7's API v2.1), if it brought them. */
@@ -175,12 +118,12 @@ const BROWSER_AGENT =
   'Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0';
 
 /** Which app each "Primeros pasos" step points at. */
-const STEP_APP: Record<string, string> = {
-  chat: CHAT_ID,
+const STEP_APPS = {
+  chat: CHAT_APP.id,
   wiki: BROWSER_ID,
   help: 'terminal',
   ssh: 'terminal',
-  manual: GUIDE_ID,
+  manual: GUIDE_APP.id,
 };
 
 /** "dev@prod-01:~$ " → "dev@prod-01: ~", like the title of a real terminal emulator. */
@@ -406,17 +349,13 @@ export function DockerDesktop({
   onLogout,
   playground = false,
   onPlayground,
-  restartOnOpen = false,
-  fromOtherTab = false,
-}: {
+  restartOnOpen,
+  fromOtherTab,
+}: SessionStart & {
   onLogout: () => void;
   /** The Playground: the same prod-01 without missions, guards or reactions (script, Act 3). */
   playground?: boolean;
   onPlayground?: () => void;
-  /** The act starts over as the desktop opens (its saved server was missing). */
-  restartOnOpen?: boolean;
-  /** Taken from another tab, not from the catalog: an act that is complete stays at its closing. */
-  fromOtherTab?: boolean;
 }) {
   const clock = useSimClock();
 
@@ -426,13 +365,7 @@ export function DockerDesktop({
     now: () => clock.now(),
     storage: storage(),
   });
-  const { state, answer, hint, restart, next } = missions;
-  // Coming back with the act complete: the catalog's button already said "Empezar el Acto N".
-  const comeBack = useRef(state.actDone && !state.finished && !playground && !fromOtherTab);
-  useEffect(() => {
-    if (comeBack.current) next();
-    comeBack.current = false;
-  }, [next]);
+  const { state } = missions;
   // In the Playground nothing reaches the engine: no missions, reactions or guards. The world
   // still changes on its own, so each tick redraws.
   const [, setPlaygroundTick] = useState(0);
@@ -610,286 +543,21 @@ export function DockerDesktop({
   const reportOne = useCallback((event: LumenEvent) => report([event]), [report]);
   const interrupted = useCallback(() => report([{ type: 'terminal.interrupted' }]), [report]);
 
-  // --- Windows and focus --------------------------------------------------------------------
-
-  const [focusedApp, setFocusedApp] = useState<string | null>(null);
-  const focusedRef = useRef<string | null>(null);
-  // The conversation Charla shows: a message is read only when it lands in front of the user.
-  const [activeChat, setActiveChatState] = useState<string>(LUCIA.id);
-  const activeChatRef = useRef<string>(LUCIA.id);
-  const setActiveChat = useCallback((id: string) => {
-    activeChatRef.current = id;
-    setActiveChatState(id);
-  }, []);
-  // Jumped to this act from the catalog: it opens like a new act, not like a resumed one.
-  const [jumped] = useState(() =>
-    playground || !missions.resume ? null : jumpedTo(dockerChapter.slug),
-  );
-  useEffect(() => {
-    if (jumped !== null) clearJump(dockerChapter.slug);
-  }, [jumped]);
-  const resumed = missions.resume !== undefined && jumped === null;
-  const [chatOpened, setChatOpened] = useState(resumed);
-  const [notifications, setNotifications] = useState<DesktopNotification[]>(() => {
-    const act = jumped === null ? undefined : dockerChapter.acts[jumped];
-    if (!act) return [];
-    const body = act.assumes ? `${act.title}. ${act.assumes.replaceAll('`', '')}` : act.title;
-    return [{ id: `act-${act.id}`, appId: GUIDE_ID, title: 'Primer Día', body }];
-  });
-
-  // Another act: its own server (unless the previous act flows into it, keeping the world), and
-  // Primer Día tells the jump ("Al día siguiente").
-  const [serverAct, setServerAct] = useState(state.act);
-  if (serverAct !== state.act && !playground) {
-    setServerAct(state.act);
-    const previous = dockerChapter.acts[serverAct];
-    if (state.act > serverAct && !previous?.flowsIntoNext) {
-      const act = currentAct(dockerChapter, state);
-      server.reset(act.initialState(), filesOf(act.id), lastActStart(state.transcript));
-      setStaging(stagingServer(act.id, stagingSlug, state.act, -1, lastActStart(state.transcript)));
-      if (act.intro) {
-        const body = `${act.intro} · ${act.title}`;
-        setNotifications((prev) => [
-          ...prev,
-          { id: `act-${act.id}`, appId: GUIDE_ID, title: 'Primer Día', body },
-        ]);
-      }
-    }
-  }
-  const [browserRequest, setBrowserRequest] = useState<{ url: string; seq: number }>();
-  const [highlight, setHighlight] = useState<string | null>(null);
-
-  // --- Chat ---------------------------------------------------------------------------------
-
-  const chatTimes = useRef<ChatTimes | null>(null);
-  chatTimes.current ??= loadChatTimes(dockerChapter.slug);
-  // A message notifies unless its conversation is the one in front (Caro writing while the user
-  // reads Lucía's chat still notifies). Opening the notification shows its conversation.
-  const onDeliver = useCallback(
-    (message: PlayedMessage) => {
-      if (message.from === 'me') return;
-      const conversation = conversationOf(message);
-      if (focusedRef.current === CHAT_ID && activeChatRef.current === conversation) return;
-      setNotifications((prev) => [
-        ...prev,
-        {
-          id: `msg-${message.seq}`,
-          appId: CHAT_ID,
-          title: message.to
-            ? `${personOf(message.from).name} · ${channelName(message.to)}`
-            : personOf(message.from).name,
-          body: plainText(message.text),
-          onOpen: () => setActiveChat(conversation),
-        },
-      ]);
-    },
-    [setActiveChat],
-  );
-  const chat = useChatPlayback(state.transcript, {
-    chatOpened,
-    startAt: resumed ? state.transcript.length : 0,
-    time: () => formatStamp(new Date(clock.now())),
-    // A message of a save that did not keep its time shows the resume time, but no day: its
-    // separator falls back to its act's first day.
-    timeOf: (seq) => chatTimes.current?.[seq] ?? formatTime(new Date(clock.now())),
-    onDeliver,
-  });
-  // Each message keeps the time it arrived (those of a save from before the times were kept get
-  // the resume time once).
-  useEffect(() => {
-    const saved = chatTimes.current ?? {};
-    const missing = chat.played.filter((m) => saved[m.seq] === undefined);
-    if (missing.length === 0) return;
-    const times = { ...saved, ...Object.fromEntries(missing.map((m) => [m.seq, m.time])) };
-    chatTimes.current = times;
-    saveChatTimes(dockerChapter.slug, times);
-  }, [chat.played]);
-  // Per conversation, the last message read (its seq); a resumed course starts all read.
-  const [lastRead, setLastRead] = useState<Record<string, number>>(() => latestSeqs(chat.played));
-  const lastReadRef = useRef(lastRead);
-  const playedRef = useRef(chat.played);
-  useEffect(() => {
-    playedRef.current = chat.played;
-    lastReadRef.current = lastRead;
-  }, [chat.played, lastRead]);
-
-  // Charla on screen (in focus or beside the Terminal): what lands in the conversation it shows
-  // is read, as in a real chat app.
-  const [chatOnScreen, setChatOnScreen] = useState(false);
-  const onVisibleChange = useCallback(
-    (appIds: string[]) => setChatOnScreen(appIds.includes(CHAT_ID)),
-    [],
-  );
-  const chatInFront = focusedApp === CHAT_ID || chatOnScreen;
-  // What lands in the conversation in front is read.
-  const latestInFront = chatInFront ? latestSeqs(chat.played)[activeChat] : undefined;
-  if (latestInFront !== undefined && (lastRead[activeChat] ?? -1) < latestInFront)
-    setLastRead({ ...lastRead, [activeChat]: latestInFront });
-  const unreadBy = useMemo(
-    () =>
-      Object.fromEntries(
-        [...PEOPLE.map((p) => p.id), ...CHANNELS.map((c) => c.id)].map((id) => [
-          id,
-          chatInFront && activeChat === id
-            ? 0
-            : chat.played.filter(
-                (m) => m.from !== 'me' && conversationOf(m) === id && m.seq > (lastRead[id] ?? -1),
-              ).length,
-        ]),
-      ),
-    [chatInFront, activeChat, chat.played, lastRead],
-  );
-  const unread = Object.values(unreadBy).reduce((n, count) => n + count, 0);
-
-  // Charla in front with every message delivered: the chat was read ("Primeros pasos", item 1).
-  useEffect(() => {
-    if (chatInFront && chat.caughtUp && chat.played.length > 0)
-      reportOne({ type: 'chat.caughtUp' });
-  }, [chatInFront, chat.caughtUp, chat.played.length, reportOne]);
-
-  const onFocusChange = useCallback(
-    (appId: string | null) => {
-      const previous = focusedRef.current;
-      focusedRef.current = appId;
-      setFocusedApp(appId);
-      if (appId === CHAT_ID && previous !== CHAT_ID) {
-        setChatOpened(true);
-        // Opening Charla shows whoever wrote last, if that conversation has something new.
-        const last = playedRef.current.findLast((m) => m.from !== 'me');
-        if (last) {
-          const conversation = conversationOf(last);
-          if (last.seq > (lastReadRef.current[conversation] ?? -1)) setActiveChat(conversation);
-        }
-        setNotifications((prev) => prev.filter((n) => n.appId !== CHAT_ID));
-      }
-    },
-    [setActiveChat],
-  );
-
-  // Entering the Playground, Primer Día says where its strips and buttons are.
-  useEffect(() => {
-    if (!playground) return;
-    const timer = setTimeout(() => {
-      setNotifications((prev) => [
-        ...prev,
-        {
-          id: 'playground',
-          appId: GUIDE_ID,
-          title: 'Primer Día',
-          body: 'Playground: el mismo prod-01, sin misiones. Ideas y «Reiniciar el servidor», en Primer Día.',
-        },
-      ]);
-    }, 1_000);
-    return () => clearTimeout(timer);
-  }, [playground]);
-
-  // The Primer Día notice, a second after logging in (only on a fresh start).
-  useEffect(() => {
-    if (missions.resume || playground) return;
-    const timer = setTimeout(() => {
-      setNotifications((prev) => [
-        ...prev,
-        {
-          id: 'primeros-pasos',
-          appId: GUIDE_ID,
-          title: 'Primer Día',
-          body: 'Primeros pasos: cuatro cositas para conocer tu escritorio. Las tenés en Primer Día.',
-        },
-      ]);
-    }, 1_000);
-    return () => clearTimeout(timer);
-  }, [missions.resume, playground]);
-
-  // --- Mission state for the UI --------------------------------------------------------------
-
   // Both servers and the Terminal, as the engine sees them (questions open on staging-01 too).
   const world = playground ? server.world : viewOf(terminalWs, staging);
-  const act = currentAct(dockerChapter, state);
-  /** "Reiniciar acto": the missions and both servers go back to the act's start. */
-  const restartAct = useCallback(() => {
-    const { id, initialState } = currentAct(dockerChapter, state);
-    restart();
-    server.reset(initialState(), filesOf(id), state.seq);
-    setStaging(stagingServer(id, stagingSlug, state.act, -1, state.seq));
-  }, [restart, server, setStaging, stagingSlug, state]);
-  const restartPending = useRef(restartOnOpen);
-  useEffect(() => {
-    if (restartPending.current) restartAct();
-    restartPending.current = false;
-  }, [restartAct]);
-  const mission = playground ? undefined : currentMission(dockerChapter, state);
-  const ctx = context(state, world);
-  const steps = mission?.steps?.map((s) => ({ id: s.id, label: s.label, done: s.done(ctx) }));
-  const pending = playground ? undefined : pendingQuestion(dockerChapter, state, world);
-  // The options show once Lucía has asked (the chat caught up) and the gate holds.
-  const caughtUp = chat.caughtUp;
-  const question = useMemo(
-    () =>
-      pending && pending.asked && caughtUp
-        ? {
-            options: pending.options.map((o) => ({ id: o.id, text: o.text })),
-            open: pending.open,
-            tried: pending.tried,
-            disabledText: pending.disabledText,
-            onAnswer: (optionId: string) => answer(pending.question.id, optionId),
-          }
-        : undefined,
-    [pending, caughtUp, answer],
-  );
 
-  // New Manual entries since the user last looked at the Manual.
-  const [seenManual, setSeenManual] = useState(() => state.manual.length);
-  const newEntries = Math.max(0, state.manual.length - seenManual);
-  const doneSteps = steps?.filter((s) => s.done).length ?? 0;
-  const guideBadge = steps ? `${doneSteps}/${steps.length}` : newEntries;
-
-  const manualCount = useRef(state.manual.length);
-  useEffect(() => {
-    manualCount.current = state.manual.length;
-  }, [state.manual.length]);
-  const onTab = useCallback(
-    (tab: TabId) => {
-      if (tab === 'manual') setSeenManual(manualCount.current);
-      reportOne({ type: 'guide.tab', tab });
+  /** Both servers go to the start of an act: a new one, or the current one restarted. */
+  const resetWorld = useCallback(
+    (act: (typeof dockerChapter.acts)[number], effectSeq: number) => {
+      server.reset(act.initialState(), filesOf(act.id), effectSeq);
+      setStaging(stagingServer(act.id, stagingSlug, state.act, -1, effectSeq));
     },
-    [reportOne, setSeenManual],
+    [server, setStaging, stagingSlug, state.act],
   );
-
-  // A notice that opens a tab of Primer Día (a Manual entry, the Map).
-  const [guideFocus, setGuideFocus] = useState<{ tab: TabId; seq: number }>();
-  const focusGuide = useCallback(
-    (tab: TabId) => setGuideFocus((f) => ({ tab, seq: (f?.seq ?? 0) + 1 })),
-    [],
-  );
-
-  // A new Manual entry: a notice outside the story.
-  const [knownManual, setKnownManual] = useState(state.manual.length);
-  if (state.manual.length !== knownManual) {
-    const added = state.manual.slice(knownManual);
-    setKnownManual(state.manual.length);
-    if (added.length > 0 && knownManual > 0) {
-      setNotifications((prev) => [
-        ...prev,
-        {
-          id: `manual-${state.manual.length}`,
-          appId: GUIDE_ID,
-          title: 'Primer Día',
-          body: `Nueva entrada en el Manual: ${added.map((id) => manualEntry(id)?.title ?? id).join(', ')}`,
-          onOpen: () => focusGuide('manual'),
-        },
-      ]);
-    }
-  }
-
-  const pointAt = useCallback((stepId: string) => {
-    const app = STEP_APP[stepId];
-    if (!app) return;
-    setHighlight(app);
-    setTimeout(() => setHighlight((h) => (h === app ? null : h)), 3_000);
-  }, []);
 
   // --- Browser --------------------------------------------------------------------------------
 
+  const [browserRequest, setBrowserRequest] = useState<{ url: string; seq: number }>();
   const [storePage, setStorePage] = useState<StorePage>();
   const httpFromBrowser = useCallback(
     (method: string, path: string) => {
@@ -1066,70 +734,6 @@ export function DockerDesktop({
     ],
   );
 
-  // --- Apps -------------------------------------------------------------------------------------
-
-  const today = useNow(60_000);
-  const conversations = useMemo<ChatConversation[]>(() => {
-    const ask = pending?.question.ask[0];
-    // Where the question waits: the conversation its first line was said in.
-    const askedIn = ask ? conversationOf(ask) : LUCIA.id;
-    const messagesOf = (id: string) =>
-      chat.played
-        .filter((m) => conversationOf(m) === id)
-        .map((m) => {
-          const { day, time } = parseStamp(m.time);
-          const date =
-            day ??
-            // Counted back from the current act: a jump to an act starts with no earlier ones.
-            actDay(
-              state.act -
-                state.transcript.filter((e) => e.kind === 'act.completed' && e.seq > m.seq).length,
-            );
-          return {
-            author: m.from === 'me' ? LUMEN.user : personOf(m.from).name,
-            time,
-            text: m.text,
-            ...(date ? { day: dayLabel(date, today) } : {}),
-          };
-        });
-    const typingIn = chat.typing ? conversationOf(chat.typing) : undefined;
-    // One conversation per person who wrote to the user (Lucía from the start; Caro's are in
-    // «Tickets», so hers shows only in older saves), and the channels.
-    const people = PEOPLE.filter(
-      (p) =>
-        p.id === LUCIA.id || chat.played.some((m) => m.from !== 'me' && conversationOf(m) === p.id),
-    ).map((person): ChatConversation => ({
-      id: person.id,
-      name: person.name,
-      subtitle: person.title,
-      initials: person.initials,
-      color: person.color,
-      messages: messagesOf(person.id),
-      typing: typingIn === person.id,
-      unread: unreadBy[person.id] ?? 0,
-      presence: 'available',
-      question: askedIn === person.id ? question : undefined,
-    }));
-    const groups = CHANNELS.map((c): ChatConversation => ({
-      id: c.id,
-      name: c.name,
-      subtitle: c.subtitle,
-      initials: c.initials,
-      color: c.color,
-      channel: true,
-      messages: messagesOf(c.id),
-      typing: typingIn === c.id,
-      ...(typingIn === c.id && chat.typing ? { typingName: personOf(chat.typing.from).name } : {}),
-      unread: unreadBy[c.id] ?? 0,
-      question: askedIn === c.id ? question : undefined,
-    }));
-    // The one with the latest message first, as chat apps sort them (an empty one goes last).
-    const last = (id: string) => chat.played.findLast((m) => conversationOf(m) === id)?.seq ?? -1;
-    // A channel appears with its first message, like a person's conversation (D195).
-    const channels = groups.filter((c) => c.messages.length || c.typing || c.question);
-    return [...people, ...channels].sort((a, b) => last(b.id) - last(a.id));
-  }, [chat.played, chat.typing, state.transcript, state.act, unreadBy, pending, question, today]);
-
   const terminalEvents = useCallback((events: WorkstationEvent[]) => report(events), [report]);
   const terminalOutput = useCallback(
     (line: string | null, chunks: { stream: 'stdout' | 'stderr'; text: string }[]) =>
@@ -1190,238 +794,143 @@ export function DockerDesktop({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [server, staging, state, playground, world, mapHost]);
 
-  const actCard = useMemo((): ActCard | undefined => {
-    if (!state.actDone && !state.finished) return undefined;
-    const [number = act.title, name = ''] = act.title.split(' — ');
-    const following = dockerChapter.acts[state.act + 1];
-    return {
-      title: name ? `${number} completo · ${name}` : `${number} completo`,
-      // Only this act's lessons: an act also opens the earlier acts' entries at its start.
-      learned: actManual(act).flatMap((id) => {
-        const entry = state.manual.includes(id) ? manualEntry(id, state.manual) : undefined;
-        return entry && entry.act === state.act ? [entry] : [];
-      }),
-      next: following
-        ? { label: following.title, onNext: next }
-        : isLastAct(state.act)
-          ? { label: CHAPTER_END.catalog, onNext: onLogout, end: true }
-          : { label: NEXT_ACT_SOON },
-      ...(state.finished ? { line: CHAPTER_END.line } : {}),
-      ...(state.finished && onPlayground
-        ? { extra: { label: CHAPTER_END.playground, onClick: onPlayground } }
-        : {}),
-    };
-  }, [act, state, next, onPlayground, onLogout]);
+  // --- The story: chat, notifications, Primer Día -----------------------------------------------
 
-  const apps = useMemo<AppDefinition[]>(
-    () => [
-      {
-        id: 'terminal',
-        name: 'Terminal',
-        icon: TerminalIcon,
-        // Wide enough for `docker ps` in one line on a laptop screen (playtest 2026-12-19).
-        defaultSize: { width: 980, height: 540 },
-        onDesktop: true,
-        pinned: true,
-        multiWindow: true,
-        // Alt+T as well: some systems take Ctrl+Alt+T before the browser sees it.
-        newWindowShortcut: [
-          { ctrl: true, alt: true, key: 't' },
-          { alt: true, key: 't' },
-        ],
-        render: (ctx) => (
-          <TerminalApp
-            {...ctx}
-            server={server}
-            onEvents={terminalEvents}
-            onOutput={terminalOutput}
-            stop={stop}
-            onInterrupted={interrupted}
-            actId={playground ? pg.id : act.id}
-            others={others}
-            onWorkstation={onWorkstation}
-          />
-        ),
-      },
-      {
-        id: BROWSER_ID,
-        name: 'Navegador web',
-        icon: BrowserIcon,
-        defaultSize: { width: 900, height: 600 },
-        onDesktop: true,
-        pinned: true,
-        render: () => (
-          <Browser
-            sites={sites}
-            bookmarks={sites.map((s) => s.url)}
-            request={browserRequest}
-            onLoad={onLoad}
-            renderOther={renderOther}
-          />
-        ),
-      },
-      {
-        id: CHAT_ID,
-        name: 'Charla',
-        icon: ChatIcon,
-        defaultSize: { width: 720, height: 520 },
-        onDesktop: true,
-        pinned: true,
-        render: (ctx) => (
-          <Chat
-            me={LUMEN.user}
-            conversations={conversations}
-            activeId={activeChat}
-            onSelect={setActiveChat}
-            onOpenLink={(url) => openLink(url, ctx)}
-            onward={
-              actCard?.next.onNext && !actCard.next.end && chat.caughtUp
-                ? {
-                    label: `${actCard.title.split(' · ')[0]}. Empezar el ${actCard.next.label}`,
-                    onClick: actCard.next.onNext,
-                  }
-                : undefined
-            }
-          />
-        ),
-      },
-      {
-        id: GUIDE_ID,
-        name: 'Primer Día',
-        icon: GuideIcon,
-        defaultSize: { width: 760, height: 560 },
-        onDesktop: true,
-        pinned: true,
-        render: () => (
-          <Guide
-            chapter="Docker"
-            stage={playground ? 'Playground' : act.title}
-            premise={
-              !playground && mission !== undefined && missionsOf(act)[0]?.id === mission.id
-                ? act.premise
-                : undefined
-            }
-            mission={
-              mission && {
-                id: mission.id,
-                title: mission.title,
-                goal: goalOf(dockerChapter, state, world) ?? '',
-                ...(steps ? { steps } : {}),
-              }
-            }
-            hints={shownHints(dockerChapter, state, world)}
-            moreHints={moreHints(dockerChapter, state, world)}
-            onHint={hint}
-            manual={(playground ? pg.manual : state.manual).flatMap((id, _, unlocked) => {
-              const entry = manualEntry(id, unlocked);
-              const group = entry && dockerChapter.acts[entry.act]?.title;
-              return entry ? [{ ...entry, ...(group ? { group } : {}) }] : [];
-            })}
-            // New: not opened yet, from any act (jumping to an act marks the earlier ones as
-            // seen). The Playground has no new ones.
-            isNew={(id) => !playground && !noticeSeen(`manual:${id}`)}
-            onOpenEntry={(id) => markNoticeSeen(`manual:${id}`)}
-            onRestartAct={restartAct}
-            onStepClick={pointAt}
-            onTab={onTab}
-            focus={guideFocus}
-            map={
-              <SystemMap
-                model={mapModel}
-                hosts={{
-                  options: mapHosts.map((h) => ({
-                    id: h,
-                    label: h === 'staging' ? 'staging-01' : 'prod-01',
-                  })),
-                  value: mapHost,
-                  onPick: (id) => setMapPick({ host: id as HostKey, from: terminalHost }),
-                }}
-                emptyText="Todavía no descubriste nada. Lo que veas en la Terminal va a aparecer acá."
-              />
-            }
-            actCard={actCard}
-            playground={
-              playground
-                ? {
-                    notices:
-                      pgMilestone < milestone
-                        ? [newerPlayground(milestone), ...pg.notices]
-                        : pg.notices,
-                    resetConfirm: playgroundAt(milestone).resetConfirm,
-                    onReset: () => {
-                      // The reset goes to the furthest milestone, a later day: the clock follows.
-                      const next = playgroundAt(milestone);
-                      const snapshot = next.initialState();
-                      clock.advanceTo(snapshot.now);
-                      server.reset(snapshot, filesOf(next.id));
-                      // staging-01 resets with it (or goes, before Act 8's milestone).
-                      forgetServer(stagingSlug);
-                      setStaging(stagingServer(next.id, stagingSlug, milestone, 0, 0));
-                      setPgMilestone(milestone);
-                    },
-                    onExit: onLogout,
-                  }
-                : undefined
-            }
-          />
-        ),
-      },
-    ],
-    [
-      server,
-      clock,
-      activeChat,
-      setActiveChat,
-      chat.caughtUp,
-      milestone,
-      pg,
-      pgMilestone,
-      setPgMilestone,
-      mapHost,
-      mapHosts,
-      terminalHost,
-      others,
-      onWorkstation,
-      stagingSlug,
-      setStaging,
-      world,
-      terminalEvents,
-      terminalOutput,
-      stop,
-      interrupted,
-      sites,
-      browserRequest,
-      onLoad,
-      renderOther,
-      conversations,
-      openLink,
-      act,
-      mission,
-      steps,
-      state,
-      hint,
-      restartAct,
-      pointAt,
-      onTab,
-      mapModel,
-      actCard,
-      guideFocus,
-      playground,
-      onLogout,
-    ],
-  );
+  const story = useCourseStory({
+    chapter: dockerChapter,
+    missions,
+    company: LUMEN,
+    lead: LUMEN.people.lucia.id,
+    world,
+    resetWorld,
+    manualEntry,
+    stepApps: STEP_APPS,
+    welcome: 'Primeros pasos: cuatro cositas para conocer tu escritorio. Las tenés en Primer Día.',
+    end: CHAPTER_END,
+    playground: playground
+      ? {
+          manual: pg.manual,
+          welcome:
+            'Playground: el mismo prod-01, sin misiones. Ideas y «Reiniciar el servidor», en Primer Día.',
+        }
+      : undefined,
+    onPlayground,
+    onLogout,
+    restartOnOpen,
+    fromOtherTab,
+  });
 
-  return (
-    // Calm arrival: no open windows; the first notices arrive a few seconds later.
-    <Desktop
-      apps={apps}
-      badges={{ [CHAT_ID]: unread, [GUIDE_ID]: guideBadge }}
-      highlight={highlight}
-      notifications={notifications}
-      onDismissNotification={(id) => setNotifications((prev) => prev.filter((n) => n.id !== id))}
-      onFocusChange={onFocusChange}
-      onVisibleChange={onVisibleChange}
-      onLogout={onLogout}
-    />
-  );
+  const resetPlayground = () => {
+    // The reset goes to the furthest milestone, a later day: the clock follows.
+    const furthest = playgroundAt(milestone);
+    const snapshot = furthest.initialState();
+    clock.advanceTo(snapshot.now);
+    server.reset(snapshot, filesOf(furthest.id));
+    // staging-01 resets with it (or goes, before Act 8's milestone).
+    forgetServer(stagingSlug);
+    setStaging(stagingServer(furthest.id, stagingSlug, milestone, 0, 0));
+    setPgMilestone(milestone);
+  };
+
+  // --- Apps -------------------------------------------------------------------------------------
+
+  const apps: AppDefinition[] = [
+    {
+      id: 'terminal',
+      name: 'Terminal',
+      icon: TerminalIcon,
+      // Wide enough for `docker ps` in one line on a laptop screen (playtest 2026-12-19).
+      defaultSize: { width: 980, height: 540 },
+      onDesktop: true,
+      pinned: true,
+      multiWindow: true,
+      // Alt+T as well: some systems take Ctrl+Alt+T before the browser sees it.
+      newWindowShortcut: [
+        { ctrl: true, alt: true, key: 't' },
+        { alt: true, key: 't' },
+      ],
+      render: (ctx) => (
+        <TerminalApp
+          {...ctx}
+          server={server}
+          onEvents={terminalEvents}
+          onOutput={terminalOutput}
+          stop={stop}
+          onInterrupted={interrupted}
+          actId={playground ? pg.id : currentAct(dockerChapter, state).id}
+          others={others}
+          onWorkstation={onWorkstation}
+        />
+      ),
+    },
+    {
+      id: BROWSER_ID,
+      name: 'Navegador web',
+      icon: BrowserIcon,
+      defaultSize: { width: 900, height: 600 },
+      onDesktop: true,
+      pinned: true,
+      render: () => (
+        <Browser
+          company={LUMEN.name}
+          sites={sites}
+          bookmarks={sites.map((s) => s.url)}
+          request={browserRequest}
+          onLoad={onLoad}
+          renderOther={renderOther}
+        />
+      ),
+    },
+    {
+      ...CHAT_APP,
+      render: (ctx) => (
+        <Chat
+          {...story.chat}
+          placeholder="Seguí en la Terminal: acá vas a poder responder"
+          waitingText="Vas a poder responder cuando lo hayas mirado en el servidor."
+          onOpenLink={(url) => openLink(url, ctx)}
+        />
+      ),
+    },
+    {
+      ...GUIDE_APP,
+      render: () => (
+        <Guide
+          {...story.guide}
+          hintLevels={HINT_LEVELS}
+          restartConfirm="¿Volver al principio del acto? El servidor vuelve a como estaba."
+          map={
+            <SystemMap
+              model={mapModel}
+              hosts={{
+                options: mapHosts.map((h) => ({
+                  id: h,
+                  label: h === 'staging' ? 'staging-01' : 'prod-01',
+                })),
+                value: mapHost,
+                onPick: (id) => setMapPick({ host: id as HostKey, from: terminalHost }),
+              }}
+              emptyText="Todavía no descubriste nada. Lo que veas en la Terminal va a aparecer acá."
+            />
+          }
+          playground={
+            playground
+              ? {
+                  notices:
+                    pgMilestone < milestone
+                      ? [newerPlayground(milestone), ...pg.notices]
+                      : pg.notices,
+                  resetConfirm: playgroundAt(milestone).resetConfirm,
+                  onReset: resetPlayground,
+                  onExit: onLogout,
+                }
+              : undefined
+          }
+        />
+      ),
+    },
+  ];
+
+  // Calm arrival: no open windows; the first notices arrive a few seconds later.
+  return <Desktop {...story.desktop} apps={apps} />;
 }

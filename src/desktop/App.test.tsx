@@ -3,9 +3,8 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PROGRESS_KEY } from '../engine';
 import { App } from './App';
-import { DESKTOPS } from './courseDesktops';
-import { dockerChapter } from '../chapters/docker';
-import { jumpToAct } from './jumpToAct';
+import { COURSES } from './courseDesktops';
+import { dockerCourse } from './dockerCourse';
 
 // xterm needs a canvas and real measurements: in jsdom it is replaced by a stub.
 vi.mock('./terminal/Terminal', () => ({
@@ -39,22 +38,29 @@ function wait(ms: number) {
   }
 }
 /** In the catalog, opens Docker's panel and presses its main button ("Empezar", "Seguir…"). */
-function goOnDocker(action: RegExp = /^(Empezar|Seguir)/) {
+async function goOnDocker(action: RegExp = /^(Empezar|Seguir)/) {
   fireEvent.click(screen.getByRole('button', { name: 'Docker' }));
   const [button] = within(screen.getByRole('region', { name: 'Docker' })).getAllByRole('button', {
     name: action,
   });
   if (!button) throw new Error(`no button ${String(action)}`);
   fireEvent.click(button);
+  await loaded();
+}
+/** The course's chunk has arrived. */
+async function loaded() {
+  await act(async () => {
+    await COURSES['docker']?.load();
+  });
 }
 /** Picks Docker in the catalog and turns on the Lumen notebook, without logging in. */
-function openDocker() {
-  render(<App desktops={DESKTOPS} />);
-  goOnDocker(/^Empezar$/);
+async function openDocker() {
+  render(<App />);
+  await goOnDocker(/^Empezar$/);
 }
 /** Picks Docker and logs in, as the user does on arrival. */
-function start() {
-  openDocker();
+async function start() {
+  await openDocker();
   fireEvent.click(screen.getByRole('button', { name: 'Iniciar sesión' }));
   wait(500);
 }
@@ -65,7 +71,7 @@ const desktopIcon = (name: string) =>
 
 describe('Primer Día catalog', () => {
   it('shows every course as a card with its topic and company; Docker available, the rest coming soon', () => {
-    render(<App desktops={DESKTOPS} />);
+    render(<App />);
     const cards = screen.getByRole('list', { name: 'Simulaciones' });
     const docker = within(cards).getByRole('button', { name: 'Docker' });
     expect(docker).toHaveTextContent('Contenedores y orquestación');
@@ -80,7 +86,7 @@ describe('Primer Día catalog', () => {
   });
 
   it('picking a course opens its panel: not started yet, its acts one at a time; ✕ closes it', () => {
-    render(<App desktops={DESKTOPS} />);
+    render(<App />);
     fireEvent.click(screen.getByRole('button', { name: 'Docker' }));
     const panel = screen.getByRole('region', { name: 'Docker' });
     expect(panel).toHaveTextContent('Todavía no empezaste');
@@ -102,8 +108,8 @@ describe('Primer Día catalog', () => {
   });
 
   it('a started course says where the user is; another act asks before restarting', () => {
-    jumpToAct(dockerChapter, 2);
-    render(<App desktops={DESKTOPS} />);
+    dockerCourse.jump(2);
+    render(<App />);
     expect(screen.getByRole('button', { name: 'Docker' })).toHaveAccessibleDescription(
       /Acto 2 de 9/,
     );
@@ -122,21 +128,63 @@ describe('Primer Día catalog', () => {
     expect(within(syllabus).queryByRole('alert')).not.toBeInTheDocument();
   });
 
-  it('picking a course turns on its company notebook, with nothing else to choose', () => {
-    openDocker();
+  it('picking a course turns on its company notebook, with nothing else to choose', async () => {
+    await openDocker();
     const login = screen.getByRole('dialog', { name: 'Inicio de sesión' });
     expect(login).toHaveTextContent('Notebook de Lumen');
     expect(within(login).queryByRole('radio')).not.toBeInTheDocument();
   });
 
-  it('the login screen can go back to the catalog', () => {
-    openDocker();
+  it('the login screen can go back to the catalog', async () => {
+    await openDocker();
     fireEvent.click(screen.getByRole('button', { name: /Volver al catálogo/ }));
     expect(screen.getByRole('button', { name: 'Docker' })).toBeInTheDocument();
   });
 
-  it('logging out goes back to the catalog', () => {
-    start();
+  it('says so when the course cannot be loaded, and goes back to the catalog', async () => {
+    const docker = COURSES['docker'];
+    if (!docker) throw new Error('no Docker');
+    vi.spyOn(docker, 'load').mockRejectedValueOnce(new Error('offline'));
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'Docker' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Empezar' }));
+    expect(screen.getByText('Encendiendo la notebook de Lumen…')).toBeInTheDocument();
+    await loaded();
+    expect(screen.getByRole('dialog', { name: 'No pudimos abrir el curso' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Volver al catálogo' }));
+    expect(screen.getByRole('button', { name: 'Docker' })).toBeInTheDocument();
+  });
+
+  it('jumping to an act from the catalog saves the course there and opens it', async () => {
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'Docker' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Ya uso Docker: empezar en el Acto 2' }));
+    await loaded();
+    fireEvent.click(screen.getByRole('button', { name: 'Iniciar sesión' }));
+    wait(500);
+    expect(screen.getByRole('list', { name: 'Notificaciones' })).toHaveTextContent(
+      /Acto 2 — Error en el checkout\. Este acto asume/,
+    );
+  });
+
+  it('the Playground opens after Act 3, at its own time', async () => {
+    dockerCourse.jump(4);
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'Docker' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir playground' }));
+    await loaded();
+    fireEvent.click(screen.getByRole('button', { name: 'Iniciar sesión' }));
+    wait(1500);
+    expect(screen.getByRole('list', { name: 'Notificaciones' })).toHaveTextContent(
+      'Playground: el mismo prod-01, sin misiones.',
+    );
+    expect(screen.getByRole('button', { name: /^Calendario: .* 09:30$/ })).toBeInTheDocument();
+    fireEvent.doubleClick(desktopIcon('Primer Día'));
+    expect(screen.getByRole('button', { name: 'Reiniciar el servidor' })).toBeInTheDocument();
+  });
+
+  it('logging out goes back to the catalog', async () => {
+    await start();
     fireEvent.click(screen.getByRole('button', { name: 'Menú de aplicaciones' }));
     fireEvent.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
     // The Prologue already started: the catalog offers to go on with it.
@@ -144,8 +192,8 @@ describe('Primer Día catalog', () => {
     expect(screen.getByRole('button', { name: 'Seguir en el Acto 1' })).toBeInTheDocument();
     expect(screen.queryByRole('list', { name: 'Escritorio' })).not.toBeInTheDocument();
   });
-  it('a complete act: the catalog names the next one, and going on starts it (D249)', () => {
-    start();
+  it('a complete act: the catalog names the next one, and going on starts it (D249)', async () => {
+    await start();
     fireEvent.click(screen.getByRole('button', { name: 'Menú de aplicaciones' }));
     fireEvent.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
     const file = JSON.parse(localStorage.getItem(PROGRESS_KEY) ?? '{}') as {
@@ -157,17 +205,18 @@ describe('Primer Día catalog', () => {
     localStorage.setItem(PROGRESS_KEY, JSON.stringify(file));
     // The page opens again with that save.
     cleanup();
-    render(<App desktops={DESKTOPS} />);
+    render(<App />);
     fireEvent.click(screen.getByRole('button', { name: 'Docker' }));
     expect(screen.getByText('Acto 1 completo. Sigue')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Empezar el Acto 2' }));
+    await loaded();
     fireEvent.click(screen.getByRole('button', { name: 'Iniciar sesión' }));
     wait(1000);
     const saved = JSON.parse(localStorage.getItem(PROGRESS_KEY) ?? '{}') as typeof file;
     expect(saved.chapters['docker']?.engine).toMatchObject({ act: 2, actDone: false });
   });
-  it('coming back to a started course, the clock goes on from where it was left', () => {
-    start();
+  it('coming back to a started course, the clock goes on from where it was left', async () => {
+    await start();
     fireEvent.click(screen.getByRole('button', { name: 'Menú de aplicaciones' }));
     fireEvent.click(screen.getByRole('button', { name: 'Cerrar sesión' }));
     // Three simulated hours later, as saved.
@@ -178,15 +227,15 @@ describe('Primer Día catalog', () => {
     if (!docker) throw new Error('no saved progress');
     docker.now += 3 * 60 * 60 * 1000;
     localStorage.setItem(PROGRESS_KEY, JSON.stringify(file));
-    goOnDocker(/^Seguir en el Acto/);
+    await goOnDocker(/^Seguir en el Acto/);
     fireEvent.click(screen.getByRole('button', { name: 'Iniciar sesión' }));
     expect(screen.getByRole('button', { name: /^Calendario: .* 12:4\d$/ })).toBeInTheDocument();
   });
 });
 
 describe('desktop arrival (Prólogo)', () => {
-  it('login screen first; messages do not run until logging in', () => {
-    openDocker();
+  it('login screen first; messages do not run until logging in', async () => {
+    await openDocker();
     expect(screen.getByRole('dialog', { name: 'Inicio de sesión' })).toBeInTheDocument();
     expect(screen.queryByRole('list', { name: 'Escritorio' })).not.toBeInTheDocument();
     wait(5000);
@@ -197,8 +246,8 @@ describe('desktop arrival (Prólogo)', () => {
     expect(screen.getByRole('list', { name: 'Escritorio' })).toBeInTheDocument();
   });
 
-  it('starts calm: no open windows and the icons on the desktop', () => {
-    start();
+  it('starts calm: no open windows and the icons on the desktop', async () => {
+    await start();
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     expect(within(taskbar()).queryAllByRole('button')).toHaveLength(0);
     for (const name of ['Terminal', 'Navegador web', 'Charla', 'Primer Día']) {
@@ -206,8 +255,8 @@ describe('desktop arrival (Prólogo)', () => {
     }
   });
 
-  it('seconds later Lucía arrives: notification and a badge on the panel chat icon', () => {
-    start();
+  it('seconds later Lucía arrives: notification and a badge on the panel chat icon', async () => {
+    await start();
     expect(screen.getByRole('button', { name: 'Abrir Charla' })).toBeInTheDocument();
     wait(4500);
     const notifications = screen.getByRole('list', { name: 'Notificaciones' });
@@ -215,8 +264,8 @@ describe('desktop arrival (Prólogo)', () => {
     expect(screen.getByRole('button', { name: 'Abrir Charla (1 novedad)' })).toBeInTheDocument();
   });
 
-  it('opening the chat, Lucía types and sends the Wiki link, which opens the browser', () => {
-    start();
+  it('opening the chat, Lucía types and sends the Wiki link, which opens the browser', async () => {
+    await start();
     wait(4500);
     fireEvent.click(
       within(screen.getByRole('list', { name: 'Notificaciones' })).getByText('Lucía'),
@@ -243,8 +292,8 @@ describe('desktop arrival (Prólogo)', () => {
     );
   });
 
-  it('messages arriving with the chat in the background stay unread', () => {
-    start();
+  it('messages arriving with the chat in the background stay unread', async () => {
+    await start();
     fireEvent.doubleClick(desktopIcon('Charla'));
     wait(1500);
     fireEvent.doubleClick(desktopIcon('Terminal'));
@@ -257,16 +306,16 @@ describe('desktop arrival (Prólogo)', () => {
 
 describe('Charla with two people (Act 2)', () => {
   /** Starts Act 2 from the catalog's jump, logged in. */
-  function startAct2() {
-    jumpToAct(dockerChapter, 2);
-    render(<App desktops={DESKTOPS} />);
-    goOnDocker(/^Seguir en el Acto/);
+  async function startAct2() {
+    dockerCourse.jump(2);
+    render(<App />);
+    await goOnDocker(/^Seguir en el Acto/);
     fireEvent.click(screen.getByRole('button', { name: 'Iniciar sesión' }));
     wait(500);
   }
 
-  it('Caro writing in «Tickets» while Lucía’s chat is in front notifies; the notification opens Tickets', () => {
-    startAct2();
+  it('Caro writing in «Tickets» while Lucía’s chat is in front notifies; the notification opens Tickets', async () => {
+    await startAct2();
     fireEvent.doubleClick(desktopIcon('Charla'));
     const charla = screen.getByRole('dialog', { name: 'Charla' });
     expect(
@@ -288,16 +337,16 @@ describe('Charla with two people (Act 2)', () => {
     ).toBeInTheDocument();
   });
 
-  it('a day separator opens each day’s messages', () => {
-    startAct2();
+  it('a day separator opens each day’s messages', async () => {
+    await startAct2();
     fireEvent.doubleClick(desktopIcon('Charla'));
     wait(30_000);
     const charla = screen.getByRole('dialog', { name: 'Charla' });
     expect(within(charla).getAllByRole('separator', { name: 'Hoy' })).toHaveLength(1);
   });
 
-  it('the Manual groups its entries by act, newest act first', () => {
-    startAct2();
+  it('the Manual groups its entries by act, newest act first', async () => {
+    await startAct2();
     fireEvent.doubleClick(desktopIcon('Primer Día'));
     fireEvent.click(screen.getByRole('tab', { name: /^Manual/ }));
     const groups = screen
@@ -307,8 +356,8 @@ describe('Charla with two people (Act 2)', () => {
     expect(groups).toEqual(['Acto 1 — Reconocimiento', 'Prólogo']);
   });
 
-  it('jumping to an act, the earlier acts’ entries are not new', () => {
-    startAct2();
+  it('jumping to an act, the earlier acts’ entries are not new', async () => {
+    await startAct2();
     fireEvent.doubleClick(desktopIcon('Primer Día'));
     fireEvent.click(screen.getByRole('tab', { name: /^Manual/ }));
     expect(screen.queryAllByRole('img', { name: 'nueva' })).toHaveLength(0);
@@ -316,8 +365,8 @@ describe('Charla with two people (Act 2)', () => {
 });
 
 describe('windows', () => {
-  it('opens an app by double-clicking its icon, only once', () => {
-    start();
+  it('opens an app by double-clicking its icon, only once', async () => {
+    await start();
     fireEvent.doubleClick(desktopIcon('Navegador web'));
     fireEvent.doubleClick(desktopIcon('Navegador web'));
     expect(screen.getAllByRole('dialog', { name: 'Navegador web' })).toHaveLength(1);
@@ -327,14 +376,14 @@ describe('windows', () => {
     );
   });
 
-  it('the Terminal opens on the notebook, not on the server', () => {
-    start();
+  it('the Terminal opens on the notebook, not on the server', async () => {
+    await start();
     fireEvent.click(screen.getByRole('button', { name: 'Abrir Terminal' }));
     expect(screen.getByRole('dialog', { name: 'dev@lumen-nb: ~' })).toBeInTheDocument();
   });
 
-  it('Ctrl+Alt+T and its alternative Alt+T open another Terminal each', () => {
-    start();
+  it('Ctrl+Alt+T and its alternative Alt+T open another Terminal each', async () => {
+    await start();
     fireEvent.keyDown(window, { key: 't', ctrlKey: true, altKey: true });
     fireEvent.keyDown(window, { key: 't', altKey: true });
     expect(screen.getAllByRole('dialog', { name: 'dev@lumen-nb: ~' })).toHaveLength(2);
@@ -353,7 +402,7 @@ describe('windows', () => {
     });
     document.documentElement.requestFullscreen = requestFullscreen;
     try {
-      start();
+      await start();
       const button = screen.getByRole('button', { name: 'Pantalla completa' });
       expect(button.title).toMatch(/quedan dentro de la compu simulada/);
       await act(async () => {
@@ -368,8 +417,8 @@ describe('windows', () => {
     }
   });
 
-  it('opens apps from the menu, with search', () => {
-    start();
+  it('opens apps from the menu, with search', async () => {
+    await start();
     fireEvent.click(screen.getByRole('button', { name: 'Menú de aplicaciones' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Buscar aplicaciones' }), {
       target: { value: 'prim' },
@@ -380,8 +429,8 @@ describe('windows', () => {
     expect(screen.getByRole('dialog', { name: 'Primer Día' })).toBeInTheDocument();
   });
 
-  it('minimizes, restores and closes windows', () => {
-    start();
+  it('minimizes, restores and closes windows', async () => {
+    await start();
     fireEvent.doubleClick(desktopIcon('Charla'));
     const charla = screen.getByRole('dialog', { name: 'Charla' });
     fireEvent.click(within(charla).getByRole('button', { name: 'Minimizar' }));
@@ -392,8 +441,8 @@ describe('windows', () => {
     expect(screen.queryByRole('dialog', { name: 'Charla' })).not.toBeInTheDocument();
   });
 
-  it('the browser only knows the Lumen sites', () => {
-    start();
+  it('the browser only knows the Lumen sites', async () => {
+    await start();
     fireEvent.click(screen.getByRole('button', { name: 'Abrir Navegador web' }));
     const browser = screen.getByRole('dialog', { name: 'Navegador web' });
     const address = within(browser).getByRole('textbox', { name: 'Dirección' });
@@ -408,8 +457,8 @@ describe('windows', () => {
     expect(address).toHaveValue('https://wiki.lumen.example/plataforma/onboarding');
   });
 
-  it('the panel clock opens the month calendar', () => {
-    start();
+  it('the panel clock opens the month calendar', async () => {
+    await start();
     fireEvent.click(screen.getByRole('button', { name: /^Calendario/ }));
     const calendar = screen.getByRole('dialog', { name: 'Calendario' });
     expect(within(calendar).getAllByRole('columnheader')).toHaveLength(7);
@@ -417,8 +466,8 @@ describe('windows', () => {
     expect(screen.queryByRole('dialog', { name: 'Calendario' })).not.toBeInTheDocument();
   });
 
-  it('Primer Día: the Primeros pasos checklist, and the Manual with its first entry', () => {
-    start();
+  it('Primer Día: the Primeros pasos checklist, and the Manual with its first entry', async () => {
+    await start();
     wait(1500);
     expect(
       within(screen.getByRole('list', { name: 'Notificaciones' })).getByText('Primer Día'),
@@ -442,8 +491,8 @@ describe('windows', () => {
     expect(screen.getByRole('button', { name: 'Abrir Primer Día (1/4)' })).toBeInTheDocument();
   });
 
-  it('the store makes real requests to prod-01, and the Wiki page renders from the repo', () => {
-    start();
+  it('the store makes real requests to prod-01, and the Wiki page renders from the repo', async () => {
+    await start();
     fireEvent.click(screen.getByRole('button', { name: 'Abrir Navegador web' }));
     const browser = screen.getByRole('dialog', { name: 'Navegador web' });
     const bookmarks = within(browser).getByLabelText('Marcadores');

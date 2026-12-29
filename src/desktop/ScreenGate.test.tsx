@@ -27,18 +27,21 @@ describe('screenKind', () => {
   });
 });
 
+const workspace = { tools: 'un editor', main: 'el Editor' };
+
 describe('ScreenGate', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it('on a phone it covers the app, which stays mounted and inert; the link can be copied', () => {
     vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === '(pointer: coarse)' }));
     render(
-      <ScreenGate>
+      <ScreenGate workspace={workspace}>
         <button type="button">Detrás</button>
       </ScreenGate>,
     );
     const notice = screen.getByRole('dialog', { name: 'Tu primer día arranca en una computadora' });
     expect(notice).toHaveTextContent(window.location.host);
+    expect(notice).toHaveTextContent('te pone frente a un editor, con tu equipo');
     expect(screen.getByText('Detrás').closest('[inert]')).not.toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Copiar link' }));
     expect(screen.getByRole('button', { name: 'Link copiado' })).toBeInTheDocument();
@@ -47,7 +50,7 @@ describe('ScreenGate', () => {
   it('a wide computer window shows the app alone', () => {
     vi.stubGlobal('matchMedia', () => ({ matches: false }));
     render(
-      <ScreenGate>
+      <ScreenGate workspace={workspace}>
         <button type="button">Detrás</button>
       </ScreenGate>,
     );

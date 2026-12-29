@@ -4,7 +4,8 @@ import { dockerChapter } from '../chapters/docker';
 import { ACT3_START } from '../chapters/docker/world/act3';
 import { createEngine, loadProgress, nextAct, restartAct, startAct } from '../engine';
 import { saveChatTimes } from './chatTimes';
-import { actChoices, clearJump, jumpedTo, jumpToAct } from './jumpToAct';
+import { dockerCourse } from './dockerCourse';
+import { actChoices, clearJump, jumpedTo } from './jumpToAct';
 import { saveServer } from './serverState';
 
 describe('jumping to an act', () => {
@@ -26,7 +27,7 @@ describe('jumping to an act', () => {
       effectSeq: 0,
     });
     saveChatTimes('docker', { 3: '09:41' });
-    jumpToAct(dockerChapter, 3);
+    dockerCourse.jump(3);
     const loaded = loadProgress(localStorage, 'docker');
     expect(loaded.status).toBe('ok');
     if (loaded.status !== 'ok') return;
@@ -47,7 +48,7 @@ describe('jumping to an act', () => {
   it('D246: every jumpable act has a recap of two or three lines, first, in Lucía’s chat', () => {
     for (const { index } of actChoices(dockerChapter).slice(1)) {
       localStorage.clear();
-      jumpToAct(dockerChapter, index);
+      dockerCourse.jump(index);
       const loaded = loadProgress(localStorage, 'docker');
       if (loaded.status !== 'ok') throw new Error(`act ${index}: ${loaded.status}`);
       const recap = dockerChapter.acts[index]?.recap ?? [];
@@ -65,7 +66,7 @@ describe('jumping to an act', () => {
   }, 30_000);
 
   it('D246: the jump variant of the first line stays after the recap (Act 5)', () => {
-    jumpToAct(dockerChapter, 5);
+    dockerCourse.jump(5);
     const loaded = loadProgress(localStorage, 'docker');
     if (loaded.status !== 'ok') throw new Error(loaded.status);
     const texts = loaded.progress.engine.transcript.flatMap((e) =>
@@ -90,8 +91,8 @@ describe('jumping to an act', () => {
   });
 
   it('back to the beginning forgets the saved progress', () => {
-    jumpToAct(dockerChapter, 3);
-    jumpToAct(dockerChapter, 0);
+    dockerCourse.jump(3);
+    dockerCourse.jump(0);
     expect(loadProgress(localStorage, 'docker').status).toBe('none');
     expect(jumpedTo('docker')).toBeNull();
   });
