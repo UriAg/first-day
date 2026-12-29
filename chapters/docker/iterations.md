@@ -955,3 +955,23 @@ Before → after by act: 12 → 5, 7 → 3, 14 → 3, 6 → 3, 10 → 2, 6 → 2
 - **Captures:** `reference/capture-attached-up.sh`, `up-attached-01…08`. An attached `up` of one service stops only that one.
 - **Kept stopped:** `down`, `db` and `redis`, a project-wide `compose stop`, recos in Act 9.
 - **Pending:** not reviewed by the teaching agent; Compose's `d` (detach) key is not simulated.
+
+## Iteration 21 — The user fixes the Dockerfile in Acts 4 and 5 (v0.21 → v0.22, 2026-12-29)
+
+- **Input:** Uri, 2026-12-28: the course teaches how to solve problems, but not how to build the files; and his doubt, how to accept a Dockerfile that can be written in many ways. Checked: the user edits `compose.yaml` in five acts and never a Dockerfile; Nico made both fixes.
+- **Tried first:** 18 Dockerfiles for Act 4's problem on the simulator's test project. Seven different ones came out clean, a typo got BuildKit's real error, six valid ones were not understood, and `node:22-alpine` was said not to exist, which is false.
+- **Decisions:** D262 to D268 (section 6 of the script). In short: the user fixes, Nico reviews and commits; the image is validated, never the text; Nico's commit always has the canonical files, so the later acts do not change; a mission ships only when the simulator understands 95% of a corpus of valid answers.
+- **Script only.** No code changed.
+
+### Review (one round of each)
+
+- **Teaching, 6 ❌ → fixed:** the Manual entry of M5.3 gave M5.4's solution (split in `build-cache` and `lockfile`); Nico's line gave the diagnosis; _"la receta"_ pointed away from `.dockerignore`; Nico's lines did not cover who copied by name; no reaction to a failed step; Lucía saying that the `.env` _"volvió"_ after deleting it.
+- **Technical, 13 ❌ → fixed in the text or listed in section 7:** `;` does not stop a chain; `git checkout` cannot restore an untracked file; the world's lockfile is out of sync with its `package.json`, so the canonical C would fail in real life; four valid answers and two broken ones that today's simulator judges wrong; the two engine properties need data it does not keep.
+- **Not reviewed again** after the fixes.
+
+### Pending
+
+- Uri approves the script. Then, in order: the simulator's fixes, the corpus (D266), the two missions.
+- Captures C4-22 to C4-26 (need a daemon).
+- Length: both acts are estimated at the 25-minute cap.
+- The code still says v0.21 in Acts 4 and 5.
