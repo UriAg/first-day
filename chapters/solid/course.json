@@ -1,0 +1,17 @@
+{
+  "slug": "solid",
+  "stage": "outline",
+  "proposal": null,
+  "tool": {
+    "name": "TypeScript",
+    "versions": ["6.0.3"]
+  },
+  "assumes": [
+    "Writing small functions in JavaScript or TypeScript",
+    "Using import and export between files",
+    "Reading a simple TypeScript type"
+  ],
+  "outsideCommands": ["npm ", "npx ", "git ", "docker "],
+  "reference": "reference/solid",
+  "exceptions": []
+}
