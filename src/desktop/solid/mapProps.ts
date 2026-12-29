@@ -25,21 +25,25 @@ export function mapProps(
       .replace(/\.ts$/, '')
       .split('/')
       .some((part) => layers.has(`names:${part}`));
+  const outside = map.outside.filter(
+    ({ id }) => layers.has('outside') || layers.has(`outside:${id}`),
+  );
+  const drawn = new Set([...map.modules, ...outside].map(({ id }) => id));
   return {
     modules: map.modules.map(({ id, owner, touched, broken, missing, watched, tags }) => {
       const state = missing ? 'missing' : broken ? 'broken' : touched ? 'touched' : undefined;
       return {
         id,
         ...(named(id) || state ? {} : { label: HIDDEN }),
-        ...(owner && layers.has('owners') ? { owner } : {}),
+        ...(owner && (layers.has('owners') || layers.has(`owners:${owner}`)) ? { owner } : {}),
         ...(state ? { state } : {}),
         ...(watched && layers.has('watched') ? { watched } : {}),
         ...(tags.length > 0 && layers.has('rule') ? { tags } : {}),
       };
     }),
-    outside: map.outside,
+    outside,
     imports: map.imports
-      .filter(({ change }) => change !== 'removed')
+      .filter(({ to, change }) => change !== 'removed' && drawn.has(to))
       .map(({ from, to, typeOnly, change }) => ({
         from,
         to,

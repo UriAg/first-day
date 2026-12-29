@@ -29,6 +29,8 @@ const SNAP_MARGIN = 6;
 const NOTIFICATION_MS = 8000;
 
 interface DesktopProps {
+  /** The clock says the UTC time next to the customers' (the SOLID course). */
+  showUtc?: boolean;
   /** The company whose notebook it is. */
   company: string;
   apps: AppDefinition[];
@@ -89,6 +91,7 @@ export function Desktop({
   apps,
   initial = [],
   badges = {},
+  showUtc = false,
   highlight = null,
   openRequest,
   notifications = [],
@@ -337,6 +340,7 @@ export function Desktop({
         focusedId={state.focusedId}
         badges={badges}
         highlight={highlight}
+        showUtc={showUtc}
         onLogout={onLogout}
         open={open}
         dispatch={dispatch}

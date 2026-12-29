@@ -2,12 +2,13 @@
  * What a chapter of this course gives the desktop: the engine's missions, and next to each one what
  * only this desktop has (places in the code, the team's solution, a pull request, the windows).
  */
-import type { Chapter } from '../../engine';
+import type { Act, Chapter } from '../../engine';
 import type { LumenProjectEvent, AppId } from './events';
 import type { Judgement } from './judge/types';
 import type { SolutionId, StepId } from './project';
 import type { SolidWorld } from './world';
 
+export type SolidAct = Act<SolidWorld, LumenProjectEvent>;
 export type SolidChapter = Chapter<SolidWorld, LumenProjectEvent>;
 
 /** A button under a hint that opens a file. */
@@ -64,7 +65,8 @@ export interface MissionDesk {
   checks?: readonly string[];
   /** What else it asks. Its `complete` has to ask for it too, with `lineHolds`. */
   extra?: readonly ExtraLine[];
-  places?: readonly HintPlace[];
+  /** A function, when its hints go by stage. */
+  places?: readonly HintPlace[] | ((world: SolidWorld) => readonly HintPlace[]);
   /** The button of its last hint. A function, when it depends on what the player brings. */
   solution?: TeamSolution | ((world: SolidWorld) => TeamSolution);
   pullRequest?: PullRequestCard;
@@ -90,7 +92,16 @@ export const WORK: readonly AppId[] = ['pedidos', 'proyecto'];
 /**
  * The layers of the map that a mission can reveal (`mapReveal`), or an act can start with
  * (`mapStart`): the names of a folder or a file (`names:cart`) or all of them (`names`), where the
- * rule of the coupon is (`rule`), who asks for each module (`owners`), and which places the compiler
- * watches (`watched`).
+ * rule of the coupon is (`rule`), who asks for each module (`owners`, or only the ones of somebody:
+ * `owners:Ventas`), what is outside the code (`outside`, or only one thing: `outside:clock`), and
+ * which places the compiler watches (`watched`).
  */
-export type MapLayer = 'names' | `names:${string}` | 'rule' | 'owners' | 'watched';
+export type MapLayer =
+  | 'names'
+  | `names:${string}`
+  | 'rule'
+  | 'owners'
+  | `owners:${string}`
+  | 'outside'
+  | `outside:${string}`
+  | 'watched';

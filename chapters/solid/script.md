@@ -92,7 +92,7 @@ The [teaching principles](../../docs/content/teaching-principles.md) apply. Note
 
 1. **What blocks:** `compiles`, `tests-pass` and the behavior checks of the step. Checks with level `shown` never block and never appear in the test panel: only «Pedidos» shows what they see.
 2. **Costs are not a score.** They compare two versions of the same change. They are files, places and lines, always together.
-3. **Reactions.** They are evaluated after «Guardar y probar»: first the table of the mission, in its order, then the ones of every act. **Only the first that matches speaks**, and each fires once per mission. Two cases stay silent:
+3. **Reactions.** They are evaluated after «Guardar y probar»: first the table of the mission, in its order, then the ones of every act. **Only the first that matches speaks**, and each fires once per mission: if the first one already spoke, that save gets silence. Only `escape-added` leaves its turn once it spoke. A line that names an amount fires only for that amount. Two cases stay silent:
    - With compiler errors nobody writes: the «Problemas» panel explains them.
    - A check whose reason starts with `it breaks:` does not fire a reaction, because the code is probably half written. «Pedidos» shows the error. The exceptions say so (`button-fails`, `card-breaks`).
 4. **Numbers and texts** that come from the player's code are written `{así}` and filled with the real value.
@@ -222,11 +222,11 @@ The [teaching principles](../../docs/content/teaching-principles.md) apply. Note
 - **alternative_paths, all valid:** `copied-cap` (1 file), `exported-from-the-checkout` (2), `checkout-uses-cart` (2), `shared-rule` (3), `shared-rule-everywhere` (4). None is praised over another: the next request will.
 - **reactions:**
 
-| Id             | When                                                                      | Case               | Says                                                                                                                     |
-| -------------- | ------------------------------------------------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------ |
-| `cap-gone`     | `charge-keeps-the-cap` fails                                              | `cap-removed`      | Caro: «Me escriben de Ventas: el cupón volvió a descontar $ 10.000. El tope tiene que seguir.»                           |
-| `wrong-number` | `cart-equals-charge` and `cart-adds-up` fail, and the cart's file changed | `cap-on-the-total` | Nico: «Probé con dos tazas de $ 5.000 y el carrito da cualquier cosa. ¿Cuál es el número que tiene tope?»                |
-| `label-lies`   | Only `cart-adds-up` fails                                                 | `label-only`       | Caro: «El total ya está bien, pero en la pantalla sigue diciendo descuento $ 10.000. A Ana la cuenta no le va a cerrar.» |
+| Id             | When                                                                  | Case               | Says                                                                                                                     |
+| -------------- | --------------------------------------------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| `cap-gone`     | `charge-keeps-the-cap` fails and Ana is discounted $ 10.000           | `cap-removed`      | Caro: «Me escriben de Ventas: el cupón volvió a descontar $ 10.000. El tope tiene que seguir.»                           |
+| `wrong-number` | `cart-equals-charge` fails with the two mugs, and not with Ana's cart | `cap-on-the-total` | Nico: «Probé con dos tazas de $ 5.000 y el carrito da cualquier cosa. ¿Cuál es el número que tiene tope?»                |
+| `label-lies`   | Only `cart-adds-up` fails, and the discount is $ 10.000               | `label-only`       | Caro: «El total ya está bien, pero en la pantalla sigue diciendo descuento $ 10.000. A Ana la cuenta no le va a cerrar.» |
 
 - **hints:**
   1. «La regla completa ya está escrita en un lugar. ¿Hace falta escribirla otra vez, o el carrito se la puede pedir a alguien?»
@@ -254,13 +254,13 @@ The [teaching principles](../../docs/content/teaching-principles.md) apply. Note
 - **trap:** the abandoned cart email has its own copy, and it does the sum with another formula. Whoever gathered it in M1.2 hears about it in the closing.
 - **reactions:**
 
-| Id              | When                                                               | Case                            | Says                                                                                                                 |
-| --------------- | ------------------------------------------------------------------ | ------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `coupon-off`    | `cart-skips-sale-items` fails and the mixed cart has discount 0    | `coupon-off-with-any-sale-item` | Caro: «Una clienta lleva dos tazas sin oferta y una manta en oferta. El cupón no le descontó nada, ni en las tazas.» |
-| `old-changed`   | `old-carts-are-unchanged` fails                                    |                                 | Caro: «Un carrito sin ninguna oferta tendría que salir lo mismo que ayer, y cambió.»                                 |
-| `charge-missed` | `charge-skips-sale-items` fails and `cart-skips-sale-items` passes | `checkout-missed`               | Caro: «El carrito ya no descuenta sobre la manta, pero la tarjeta la cobramos como antes. ¿Otra vez distinto?»       |
-| `cart-missed`   | `cart-skips-sale-items` fails and `charge-skips-sale-items` passes |                                 | Caro: «Cobramos bien, pero el carrito sigue mostrando el descuento de antes.»                                        |
-| `email-missed`  | Only `email-agrees` fails                                          | `email-missed`                  | Caro: «A una clienta le llegó el mail del carrito que dejó a medias. Ahí dice un precio, y cuando entra ve otro.»    |
+| Id              | When                                                                                            | Case                            | Says                                                                                                                 |
+| --------------- | ----------------------------------------------------------------------------------------------- | ------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `coupon-off`    | `cart-skips-sale-items` fails and the mixed cart has discount 0                                 | `coupon-off-with-any-sale-item` | Caro: «Una clienta lleva dos tazas sin oferta y una manta en oferta. El cupón no le descontó nada, ni en las tazas.» |
+| `old-changed`   | `old-carts-are-unchanged` fails                                                                 |                                 | Caro: «Un carrito sin ninguna oferta tendría que salir lo mismo que ayer, y cambió.»                                 |
+| `charge-missed` | `charge-skips-sale-items` fails with the discount of before, and `cart-skips-sale-items` passes | `checkout-missed`               | Caro: «El carrito ya no descuenta sobre la manta, pero la tarjeta la cobramos como antes. ¿Otra vez distinto?»       |
+| `cart-missed`   | `cart-skips-sale-items` fails with the discount of before, and `charge-skips-sale-items` passes |                                 | Caro: «Cobramos bien, pero el carrito sigue mostrando el descuento de antes.»                                        |
+| `email-missed`  | Only `email-agrees` fails                                                                       | `email-missed`                  | Caro: «A una clienta le llegó el mail del carrito que dejó a medias. Ahí dice un precio, y cuando entra ve otro.»    |
 
 - **hints:**
   1. «¿En cuántos lugares del proyecto está escrita hoy la cuenta del cupón?»
@@ -290,12 +290,12 @@ The [teaching principles](../../docs/content/teaching-principles.md) apply. Note
 - **alternative_paths:** `stored-discount`, `only-when-there-is-one`, `from-the-total`.
 - **reactions:**
 
-| Id              | When                                                      | Case                 | Says                                                                                                               |
-| --------------- | --------------------------------------------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `total-changed` | `invoice-total-is-unchanged` fails                        | `recalculated-total` | Vera: «Me cambió el total de una factura de noviembre. Eso ya se cobró: tiene que seguir diciendo $ 40.000.»       |
-| `not-that-day`  | `invoice-says-what-was-charged` fails and the line exists | `shared-rule-again`  | Vera: «La de noviembre dice un descuento de {monto}, y a ese cliente le descontamos $ 10.000. La factura no suma.» |
-| `no-line`       | The invoice changed and no line says «Descuento»          |                      | Vera: «No encuentro la línea «Descuento» en la factura.»                                                           |
-| `price-moved`   | `prices-are-unchanged` fails                              |                      | Caro: «Cambió un precio en la tienda. ¿No estabas con las facturas?»                                               |
+| Id              | When                                                                                    | Case                 | Says                                                                                                               |
+| --------------- | --------------------------------------------------------------------------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `total-changed` | `invoice-total-is-unchanged` fails in November's total                                  | `recalculated-total` | Vera: «Me cambió el total de una factura de noviembre. Eso ya se cobró: tiene que seguir diciendo $ 40.000.»       |
+| `not-that-day`  | `invoice-says-what-was-charged` fails in November's invoice, and the line has an amount | `shared-rule-again`  | Vera: «La de noviembre dice un descuento de {monto}, y a ese cliente le descontamos $ 10.000. La factura no suma.» |
+| `no-line`       | `invoice.ts` changed and November's invoice has no line «Descuento»                     |                      | Vera: «No encuentro la línea «Descuento» en la factura.»                                                           |
+| `price-moved`   | `prices-are-unchanged` fails                                                            |                      | Caro: «Cambió un precio en la tienda. ¿No estabas con las facturas?»                                               |
 
 - **hints:**
   1. «Vera pregunta cuánto se descontó ese día. ¿Quién lo sabe: la regla de hoy o el pedido?»
@@ -384,18 +384,18 @@ The [teaching principles](../../docs/content/teaching-principles.md) apply. Note
 - **alternative_paths:** `default-parameter`, `from-the-edge` (required parameter; only `orders-api.ts` reads the clock), `clock-function`. Weak: `faked-clock` (`vi.setSystemTime`): it passes, and M2.3 will ask for more.
 - **reactions:**
 
-| Id             | When                                                                                                                               | Case                          | Says                                                                                                                    |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `one-more-day` | `coupon-ends-at-midnight` fails                                                                                                    | `one-more-day`                | Caro: «Es lunes y el cupón de ayer sigue descontando. Ventas me pregunta quién lo extendió.»                            |
-| `no-date`      | A new test failed with `AssertionError`, the bug is still there, and the tests name no date                                        | `test-of-today`               | Nico: «Ese test corre con la hora de ahora, y un lunes el cupón está bien vencido. ¿Cómo le decís que es domingo?»      |
-| `no-zone`      | The tests name a time with no `-03:00` or `Z`, or `new Date(2027, 0, …)`, and no test was seen failing. Before the fix or after it | in `src/chapters/solid/tests` | Nico: «A esa hora le falta decir de dónde es. Sin `-03:00`, el test la toma en UTC, y son las 19 de acá.»               |
-| `still-today`  | The rule is right and the player's test fails                                                                                      | `test-of-today`               | Nico: «La regla ya anda el domingo, y tu test sigue fallando. ¿Qué día es adentro de ese test?»                         |
-| `too-early`    | The rule is right, there is a new test, and it was never seen failing, with an hour before 21:00                                   | `test-too-early`              | Nico: «Ese test pasaba también con el error. ¿A qué hora empezó el problema?»                                           |
-| `no-test`      | The rule is right and there is no new test                                                                                         | `no-test`                     | Nico: «Anda. ¿Cómo se entera el que lo rompa en marzo? Deshacé el arreglo un momento, escribí el test y miralo fallar.» |
-| `never-red`    | The rule is right, the new test passes, and it was never seen failing for its hour                                                 |                               | Nico: «Nunca lo vi fallar, así que no sé si mira lo que tiene que mirar. Deshacé el arreglo, probá, y volvé a ponerlo.» |
-| `test-changed` | `test-seen-failing-then-passing` fails because the text of the test changed after `red`                                            |                               | Nico: «Cambiaste el test después de verlo fallar. Con el arreglo afuera, ¿este también falla?»                          |
-| `other-coupon` | `other-coupons-are-unchanged` fails                                                                                                |                               | Caro: «BIENVENIDA10 no vence nunca, y a una clienta nueva no le descontó.»                                              |
-| `other-day`    | Only `tests-pass-any-day` fails                                                                                                    |                               | Nico: «Hoy tus tests pasan. Los corrí con la fecha de otro día y uno falló: «{nombre}».»                                |
+| Id             | When                                                                                                                                                                                   | Case                          | Says                                                                                                                    |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `one-more-day` | `coupon-ends-at-midnight` fails                                                                                                                                                        | `one-more-day`                | Caro: «Es lunes y el cupón de ayer sigue descontando. Ventas me pregunta quién lo extendió.»                            |
+| `no-date`      | A new test failed with `AssertionError`, the bug is still there, and the tests name no date                                                                                            | `test-of-today`               | Nico: «Ese test corre con la hora de ahora, y un lunes el cupón está bien vencido. ¿Cómo le decís que es domingo?»      |
+| `no-zone`      | The tests name a time with no `-03:00` or `Z`, or `new Date(2027, 0, …)`, and no test was seen failing. `{hora}` is the hour of the test, three hours less. Before the fix or after it | in `src/chapters/solid/tests` | Nico: «A esa hora le falta decir de dónde es. Sin `-03:00`, el test la toma en UTC, y son las {hora} de acá.»           |
+| `still-today`  | The rule is right and the player's test fails                                                                                                                                          | `test-of-today`               | Nico: «La regla ya anda el domingo, y tu test sigue fallando. ¿Qué día es adentro de ese test?»                         |
+| `too-early`    | The rule is right, there is a new test, and it was never seen failing, with an hour before 21:00                                                                                       | `test-too-early`              | Nico: «Ese test pasaba también con el error. ¿A qué hora empezó el problema?»                                           |
+| `no-test`      | The rule is right and there is no new test                                                                                                                                             | `no-test`                     | Nico: «Anda. ¿Cómo se entera el que lo rompa en marzo? Deshacé el arreglo un momento, escribí el test y miralo fallar.» |
+| `never-red`    | The rule is right, the tests pass, there is a new one, and it was never seen failing for its hour                                                                                      |                               | Nico: «Nunca lo vi fallar, así que no sé si mira lo que tiene que mirar. Deshacé el arreglo, probá, y volvé a ponerlo.» |
+| `test-changed` | `test-seen-failing-then-passing` fails because the text of the test changed after `red`                                                                                                |                               | Nico: «Cambiaste el test después de verlo fallar. Con el arreglo afuera, ¿este también falla?»                          |
+| `other-coupon` | `other-coupons-are-unchanged` fails with no discount                                                                                                                                   |                               | Caro: «BIENVENIDA10 no vence nunca, y a una clienta nueva no le descontó.»                                              |
+| `other-day`    | Only `tests-pass-any-day` fails                                                                                                                                                        |                               | Nico: «Hoy tus tests pasan. Los corrí con la fecha de otro día y uno falló: «{nombre}».»                                |
 
 - **hints, stage 1** (before `red`):
   1. «Un test necesita elegir qué hora es. Hoy la regla la averigua sola. ¿Cómo haría alguien de afuera para decírsela?»
@@ -439,9 +439,9 @@ The [teaching principles](../../docs/content/teaching-principles.md) apply. Note
   3. «`return linesTotal(cart.lines) - couponDiscount(cart, moment)`, con sus dos `import`. Si tu regla todavía lee el reloj sola, primero dale el parámetro: `couponDiscount(cart: Cart, now = new Date())`. Si recibe una función en vez de una hora, pasale `() => moment`. No la copies acá: quedaría escrita en dos lugares.»
 - **solution (button):** `cases/act2/request/on-default-parameter`.
 - **closing**, by state:
-  - Only `price-at.ts` touched, and it calls the rule: Nico: «Una llamada con otra fecha, y ya está.»
+  - The rule's file was not touched, and `price-at.ts` calls it: Nico: «Una llamada con otra fecha, y ya está.»
   - The rule was opened: Nico: «Tuviste que abrir la regla para que acepte la fecha. Desde ahora cualquiera se la puede pasar.»
-  - `price-at.ts` uses `percent` (`copied-rule`): Nico: «Da bien. Pero la cuenta del cupón quedó escrita dos veces, como el jueves.»
+  - Another file uses `percent` too (`copied-rule`): Nico: «Da bien. Pero la cuenta del cupón quedó escrita dos veces, como el jueves.»
 - **manual:** `dip`.
 - **order view:** «Panel de Ventas»: 1 Silla at $ 40.000 with VUELTA10. «Hoy $ 36.000», «jueves 22:00 $ 36.000», «viernes $ 40.000».
 - **test panel:** the labels of the checks.
@@ -456,8 +456,8 @@ The [teaching principles](../../docs/content/teaching-principles.md) apply. Note
   2. Vera: «Desde mañana necesito que, al pagar, salga un mail con el recibo de lo que se cobró.»
 - **goal:** «Leé la pull request de Nico, decidí si se mergea y mirá qué pasa con el pedido de Vera.»
 - **new_concepts:** a function as a parameter. A pull request, said on the card.
-- **the card:** title «Pasar el formato de precios como parámetro». Text: «Una pull request, o PR, es un cambio que alguien propone: vos decidís si entra (mergear) o no (cerrar). Se prueba en dos copias de la versión del equipo. Tu proyecto no se toca.» Diff: `cases/act2/pr/merged` against `cases/act2/request/on-default-parameter`: 4 files, 11 places.
-- **question** `m24-predict`, before the buttons. Every option is accepted. Ask, Nico: «Antes de decidir: el recibo de Vera, ¿en qué versión toca menos archivos?»
+- **the card:** number 12, title «Pasar el formato de precios como parámetro». Text: «Una pull request, o PR, es un cambio que alguien propone: vos decidís si entra (mergear) o no (cerrar). Se prueba en dos copias de la versión del equipo. Tu proyecto no se toca.» Diff: `cases/act2/pr/merged` against `cases/act2/request/on-default-parameter`: 4 files, 11 places.
+- **question** `m24-predict`, before the buttons, asked when the pull request is opened. Every option is accepted. Ask, Nico: «Antes de decidir: el recibo de Vera, ¿en qué versión toca menos archivos?»
 
 | Option                   | Reply                          |
 | ------------------------ | ------------------------------ |
@@ -501,14 +501,15 @@ Lo que pasó: «Menos archivos en la que no la tiene: 2 contra 3.»
 - **alternative_paths:** `default-parameter`, `from-the-edge`, `provider-object`, `decision-apart`. Weak: `faked-network`.
 - **reactions:**
 
-| Id               | When                                                                      | Case                    | Says                                                                                            |
-| ---------------- | ------------------------------------------------------------------------- | ----------------------- | ----------------------------------------------------------------------------------------------- |
-| `real-network`   | A test fails with `There is no network in the tests`                      | `test-uses-the-network` | Nico: «Tu test quiso cobrar de verdad. ¿Cómo hace `payOrder` para saber a quién llamar?»        |
-| `hidden-network` | A test fails with `This test tried to use the network`                    | `hidden-network`        | Nico: «El error lo atajaste, pero el test llamó igual al proveedor. Si un día contesta, cobra.» |
-| `nobody`         | `approved-card-gets-the-email` fails                                      | `nobody-gets-email`     | Caro: «Ahora no le llega la confirmación a nadie, tampoco a los que pagaron bien.»              |
-| `charge-count`   | `charges-once` fails                                                      |                         | Vera: «Lo cobrado por el pedido 1042 no coincide. Tendría que ser un solo cobro, por el total.» |
-| `after-the-fix`  | The behavior is right, there is a new test, and it was never seen failing | `test-after-the-fix`    | Nico: «El arreglo está. ¿Y el test, lo viste fallar? Deshacé el arreglo un momento y fijate.»   |
-| `no-test-yet`    | The behavior is right and there is no new test                            |                         | Nico: «El arreglo está. Falta el test.»                                                         |
+| Id               | When                                                                                                            | Case                          | Says                                                                                            |
+| ---------------- | --------------------------------------------------------------------------------------------------------------- | ----------------------------- | ----------------------------------------------------------------------------------------------- |
+| `real-network`   | A test fails with `There is no network in the tests`                                                            | `test-uses-the-network`       | Nico: «Tu test quiso cobrar de verdad. ¿Cómo hace `payOrder` para saber a quién llamar?»        |
+| `hidden-network` | A test fails with `This test tried to use the network`                                                          | `hidden-network`              | Nico: «El error lo atajaste, pero el test llamó igual al proveedor. Si un día contesta, cobra.» |
+| `nobody`         | `approved-card-gets-the-email` fails because no confirmation goes out, and `rejected-card-gets-no-email` passes | `nobody-gets-email`           | Caro: «Ahora no le llega la confirmación a nadie, tampoco a los que pagaron bien.»              |
+| `charge-count`   | `charges-once` fails                                                                                            |                               | Vera: «Lo cobrado por el pedido 1042 no coincide. Tendría que ser un solo cobro, por el total.» |
+| `after-the-fix`  | The behavior is right, the tests pass, there is a new one, and it was never seen failing                        | `test-after-the-fix`          | Nico: «El arreglo está. ¿Y el test, lo viste fallar? Deshacé el arreglo un momento y fijate.»   |
+| `no-test-yet`    | The behavior is right and there is no new test                                                                  |                               | Nico: «El arreglo está. Falta el test.»                                                         |
+| `test-changed`   | As in M2.2                                                                                                      | in `src/chapters/solid/tests` | The same as in M2.2                                                                             |
 
 - **hints:**
   1. «El test necesita un pago rechazado sin llamar a nadie. ¿Qué usa `payOrder` que no le llega de afuera?»

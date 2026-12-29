@@ -10,6 +10,7 @@ import {
   type RowId,
   type Shown,
 } from '../../chapters/solid';
+import { formatTime } from '../clock';
 import type { OrderCard, OrderCardKind, SampleOrder } from '../project';
 
 const KINDS: Record<RowId, OrderCardKind> = {
@@ -29,12 +30,17 @@ const KINDS: Record<RowId, OrderCardKind> = {
 export function sampleOrders(
   orders: readonly OrderView[],
   earlier: readonly OrderView[] = [],
+  { showUtc = false } = {},
 ): SampleOrder[] {
-  return orders.map(({ id, rows }) => {
+  return orders.map(({ id, rows, now, moment = now }) => {
     const before = earlier.find((order) => order.id === id)?.rows ?? [];
+    const { title, detail } = ORDER_TITLES[id] ?? { title: id, detail: '' };
+    // An order that is about an hour says it in both.
+    const utc = showUtc && /\d\d:\d\d/.test(title) ? ` · ${inUtc(moment)}` : '';
     return {
       id,
-      ...(ORDER_TITLES[id] ?? { title: id, detail: '' }),
+      title,
+      detail: detail + utc,
       cards: rows.map((row) =>
         withBefore(
           cardOf(row),
@@ -43,6 +49,13 @@ export function sampleOrders(
       ),
     };
   });
+}
+
+/** «en UTC, lunes 00:00». */
+function inUtc(moment: string): string {
+  const date = new Date(moment);
+  const day = new Intl.DateTimeFormat('es-AR', { timeZone: 'UTC', weekday: 'long' }).format(date);
+  return `en UTC, ${day} ${formatTime(date)}`;
 }
 
 /** A card with a text or a figure that was another one before the save. */

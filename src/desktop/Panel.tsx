@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { FullscreenIcon, MenuIcon, NetworkIcon, VolumeIcon } from './icons';
 import { useImmersive } from './fullscreen';
-import { formatClock, formatLongDate, formatMonth, monthGrid } from './clock';
+import { formatClock, formatLongDate, formatMonth, formatTime, monthGrid } from './clock';
 import { useNow } from './simClock';
 import { formatShortcut, shortcutsOf, type AppDefinition } from './types';
 import type { WindowAction, WindowState } from './windows/windowManager';
@@ -15,6 +15,7 @@ interface PanelProps {
   badges: Record<string, number | string>;
   /** A launcher that pulses for a moment (the Primer Día checklist points at it). */
   highlight?: string | null | undefined;
+  showUtc?: boolean;
   onLogout?: (() => void) | undefined;
   open: (id: string) => void;
   dispatch: (action: WindowAction) => void;
@@ -29,6 +30,7 @@ export function Panel({
   focusedId,
   badges,
   highlight,
+  showUtc = false,
   onLogout,
   open,
   dispatch,
@@ -110,7 +112,7 @@ export function Panel({
         <span className="panel__language" title="Distribución de teclado: español">
           ES
         </span>
-        <Clock />
+        <Clock showUtc={showUtc} />
         <ImmersiveButton terminal={apps.some((a) => a.id === 'terminal')} />
       </div>
     </footer>
@@ -256,20 +258,25 @@ function useDismiss(
   }, [ref, triggerSelector, onClose]);
 }
 
+/** How far UTC is from the time that the panel shows, where the customers are. */
+const HOURS_TO_UTC = 3;
+
 /** Panel clock. Clicking it shows the month calendar, like on real desktops. */
-function Clock() {
+function Clock({ showUtc }: { showUtc: boolean }) {
   const now = useNow(5_000);
   const [open, setOpen] = useState(false);
+  const utc = formatTime(new Date(now.getTime() + HOURS_TO_UTC * 3_600_000));
+  const text = showUtc ? `${formatClock(now)} · ${utc} UTC` : formatClock(now);
   return (
     <>
       <button
         type="button"
         className="panel__clock"
         aria-expanded={open}
-        aria-label={`Calendario: ${formatClock(now)}`}
+        aria-label={`Calendario: ${text}`}
         onClick={() => setOpen((v) => !v)}
       >
-        <time dateTime={now.toISOString()}>{formatClock(now)}</time>
+        <time dateTime={now.toISOString()}>{text}</time>
       </button>
       {open && <Calendar today={now} onClose={() => setOpen(false)} />}
     </>

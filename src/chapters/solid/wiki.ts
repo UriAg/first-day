@@ -24,6 +24,10 @@ export interface StoryPlace {
   done: readonly string[];
 }
 
+/** M2.1 is about the two times: from there on, both are shown. */
+export const knowsUtc = ({ act, done }: Pick<StoryPlace, 'act' | 'done'>): boolean =>
+  act > 2 || done.includes('M2.1');
+
 /** The part of the file of each page, after its mark and its comments. */
 const PAGES = Object.fromEntries(
   source

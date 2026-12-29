@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
   createSolidJudge,
+  knowsUtc,
   manualEntry,
   solidContent,
   solidPlayground,
@@ -229,11 +230,13 @@ export function SolidDesktop({
       onDecide: (decision: 'merged' | 'closed') => workspace.decide(card.id, decision),
     };
 
+  const showUtc = knowsUtc({ act: playground ? 5 : state.act, done: state.completed });
+
   // --- Pedidos --------------------------------------------------------------------------------------
 
   const orders = useMemo(
-    () => sampleOrders(view?.judgement.orders ?? [], earlier?.orders),
-    [view, earlier],
+    () => sampleOrders(view?.judgement.orders ?? [], earlier?.orders, { showUtc }),
+    [view, earlier, showUtc],
   );
   const [order, setOrder] = useState('');
   const ordersNotice =
@@ -330,10 +333,11 @@ export function SolidDesktop({
   const map = useMemo(() => mapProps({ world, view }, layers), [world, view, layers]);
 
   const solution = typeof desk.solution === 'function' ? desk.solution(world) : desk.solution;
+  const places = typeof desk.places === 'function' ? desk.places(world) : (desk.places ?? []);
   const hintAction = (index: number, ctx: AppContext) => (
     <>
       <HintPlaces
-        places={(desk.places ?? []).filter(({ hint }) => hint === index + 1)}
+        places={places.filter(({ hint }) => hint === index + 1)}
         files={files}
         onOpen={(place) => openPlace(place, ctx)}
       />
@@ -486,6 +490,7 @@ export function SolidDesktop({
     <Desktop
       {...story.desktop}
       apps={apps}
+      showUtc={showUtc}
       initial={layout.map((id) => ({ id }))}
       onFocusChange={onFocusChange}
       onVisibleChange={onVisibleChange}

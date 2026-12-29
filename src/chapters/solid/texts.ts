@@ -151,3 +151,7 @@ export const MANUAL: readonly ManualEntry[] = manual();
 
 export const manualEntry = (id: string): ManualEntry | undefined =>
   MANUAL.find((entry) => entry.id === id);
+
+/** What the acts before this one unlocked: an act can be entered directly (script, section 1). */
+export const manualBefore = (act: number): string[] =>
+  MANUAL.filter((entry) => entry.act < act).map(({ id }) => id);

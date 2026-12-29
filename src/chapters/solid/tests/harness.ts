@@ -21,6 +21,7 @@ import {
 } from '../../../engine';
 import type { SolidChapter } from '../content';
 import type { LumenProjectEvent } from '../events';
+import type { Project } from '../../../simulators/typescript';
 import type { SolidJudge } from '../judge';
 import { projectMap } from '../map';
 import type { SolutionId, StepId } from '../project';
@@ -126,6 +127,13 @@ export function playChapter(
       if (next === now) throw new Error(`Nothing changed in ${path}`);
       world = edit(world, path, next);
     },
+    /** Writes a whole project, as a player who reached that code by hand. */
+    bring(files: Project) {
+      const kept = Object.entries(world.files).filter(([path]) => path in files);
+      if (kept.length < Object.keys(world.files).length)
+        world = setFiles(world, Object.fromEntries(kept));
+      for (const [path, text] of Object.entries(files)) world = edit(world, path, text);
+    },
     remove(path: string) {
       world = setFiles(
         world,
@@ -162,6 +170,13 @@ export function playChapter(
       const next = decidePullRequest(world, id, decision);
       world = next.world;
       return emit(...next.events);
+    },
+    /** Both versions were tried, and the comparison is in view. */
+    compare: (id: StepId) => emit({ type: 'pr.compared', id }),
+    /** The course closed and opened again: only what can be saved is left. */
+    reload() {
+      world = JSON.parse(JSON.stringify(world)) as SolidWorld;
+      state = JSON.parse(JSON.stringify(state)) as State;
     },
     /** The clock goes on, a second at a time, as on the desktop. */
     wait: (ms: number) =>

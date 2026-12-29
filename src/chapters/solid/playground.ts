@@ -14,7 +14,7 @@ export const solidPlayground: Playground<SolidWorld> & { start: number; welcome:
     orders: Object.keys(SAMPLES),
   }),
   manual: MANUAL.map(({ id }) => id),
-  mapLayers: ['names', 'rule', 'owners', 'watched'],
+  mapLayers: ['names', 'rule', 'owners', 'outside', 'watched'],
   effects: [],
   notices: [
     'Este es el proyecto como quedó. Cambiá lo que quieras: no hay pedidos ni nadie que escriba.',

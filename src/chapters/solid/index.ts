@@ -21,6 +21,6 @@ export { solidPlayground } from './playground';
 export { ORDERS_OF, SAMPLES, type Payment, type Sample } from './samples';
 export type { Mismatch, MismatchCode, OrderRow, OrderView, RowId, Shown } from './views';
 export * from './texts';
-export { wikiPages, type StoryPlace, type WikiPage } from './wiki';
+export { knowsUtc, wikiPages, type StoryPlace, type WikiPage } from './wiki';
 export * from './world';
 export { costOf } from '../../../reference/solid/harness/cost.ts';
