@@ -917,6 +917,12 @@
   flex-direction: column;
   gap: 8px;
 }
+.notifications--below {
+  top: auto;
+  right: auto;
+  bottom: 12px;
+  left: 12px;
+}
 .notification {
   position: relative;
   display: flex;
@@ -1493,6 +1499,12 @@
 }
 .guide__steps li.done {
   color: #4d7c0f;
+}
+.guide__waiting {
+  padding: 8px 12px;
+  border-radius: 6px;
+  background: #fdeecb;
+  font-weight: 600;
 }
 .guide__hints {
   list-style: none;

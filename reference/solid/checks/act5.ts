@@ -107,10 +107,15 @@ const invoiceIsUnchanged = check('invoice-is-unchanged', 'The invoice is the sam
   firstProblem(all.map((of) => differs('invoice', api(project).invoiceFor(of), invoiceOf(of)))),
 );
 
+/** The words of Vera. The period at the end is free. */
+const COMPANY = /^se suma a la cuenta de tu empresa\.?$/i;
+const PICKUP = /^traé esta factura para retirar en el local\.?$/i;
+const GIFT = /^cambios: 30 días con el ticket de regalo\.?$/i;
+
 const closings: [of: Order, says: RegExp][] = [
-  [PAID.company, /empresa/i],
-  [PAID.pickup, /local/i],
-  [PAID.gift, /cambios/i],
+  [PAID.company, COMPANY],
+  [PAID.pickup, PICKUP],
+  [PAID.gift, GIFT],
 ];
 
 const footer = [
@@ -126,9 +131,9 @@ const footer = [
     firstProblem(
       (
         [
-          [MIXED.companyPickup, /empresa/i],
-          [MIXED.companyGift, /empresa/i],
-          [MIXED.pickupGift, /local/i],
+          [MIXED.companyPickup, COMPANY],
+          [MIXED.companyGift, COMPANY],
+          [MIXED.pickupGift, PICKUP],
         ] as const
       ).map(([of, says]) => {
         const last = api(project).invoiceFor(of).at(-1) ?? '';
@@ -239,9 +244,9 @@ export const ACT5: Step[] = [
       testsPass,
       check('wholesale-total', 'A wholesale customer pays 15% less, with no cap', (project) =>
         firstProblem([
-          differs('cart', api(project).viewCart(bulk).total, 47000),
-          differs('charge', api(project).placeOrder(1, bulk).total, 47000),
-          differs('email', amountIn(api(project).remindCart(bulk).body), 42500),
+          differs('the cart', api(project).viewCart(bulk).total, 47000),
+          differs('the charge', api(project).placeOrder(1, bulk).total, 47000),
+          differs('the price in the email', amountIn(api(project).remindCart(bulk).body), 42500),
         ]),
       ),
       check('sales-panel-agrees', 'The Sales panel gives the same price', (project) =>

@@ -1,35 +1,35 @@
 copied-cap (valid, on act1): accepted
   Copies the cap into the cart: three copies of the rule stay.
-  shown: email-agrees: the price in the email: expected 45000, got 40000
+  shown: email-agrees: the price in the email (2 Lámpara, VERANO20): expected 45000, got 40000
 
 shared-rule (valid, on act1): accepted
   One rule for the cart and the checkout; the email keeps its copy.
-  shown: email-agrees: the price in the email: expected 45000, got 40000
+  shown: email-agrees: the price in the email (2 Lámpara, VERANO20): expected 45000, got 40000
 
 shared-rule-everywhere (valid, on act1): accepted
   One rule, and the email uses it too.
 
 checkout-uses-cart (valid, on act1): accepted
   The cart learns the cap and the checkout asks the cart.
-  shown: email-agrees: the price in the email: expected 45000, got 40000
+  shown: email-agrees: the price in the email (2 Lámpara, VERANO20): expected 45000, got 40000
 
 exported-from-the-checkout (valid, on act1): accepted
   The smallest one: the checkout already has the whole rule, and the cart asks it.
-  shown: email-agrees: the price in the email: expected 45000, got 40000
+  shown: email-agrees: the price in the email (2 Lámpara, VERANO20): expected 45000, got 40000
 
 cap-removed (wrong, on act1): rejected
   Makes both agree by deleting the cap that Sales asked for.
-  fails: charge-keeps-the-cap: the charge: expected [5000,45000], got [10000,40000]
-  fails: cart-adds-up: the cart: expected [5000,45000], got [10000,40000]
-  shown: email-agrees: the price in the email: expected 45000, got 40000
+  fails: charge-keeps-the-cap: the charge (2 Lámpara, VERANO20): expected [5000,45000], got [10000,40000]
+  fails: cart-adds-up: the cart (2 Lámpara, VERANO20): expected [5000,45000], got [10000,40000]
+  shown: email-agrees: the price in the email (2 Lámpara, VERANO20): expected 45000, got 40000
 
 cap-on-the-total (wrong, on act1): rejected
   Caps the wrong number: the total instead of the discount.
-  fails: cart-equals-charge: cart against charge: expected 8000, got 45000
-  fails: cart-adds-up: the cart: expected [5000,45000], got [10000,45000]
-  shown: email-agrees: the price in the email: expected 45000, got 40000
+  fails: cart-equals-charge: cart against charge (2 Taza, VERANO20): expected 8000, got 45000
+  fails: cart-adds-up: the cart (2 Lámpara, VERANO20): expected [5000,45000], got [10000,45000]
+  shown: email-agrees: the price in the email (2 Lámpara, VERANO20): expected 45000, got 40000
 
 label-only (wrong, on act1): rejected
   Corrects the total and leaves the old discount on screen.
-  fails: cart-adds-up: the cart: expected [5000,45000], got [10000,45000]
-  shown: email-agrees: the price in the email: expected 45000, got 40000
+  fails: cart-adds-up: the cart (2 Lámpara, VERANO20): expected [5000,45000], got [10000,45000]
+  shown: email-agrees: the price in the email (2 Lámpara, VERANO20): expected 45000, got 40000

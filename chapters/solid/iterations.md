@@ -45,3 +45,18 @@ Three agents that had not read the script: a novice in Acts 1 and 2, a novice in
 - **Answers given away:** the «Cuándo no» of DIP and OCP moved to the entries that open after each pull request, and M4.1's panel no longer lists the design before the first save.
 - **142 cases** now, four of them new: `slip-too`, `gift-first`, `panel-left-out`, `copied-in-four-places`.
 - **Not taken:** carrying the player's code across acts (each act's checks need a known start, and a weak design would make the next act harder for the wrong reason); blocking weak designs; a mark in «Pedidos» on Friday's wrong price in M2.3; practising ISP by hand; naming the order in «Esperábamos {x} y da {y}»; a shorter pull request in M5.3.
+
+### Second round of blind plays
+
+Two new players went through the whole course: a novice who asks for every hint, and an experienced developer who looks for shortcuts. Both finished, with no lost work.
+
+- **What they found:** third hints that assume clean code and leave stuck whoever had tried something else; a test with a clock of its own that was refused with false sentences; «Pedidos» mixing a charge with documents of a fixed order; M5.2 accepting any text with the word «empresa»; praise for an interface that nobody separated; an empty results panel at the end of each act; old messages after restarting an act.
+- **What changed:**
+  - Hints name what to undo, and the last one offers to go back first.
+  - Any test that names its moment counts as seen failing.
+  - The emails and documents of an order come from what the code charged, on the day of the act.
+  - M5.2 asks for Vera's words, with no count of files: whoever splits a function touches more.
+  - The act card says «Lo que viste». The refund written in the button has its comment.
+  - A failure says which cart, document or day it is about. The name `pending` is told on the first save that needs it.
+  - Restarting an act takes its messages away. This is the engine's, so Docker does it too.
+- **Left:** M3.3's first hints do not know what the player already did; M1.1 asks to open again a file of the prologue; M3.1's last hint tells most of M3.2; `pay-order.ts` with the receipt is only seen in the pull request.

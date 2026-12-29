@@ -1,5 +1,5 @@
 /** Act 4, "Pagado, pero no" (script, section 6). */
-import { all, answered, any, not } from '../../../engine';
+import { all, answered, any } from '../../../engine';
 import { ACT_CARDS } from '../actCards';
 import {
   answerOf,
@@ -16,7 +16,7 @@ import {
 import type { ExtraLine, MissionDesk, SolidAct } from '../content';
 import type { LumenProjectEvent } from '../events';
 import { afterSave } from '../reactions';
-import { newTests, refundIsPromised } from '../readings';
+import { newTests, refundIsInTheButton, refundIsPromised } from '../readings';
 import { manualBefore } from '../texts';
 import { createWorld, touchedFiles, type SolidWorld } from '../world';
 import { at, caro, nico, vera } from './people';
@@ -39,6 +39,12 @@ const OUR_WORD: ExtraLine = {
       .find(({ id }) => id === 'qr-pending')
       ?.rows.some(({ id, facts }) => id === 'payment' && facts['payment'] === 'pending') === true,
 };
+/** A third answer, with a name of the player's. The provider's own word has its reaction. */
+const isOtherWord = (payment: unknown): boolean =>
+  typeof payment === 'string' &&
+  /^[a-z][\w-]*$/.test(payment) &&
+  !['paid', 'rejected', 'pending', 'undefined', 'null'].includes(payment);
+
 const pendingIsDone = all(stepPasses('act4/pending'), lineHolds(OUR_WORD));
 
 /** What the player's code did with a QR that nobody paid yet, or with one that expired. */
@@ -157,6 +163,14 @@ export const act4: SolidAct = {
       complete: pendingIsDone,
       reactions: afterSave([
         {
+          id: OUR_WORD.id,
+          applies: ({ world }) =>
+            isOtherWord(rowOf(world, 'qr-pending', 'payment')?.facts['payment']),
+          say: nico(
+            'Bien, una respuesta nueva. Una cosa: la web ya la espera con el nombre `pending`. ¿Se lo cambiás?',
+          ),
+        },
+        {
           id: 'no-money',
           applies: all(answersWrong('pending-is-not-paid'), left('qr-pending', 'preparing')),
           say: vera(
@@ -194,13 +208,6 @@ export const act4: SolidAct = {
           applies: answersWrong('known-answers-are-right', ({ what }) => what.endsWith('card')),
           say: vera(
             'Un pago que antes salía bien ahora queda distinto. Fijate en los aprobados y los rechazados.',
-          ),
-        },
-        {
-          id: OUR_WORD.id,
-          applies: all(stepPasses('act4/pending'), not(lineHolds(OUR_WORD))),
-          say: nico(
-            'Anda. Una cosa: la web ya espera esa respuesta con el nombre `pending`. ¿Se lo cambiás?',
           ),
         },
       ]),
@@ -379,7 +386,7 @@ export const act4: SolidAct = {
     hints: [
       'Uno de los dos proveedores no puede devolver plata. ¿Tiene sentido que el tipo que comparten diga que sí?',
       "Es en `src/checkout/cancel-order.ts`, y la llamada va en `src/payments/card-provider.ts`. Una función que solo tiene un proveedor puede vivir suelta en su archivo: `export function lockRoom(call: Call, room: Room): void { call('https://hotel.example/locks', { room: room.id }); }`. La dirección y los datos están en la Wiki.",
-      "Una posible: `refundCard(post, order)` en `card-provider.ts`, que llama a `https://cards.example/refunds` con `order` y `amount`. En `cancelOrder`, si `method === 'card'`, la usás con `httpPost` y devolvés `refunded: order.total` y la lista vacía. El QR sigue como estaba. `PaymentProvider` no cambia: el que cobra no necesita saber devolver.",
+      "Una posible: `refundCard(post, order)` en `card-provider.ts`, que llama a `https://cards.example/refunds` con `order` y `amount`. En `cancelOrder`, si `method === 'card'`, la usás con `httpPost` y devolvés `refunded: order.total` y la lista vacía. El QR sigue como estaba. `PaymentProvider` tampoco cambia: si le sumaste `refund`, sacalo de ahí y de los dos proveedores. El que cobra no necesita saber devolver.",
     ],
     closing: ({ world }) => [
       vera('Me quedaron solo los de QR. Eso lo hago en cinco minutos.'),
@@ -389,7 +396,13 @@ export const act4: SolidAct = {
               'Ojo: tu tipo dice que el QR sabe devolver, y no sabe. El próximo que lo lea se lo va a creer.',
             ),
           ]
-        : []),
+        : refundIsInTheButton(world.files)
+          ? [
+              nico(
+                'La llamada para devolver quedó adentro de `cancelOrder`. Todo lo demás del proveedor de tarjetas está en `card-provider.ts`: el que lo cambie no la va a ver.',
+              ),
+            ]
+          : []),
     ],
     manual: ['isp'],
   },

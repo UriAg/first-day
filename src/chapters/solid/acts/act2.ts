@@ -283,7 +283,7 @@ export const act2: SolidAct = {
         ),
         byStage(
           "La regla: `couponDiscount(cart: Cart, now = new Date())`, y `now` en lugar de `new Date()`. El test: un carrito `{ ...sampleCart, couponCode: 'VERANO20' }`, el momento `new Date('2027-01-17T22:00:00-03:00')`, y se esperan `4000`, el 20 % de $ 20.000. Guardá sin arreglar nada más: tiene que fallar porque dio 0, que sale escrito `+0`.",
-          "En `src/coupons/discount.ts`: `const today = storeDay(now)`, con `import { storeDay } from '../dates/store-day'`. `storeDay` resta las tres horas antes de quedarse con la fecha, y por eso el domingo dura hasta las doce de la noche de acá.",
+          "En `src/coupons/discount.ts`: `const today = storeDay(now)`, y nada más: si cambiaste el `lastDay` de VERANO20, tiene que volver a decir 17. Va con `import { storeDay } from '../dates/store-day'`. `storeDay` resta las tres horas antes de quedarse con la fecha, y por eso el domingo dura hasta las doce de la noche de acá.",
         ),
       ],
       closing: ({ world: { files } }) => [
@@ -417,7 +417,7 @@ export const act2: SolidAct = {
       reactions: afterSave(),
       hints: [
         'La hora cambia según quién pregunta. ¿Cuántas formas de escribir un precio en pesos tiene Lumen?',
-        'En los cambios de la PR, mirá qué funciones reciben `formatPrice` y cuáles lo usan de verdad. Fijate en `src/orders-api.ts`: ahora tiene que saber cómo se escribe un precio.',
+        'En los cambios de la PR, seguí a `formatPrice`: quién lo pasa y quién lo recibe. ¿Alguien le pasa otra cosa que `formatPesos`? Fijate en `src/orders-api.ts`: ahora tiene que saber cómo se escribe un precio.',
         'Conviene cerrarla. `formatPesos` siempre da lo mismo para el mismo número y nadie necesita otro, así que pasarlo no resuelve nada, y cada función del camino tiene que recibirlo. Con la PR, el recibo toca un archivo más: 3 en vez de 2.',
       ],
       closing: ({ world }) => [

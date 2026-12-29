@@ -15,7 +15,7 @@ on-sixth-option (valid, on act5/footer/on-sixth-option): accepted
 
 under-the-cap (wrong, on act5/footer/invoice-taken-out): rejected
   Uses the cap of the coupons for wholesale.
-  fails: wholesale-total: cart: expected 47000, got 49500
+  fails: wholesale-total: the cart: expected 47000, got 49500
   fails: sales-panel-agrees: panel: expected 42500, got 45000
   fails: wholesale-has-no-coupon: charge: expected 47000, got 49500
   shown: normal-slip-keeps-the-price: it has none
@@ -32,7 +32,7 @@ invoice-not-told (wrong, on act5/footer/invoice-taken-out): rejected
 
 only-the-charge (wrong, on act5/footer/invoice-taken-out): rejected
   Changes the order and not the cart.
-  fails: wholesale-total: cart: expected 47000, got 54500
+  fails: wholesale-total: the cart: expected 47000, got 54500
   fails: sales-panel-agrees: panel: expected 42500, got 50000
   shown: normal-slip-keeps-the-price: it has none
 

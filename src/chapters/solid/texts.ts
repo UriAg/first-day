@@ -137,6 +137,46 @@ function onlyWhatDiffers(expected: string, got: string): [string, string] {
   }
 }
 
+/** Where the values of a reason are, by how it calls it. */
+const PLACES: Readonly<Record<string, string>> = {
+  'the cart': 'En el carrito',
+  'the charge': 'En el cobro',
+  charge: 'En el cobro',
+  'the price in the email': 'En el mail del carrito abandonado',
+  'the packing slip': 'En el papel del paquete',
+  'the discount in the invoice': 'En la factura',
+  'total and VAT': 'En la factura',
+  total: 'En la factura',
+  discount: 'En la factura de diciembre',
+  person: 'En la factura de una persona',
+  company: 'En la factura de una empresa',
+  panel: 'En el panel de Ventas',
+  Friday: 'Para el viernes',
+  Thursday: 'Para el jueves a las 22',
+  today: 'Para hoy',
+  Sunday: 'El domingo a las 22',
+  Monday: 'El lunes a las 10',
+  BIENVENIDA10: 'Con BIENVENIDA10',
+  'no coupon': 'Sin cupón',
+  coupon: 'Con BIENVENIDA10',
+};
+
+/** `the cart (2 Lámpara, VERANO20)`, `the charge of express`, `21:00`. */
+function placeOf(what: string): string | undefined {
+  const [, name = what, cart] = /^(.*?) \((.+)\)$/.exec(what) ?? [];
+  const [, start, kind] = /^(the c(?:art|harge)) of (\w+)$/.exec(name) ?? [];
+  if (start && kind) return `${PLACES[start]} con \`${kind}\``;
+  if (/^\d\d:\d\d(?::\d\d)?$/.test(name)) return `El domingo a las ${name}`;
+  const place = PLACES[name];
+  return place && cart ? `${place} de ${cart}` : place;
+}
+
+/** A function that the checks call and is not there: the engine names our own code. */
+const whatBroke = (thrown: string): string => {
+  const [, missing] = /^TypeError: .*\)\.(\w+) is not a function$/.exec(thrown) ?? [];
+  return missing ? `no está \`${missing}\`, y el resto de Lumen la llama` : thrown;
+};
+
 /**
  * Why a check does not pass, from the reason that the check gives, which is for us: in English and
  * with values. Nothing when the reason has nothing to add to the label.
@@ -144,14 +184,20 @@ function onlyWhatDiffers(expected: string, got: string): [string, string] {
 export function explainReason(reason: string): string | undefined {
   if (isNotWritten(reason)) return 'Todavía no está escrita.';
   const [, thrown] = /it breaks: (?:Error: )?(.+)/.exec(reason) ?? [];
-  if (thrown) return `Tu código se cortó: ${thrown}`;
+  if (thrown) return `Tu código se cortó: ${whatBroke(thrown)}`;
   const [, answer] = /it compiles, and it answers "(.*)"$/s.exec(reason) ?? [];
   if (answer !== undefined) return `Compila, y responde «${withoutPeriod(answer)}».`;
   const [, late] = /it compiles, and then it breaks: (?:Error: )?(.+)/.exec(reason) ?? [];
   if (late) return `Compila, y se corta cuando llega un pedido: ${late}`;
-  const [, expected = '', got = ''] = /expected (.+), got (.+)$/s.exec(reason) ?? [];
+  const [, before = '', expected = '', got = ''] =
+    /^(.*?)expected (.+), got (.+)$/s.exec(reason) ?? [];
   const [right, wrong] = onlyWhatDiffers(expected, got).map(readable);
-  return right && wrong && right !== wrong ? `Esperábamos ${right} y da ${wrong}.` : undefined;
+  if (!right || !wrong || right === wrong) return undefined;
+  const what = before.replace(/: $/, '');
+  const [, cart] = /^cart against charge \((.+)\)$/.exec(what) ?? [];
+  if (cart) return `Con ${cart}: el carrito dice ${wrong} y se cobran ${right}.`;
+  const place = placeOf(what);
+  return `${place ? `${place}, esperábamos` : 'Esperábamos'} ${right} y da ${wrong}.`;
 }
 
 // --- The Manual ---

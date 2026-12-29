@@ -78,8 +78,18 @@ describe('M4.1', () => {
       ['word-of-the-provider', /^nico: `PENDING` es como lo dice el proveedor/],
       ['payment-not-told', /^nico: El proveedor ya avisa que falta el pago/],
       ['expired-waits', /^caro: Hay un pedido esperando un QR que venció/],
-      ['other-word', /^nico: Anda\. Una cosa: la web ya espera/],
+      ['other-word', /^nico: Bien, una respuesta nueva\. Una cosa: la web ya la espera/],
     ]);
+  });
+
+  it('the name of the third answer comes before the rest is right', async () => {
+    const play = atM41()();
+    const { files } = stateOf('act4/pending/other-word');
+    const { files: base } = stateOf('act4/pending/payment-not-told');
+    const pay = 'src/checkout/pay-order.ts';
+    const played = await play;
+    played.bring({ ...files, [pay]: base[pay] ?? '' });
+    expect(await played.save()).toEqual([expect.stringMatching(/^nico: Bien, una respuesta/)]);
   });
 
   it('a test that fails is not one that the player had to see failing', async () => {
@@ -180,6 +190,22 @@ describe('the challenge of Act 4', () => {
       expect.soft(said, name).toEqual(name === 'promise-and-ask' ? [VERA, lies, END] : [VERA, END]);
       expect.soft(play.state.actDone, name).toBe(true);
     }
+  });
+
+  it('says where the call was left, when it is written in the button', async () => {
+    const play = await atChallenge()();
+    play.write('src/checkout/cancel-order.ts', (text) =>
+      text.replace(
+        /(function cancelOrder\([^)]*\)[^{]*\{)/,
+        `$1
+  if (method === 'card') {
+    httpPost('https://cards.example/refunds', { order: order.id, amount: order.total });
+    return { state: 'cancelled', refunded: order.total, forAdministration: [] };
+  }`,
+      ),
+    );
+    expect((await play.save())[1]).toMatch(/^nico: La llamada para devolver quedó adentro/);
+    expect(play.state.actDone).toBe(true);
   });
 
   it('says one thing of each mistake, and nothing of code that did not change', async () => {

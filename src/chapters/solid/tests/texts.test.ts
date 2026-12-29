@@ -34,7 +34,23 @@ describe('the words read from the script', () => {
 
   it('says what was expected only when a player can read it', () => {
     expect(explainReason('the cart: expected [5000,45000], got [10000,40000]')).toBe(
-      'Esperábamos $ 5.000 y $ 45.000 y da $ 10.000 y $ 40.000.',
+      'En el carrito, esperábamos $ 5.000 y $ 45.000 y da $ 10.000 y $ 40.000.',
+    );
+    expect(
+      explainReason(
+        'cart against charge (2 Taza y 1 Manta en oferta, VERANO20): expected 45000, got 46000',
+      ),
+    ).toBe(
+      'Con 2 Taza y 1 Manta en oferta, VERANO20: el carrito dice $ 46.000 y se cobran $ 45.000.',
+    );
+    expect(explainReason('the charge of express: expected 59000, got 50900')).toBe(
+      'En el cobro con `express`, esperábamos $ 59.000 y da $ 50.900.',
+    );
+    expect(explainReason('21:00: expected [45000,45000], got [50000,50000]')).toBe(
+      'El domingo a las 21:00, esperábamos $ 45.000 y da $ 50.000.',
+    );
+    expect(explainReason('it breaks: TypeError: Vn(...).deliveryTimeFor is not a function')).toBe(
+      'Tu código se cortó: no está `deliveryTimeFor`, y el resto de Lumen la llama',
     );
     expect(explainReason('it compiles, and it answers "undefined"')).toBe(
       'Compila, y responde «undefined».',

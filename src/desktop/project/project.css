@@ -1505,6 +1505,14 @@ button.diff__path:hover {
 .pull__conclusion p {
   margin: 0;
 }
+.pull__conclusion :is(th, td) {
+  padding: 4px 16px 4px 0;
+  text-align: left;
+  vertical-align: top;
+}
+.pull__conclusion table + p {
+  margin-top: 8px;
+}
 .pull__conclusion p + p {
   margin-top: 8px;
 }

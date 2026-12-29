@@ -180,12 +180,14 @@ const isStillBroken = ({ checks }: Judgement) =>
   );
 
 /**
- * The tests say what day it is: `new Date(…)` with something inside, or `setSystemTime`. It reads
- * the text.
+ * The tests say what day it is: `new Date(…)` with something inside, `setSystemTime`, or a moment
+ * written in any other way (a clock of their own). It reads the text.
  */
 export const testsNameADate = (files: Project): boolean =>
   Object.entries(files).some(
-    ([path, text]) => path.endsWith('.test.ts') && /new Date\(\s*[^)\s]|setSystemTime/.test(text),
+    ([path, text]) =>
+      path.endsWith('.test.ts') &&
+      /new Date\(\s*[^)\s]|setSystemTime|['"`]\d{4}-\d\d-\d\d[T ]\d\d/.test(text),
   );
 
 /** In M2.2 a test that runs with today's date fails on any Monday: it did not see the bug. */

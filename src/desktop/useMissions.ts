@@ -197,13 +197,15 @@ export function useChatPlayback(
     time.current = options.time;
   });
 
-  // A restart or a shorter transcript: start over from what is there.
-  const [length, setLength] = useState(transcript.length);
-  if (transcript.length !== length) {
-    setLength(transcript.length);
-    if (transcript.length < cursor) {
-      setCursor(transcript.length);
-      setPlayed(toMessages(transcript, options.time(), options.timeOf));
+  // A restarted act: what it had said is gone, and it is said again.
+  const [seen, setSeen] = useState(transcript);
+  if (transcript !== seen) {
+    setSeen(transcript);
+    const there = new Set(transcript.map(({ seq }) => seq));
+    if (played.some(({ seq }) => !there.has(seq))) {
+      const last = played.findLast(({ seq }) => there.has(seq))?.seq;
+      setPlayed(played.filter(({ seq }) => there.has(seq)));
+      setCursor(last === undefined ? 0 : transcript.findIndex(({ seq }) => seq === last) + 1);
     }
   }
 

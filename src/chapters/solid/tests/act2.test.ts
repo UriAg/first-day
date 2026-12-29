@@ -146,6 +146,37 @@ describe('M2.2', () => {
     expect((await after.save())[0]).toMatch(/y son las 20 de acá\.$/);
   });
 
+  it('takes a test that puts its own clock: it was seen failing on that Sunday', async () => {
+    const clocked = `
+test('Sunday night', () => {
+  const real = globalThis.Date;
+  class Sunday extends real {
+    constructor(...given: [] | [number]) {
+      super(given[0] ?? '2027-01-17T22:00:00-03:00');
+    }
+  }
+  globalThis.Date = Sunday as DateConstructor;
+  try {
+    expect(couponDiscount({ ...sampleCart, couponCode: 'VERANO20' })).toBe(4000);
+  } finally {
+    globalThis.Date = real;
+  }
+});
+`;
+    const play = await atM22();
+    play.write(RULE_TEST, (text) => text + clocked);
+    // Only the cast is told, and not that the test runs today.
+    expect(await play.save()).toEqual([expect.stringMatching(/^nico: Con eso el compilador/)]);
+    expect(play.world.red).not.toBeNull();
+    play.write(RULE, (text) =>
+      text
+        .replace('new Date().toISOString().slice(0, 10)', 'storeDay(new Date())')
+        .replace(/^/, "import { storeDay } from '../dates/store-day';\n"),
+    );
+    expect((await play.save())[0]).toMatch(/^nico: Anda\. La regla sigue mirando el reloj sola/);
+    expect(play.mission).toBe('M2.3');
+  });
+
   it('a test that was never seen failing, or that changed after it', async () => {
     const never = await atM22();
     never.bring(fixed);

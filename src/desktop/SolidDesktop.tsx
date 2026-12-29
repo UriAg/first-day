@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import {
   createSolidJudge,
+  hasDrafts,
   knowsUtc,
   manualEntry,
   solidContent,
   solidPlayground,
+  touchedFiles,
   WIKI_WELCOME_URL,
   wikiPages,
   WORK,
@@ -252,6 +254,9 @@ export function SolidDesktop({
       ),
     [solved, view, earlier, showUtc],
   );
+  // What was there before the loop, with its own errors, says nothing of the code that hangs.
+  const staleErrors =
+    results.status.kind === 'endless' && !solved && (view?.judgement.errors.length ?? 0) > 0;
   const [order, setOrder] = useState('');
   const nextOrders = useCallback(() => {
     if (workspace.getState().solved) setOrder('');
@@ -365,6 +370,14 @@ export function SolidDesktop({
   );
   const map = useMemo(() => mapProps({ world, view }, layers), [world, view, layers]);
 
+  // The code is ready, or there is none to write, and the mission waits for an answer.
+  const waitsForAnswer =
+    !playground &&
+    !desk.pullRequest &&
+    story.chat.conversations.some(({ question }) => question?.open === true);
+  const waitingNote = waitsForAnswer ? 'Falta tu respuesta en la Charla.' : undefined;
+  const [projectTab, setProjectTab] = useState<'code' | 'pull'>('code');
+
   const solution = typeof desk.solution === 'function' ? desk.solution(world) : desk.solution;
   const places = typeof desk.places === 'function' ? desk.places(world) : (desk.places ?? []);
   const hintAction = (index: number, ctx: AppContext) => (
@@ -374,6 +387,15 @@ export function SolidDesktop({
         files={files}
         onOpen={(place) => openPlace(place, ctx)}
       />
+      {solution &&
+        index === (mission?.hints.length ?? 0) - 1 &&
+        world.red === null &&
+        (touchedFiles(world).length > 0 || hasDrafts(world)) && (
+          <p className="hint-action__back">
+            ¿Ya cambiaste otras cosas y no era por ahí? En Proyecto, «Volver atrás» y «Deshacer
+            todo», y empezá desde esta solución.
+          </p>
+        )}
       {solution && index === (mission?.hints.length ?? 0) - 1 && (
         <ApplySolution
           key={missionId}
@@ -404,8 +426,12 @@ export function SolidDesktop({
             closed={work.undo?.mission !== missionId || (!playground && state.actDone)}
             teamVersion={!playground && state.act > 1 && !state.actDone && isUntouched(world)}
             pull={pull || null}
+            onTab={setProjectTab}
             code={{
               ...results,
+              ...(waitingNote && results.summary && results.status.kind === 'ok'
+                ? { summary: `${results.summary} ${waitingNote}` }
+                : {}),
               files,
               baseline: world.before,
               saved: world.files,
@@ -433,7 +459,7 @@ export function SolidDesktop({
       pinned: true,
       render: (ctx) => (
         <div className="solid-app">
-          {orders.length > 0 ? (
+          {orders.length > 0 && !staleErrors ? (
             <OrdersApp
               orders={orders}
               selected={order}
@@ -503,6 +529,8 @@ export function SolidDesktop({
       render: (ctx) => (
         <Guide
           {...story.guide}
+          note={waitingNote}
+          learnedTitle="Lo que viste"
           hintLevels={HINT_LEVELS}
           hintAction={(index) => hintAction(index, ctx)}
           restartConfirm="¿Volver al principio del acto? El proyecto vuelve a como estaba."
@@ -539,6 +567,7 @@ export function SolidDesktop({
       onVisibleChange={onVisibleChange}
       onUseApp={onUseApp}
       notificationsTop={NOTIFICATIONS_TOP}
+      notificationsBelow={projectTab === 'pull' && onScreen.includes('proyecto')}
     />
   );
 }

@@ -196,3 +196,6 @@
   color: #fff;
   font-weight: 700;
 }
+.hint-action__back {
+  font-style: italic;
+}

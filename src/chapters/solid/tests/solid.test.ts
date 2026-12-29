@@ -76,6 +76,18 @@ describe('the order view', () => {
     expect(row(answer.orders, 'november-order', 'invoice').facts.total).toBe(40000);
   });
 
+  it('makes the documents from what the code charged, with the date of the act', async () => {
+    const files = solution(teamSolution('act3/challenge'));
+    const price = 'src/shipping/shipping-price.ts';
+    const cheap = { ...files, [price]: (files[price] ?? '').replace('9000', '900') };
+    const { answer } = await judged('act3', 'act3/express', cheap);
+    expect(row(answer.orders, 'express', 'charge').facts.total).toBe(50900);
+    expect(row(answer.orders, 'express', 'invoice').facts.total).toBe(50900);
+    const { emails } = row(answer.orders, 'express', 'emails');
+    expect(emails.map(({ body }) => body).join()).toContain('Cobramos $ 50.900');
+    expect(row(answer.orders, 'express', 'invoice').lines.join()).toContain('2027-01-19');
+  });
+
   it('marks nothing in the version of the team, in any act', async () => {
     const last = {
       act1: 'act1/challenge',

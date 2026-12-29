@@ -51,6 +51,8 @@ interface DesktopProps {
   onUseApp?: (appId: string) => void;
   /** Where the notifications start (px): lower, when a window has its buttons in that corner. */
   notificationsTop?: number | undefined;
+  /** They come up at the bottom left: what matters in front is at the other side. */
+  notificationsBelow?: boolean | undefined;
   /** The menu's "Cerrar sesión": goes back to the course catalog. */
   onLogout?: () => void;
 }
@@ -104,6 +106,7 @@ export function Desktop({
   onVisibleChange,
   onUseApp,
   notificationsTop,
+  notificationsBelow = false,
   onLogout,
 }: DesktopProps) {
   const [state, dispatch] = useReducer(windowsReducer, undefined, () =>
@@ -289,9 +292,13 @@ export function Desktop({
         )}
 
         <ol
-          className="notifications"
+          className={`notifications${notificationsBelow ? ' notifications--below' : ''}`}
           aria-label="Notificaciones"
-          style={notificationsTop === undefined ? undefined : { top: notificationsTop }}
+          style={
+            notificationsTop === undefined || notificationsBelow
+              ? undefined
+              : { top: notificationsTop }
+          }
         >
           {notifications.map((n) => (
             <NotificationToast

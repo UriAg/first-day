@@ -353,6 +353,19 @@ describe('reactions, guards and hints', () => {
     expect(s.completed).toEqual(['P']);
     expect(s.answers).toEqual({});
   });
+
+  it('restarting the act forgets what was said in it, and not what came before', () => {
+    const start = inAct1();
+    const texts = (of: EngineState<Toy, ToyEvent>) =>
+      of.transcript.flatMap((e) => (e.kind === 'message' ? [e.text] : []));
+    let s = observe(chapter, start, { count: 5 }, [typed('count')]);
+    s = answer(chapter, s, { count: 5 }, 'q-count', 'five');
+    expect(texts(s).length).toBeGreaterThan(texts(start).length);
+    s = restartAct(chapter, s);
+    expect(texts(s)).toEqual(texts(start));
+    // The numbers go on: whoever kept the last one read knows that these are new.
+    expect(s.seq).toBeGreaterThan(start.seq);
+  });
 });
 
 describe('progress', () => {

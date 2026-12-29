@@ -15,15 +15,15 @@ three-copies (weak, on act1/incident/copied-cap): accepted
 
 email-missed (wrong, on act1/incident/shared-rule): rejected
   Changes the shared rule and never finds the copy of the email.
-  fails: email-agrees: the price in the email: expected 45000, got 40000
+  fails: email-agrees: the price in the email (2 Lámpara, VERANO20): expected 45000, got 40000
 
 checkout-missed (wrong, on act1/incident/copied-cap): rejected
   Changes the cart and the email, not the charge.
-  fails: cart-equals-charge: cart against charge: expected 45000, got 46000
-  fails: charge-skips-sale-items: the charge: expected [4000,46000], got [5000,45000]
+  fails: cart-equals-charge: cart against charge (2 Taza y 1 Manta en oferta, VERANO20): expected 45000, got 46000
+  fails: charge-skips-sale-items: the charge (2 Taza y 1 Manta en oferta, VERANO20): expected [4000,46000], got [5000,45000]
 
 coupon-off-with-any-sale-item (wrong, on act1/incident/shared-rule-everywhere): rejected
   One item on sale turns the whole coupon off.
-  fails: cart-skips-sale-items: the cart: expected [4000,46000], got [0,50000]
-  fails: charge-skips-sale-items: the charge: expected [4000,46000], got [0,50000]
-  fails: email-agrees: the price in the email: expected 46000, got 50000
+  fails: cart-skips-sale-items: the cart (2 Taza y 1 Manta en oferta, VERANO20): expected [4000,46000], got [0,50000]
+  fails: charge-skips-sale-items: the charge (2 Taza y 1 Manta en oferta, VERANO20): expected [4000,46000], got [0,50000]
+  fails: email-agrees: the price in the email (2 Taza y 1 Manta en oferta, VERANO20): expected 46000, got 50000

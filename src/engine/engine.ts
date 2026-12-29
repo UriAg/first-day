@@ -735,6 +735,23 @@ export function nextAct<W, E extends EngineEvent>(
   return startAct(chapter, state, state.act + 1);
 }
 
+/**
+ * What was said before the act began: its messages are said again. The recap of an act that was
+ * jumped to stays, because nobody says it twice.
+ */
+function beforeAct<W, E extends EngineEvent>(
+  act: Act<W, E>,
+  transcript: EngineState<W, E>['transcript'],
+): EngineState<W, E>['transcript'] {
+  let start = transcript.findLastIndex((e) => e.kind === 'act.completed' && e.actId !== act.id) + 1;
+  for (const { text } of act.recap ?? []) {
+    const entry = transcript[start];
+    if (entry?.kind !== 'message' || entry.text !== text) break;
+    start += 1;
+  }
+  return transcript.slice(0, start);
+}
+
 /** "Reiniciar acto": back to the act's snapshot; the act's missions are played again. */
 export function restartAct<W, E extends EngineEvent>(
   chapter: Chapter<W, E>,
@@ -744,7 +761,12 @@ export function restartAct<W, E extends EngineEvent>(
   const ids = new Set(missionsOf(act).map((m) => m.id));
   return startAct(
     chapter,
-    { ...state, completed: state.completed.filter((id) => !ids.has(id)), finished: false },
+    {
+      ...state,
+      completed: state.completed.filter((id) => !ids.has(id)),
+      finished: false,
+      transcript: beforeAct(act, state.transcript),
+    },
     state.act,
   );
 }

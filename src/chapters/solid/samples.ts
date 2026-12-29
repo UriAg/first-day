@@ -48,6 +48,15 @@ const shipped = (shipping: string, price: number): Sample => ({
   needs: shipping,
 });
 
+/** The morning of each act: an order that does not say when it was placed is of that day. */
+export const DAY_OF: Readonly<Record<ActId, string>> = {
+  act1: MONDAY,
+  act2: MONDAY,
+  act3: '2027-01-19T10:00:00-03:00',
+  act4: '2027-01-25T10:00:00-03:00',
+  act5: '2027-01-29T10:00:00-03:00',
+};
+
 export const SAMPLES: Readonly<Record<string, Sample>> = {
   // Act 1
   'ana-cart': { cart: verano },

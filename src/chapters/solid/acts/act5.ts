@@ -57,14 +57,26 @@ function invoiceLineInTheEmail(world: SolidWorld): string | undefined {
 }
 
 /** The invoices that already end in their own line. */
+const THANKS = 'Gracias por comprar en Lumen';
+/** What Vera asked for, by order. */
+const FOOTERS: Readonly<Record<string, string>> = {
+  'company-paid': 'Se suma a la cuenta de tu empresa',
+  pickup: 'Traé esta factura para retirar en el local',
+  gift: 'Cambios: 30 días con el ticket de regalo',
+};
+const lastLine = (world: SolidWorld, order: string): string =>
+  withoutPeriod(invoiceOf(world, order).at(-1) ?? '');
+
 const casesDone = (world: SolidWorld): number =>
-  (
-    [
-      ['company-paid', /empresa/i],
-      ['pickup', /local/i],
-      ['gift', /cambios/i],
-    ] as const
-  ).filter(([order, says]) => says.test(invoiceOf(world, order).at(-1) ?? '')).length;
+  Object.entries(FOOTERS).filter(([order, text]) => lastLine(world, order) === text).length;
+
+/** A new last line, and not the one that Vera wrote. */
+const otherWords = (world: SolidWorld): string | undefined =>
+  Object.entries(FOOTERS).flatMap(([order, text]) => {
+    const line = lastLine(world, order);
+    const isNew = line !== '' && line !== THANKS && !Object.values(FOOTERS).includes(line);
+    return isNew && line !== text ? [line] : [];
+  })[0];
 
 const footerIsRight = all(
   checkPasses('footer-of-each-case'),
@@ -150,7 +162,7 @@ export const act5: SolidAct = {
       hints: [
         'El papel del paquete, ¿cuánto usa de esa función? Podés sumarle una opción más, o puede escribir sus líneas él.',
         'El papel está en `src/warehouse/packing-slip.ts` y la función en `src/documents/render-document.ts`. Una lista de textos propia se arma así: ``return [`Mesa ${table.id}`, ...table.dishes.map((dish) => dish.name)];``. Una opción se suma en `DocumentOptions` y se pregunta donde se escribe el precio. Un regalo tiene `order.gift` en `true`.',
-        'Una posible: que `packingSlipLines` devuelva sus propias líneas (encabezado, cliente, productos sin precio, entrega con la dirección y el gracias) y deje de llamar a `renderDocument`. Son ocho líneas que se leen de corrido, y el mail y la factura no se tocan. Una sexta opción también sirve.',
+        'Una posible: que `packingSlipLines` devuelva sus propias líneas (encabezado, cliente, productos sin precio, entrega con la dirección y el gracias) y deje de llamar a `renderDocument`. Son ocho líneas que se leen de corrido, y el mail y la factura no se tocan: si cambiaste `renderDocument`, dejala como estaba. Una sexta opción también sirve.',
       ],
       closing: ({ world }) => [
         slipIsShared(world.files)
@@ -206,6 +218,17 @@ export const act5: SolidAct = {
           id: 'other-lines',
           applies: answersWrong('rest-of-the-invoice'),
           say: vera('Cambió algo más en la factura. Solo tenía que cambiar la última línea.'),
+        },
+        {
+          id: 'other-words',
+          applies: all(
+            answersWrong('footer-of-each-case'),
+            ({ world }) => otherWords(world) !== undefined,
+          ),
+          say: ({ world }) =>
+            vera(
+              `Una factura termina con «${otherWords(world)}». Tiene que ir con las palabras que te pasé.`,
+            ),
         },
         {
           id: 'missing-case',
@@ -317,7 +340,7 @@ export const act5: SolidAct = {
       hints: [
         'En los documentos, cada uno usaba cosas distintas de la función. Acá, ¿los dos lugares que cobran necesitan cosas distintas?',
         'En los cambios de la PR, compará `src/checkout/pay-order.ts` con `src/checkout/retry-payment.ts` después de la PR. Y mirá la lista de archivos borrados.',
-        'Conviene cerrarla. Lo que quiere Lucía, ver la cuenta, ya está en cada proveedor. Con la PR, la palabra nueva va en dos lugares, y si te olvidás de uno nadie avisa. Sin la PR va en uno solo. Además se borran los tests que comparaban a los dos proveedores.',
+        'Conviene cerrarla. Lo que quiere Lucía, ver la cuenta, ya está en cada proveedor. La palabra nueva compila aunque te la olvides, con la PR y sin ella: nadie avisa. La diferencia es de cuántos lugares te tenés que acordar: con la PR son dos, y sin ella, uno. Además se borran los tests que comparaban a los dos proveedores.',
       ],
       closing: ({ world }) => [
         world.pullRequests['act5/pr'] === 'merged'
@@ -493,7 +516,6 @@ export const act5Desks: Readonly<Record<string, MissionDesk>> = {
       { hint: 2, file: TYPES, find: 'interface Order' },
     ],
     solution: { id: 'act5/footer/invoice-taken-out' },
-    cost: (touched) => `Tocaste ${files(touched)} para cambiar la última línea de la factura.`,
   },
   'M5.3': {
     pullRequest: {

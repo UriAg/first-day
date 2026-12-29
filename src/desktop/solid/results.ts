@@ -38,7 +38,8 @@ export function resultsOf(
   const seenFailing = world.red?.tests ?? [];
   const changed = hasChanges(state);
   // The last answer was about another mission, and its result was already seen.
-  if (!answer || (!state.solved && answer.mission !== mission)) {
+  // With every mission done, the last answer is still the last thing that happened.
+  if (!answer || (!state.solved && mission !== null && answer.mission !== mission)) {
     const kind = running ? 'running' : changed ? 'unsaved' : 'idle';
     return { ...EMPTY, status: { kind }, checks: pending(desk), seenFailing };
   }

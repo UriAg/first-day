@@ -35,31 +35,49 @@ export const CARTS_WITH_SALE: Priced[] = [
   }),
 ];
 
+/** «2 Taza y 1 Manta en oferta»: the player has to know which cart it is about. */
+const named = ({ lines, couponCode }: Cart): string =>
+  lines
+    .map(({ quantity, name, onSale }) => `${quantity} ${name}${onSale ? ' en oferta' : ''}`)
+    .join(' y ') + (couponCode ? `, ${couponCode}` : ', sin cupón');
+
 const each = (carts: Priced[], problem: (priced: Priced) => string | null) =>
   firstProblem(carts.map(problem));
 
 const cartIsRight = (project: Project, carts: Priced[]) =>
   each(carts, ({ cart, discount, total }) => {
     const seen = api(project).viewCart(cart);
-    return differs('the cart', [seen.discount, seen.total], [discount, total]);
+    return differs(`the cart (${named(cart)})`, [seen.discount, seen.total], [discount, total]);
   });
 
 const chargeIsRight = (project: Project, carts: Priced[]) =>
   each(carts, ({ cart, discount, total }) => {
     const charged = api(project).placeOrder(1, cart);
-    return differs('the charge', [charged.discount, charged.total], [discount, total]);
+    return differs(
+      `the charge (${named(cart)})`,
+      [charged.discount, charged.total],
+      [discount, total],
+    );
   });
 
 const emailAgrees = (project: Project, carts: Priced[]) =>
   each(carts, ({ cart, total }) =>
-    differs('the price in the email', amountIn(api(project).remindCart(cart).body), total),
+    differs(
+      `the price in the email (${named(cart)})`,
+      amountIn(api(project).remindCart(cart).body),
+      total,
+    ),
   );
 
 const cartEqualsCharge = (carts: Priced[]) =>
   check('cart-equals-charge', 'The cart says what the checkout charges', (project) =>
     each(carts, ({ cart }) => {
       const { viewCart, placeOrder } = api(project);
-      return differs('cart against charge', viewCart(cart).total, placeOrder(1, cart).total);
+      return differs(
+        `cart against charge (${named(cart)})`,
+        viewCart(cart).total,
+        placeOrder(1, cart).total,
+      );
     }),
   );
 

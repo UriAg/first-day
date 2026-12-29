@@ -104,7 +104,9 @@ export function oldTestsThatFail(world: SolidWorld): FailedTest[] {
 
 /** A test faked the clock for the whole program: `vi.setSystemTime(…)`. */
 export const testsFakeTheClock = (files: Project): boolean =>
-  testCode(files).some(({ code }) => /\bsetSystemTime\(/.test(code));
+  testCode(files).some(({ code }) =>
+    /\bsetSystemTime\(|\bglobalThis\b[^;\n]*\bDate\b[^;\n]*=/.test(code),
+  );
 
 /** A test answers in the place of the network, with the provider's own word. */
 export const testsFakeTheNetwork = (files: Project): boolean =>
@@ -305,6 +307,10 @@ export function refundIsPromised(files: Project): boolean {
     ),
   );
 }
+
+/** The call that gives the money back is written in the button, and not with its provider. */
+export const refundIsInTheButton = (files: Project): boolean =>
+  /cards\.example\/refunds/.test(withoutComments(files['src/checkout/cancel-order.ts'] ?? ''));
 
 // --- Documents ---
 

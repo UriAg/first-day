@@ -123,11 +123,14 @@ The [teaching principles](../../docs/content/teaching-principles.md) apply. Note
 - «Pedidos», in the list: how many differences are marked. With none, only the amount: nobody says that an order is right, because its price can be wrong in every document.
 - A function that the story left to be written: «Todavía no está escrita». It is not an error.
 - Compiler errors: «No compila: {n} problemas.» and one line for each (section 8).
-- Failure of a check: its label (section 7) and «Esperábamos {x} y da {y}.» Each pair of values is said once.
+- Failure of a check: its label (section 7) and «{lugar}: esperábamos {x} y da {y}.» The place says which cart, document or day it is about. When the cart and the charge do not agree: «Con {carrito}: el carrito dice {x} y se cobran {y}.» Each pair of values is said once.
 - Code that throws in «Pedidos»: «Tu código se cortó acá: {mensaje}»
 - Escapes: «Le pediste al compilador que no mire {n} líneas. No es un error.»
 - Cost: one sentence, only in the missions that give it (**cost**), and only about what the player did since the mission began: «Tocaste {n} archivos.» It speaks of files. Places and lines are only in the comparison of a pull request, with a note under it: «Un lugar es un grupo de líneas seguidas que cambian.»
 - A strip when an act starts from the team's version (rule 11).
+- Under the last hint, if the player already changed something and no test was seen failing yet: «¿Ya cambiaste otras cosas y no era por ahí? En Proyecto, «Volver atrás» y «Deshacer todo», y empezá desde esta solución.»
+- A mission whose code is ready and whose question waits: «Falta tu respuesta en la Charla.» In Primer Día, under the goal, and next to the result of the save.
+- The card of a complete act lists its Manual entries as «Lo que viste», not as something the player solved: a design without the principle also gets here.
 - `vi.mock`, `vi.spyOn`, `vi.stubGlobal` and the rest that is not here: «Este Vitest no tiene `vi.{nombre}`. Para elegir qué contesta algo de afuera, pasáselo a la función como parámetro. Para la hora, está `vi.setSystemTime`.»
 - «Los tests dan lo mismo cualquier día» is not told while some test fails: there is nothing to compare yet.
 - «Cambió», in «Pedidos», compares with the last version that worked, not with a save that did not compile.
@@ -384,10 +387,10 @@ The [teaching principles](../../docs/content/teaching-principles.md) apply. Note
 - **required_change:** the coupon works until midnight of the customers' day.
 - **steps** (visible):
 
-| Id     | Label                                                   | Done when                                                                                                                                                                                                                                                                                            |
-| ------ | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `red`  | «Tu test falla porque el domingo a las 22 no descuenta» | A save compiled, a test failed with `AssertionError`, the tests name a date (`new Date(…)` with something inside, or `setSystemTime`), and `coupon-works-on-sunday-night` still failed. That project is `red`. Without a date the step does not tick, the hints stay in stage 1 and `no-date` speaks |
-| `done` | «El cupón anda hasta la medianoche y tu test pasa»      | Every required check of the step                                                                                                                                                                                                                                                                     |
+| Id     | Label                                                   | Done when                                                                                                                                                                                                                                                                                                                            |
+| ------ | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `red`  | «Tu test falla porque el domingo a las 22 no descuenta» | A save compiled, a test failed with `AssertionError`, the tests name a date (`new Date(…)` with something inside, `setSystemTime`, or a moment written with its hour), and `coupon-works-on-sunday-night` still failed. That project is `red`. Without a date the step does not tick, the hints stay in stage 1 and `no-date` speaks |
+| `done` | «El cupón anda hasta la medianoche y tu test pasa»      | Every required check of the step                                                                                                                                                                                                                                                                                                     |
 
 - **expected_path:** 1) `couponDiscount(cart, now = new Date())`; 2) the test, and seeing it fail; 3) `storeDay(now)`.
 - **validation:** `compiles`, `tests-pass`, `coupon-works-on-sunday-night`, `coupon-ends-at-midnight`, `other-coupons-are-unchanged`, `test-seen-failing-then-passing`, `tests-pass-any-day`.
@@ -414,7 +417,7 @@ The [teaching principles](../../docs/content/teaching-principles.md) apply. Note
 - **hints, stage 2** (after `red`):
   1. «El test ya dice lo que queremos. Falta que la regla pregunte qué día es para el cliente, y no en UTC.»
   2. «En `src/dates/store-day.ts` ya hay una función que hace eso, y la factura la usa. Usar una función de otro archivo se ve así: `import { lateFee } from '../rates/rates'` arriba, y `lateFee(days)` en la línea de la cuenta.»
-  3. «En `src/coupons/discount.ts`: `const today = storeDay(now)`, con `import { storeDay } from '../dates/store-day'`. `storeDay` resta las tres horas antes de quedarse con la fecha, y por eso el domingo dura hasta las doce de la noche de acá.»
+  3. «En `src/coupons/discount.ts`: `const today = storeDay(now)`, y nada más: si cambiaste el `lastDay` de VERANO20, tiene que volver a decir 17. Va con `import { storeDay } from '../dates/store-day'`. `storeDay` resta las tres horas antes de quedarse con la fecha, y por eso el domingo dura hasta las doce de la noche de acá.»
 - **solution (button):** stage 1, `cases/act2/incident/default-parameter/red`. Stage 2, `cases/act2/incident/default-parameter`.
 - **closing:** Nico: «Quedó, y ese domingo lo podemos volver a correr cualquier día.» With `faked-clock`, instead: Nico: «Anda. La regla sigue mirando el reloj sola, y el test se lo cambia por afuera. El que quiera el precio de otro día no se lo puede pedir.» If the rule takes away the three hours by itself, without `storeDay`, also: Nico: «Una cosa: restar las tres horas ya estaba escrito, en `src/dates/store-day.ts`. Ahora está dos veces.»
 - **manualOnOpen:** `reading-a-test`, `pass-it-in`. **manual:** `test-you-saw-fail`.
@@ -490,7 +493,7 @@ Lo que pasó: «Menos archivos en la que no la tiene: 2 contra 3.»
 - **trap:** after two missions of passing things in, passing one more looks right.
 - **hints:**
   1. «La hora cambia según quién pregunta. ¿Cuántas formas de escribir un precio en pesos tiene Lumen?»
-  2. «En los cambios de la PR, mirá qué funciones reciben `formatPrice` y cuáles lo usan de verdad. Fijate en `src/orders-api.ts`: ahora tiene que saber cómo se escribe un precio.»
+  2. «En los cambios de la PR, seguí a `formatPrice`: quién lo pasa y quién lo recibe. ¿Alguien le pasa otra cosa que `formatPesos`? Fijate en `src/orders-api.ts`: ahora tiene que saber cómo se escribe un precio.»
   3. «Conviene cerrarla. `formatPesos` siempre da lo mismo para el mismo número y nadie necesita otro, así que pasarlo no resuelve nada, y cada función del camino tiene que recibirlo. Con la PR, el recibo toca un archivo más: 3 en vez de 2.»
 - **closing**, by decision:
   - Closed: Nico: «Listo, cerrada. La hora la necesitábamos cambiar; el formato no lo cambia nadie.»
@@ -767,13 +770,13 @@ Lo que pasó: «Menos trabajo en la que tiene la PR: 1 línea en 1 archivo contr
 
 | Id              | When                                                              | Case                   | Says                                                                                                                                           |
 | --------------- | ----------------------------------------------------------------- | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `other-word`    | The third answer is another word of ours, on any save             | `other-word`           | Nico: «Bien, una respuesta nueva. Una cosa: la web ya la espera con el nombre `pending`. ¿Se lo cambiás?»                                      |
 | `no-money`      | `pending-is-not-paid` fails, and the order is being prepared      | `pending-as-paid`      | Vera: «Salió el paquete de un pedido con QR, y en la cuenta no entró nada. ¿Quién dijo que estaba pago?»                                       |
 | `no-order`      | The order of a QR that nobody paid yet ends cancelled             | `pending-as-rejected`  | Caro: «Un cliente pagó el QR a los diez minutos y el pedido ya estaba cancelado. Tenemos su plata y no tenemos pedido.»                        |
 | `their-word`    | `pending-is-our-word` fails                                       | `word-of-the-provider` | Nico: «`PENDING` es como lo dice el proveedor del QR. ¿Y si el próximo dice `IN_PROCESS`? Nuestro tipo tiene palabras nuestras, en minúscula.» |
 | `payment-deaf`  | Only `pending-order-waits` fails, and the order is being prepared | `payment-not-told`     | Nico: «El proveedor ya avisa que falta el pago, y el pedido salió igual. ¿Quién decide eso en el checkout?»                                    |
 | `expired-waits` | `expired-is-rejected` fails, and the order waits                  | `expired-waits`        | Caro: «Hay un pedido esperando un QR que venció. Ese ya no se puede pagar.»                                                                    |
 | `known-changed` | `known-answers-are-right` fails, and its reason names a card      |                        | Vera: «Un pago que antes salía bien ahora queda distinto. Fijate en los aprobados y los rechazados.»                                           |
-| `other-word`    | Every check passes and the third answer is another word of ours   | `other-word`           | Nico: «Anda. Una cosa: la web ya espera esa respuesta con el nombre `pending`. ¿Se lo cambiás?»                                                |
 
 - **question** `m41-who`, asked when every condition holds. `skip`: `no-money` or `no-order` already fired. Ask, Nico: «Si con el QR sin pagar hubiéramos contestado `paid`, ¿quién se daba cuenta?»
 
@@ -854,9 +857,9 @@ Lo que pasó: «Menos trabajo en la que tiene la PR: 1 línea en 1 archivo contr
 - **hints:**
   1. «Uno de los dos proveedores no puede devolver plata. ¿Tiene sentido que el tipo que comparten diga que sí?»
   2. «Es en `src/checkout/cancel-order.ts`, y la llamada va en `src/payments/card-provider.ts`. Una función que solo tiene un proveedor puede vivir suelta en su archivo: `export function lockRoom(call: Call, room: Room): void { call('https://hotel.example/locks', { room: room.id }); }`. La dirección y los datos están en la Wiki.»
-  3. «Una posible: `refundCard(post, order)` en `card-provider.ts`, que llama a `https://cards.example/refunds` con `order` y `amount`. En `cancelOrder`, si `method === 'card'`, la usás con `httpPost` y devolvés `refunded: order.total` y la lista vacía. El QR sigue como estaba. `PaymentProvider` no cambia: el que cobra no necesita saber devolver.»
+  3. «Una posible: `refundCard(post, order)` en `card-provider.ts`, que llama a `https://cards.example/refunds` con `order` y `amount`. En `cancelOrder`, si `method === 'card'`, la usás con `httpPost` y devolvés `refunded: order.total` y la lista vacía. El QR sigue como estaba. `PaymentProvider` tampoco cambia: si le sumaste `refund`, sacalo de ahí y de los dos proveedores. El que cobra no necesita saber devolver.»
 - **solution (button):** `cases/act4/challenge/refund-apart`.
-- **closing:** Vera: «Me quedaron solo los de QR. Eso lo hago en cinco minutos.» With `promise-and-ask`, also Nico: «Ojo: tu tipo dice que el QR sabe devolver, y no sabe. El próximo que lo lea se lo va a creer.»
+- **closing:** Vera: «Me quedaron solo los de QR. Eso lo hago en cinco minutos.» With `promise-and-ask`, also Nico: «Ojo: tu tipo dice que el QR sabe devolver, y no sabe. El próximo que lo lea se lo va a creer.» With the call to `https://cards.example/refunds` written in `cancel-order.ts`, Nico: «La llamada para devolver quedó adentro de `cancelOrder`. Todo lo demás del proveedor de tarjetas está en `card-provider.ts`: el que lo cambie no la va a ver.»
 - **manual:** `isp`.
 - **order view:** «Cancelar» for order 1042 with card and with QR: state, «Devuelto», and the list «Para Administración».
 - **test panel:** the labels and the shared tests.
@@ -909,7 +912,7 @@ Lo que pasó: «Menos trabajo en la que tiene la PR: 1 línea en 1 archivo contr
 - **hints:**
   1. «El papel del paquete, ¿cuánto usa de esa función? Podés sumarle una opción más, o puede escribir sus líneas él.»
   2. «El papel está en `src/warehouse/packing-slip.ts` y la función en `src/documents/render-document.ts`. Una lista de textos propia se arma así: `return [`Mesa ${table.id}`, ...table.dishes.map((dish) => dish.name)];`. Una opción se suma en `DocumentOptions` y se pregunta donde se escribe el precio. Un regalo tiene `order.gift` en `true`.»
-  3. «Una posible: que `packingSlipLines` devuelva sus propias líneas (encabezado, cliente, productos sin precio, entrega con la dirección y el gracias) y deje de llamar a `renderDocument`. Son ocho líneas que se leen de corrido, y el mail y la factura no se tocan. Una sexta opción también sirve.»
+  3. «Una posible: que `packingSlipLines` devuelva sus propias líneas (encabezado, cliente, productos sin precio, entrega con la dirección y el gracias) y deje de llamar a `renderDocument`. Son ocho líneas que se leen de corrido, y el mail y la factura no se tocan: si cambiaste `renderDocument`, dejala como estaba. Una sexta opción también sirve.»
 - **solution (button):** `cases/act5/gift/slip-taken-out`.
 - **closing**, by state:
   - `packing-slip.ts` no longer uses `renderDocument`: Nico: «Ese papel ya no depende de las cinco opciones. Repetiste un par de líneas, y no me molesta.»
@@ -933,15 +936,16 @@ Lo que pasó: «Menos trabajo en la que tiene la PR: 1 línea en 1 archivo contr
 - **alternative_paths:** `on-sixth-option` (5 files), `on-optional-option` (3), `on-slip-taken-out` (4), `on-three-documents` (2), `invoice-taken-out` (2). Weak: `last-line-replaced`.
 - **reactions:**
 
-| Id             | When                                                                               | Case               | Says                                                                                                                                                   |
-| -------------- | ---------------------------------------------------------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `email-too`    | `email-is-unchanged` fails, and a line of the invoice is in the email              | `every-document`   | Caro: «A una clienta el mail le dice «{línea}». Eso, ¿no era para la factura?» `{línea}` is the line of the email that changed, not the check's reason |
-| `thanks-too`   | `footer-replaces-the-thanks` fails and `footer-of-each-case` passes                | `added-at-the-end` | Vera: «Quedaron las dos líneas, la nueva y el gracias. La nueva va en lugar del gracias.»                                                              |
-| `other-lines`  | `rest-of-the-invoice` fails                                                        |                    | Vera: «Cambió algo más en la factura. Solo tenía que cambiar la última línea.»                                                                         |
-| `missing-case` | `footer-of-each-case` fails, and some case already works                           |                    | Vera: «Falta alguno de los tres casos: empresa, retiro o regalo.»                                                                                      |
-| `two-at-once`  | `footer-when-two-meet` fails and `footer-of-each-case` passes                      | `gift-first`       | Vera: «Una empresa que retira en el local tiene que decir lo de la empresa. Vale el primero de la lista.»                                              |
-| `slip-too`     | `slip-has-no-invoice-line` fails                                                   | `slip-too`         | Caro: «Del depósito me mandan un papel que dice «{línea}». Eso, ¿no era para la factura?»                                                              |
-| `slip-moved`   | `gift-hides-the-price` or `slip-says-what-to-pack` fails, and the invoice is right |                    | Caro: «La factura salió bien, y se rompió el papel del paquete.»                                                                                       |
+| Id             | When                                                                                 | Case               | Says                                                                                                                                                   |
+| -------------- | ------------------------------------------------------------------------------------ | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `email-too`    | `email-is-unchanged` fails, and a line of the invoice is in the email                | `every-document`   | Caro: «A una clienta el mail le dice «{línea}». Eso, ¿no era para la factura?» `{línea}` is the line of the email that changed, not the check's reason |
+| `thanks-too`   | `footer-replaces-the-thanks` fails and `footer-of-each-case` passes                  | `added-at-the-end` | Vera: «Quedaron las dos líneas, la nueva y el gracias. La nueva va en lugar del gracias.»                                                              |
+| `other-lines`  | `rest-of-the-invoice` fails                                                          |                    | Vera: «Cambió algo más en la factura. Solo tenía que cambiar la última línea.»                                                                         |
+| `other-words`  | `footer-of-each-case` fails, and a last line is neither the thanks nor one of Vera's |                    | Vera: «Una factura termina con «{línea}». Tiene que ir con las palabras que te pasé.»                                                                  |
+| `missing-case` | `footer-of-each-case` fails, and some case already works                             |                    | Vera: «Falta alguno de los tres casos: empresa, retiro o regalo.»                                                                                      |
+| `two-at-once`  | `footer-when-two-meet` fails and `footer-of-each-case` passes                        | `gift-first`       | Vera: «Una empresa que retira en el local tiene que decir lo de la empresa. Vale el primero de la lista.»                                              |
+| `slip-too`     | `slip-has-no-invoice-line` fails                                                     | `slip-too`         | Caro: «Del depósito me mandan un papel que dice «{línea}». Eso, ¿no era para la factura?»                                                              |
+| `slip-moved`   | `gift-hides-the-price` or `slip-says-what-to-pack` fails, and the invoice is right   |                    | Caro: «La factura salió bien, y se rompió el papel del paquete.»                                                                                       |
 
 - **hints:**
   1. «Hoy esa última línea la escribe `renderDocument` para todos. ¿Quién tendría que saber de empresas, retiros y regalos?»
@@ -956,7 +960,7 @@ Lo que pasó: «Menos trabajo en la que tiene la PR: 1 línea en 1 archivo contr
 - **order view:** the invoices of a company, a pickup, a gift and a normal order, with their last line marked.
 - **test panel:** the labels.
 - **map:** the grid of M5.1, with the option the player added, or without the documents that left.
-- **cost:** «Tocaste {n} archivos para cambiar la última línea de la factura.» What each way costs, with the two requests, is in the Manual entry that this mission unlocks (`undo-abstraction`).
+- **cost:** none is told: the files also count what the player split on the way. What each way costs, with the two requests, is in the Manual entry that this mission unlocks (`undo-abstraction`).
 
 ### M5.3 «La PR de Lucía»
 
@@ -995,7 +999,7 @@ Text under it: «Sin la PR hay un solo lugar para cambiar. Con la PR hay dos, y 
 - **hints:**
   1. «En los documentos, cada uno usaba cosas distintas de la función. Acá, ¿los dos lugares que cobran necesitan cosas distintas?»
   2. «En los cambios de la PR, compará `src/checkout/pay-order.ts` con `src/checkout/retry-payment.ts` después de la PR. Y mirá la lista de archivos borrados.»
-  3. «Conviene cerrarla. Lo que quiere Lucía, ver la cuenta, ya está en cada proveedor. Con la PR, la palabra nueva va en dos lugares, y si te olvidás de uno nadie avisa. Sin la PR va en uno solo. Además se borran los tests que comparaban a los dos proveedores.»
+  3. «Conviene cerrarla. Lo que quiere Lucía, ver la cuenta, ya está en cada proveedor. La palabra nueva compila aunque te la olvides, con la PR y sin ella: nadie avisa. La diferencia es de cuántos lugares te tenés que acordar: con la PR son dos, y sin ella, uno. Además se borran los tests que comparaban a los dos proveedores.»
 - **closing**, by decision:
   - Closed: Lucía: «Listo, cerrada. Vi en la comparación lo del reintento. La cuenta la miro en `src/payments/`, que cada proveedor tiene la suya.»
   - Merged: Lucía: «Uh, el reintento le dice «rechazada» a alguien que está en revisión, y esa persona vuelve a pagar. La saco. La cuenta la miro en `src/payments/`.»

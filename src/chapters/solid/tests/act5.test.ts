@@ -134,6 +134,11 @@ describe('M5.2', () => {
       'vera: Falta alguno de los tres casos: empresa, retiro o regalo.',
     ]);
     play.bring(files);
+    play.write(CLOSING, (text) => text.replace('Se suma a la cuenta', 'Va a la cuenta'));
+    expect(await play.save()).toEqual([
+      'vera: Una factura termina con «Va a la cuenta de tu empresa». Tiene que ir con las palabras que te pasé.',
+    ]);
+    play.bring(files);
     play.write(SLIP, (text) => text.replace('${line.name}', '${line.name}: $ ${line.price}'));
     expect(await play.save()).toEqual([
       'caro: La factura salió bien, y se rompió el papel del paquete.',

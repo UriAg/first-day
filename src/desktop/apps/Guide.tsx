@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Markdown } from './Markdown';
 import { inline } from './markdownText';
 
@@ -73,6 +73,10 @@ export interface GuideProps {
   map?: ReactNode;
   /** The act's premise, over its first mission ("Jueves. Hoy sale la v2…"). */
   premise?: string | undefined;
+  /** Under the goal: what the mission still waits for, when it is not in it. */
+  note?: string | undefined;
+  /** Over the act card's entries. */
+  learnedTitle?: string;
   /** The act closed: its card, with what was learned and the way on. */
   actCard?: ActCard | undefined;
   /** The Playground: no mission; its strips, and the buttons to reset the server or leave. */
@@ -140,6 +144,8 @@ export function Guide({
   actCard,
   playground,
   premise,
+  note,
+  learnedTitle = 'Lo que resolviste',
 }: GuideProps) {
   const [tab, setTab] = useState<TabId>('mission');
   const [entryId, setEntryId] = useState<string | undefined>(undefined);
@@ -152,6 +158,20 @@ export function Guide({
     // A notice about the Manual opens its index, where the new entries are marked.
     if (focus.tab === 'manual') setEntryId(undefined);
   }
+  // A new hint can be under the fold, and with it its button. Only this panel scrolls.
+  const content = useRef<HTMLDivElement>(null);
+  const hintsSeen = useRef(hints.length);
+  useEffect(() => {
+    const panel = content.current;
+    const last = panel?.querySelector('.guide__hints > li:last-child');
+    if (panel && last && hints.length > hintsSeen.current && tab === 'mission') {
+      const [view, hint] = [panel.getBoundingClientRect(), last.getBoundingClientRect()];
+      const below = hint.bottom - view.bottom + 12;
+      const above = hint.top - view.top - 12;
+      if (below > 0) panel.scrollTop += Math.min(below, above);
+    }
+    hintsSeen.current = hints.length;
+  }, [hints.length, tab]);
   const entry = manual.find((e) => e.id === entryId);
   const openEntry = (id: string) => {
     setEntryId(id);
@@ -215,6 +235,7 @@ export function Guide({
         ))}
       </div>
       <div
+        ref={content}
         className="guide__content"
         role="tabpanel"
         id={`guide-panel-${tab}`}
@@ -272,6 +293,11 @@ export function Guide({
                 <p className="guide__mission-id">{missionLabel(mission.id)}</p>
                 <h2>{mission.title}</h2>
                 <p>{inline(mission.goal)}</p>
+                {note && (
+                  <p className="guide__waiting" role="status">
+                    {note}
+                  </p>
+                )}
                 {mission.tour && mission.steps?.every((st) => st.done) && (
                   <p>¡Listo! Ya conocés tu escritorio.</p>
                 )}
@@ -331,8 +357,8 @@ export function Guide({
                 </div>
                 {actCard.learned.length > 0 && (
                   <>
-                    <h3>Lo que resolviste</h3>
-                    <ul className="guide__index" aria-label="Lo que resolviste">
+                    <h3>{learnedTitle}</h3>
+                    <ul className="guide__index" aria-label={learnedTitle}>
                       {actCard.learned.map((e) => (
                         <li key={e.id}>
                           <button

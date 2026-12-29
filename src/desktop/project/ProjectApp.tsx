@@ -297,7 +297,12 @@ export function ProjectApp({
     (checks ?? []).filter((check) => check.broken).length;
   const missing = (checks ?? []).filter((check) => check.passed === false && !check.broken).length;
   const ran = tests.length > 0 || (checks ?? []).some((check) => check.passed);
-  const allPassed = ran && missing === 0 && status.kind !== 'endless' && !tests.some(hasFailed);
+  const allPassed =
+    ran &&
+    problems.length === 0 &&
+    missing === 0 &&
+    status.kind !== 'endless' &&
+    !tests.some(hasFailed);
   const paths = useMemo(() => Object.keys(files), [files]);
   const canGoBack = lastWorking !== undefined && diffProject(lastWorking, files).files.length > 0;
 
@@ -361,13 +366,13 @@ export function ProjectApp({
                     setQuestion({ kind: 'last-working' });
                   }}
                 >
-                  <strong>Volver a la última versión que andaba</strong>
+                  <strong>Volver a la última versión que compilaba</strong>
                   <span>
                     {lastWorking
                       ? canGoBack
-                        ? 'La última que guardaste y dio todo bien.'
+                        ? 'La última que guardaste y que compilaba, con sus tests bien.'
                         : 'Ya estás en esa versión.'
-                      : 'Todavía no guardaste ninguna que diera todo bien.'}
+                      : 'Todavía no guardaste ninguna que compile, con sus tests bien.'}
                   </span>
                 </button>
                 <button
@@ -882,7 +887,7 @@ function QuestionDialog({
       title={
         question.kind === 'undo-all'
           ? '¿Deshacer todos tus cambios?'
-          : '¿Volver a la última versión que andaba?'
+          : '¿Volver a la última versión que compilaba?'
       }
       confirm={question.kind === 'undo-all' ? 'Deshacer todo' : 'Volver a esa versión'}
       onConfirm={onConfirm}

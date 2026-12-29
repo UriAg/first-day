@@ -6,7 +6,6 @@ import { SHIPPING } from '../../../reference/solid/checks/act3.ts';
 import {
   amountIn,
   cart,
-  MONDAY,
   order,
   type Email,
   type Order,
@@ -15,7 +14,7 @@ import type { Env } from '../../../reference/solid/checks/types.ts';
 import type { Bench, LoadedModule, Place, Project } from '../../simulators/typescript';
 import { surroundings } from './judge/project';
 import { baseOf, type ActId } from './project';
-import { SAMPLES, type Payment, type Sample } from './samples';
+import { DAY_OF, SAMPLES, type Payment, type Sample } from './samples';
 
 export type Shown = string | number | null;
 
@@ -138,7 +137,7 @@ function viewOrder(
   id: string,
   sample: Sample,
 ): OrderView {
-  const { now = MONDAY, payment, cancelled } = sample;
+  const { now = DAY_OF[act], payment, cancelled } = sample;
   const refunds: string[] = [];
   const network: Env['network'] = (url) => {
     if (url === 'https://cards.example/charges') return { status: payment?.answer ?? 'approved' };
@@ -191,7 +190,11 @@ function viewOrder(
     ask('sales-price', 'priceAt', args, (price: number) => ({ facts: { price } }), PANEL);
   }
 
-  let placed = sample.order;
+  // An order with no date of its own is of this morning.
+  let placed = sample.order && {
+    ...sample.order,
+    placedAt: sample.order.placedAt === order().placedAt ? now : sample.order.placedAt,
+  };
   if (sample.cart && !sample.moment) {
     const asked = sample.cart;
     // First, because the charge is what says if the cart is right.
@@ -229,7 +232,8 @@ function viewOrder(
           products === undefined ? [] : unlike('not-what-is-charged', 'price', price, products),
       };
     });
-    placed ??= charged;
+    // Its emails and documents are the ones of what was charged, and not of what should have been.
+    if (charged) placed = charged;
   }
 
   if (placed) {
