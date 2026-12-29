@@ -255,6 +255,17 @@ describe('writing and saving', () => {
     expect(orders()).toHaveTextContent('Tu código no compila');
   });
 
+  it('what the mission asks besides the checks is one more line, and it blocks', async () => {
+    show();
+    await wait();
+    openCart();
+    type('// RIGHT as \n');
+    await save();
+    expect(project()).toHaveTextContent('Falló: El compilador mira todo');
+    expect(project()).toHaveTextContent('Todavía no.');
+    expect(goal()).toHaveTextContent('Que digan lo mismo');
+  });
+
   it('tells a loop, in the window and in the chat', async () => {
     show();
     await wait();

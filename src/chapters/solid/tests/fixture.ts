@@ -2,13 +2,21 @@
  * A chapter only for the desktop's tests: one act with a repair, a pull request and a challenge, and
  * another one after it. The texts are not the script's.
  */
-import type { SolidContent } from '../content';
-import { stepPasses } from '../conditions';
+import type { ExtraLine, SolidContent } from '../content';
+import { all } from '../../../engine';
+import { lineHolds, stepPasses } from '../conditions';
 import { createWorld } from '../world';
 
 const nico = (text: string) => ({ from: 'nico', text });
 const caro = (text: string) => ({ from: 'caro', text });
 const now = '2027-01-14T09:05:00Z';
+
+/** What a mission asks besides its step. A real one looks at what the code answers. */
+const NO_NEW_ESCAPES: ExtraLine = {
+  id: 'no-escapes',
+  label: 'El compilador mira `todo`',
+  holds: ({ escapes }) => escapes.length === 0,
+};
 
 export const fixture: SolidContent = {
   chapter: {
@@ -32,7 +40,7 @@ export const fixture: SolidContent = {
             effects: ['step:act1/incident', 'orders:ana-cart'],
             trigger: [nico('Hacé que digan lo mismo.')],
             goal: 'Que el carrito diga el mismo total que se cobra.',
-            complete: stepPasses('act1/incident'),
+            complete: all(stepPasses('act1/incident'), lineHolds(NO_NEW_ESCAPES)),
             hints: ['Una idea.', 'Un lugar.', 'La solución.'],
             reactions: [
               {
@@ -108,6 +116,7 @@ export const fixture: SolidContent = {
   desks: {
     'M1.1': {
       checks: ['cart-equals-charge', 'charge-keeps-the-cap', 'cart-adds-up'],
+      extra: [NO_NEW_ESCAPES],
       places: [{ hint: 2, file: 'src/checkout/create-order.ts', find: 'Math.min' }],
       solution: { id: 'act1/incident/shared-rule' },
       comparison: 'Con otra: 9 archivos, 9 lugares.',

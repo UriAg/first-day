@@ -4,6 +4,7 @@
  */
 import type { Chapter } from '../../engine';
 import type { LumenProjectEvent, AppId } from './events';
+import type { Judgement } from './judge/types';
 import type { SolutionId, StepId } from './project';
 import type { SolidWorld } from './world';
 
@@ -44,14 +45,28 @@ export interface PullRequestCard {
   conclusion?: string;
 }
 
+/**
+ * Something that a mission asks besides the checks of its step. The test panel shows it as one more
+ * line, and `lineHolds` makes the mission wait for it.
+ */
+export interface ExtraLine {
+  /** Its reaction in the script: `their-word`. */
+  id: string;
+  /** «La respuesta nueva se llama `pending`». */
+  label: string;
+  /** From what the last save gave. */
+  holds: (judged: Judgement) => boolean;
+}
+
 /** What the desktop has for a mission, besides what the engine knows. */
 export interface MissionDesk {
   /** The checks that the test panel lists before the first save, by id. */
   checks?: readonly string[];
+  /** What else it asks. Its `complete` has to ask for it too, with `lineHolds`. */
+  extra?: readonly ExtraLine[];
   places?: readonly HintPlace[];
-  /** A function, when it depends on what the player brings. */
+  /** The button of its last hint. A function, when it depends on what the player brings. */
   solution?: TeamSolution | ((world: SolidWorld) => TeamSolution);
-  /** Its last hint has the button, and another one does not. */
   pullRequest?: PullRequestCard;
   /** Next to what the change cost: «Con las tres copias: 3 archivos, 5 lugares.» */
   comparison?: string;

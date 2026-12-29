@@ -43,7 +43,10 @@ export interface SolidWorld {
   save: number;
   /** The last answer. It is about these files only if `isJudged`. */
   judged: Judged | null;
-  /** The last version whose test failed for the right reason, with the bug still there. */
+  /**
+   * The last version whose test failed for the right reason, with the bug still there. In M2.2 its
+   * tests also name a date (`testsNameADate`).
+   */
   red: { files: Project; tests: string[] } | null;
   /** The last version that compiled and passed its own tests. */
   lastGood: Project;
@@ -147,7 +150,8 @@ export function applyJudged(
   if (judged.status === 'done') {
     if (judged.works) next.lastGood = files;
     const tests = failedForItsReason(judged);
-    if (tests.length > 0 && isStillBroken(judged)) next.red = { files, tests };
+    if (tests.length > 0 && isStillBroken(judged) && saysWhen(step, files))
+      next.red = { files, tests };
   }
   return { world: next, events: [{ type: 'project.saved', ...summaryOf(next, judged) }] };
 }
@@ -165,6 +169,19 @@ const isStillBroken = ({ checks }: Judgement) =>
   checks.some(
     ({ id, level, passed }) => !passed && level === 'required' && !ABOUT_TESTS.includes(id),
   );
+
+/**
+ * The tests say what day it is: `new Date(…)` with something inside, or `setSystemTime`. It reads
+ * the text.
+ */
+export const testsNameADate = (files: Project): boolean =>
+  Object.entries(files).some(
+    ([path, text]) => path.endsWith('.test.ts') && /new Date\(\s*[^)\s]|setSystemTime/.test(text),
+  );
+
+/** In M2.2 a test that runs with today's date fails on any Monday: it did not see the bug. */
+const saysWhen = (step: StepId | null, files: Project) =>
+  step !== 'act2/incident' || testsNameADate(files);
 
 /** An `AssertionError`, in code that compiles. */
 const failedForItsReason = ({ errors, tests }: Judgement): string[] =>

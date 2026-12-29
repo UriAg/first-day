@@ -27,6 +27,7 @@ import type { SolutionId, StepId } from '../project';
 import {
   applyEffect,
   applyJudged,
+  applyRed,
   applySolution,
   decidePullRequest,
   edit,
@@ -146,6 +147,8 @@ export function playChapter(
       return shownHints(chapter, state, world);
     },
     solution: (id: SolutionId) => restore(applySolution(world, id)),
+    /** The first half of a solution: only its test, failing. */
+    red: (id: SolutionId) => restore(applyRed(world, id)),
     lastGood: () => restore(restoreLastGood(world)),
     restart: () => restore(restartMission(world)),
     undo: () => restore(undoRestore(world)),

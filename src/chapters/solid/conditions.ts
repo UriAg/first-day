@@ -1,5 +1,6 @@
 /** Conditions for the missions, over what the last save gave. */
 import type { Condition } from '../../engine';
+import type { ExtraLine } from './content';
 import type { CheckVerdict } from './judge/types';
 import type { LumenProjectEvent } from './events';
 import { isJudged, type SolidWorld } from './world';
@@ -25,6 +26,12 @@ export const stepPasses =
     world.judged?.status === 'done' &&
     world.judged.step === step &&
     world.judged.passes;
+
+/** The extra line of the mission holds for the files as they are now. It goes with `stepPasses`. */
+export const lineHolds =
+  ({ holds }: ExtraLine): SolidCondition =>
+  ({ world }) =>
+    isJudged(world) && world.judged?.status === 'done' && holds(world.judged);
 
 export const checkFails =
   (id: string): SolidCondition =>

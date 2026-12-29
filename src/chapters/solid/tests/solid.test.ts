@@ -335,6 +335,20 @@ describe('playing', () => {
     expect(play.answer('q', 'yes')).toEqual(['caro: Bien.', 'caro: Gracias.', 'nico: Listo.']);
   });
 
+  it('does not take for the red a test that names no date', async () => {
+    const play = playChapter(chapter, { judge });
+    play.write(
+      TEST,
+      (text) =>
+        `${text}\ntest('mine', () => {\n  expect(couponDiscount({ ...sampleCart, couponCode: 'VERANO20' })).toBe(4000);\n});\n`,
+    );
+    await play.save();
+    expect(play.state.events.at(-1)).toMatchObject({ failedTests: [`${TEST} > mine`] });
+    expect(play.world.red).toBeNull();
+    await play.red('act2/incident/default-parameter');
+    expect(play.world.red?.tests).toHaveLength(1);
+  });
+
   it('survives a loop, and goes back to the last version that worked', async () => {
     const play = playChapter(chapter, { judge });
     play.write(RULE, (text) => text.replace('  const coupon', '  for (;;);\n  const coupon'));

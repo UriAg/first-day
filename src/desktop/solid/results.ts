@@ -56,12 +56,16 @@ export function resultsOf(
     const detail = group && passed ? 'No compila: te avisa.' : why;
     return [{ id, label, passed, ...(group ? { group } : {}), ...(detail ? { detail } : {}) }];
   });
+  const { extra = [], comparison = '' } = deskOf(answer.mission);
+  for (const { id, label, holds } of extra) {
+    checks.push({ id, label, passed: holds(judged) });
+  }
   const failed =
     tests.files.flatMap((file) => [
       ...file.errors,
       ...file.tests.filter((test) => test.status === 'failed'),
     ]).length + checks.filter((check) => !check.passed).length;
-  const right = step === null ? works : passes;
+  const right = (step === null ? works : passes) && extra.every(({ holds }) => holds(judged));
   const problems = errors.map((error) => ({ ...error, explanation: explain(error.code) }));
   const status: SaveStatus = right
     ? { kind: 'ok' }
@@ -76,7 +80,7 @@ export function resultsOf(
     ...(right && cost.files > 0
       ? [
           `Este cambio: ${count(cost.files, 'archivo', 'archivos')}, ${count(cost.places, 'lugar', 'lugares')}.`,
-          deskOf(answer.mission).comparison ?? '',
+          comparison,
         ]
       : []),
   ];
@@ -96,8 +100,10 @@ export function resultsOf(
   };
 }
 
-const pending = ({ checks = [] }: MissionDesk): RequestedCheck[] =>
-  checks.map((id) => {
+const pending = ({ checks = [], extra = [] }: MissionDesk): RequestedCheck[] => [
+  ...checks.map((id) => {
     const group = checkGroup(id);
     return { id, label: CHECK_LABELS[id] ?? id, passed: null, ...(group ? { group } : {}) };
-  });
+  }),
+  ...(checks.length > 0 ? extra.map(({ id, label }) => ({ id, label, passed: null })) : []),
+];
