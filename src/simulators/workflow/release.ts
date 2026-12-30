@@ -321,15 +321,6 @@ function answered(
   return { release: next, events: correct ? [event] : [] };
 }
 
-/** The reviewer looks again at the same commit, with nothing new to push. */
-export const reviewAgain = (release: Release, now: number): Release =>
-  withOpen(release, (pull) => {
-    const last = pull.runs.at(-1);
-    return last && last.result !== 'running' && !pull.next
-      ? { ...pull, runs: [...pull.runs, ciRun(last.sha, now)] }
-      : pull;
-  });
-
 /** The pull request is closed without merging, and the notebook goes back to `main`. */
 export function discard(release: Release, now: number): Release {
   return {

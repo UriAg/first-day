@@ -54,5 +54,7 @@ export const solidContent: SolidContent = {
     pull: 'proyecto',
     review: 'navegador',
     merge: 'navegador',
+    november: 'navegador',
+    january: 'navegador',
   },
 };

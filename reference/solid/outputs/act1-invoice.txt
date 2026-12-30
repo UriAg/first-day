@@ -3,36 +3,42 @@ discount-apart (valid, on act1/cart/shared-rule): accepted
   Marina, src/invoices/invoice.ts:14: invoice.push(`Descuento: ${formatPesos(discount)}`);
     El mail y la factura ya escriben cada uno lo suyo.
     Ventas puede cambiar su texto cuando quiera, y esta línea no se entera.
+    Si te quedaron líneas parecidas en los dos, acá está bien. La cuenta del cupón era una sola regla, para todos. Estos textos los pide gente distinta, y van a cambiar por separado.
 
 each-one-writes-all (valid, on act1/cart/shared-rule): accepted
   Nothing shared: the invoice has its own copy of the summary.
   Marina, src/invoices/invoice.ts:13: ...(discount > 0 ? [`Descuento: -${formatPesos(discount)}`] : []),
     El mail y la factura ya escriben cada uno lo suyo.
     Ventas puede cambiar su texto cuando quiera, y esta línea no se entera.
+    Si te quedaron líneas parecidas en los dos, acá está bien. La cuenta del cupón era una sola regla, para todos. Estos textos los pide gente distinta, y van a cambiar por separado.
 
 two-functions-in-one-file (valid, on act1/cart/shared-rule): accepted
   Two functions side by side: each document calls its own.
   Marina, src/orders/order-summary.ts:25: summary.push(`Descuento: ${formatPesos(discount)}`);
     El mail y la factura ya escriben cada uno lo suyo.
     Ventas puede cambiar su texto cuando quiera, y esta línea no se entera.
+    Si te quedaron líneas parecidas en los dos, acá está bien. La cuenta del cupón era una sola regla, para todos. Estos textos los pide gente distinta, y van a cambiar por separado.
 
 text-passed-in (valid, on act1/cart/shared-rule): accepted
   The summary is shared, and each document brings its line already written.
   Marina, src/invoices/invoice.ts:8: const line = discount > 0 ? [`Descuento: ${formatPesos(discount)}`] : [];
     Cada documento escribe su línea del descuento, y lo que nadie pidió distinto sigue junto en `orderSummary`.
     Ventas puede cambiar su texto cuando quiera, y esta línea no se entera.
+    Si te quedaron líneas parecidas en los dos, acá está bien. La cuenta del cupón era una sola regla, para todos. Estos textos los pide gente distinta, y van a cambiar por separado.
 
 reads-the-order-already (valid, on act1/cart/shared-rule): accepted
   Separates the texts, and the invoice reads the discount that the order keeps.
   Marina, src/invoices/invoice.ts:13: invoice.push(`Descuento: ${formatPesos(discount)}`);
     El mail y la factura ya escriben cada uno lo suyo.
     Ventas puede cambiar su texto cuando quiera, y esta línea no se entera.
+    Si te quedaron líneas parecidas en los dos, acá está bien. La cuenta del cupón era una sola regla, para todos. Estos textos los pide gente distinta, y van a cambiar por separado.
 
 on-exported-from-the-checkout (valid, on act1/cart/exported-from-the-checkout): accepted
   The same separation, for whoever left the rule in the checkout.
   Marina, src/invoices/invoice.ts:14: invoice.push(`Descuento: ${formatPesos(discount)}`);
     El mail y la factura ya escriben cada uno lo suyo.
     Ventas puede cambiar su texto cuando quiera, y esta línea no se entera.
+    Si te quedaron líneas parecidas en los dos, acá está bien. La cuenta del cupón era una sola regla, para todos. Estos textos los pide gente distinta, y van a cambiar por separado.
 
 flag (wrong, on act1/cart/shared-rule): rejected
   An option in the shared function chooses the text.

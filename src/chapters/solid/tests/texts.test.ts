@@ -41,7 +41,7 @@ describe('the words read from the script', () => {
         'cart against charge (2 Taza y 1 Manta en oferta, VERANO20): expected 45000, got 46000',
       ),
     ).toBe(
-      'Con 2 Taza y 1 Manta en oferta, VERANO20: el carrito dice $ 46.000 y se cobran $ 45.000.',
+      'Con 2 Tazas y 1 Manta en oferta, VERANO20: el carrito dice $ 46.000 y se cobran $ 45.000.',
     );
     expect(explainReason('the charge of express: expected 59000, got 50900')).toBe(
       'En el cobro con `express`, esperábamos $ 59.000 y da $ 50.900.',

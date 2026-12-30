@@ -90,4 +90,12 @@ Two new players went through the whole course: a novice who asks for every hint,
   - M1.2 has its list of steps too. The third hint keeps the player's structure when the rule is still in the checkout.
   - Whoever already had the invoice right gets no comparison: there is no pull request.
   - What the email and the invoice share gets no owner on the map.
+- **After two blind players (2026-12-30).** Nobody got stuck and no good design was sent back. What changed:
+  - The whole request comes with its ticket, and the ticket waits until the closing was read. The name SRP was being buried.
+  - Every comment was read against every solution: she no longer says «una línea» when there are two, nor «probé con otro tope» as if a table of dates had no way out. «Tu primera versión» is only said of the first one.
+  - Each comparison is run on the player's project. M1.2 has its own. It adds a line, because changing the words would not hurt the `if`.
+  - The email that still uses the rule is noted in the challenge. It is right today.
+  - Repeating a line of text is accepted, and Marina says why, one mission after refusing a copy of the rule.
+  - The base has five real tests. The three tickets are spread along the day.
+  - Whoever solved the challenge before checks the invoices in the store before the question.
 - **Not timed yet.** The 25 minutes are an estimate, and at the limit. Next: a blind playtest with whoever copies first and whoever does not, and Uri.

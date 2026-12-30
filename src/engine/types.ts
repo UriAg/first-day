@@ -211,6 +211,8 @@ export interface Step<W, E extends EngineEvent> {
   id: string;
   label: string;
   done: Condition<W, E>;
+  /** Only for whoever this holds: a mission with two versions. */
+  when?: Condition<W, E>;
 }
 
 export type MissionType = 'answer' | 'repair' | 'verify' | 'intervene' | 'challenge' | 'tour';

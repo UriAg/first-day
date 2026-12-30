@@ -1,4 +1,4 @@
-import { raiseTheCap } from '../../../../reference/solid/checks/act1-design.ts';
+import { addASalesLine, raiseTheCap } from '../../../../reference/solid/checks/act1-design.ts';
 import { STEPS } from '../../../../reference/solid/checks/index.ts';
 import { today } from '../../../../reference/solid/checks/common.ts';
 import type {
@@ -11,7 +11,7 @@ import type { Bench, Project, RunResult } from '../../../simulators/typescript';
 import { viewOrders } from '../views';
 import { checkedProject, runTests, testResults } from './project';
 import { watchShipping } from './shipping';
-import type { CheckVerdict, JudgeRequest, Judgement, RaisedCap, Shape } from './types';
+import type { CheckVerdict, JudgeRequest, Judgement, Shape, Tried } from './types';
 
 /** Everything one save tells. It runs inside the sandbox (see `inside.ts`). */
 export async function judge(bench: Bench, request: JudgeRequest): Promise<Judgement> {
@@ -46,7 +46,12 @@ export async function judge(bench: Bench, request: JudgeRequest): Promise<Judgem
         }
       : {}),
     ...(whatIf && errors.length === 0
-      ? { whatIf: { own: raised(bench, files), versus: raised(bench, whatIf.versus) } }
+      ? {
+          whatIf: {
+            own: tried(bench, whatIf.what, files),
+            versus: tried(bench, whatIf.what, whatIf.versus),
+          },
+        }
       : {}),
   };
 }
@@ -57,9 +62,11 @@ function stepOf(id: string): Step {
   return step;
 }
 
-function raised(bench: Bench, files: Project): RaisedCap[] {
+function tried(bench: Bench, what: 'cap' | 'line', files: Project): Tried | null {
   bench.at('what if');
-  return raiseTheCap(checkedProject(bench, files)).map((one) => ({ ...one, line: one.line + 1 }));
+  const project = checkedProject(bench, files);
+  const found = what === 'cap' ? raiseTheCap(project) : addASalesLine(project);
+  return found && { ...found, edits: found.edits.map((one) => ({ ...one, line: one.line + 1 })) };
 }
 
 const passesAll = (checks: readonly CheckVerdict[]) =>

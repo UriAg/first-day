@@ -47,7 +47,7 @@ export const BEFORE: Fact[] = [
     is,
     from,
     ask(p) {
-      const raised = raiseTheCap(p).find(({ charge }) => charge === 42000);
+      const raised = raiseTheCap(p);
       return `${raised?.cart}/${raised?.charge}`;
     },
   })),
@@ -61,7 +61,7 @@ export const BEFORE: Fact[] = [
     what: `the same, in the invoice of what Ana already paid, ${what}`,
     is,
     from,
-    ask: (p) => raiseTheCap(p)[0]?.invoice,
+    ask: (p) => raiseTheCap(p)?.invoice,
   })),
   ...(
     [

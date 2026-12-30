@@ -15,7 +15,6 @@ import {
   openPull,
   openPullRequest,
   push,
-  reviewAgain,
   settleRun,
   startBranch,
   type Checked,
@@ -118,7 +117,6 @@ describe('a pull request', () => {
     expect(pull).toMatchObject({ head: NEW, commits: [{}, {}], runs: [{}, { result: 'running' }] });
     // The answer about the version before is late.
     expect(settleRun(again, pull?.runs[0]?.sha ?? '', [], APPROVED, T0)).toBe(again);
-    expect(openPull(reviewAgain(rejected, T0 + 40_000))?.runs).toHaveLength(2);
   });
 
   it('a push in the middle of a run cancels it', () => {

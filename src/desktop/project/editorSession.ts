@@ -195,6 +195,8 @@ export class EditorSession {
         indentOnInput(),
         indentUnit.of('  '),
         EditorState.tabSize.of(2),
+        // Beside the browser there is no room for the longest lines of the project.
+        EditorView.lineWrapping,
         bracketMatching(),
         closeBrackets(),
         search({ top: true }),

@@ -27,7 +27,7 @@ export interface ShopActions {
 }
 
 /** What has a page of the store. The list of invoices is `InvoiceList`. */
-type Drawn = Exclude<ShopView, { kind: 'invoices' }>;
+type Drawn = Exclude<ShopView, { kind: 'invoices' | 'sent' }>;
 
 const CUSTOMERS = {
   label: 'Finalizar compra',

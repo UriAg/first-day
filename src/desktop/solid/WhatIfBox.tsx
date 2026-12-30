@@ -1,5 +1,6 @@
 /** «¿Y si…?»: the same change on two versions of the code, with what the store says then. */
 import type { WhatIf } from '../../chapters/solid';
+import { inline } from '../apps/markdownText';
 import { highlightLines } from '../project/highlight';
 import './solid.css';
 
@@ -12,16 +13,20 @@ export function WhatIfBox({ whatIf: { question, about, columns } }: { whatIf: Wh
       </header>
       <p>{about}</p>
       <div className="what-if__columns">
-        {columns.map(({ title, file, line, before, after, says, note, isRight }) => (
+        {columns.map(({ title, edits, says, note, isRight }) => (
           <article key={title} data-right={isRight}>
-            <h3>{title}</h3>
-            <p className="what-if__place">
-              {file}:{line}
-            </p>
-            <pre>
-              <Line sign="-" code={before} />
-              <Line sign="+" code={after} />
-            </pre>
+            <h3>{inline(title)}</h3>
+            {edits.map(({ file, line, before, after }) => (
+              <div key={`${file}:${line}`}>
+                <p className="what-if__place">
+                  {file}:{line}
+                </p>
+                <pre>
+                  {before && <Line sign="-" code={before} />}
+                  <Line sign="+" code={after} />
+                </pre>
+              </div>
+            ))}
             <dl>
               {says.map(({ label, value }) => (
                 <div key={label}>

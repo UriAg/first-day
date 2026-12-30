@@ -75,8 +75,10 @@ const TICK_MS = 1_000;
 const REST_MS = 8_000;
 
 /** The store and the code side by side, and both usable from 1024 px on. */
-const BROWSER_PLACE = { x: 0, y: 0, width: 0.42, height: 1 };
-const PROJECT_PLACE = { x: 0.42, y: 0, width: 0.58, height: 1 };
+const BROWSER_PLACE = { x: 0, y: 0, width: 0.39, height: 1 };
+const PROJECT_PLACE = { x: 0.39, y: 0, width: 0.61, height: 1 };
+
+const GUIDE_PLACE = { x: 0.01, y: 0.02, width: 0.7, height: 0.92 };
 
 const STORE = LUMEN.sites.store;
 const LOCAL = 'http://localhost:3000';
@@ -203,10 +205,10 @@ export function SolidDesktop({
     },
     [playground, reportEvents, lead, notify, go, workspace],
   );
-  const { answers } = state;
+  const { answers, fired } = state;
   useEffect(() => {
-    workspace.connect({ report, mission: missionId, samples, review: desk.review, answers });
-  }, [workspace, report, missionId, samples, desk.review, answers]);
+    workspace.connect({ report, mission: missionId, samples, review: desk.review, answers, fired });
+  }, [workspace, report, missionId, samples, desk.review, answers, fired]);
 
   // Before the judge opens: a mission that began has to be in the world it is asked about.
   useEffect(() => {
@@ -456,7 +458,6 @@ export function SolidDesktop({
             onGo={(to) => go(`${REPO}${to}`)}
             onOpenPr={openPr}
             onAnswer={workspace.answerReview}
-            onReviewAgain={workspace.askReviewAgain}
             onMerge={workspace.merge}
             template={desk.pullTemplate}
             whenRed={RED_CI}
@@ -498,7 +499,20 @@ export function SolidDesktop({
     manualEntry,
     stepApps: content.stepApps,
     welcome: 'Tu primer día: la lista de lo que hay para hacer está en Primer Día.',
-    restMs: REST_MS,
+    rest: {
+      ms: REST_MS,
+      title: 'Leé lo que te escribieron',
+      goal: 'Está en la Charla. Cuando lo leas, llega lo que sigue.',
+      // Tickets do not come one after another: the day goes on. Whoever is already on it stays.
+      onEnd: () => {
+        const began = state.events
+          .slice(state.missionStart)
+          .some(({ type }) => type === 'project.saved');
+        if (!desk.arrivesAt || began) return;
+        const day = new Date(clock.now()).toISOString().slice(0, 10);
+        clock.advanceTo(Date.parse(`${day}T${desk.arrivesAt}:00Z`));
+      },
+    },
     end: { line: content.end, catalog: 'Volver al catálogo', playground: 'Ir al Playground' },
     playground: playground
       ? { manual: solidPlayground.manual, welcome: solidPlayground.welcome }
@@ -510,6 +524,8 @@ export function SolidDesktop({
     restartOnOpen,
     fromOtherTab,
   });
+  /** Nothing of a request is suggested before it comes. */
+  const arrived = story.isResting ? NO_DESK : desk;
   const { onFocusChange: storyFocus, onVisibleChange: storyVisible } = story.desktop;
   const onFocusChange = useCallback(
     (app: string | null) => {
@@ -535,7 +551,17 @@ export function SolidDesktop({
     () => (playground ? new Set(solidPlayground.mapLayers) : revealed(chapter, state)),
     [playground, chapter, state],
   );
-  const map = useMemo(() => mapProps({ world, view }, layers), [world, view, layers]);
+  const openedFiles = useMemo(
+    () =>
+      new Set(
+        state.events.flatMap((event) => (event.type === 'project.opened' ? [event.path] : [])),
+      ),
+    [state.events],
+  );
+  const map = useMemo(
+    () => mapProps({ world, view }, layers, openedFiles),
+    [world, view, layers, openedFiles],
+  );
 
   const attachmentOf = (id: string): ChatAttachment | undefined => {
     const file = content.attachments[id];
@@ -621,9 +647,9 @@ export function SolidDesktop({
                 <PublishPanel
                   release={release}
                   changed={changed}
-                  example={desk.commitExample}
-                  branch={desk.branch}
-                  template={desk.pullTemplate}
+                  example={arrived.commitExample}
+                  branch={arrived.branch}
+                  template={arrived.pullTemplate}
                   problems={
                     results.status.kind === 'problems'
                       ? 'En tu máquina hay problemas. Lo podés subir, pero el CI va a dar rojo.'
@@ -706,8 +732,9 @@ export function SolidDesktop({
     },
     {
       ...GUIDE_APP,
-      // The map goes from left to right.
+      // The map goes from left to right. On the left, the notifications do not cover its buttons.
       defaultSize: { width: 960, height: 640 },
+      defaultFrame: GUIDE_PLACE,
       render: (ctx) => (
         <Guide
           {...story.guide}

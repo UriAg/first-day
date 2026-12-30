@@ -3,16 +3,16 @@
  * with a change of the player's in production, and the reviewer looks at the principle.
  */
 import { ORDERS } from '../../../../reference/solid/checks/act1-store.ts';
-import { any, not } from '../../../engine';
+import { all, any, not } from '../../../engine';
 import { LUMEN } from '../../../companies/lumen';
 import { ACT_CARDS } from '../actCards';
 import {
   deployed,
   inMission,
   lastSaveIsRight,
-  localIsUp,
   merged,
   seenRight,
+  visited,
   type SolidCondition,
 } from '../conditions';
 import type { MissionDesk, SolidAct } from '../content';
@@ -36,17 +36,7 @@ const NUDGE_MS = 90_000;
 
 // --- What is the same in every mission ---
 
-/** The rest of the request, once her chat is opened: nobody gets five messages at once. */
-const briefing = (...lines: string[]): Reactions[number] => ({
-  id: 'briefing',
-  once: 'mission',
-  when: (event) => event.type === 'chat.read' && event.with === 'marina',
-  say: lines.map(marina),
-});
-
-const wasUp: SolidCondition = any(localIsUp, ({ events }) =>
-  events.some(({ type }) => type === 'local.started'),
-);
+const wasUp: SolidCondition = ({ world }) => world.hasRunLocal;
 
 /** Each one once in the act, with the page of the ticket. */
 const nudges = (path: string): Reactions => [
@@ -106,13 +96,18 @@ const isReview = ({ type }: LumenProjectEvent) =>
 
 const CHALLENGE = 'act1/challenge';
 const isRightAlready = ({ world }: { world: SolidWorld }) => isAlreadyDone(world, CHALLENGE);
+const opened = (order: { id: number }) => visited(invoicePath(order.id));
+const sawNovember: SolidCondition = all(
+  ...[ORDERS.november, ORDERS.novemberBar, ORDERS.novemberPlain].map(opened),
+);
+const sawJanuary: SolidCondition = any(opened(ORDERS.studio), opened(ORDERS.ana));
 const choose =
   <T>(already: T, usual: T) =>
   (ctx: { world: SolidWorld }): T =>
     isRightAlready(ctx) ? already : usual;
 
 const OLD_SUM = nico(
-  'Esa cuenta la escribí cuando el pedido todavía no guardaba el descuento. Después empezó a guardarlo y nadie volvió a mirar la factura.',
+  'La cuenta de la factura la escribí cuando el pedido todavía no guardaba el descuento. Después empezó a guardarlo y nadie volvió a mirar la factura.',
 );
 
 export const act1: SolidAct = {
@@ -146,6 +141,12 @@ export const act1: SolidAct = {
         marina(
           'Este es para vos 🙂 El cobro está bien: en diciembre Ventas pidió un tope de $ 5.000 por cupón. Nico lo puso en el checkout, pero el carrito hace su propia cuenta y quedó sin tope.',
         ),
+        marina(
+          'Arreglá el carrito. Para probar, levantá la tienda en tu máquina: `npm run dev` en la terminal del Editor. Tocá tranqui, usa una copia de la base de producción.',
+        ),
+        marina(
+          'Mirá ahí el carrito de Ana y, cuando esté bien, abrí la PR. Yo la reviso. Si nunca abriste una, en el Manual está «Cómo llega un cambio a producción».',
+        ),
       ],
       goal: 'Que el carrito de Ana diga lo que se le cobra, y que Marina apruebe tu cambio.',
       steps: steps([
@@ -158,10 +159,6 @@ export const act1: SolidAct = {
       ]),
       complete: deployed(),
       reactions: [
-        briefing(
-          'Arreglá el carrito. Para probar, levantá la tienda en tu máquina: `npm run dev` en la terminal del Editor. Tocá tranqui, usa una copia de la base de producción.',
-          'Mirá ahí el carrito de Ana y, cuando esté bien, abrí la PR. Yo la reviso.',
-        ),
         { id: 'first-review', when: isReview, say: [], unlocks: ['one-rule-many-copies'] },
         ...nudges(ANA_CART_PATH),
         ...afterSave([], marina),
@@ -199,6 +196,9 @@ export const act1: SolidAct = {
         marina(
           'La semana pasada Ventas pidió ese texto para el mail de compra. Salió también en las facturas, porque Nico usa una sola función para los dos: se veían iguales.',
         ),
+        marina(
+          'El mail queda como está, que a Ventas le funciona. En la factura va lo que pide Vera. Mirá los dos en local antes de abrir la PR.',
+        ),
       ],
       goal: 'Que la factura diga «Descuento», que el mail siga diciendo «¡Ahorraste!», y que Marina apruebe tu cambio.',
       steps: steps([
@@ -215,9 +215,6 @@ export const act1: SolidAct = {
       ]),
       complete: deployed(),
       reactions: [
-        briefing(
-          'El mail queda como está, que a Ventas le funciona. En la factura va lo que pide Vera. Mirá los dos en local antes de abrir la PR.',
-        ),
         {
           id: 'email-too',
           when: (event, { missionEvents }) => {
@@ -271,10 +268,12 @@ export const act1: SolidAct = {
       [
         inTickets(
           vera(
-            'Estoy cerrando noviembre y tengo una duda. Hasta hoy la factura 1893 decía $ 5.000 de descuento y no sumaba. Recién la abrí, dice $ 10.000 y cierra. ¿Qué tocaron?',
+            'Estoy cerrando noviembre y tengo una duda. Hasta hoy la factura 1893 decía $ 5.000 de descuento y no sumaba. Recién la abrí, dice $ 10.000 y cierra. ¿Qué tocaron? ¿Y las otras de noviembre?',
           ),
         ),
-        marina('Eso lo arreglaste vos, en un ticket que pedía otra cosa 👀'),
+        marina(
+          `Que ahora cierre es por tu cambio en la factura, y ese ticket pedía otra cosa 👀 Antes de contestarle, fijate si cierran todas: abrí las tres de noviembre y una de enero. ${STORE}${INVOICES_PATH}`,
+        ),
       ],
       [
         inTickets(
@@ -287,15 +286,15 @@ export const act1: SolidAct = {
       ],
     ),
     goal: choose(
-      'Explicá por qué ahora cierran las facturas de noviembre.',
+      'Comprobá si cierran todas las facturas, y contale a Marina por qué.',
       'Que todas las facturas cierren, las de noviembre y las de ahora, con un cambio que Marina apruebe.',
     ),
     questions: [
       {
         id: 'm1c-why',
-        askWhen: isRightAlready,
+        askWhen: all(isRightAlready, sawNovember, sawJanuary),
         skip: not(isRightAlready),
-        ask: [marina('¿Me contás por qué cierra, así le contesto a Vera?')],
+        ask: [marina('¿Viste? Cierran todas. ¿Por qué ahora sí? Contame, así le contesto a Vera.')],
         options: [
           {
             id: 'rule-forgets',
@@ -312,7 +311,7 @@ export const act1: SolidAct = {
             correct: true,
             reply: [
               marina(
-                'Eso. En noviembre no había tope: con la regla de hoy, la cuenta daba otra cosa.',
+                'Exacto: la factura lee lo que se cobró ese día. En noviembre no había tope, y con la regla de hoy la cuenta daba otra cosa.',
               ),
             ],
           },
@@ -327,6 +326,15 @@ export const act1: SolidAct = {
           },
         ],
       },
+    ],
+    steps: [
+      {
+        id: 'november',
+        label: 'Abrí las tres facturas de noviembre',
+        done: sawNovember,
+        when: isRightAlready,
+      },
+      { id: 'january', label: 'Abrí una de enero', done: sawJanuary, when: isRightAlready },
     ],
     complete: any(isRightAlready, deployed()),
     reactions: afterSave([], marina),
@@ -364,7 +372,7 @@ export const act1: SolidAct = {
     marina(
       'El carrito pregunta cuánto se descuenta hoy. La factura, cuánto se descontó ese día. El día de la compra dan lo mismo, y por eso es fácil mezclarlos.',
     ),
-    marina('Tres tickets en tu primer día, y los tres en producción. El lunes seguimos 👏'),
+    marina('Tres tickets en tu primer día, y los tres en producción. Mañana seguimos 👏'),
   ],
   estimatedMinutes: 25,
 };
@@ -372,8 +380,6 @@ export const act1: SolidAct = {
 // --- What the desktop has for each one ---
 
 const common = (ticket: string) => ({
-  // One of Nico's, from the history of the repo.
-  commitExample: 'api: tope de descuento en el checkout',
   pullTemplate: `**Ticket:** ${ticket}\n\n**Qué cambia:** \n\n**Cómo lo probé:** `,
 });
 
@@ -383,16 +389,17 @@ const isInTheCheckout = ({ files }: SolidWorld) => !('src/coupons/discount.ts' i
 export const act1Desks: Readonly<Record<string, MissionDesk>> = {
   'M1.1': {
     ...common('#1187'),
+    commitExample: 'api: el carrito dice lo que se cobra',
     branch: 'api/1187-carrito',
     review: marinaReviews({
       id: 'm11-why',
       ask: 'Una pregunta antes de aprobar. Copiar el tope en el carrito también cerraba el ticket. ¿Por qué no conviene?',
       options: [
         {
-          id: 'still-wrong',
-          text: 'Con el tope copiado, el total de Ana seguía dando mal',
+          id: 'twice',
+          text: 'Con dos topes, el descuento se aplicaría dos veces',
           reply:
-            'Con la copia, Ana también vería $ 45.000. Hoy las dos formas dan lo mismo. ¿Y el día que Ventas pida otro tope?',
+            'No: cada uno hace su cuenta, y Ana vería los mismos $ 45.000. Hoy las dos formas dan lo mismo. ¿Y el día que Ventas pida otro tope?',
         },
         {
           id: 'two-files',
@@ -417,7 +424,9 @@ export const act1Desks: Readonly<Record<string, MissionDesk>> = {
   },
   'M1.2': {
     ...common('#1192'),
+    commitExample: 'api: la factura dice «Descuento»',
     branch: 'api/1192-factura',
+    arrivesAt: '12:20',
     review: marinaReviews({
       id: 'm12-why',
       ask: 'Antes de aprobar: con un `if` adentro de la función que compartían también quedaba. ¿Qué problema seguía?',
@@ -452,7 +461,9 @@ export const act1Desks: Readonly<Record<string, MissionDesk>> = {
   },
   'M1.challenge': {
     ...common('#1195'),
+    commitExample: 'api: corregir el descuento de las facturas',
     branch: 'api/1195-facturas-viejas',
+    arrivesAt: '15:40',
     review: marinaReviews(),
     places: (world) =>
       isAlreadyDone(world, CHALLENGE)

@@ -8,10 +8,12 @@ import { mapProps } from './mapProps';
 const INVOICE = 'src/invoices/invoice.ts';
 
 describe('the map of Act 1', () => {
-  const shown = (play: Play) => {
-    const { judged } = play.world;
+  const viewOf = ({ world: { judged } }: Play) => {
     if (judged?.status !== 'done') throw new Error('Not judged');
-    const view = { judgement: judged, key: '', placed: '' };
+    return { judgement: judged, key: '', placed: '' };
+  };
+  const shown = (play: Play) => {
+    const view = viewOf(play);
     const map = mapProps({ world: play.world, view }, revealed(allActs, play.state));
     const of = (name: string) => map?.modules.find(({ id }) => id.endsWith(`/${name}.ts`));
     return { of, imports: map?.imports ?? [] };
@@ -28,7 +30,13 @@ describe('the map of Act 1', () => {
     first.write('src/money.ts', (text) => `${text}\n`);
     await first.save();
     expect(shown(first).of('orders-api')?.label).toBeUndefined();
-    expect(shown(first).of('cart-summary')).toMatchObject({ label: '· · ·' });
+    expect(shown(first).of('cart-summary')).toMatchObject({ label: 'todavía no lo viste' });
+    const opened = mapProps(
+      { world: first.world, view: viewOf(first) },
+      new Set<string>(),
+      new Set([INVOICE]),
+    );
+    expect(opened?.modules.find(({ id }) => id === INVOICE)?.label).toBeUndefined();
     expect(shown(play).of('create-order')).toMatchObject({ tags: ['regla del cupón'] });
     expect(shown(play).of('cart-summary')).not.toHaveProperty('tags');
     expect(shown(play).of('cart-summary')?.owner).toBeUndefined();

@@ -9,6 +9,7 @@ import {
   discountIn,
   discountsOf,
   ORDERS,
+  TODAY,
   type Cart,
   type Discounts,
 } from './act1-store.ts';
@@ -362,50 +363,194 @@ const isDateChoice = (node: ts.Node): node is ts.Expression | ts.IfStatement =>
   (ts.isConditionalExpression(node) && names(node.condition, 'placedAt')) ||
   (ts.isBinaryExpression(node) && node.operatorToken.kind in FLIPPED && names(node, 'placedAt'));
 
+/** The email still works the discount out, with the rule of the day when it is written. */
+function emailAsksTheRule(project: Project): Remark | null {
+  const source = readSource(project.files);
+  const told = (of: Project) => discountIn(api(of).confirmationFor(ORDERS.ana).body.split('\n'));
+  const before = told(project);
+  const moves = numbers(source).some(({ piece, text }) => {
+    const after = attempt(() => told(project.with(rewrite(project.files, piece, text))));
+    return after !== undefined && after !== before;
+  });
+  if (!moves) return null;
+  const charge = source.reachedFrom('placeOrder');
+  const text = [...source.reachedFrom('confirmationFor')]
+    .flatMap((id) => source.find(isText, id))
+    .find(({ node }) => SALES.test(node.text));
+  const call = [...source.reachedFrom('confirmationFor')]
+    .filter((id) => !charge.has(id))
+    .flatMap((id) => [...source.uses(id)].map((used) => ({ id, used })))
+    .find(
+      ({ used }) => charge.has(used) && sums(source).some((sum) => reachesSum(source, used, sum)),
+    );
+  const spot = (call && source.useOf(call.id, call.used)) ?? text;
+  return spot ? remark('email-asks-the-rule', spot) : null;
+}
+
+const reachesSum = (source: Source, from: string, { declaration }: Sum): boolean => {
+  const seen = new Set([from]);
+  for (const id of seen) for (const used of source.uses(id)) seen.add(used);
+  return seen.has(declaration.id);
+};
+
 export function invoiceApproved(project: Project): Remark[] {
+  const email = emailAsksTheRule(project);
+  return [invoiceSource(project), ...(email ? [email] : [])];
+}
+
+function invoiceSource(project: Project): Remark {
   const source = readSource(project.files);
   const invoice = [...source.reachedFrom('invoiceFor')];
   const isStored = (node: ts.Node): node is ts.PropertyAccessExpression =>
     ts.isPropertyAccessExpression(node) && ['discount', 'total'].includes(node.name.text);
   const reads = invoice.flatMap((id) => source.find(isStored, id));
   const stored = reads.find(({ node }) => node.name.text === 'discount');
-  if (stored) return [remark('invoice-reads-it', stored)];
+  if (stored) return remark('invoice-reads-it', stored);
   const worked = reads.find(({ node }) => ts.isBinaryExpression(node.parent)) ?? reads[0];
-  return [remark('invoice-works-it-out', worked ?? { file: 'src/invoices/invoice.ts', line: 0 })];
+  return remark('invoice-works-it-out', worked ?? { file: 'src/invoices/invoice.ts', line: 0 });
 }
 
 // --- What would have happened ---
 
-export interface RaisedCap extends Spot {
-  /** With that line changed, what Ana's cart says and what she is charged. */
-  cart: number;
-  charge: number;
-  /** The invoice of what she already paid. */
-  invoice: number;
-  /** The line, as it was and as it is left. */
+/** A line that somebody changes, as it was and as it is left. */
+export interface LineEdit extends Spot {
+  /** Empty when the line is new. */
   before: string;
   after: string;
 }
 
-/** Sales raises the cap to $ 8.000: one answer for each line where somebody could change it. */
-export function raiseTheCap(project: Project): RaisedCap[] {
-  return numbers(readSource(project.files)).flatMap(({ piece, text }) => {
-    const found = attempt((): RaisedCap => {
-      const files = rewrite(project.files, piece, text);
-      const changed = project.with(files);
-      const lineIn = (all: Project['files']) =>
-        all[piece.file]?.split('\n')[piece.line]?.trim() ?? '';
+export interface RaisedCap {
+  /** Every line that has to change for the charge to be right, and no other. */
+  edits: LineEdit[];
+  /** What Ana's cart says then, and what she is charged. */
+  cart: number;
+  charge: number;
+  /** The discount in the invoice of what she already paid. */
+  invoice: number;
+}
+
+/** What is charged once the cap is $ 8.000: over it, between both caps, under them, another coupon. */
+const RAISED: [Cart, number][] = (
+  [
+    ['VERANO20', 50000, 8000],
+    ['VERANO20', 30000, 6000],
+    ['VERANO20', 10000, 2000],
+    ['BIENVENIDA10', 100000, 8000],
+  ] as const
+).map(([couponCode, price, discount]) => [
+  { ...ANA_CART, couponCode, lines: [{ name: 'Mesa', price, quantity: 1 }] },
+  discount,
+]);
+
+const isCapDigit = ({ piece }: Edit) => {
+  const value = Number((piece.node as ts.NumericLiteral).text);
+  return /^50*$/.test(String(value));
+};
+
+function* subsets<T>(all: T[], size: number, from = 0): Generator<T[]> {
+  if (size === 0) return yield [];
+  for (let i = from; i < all.length; i++)
+    for (const rest of subsets(all, size - 1, i + 1)) yield [all[i] as T, ...rest];
+}
+
+/** Several edits at once, from the end of each file so that the places do not move. */
+const rewriteAll = (files: Project['files'], edits: Edit[]): Project['files'] =>
+  [...edits]
+    .sort((a, b) => b.piece.start - a.piece.start)
+    .reduce((now, { piece, text }) => ({ ...now, ...rewrite(now, piece, text) }), files);
+
+const lineOf = (files: Project['files'], { file, line }: Spot) =>
+  files[file]?.split('\n')[line]?.trim() ?? '';
+
+/**
+ * Sales raises the cap to $ 8.000, and somebody changes the fewest lines that make the charge right
+ * for any purchase. Null when that takes something else than a few numbers.
+ */
+export function raiseTheCap(project: Project): RaisedCap | null {
+  const all = numbers(readSource(project.files)).filter(isCapDigit).slice(0, 8);
+  for (let size = 1; size <= Math.min(4, all.length); size++) {
+    for (const chosen of subsets(all, size)) {
+      const files = rewriteAll(project.files, chosen);
+      const found = attempt((): RaisedCap | null => {
+        const lumen = api(project.with(files));
+        if (RAISED.some(([cart, is]) => lumen.placeOrder(1, cart, TODAY).discount !== is))
+          return null;
+        const spots = chosen
+          .map(({ piece: { file, line } }) => ({ file, line }))
+          .filter((a, i, list) => list.findIndex((b) => same(a, b)) === i);
+        return {
+          edits: spots.map((spot) => ({
+            ...spot,
+            before: lineOf(project.files, spot),
+            after: lineOf(files, spot),
+          })),
+          cart: lumen.viewCart(ANA_CART).total,
+          charge: lumen.placeOrder(1, ANA_CART, TODAY).total,
+          invoice: discountIn(lumen.invoiceFor(ORDERS.ana)),
+        };
+      });
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
+export const SALES_LINE = 'Invitá a alguien y ganan los dos.';
+
+export interface SalesLine {
+  edits: LineEdit[];
+  inEmail: boolean;
+  inInvoice: boolean;
+}
+
+/**
+ * Sales asks for one more line under «¡Ahorraste…!», and somebody writes it next to the other one,
+ * with nothing else: another `push`, or the same text with one more line.
+ */
+export function addASalesLine(project: Project): SalesLine | null {
+  const source = readSource(project.files);
+  const [text] = source.find(isText).filter(({ node }) => SALES.test(node.text));
+  if (!text) return null;
+  const code = project.files[text.file] ?? '';
+  let push: ts.CallExpression | undefined;
+  for (let up: ts.Node = text.node; up; up = up.parent) {
+    if (ts.isBlock(up) || ts.isSourceFile(up) || ts.isArrowFunction(up)) break;
+    if (ts.isExpressionStatement(up) && ts.isCallExpression(up.expression)) {
+      const { expression: callee } = up.expression;
+      if (ts.isPropertyAccessExpression(callee) && callee.name.text === 'push')
+        push = up.expression;
+    }
+  }
+  const change = (): { files: Project['files']; edit: LineEdit } => {
+    if (push) {
+      const at = push.parent.getEnd();
+      const added = `${push.expression.getText()}('${SALES_LINE}');`;
+      const line = code.slice(0, at).split('\n').length;
       return {
-        file: piece.file,
-        line: piece.line,
-        before: lineIn(project.files),
-        after: lineIn(files),
-        cart: api(changed).viewCart(ANA_CART).total,
-        charge: api(changed).placeOrder(1, ANA_CART, '2027-02-01').total,
-        invoice: discountIn(api(changed).invoiceFor(ORDERS.ana)),
+        files: { [text.file]: `${code.slice(0, at)}\n${added}${code.slice(at)}` },
+        edit: { file: text.file, line, before: '', after: added },
       };
-    });
-    const raised = 50000 - RAISED_CAP;
-    return found && (found.cart === raised || found.charge === raised) ? [found] : [];
-  });
+    }
+    // The last piece of the text, up to its closing quote.
+    const whole = ts.isTemplateExpression(text.node.parent) ? text.node.parent : text.node;
+    const at = whole.getEnd() - 1;
+    const files = { [text.file]: `${code.slice(0, at)}\\n${SALES_LINE}${code.slice(at)}` };
+    const spot = { file: text.file, line: text.line };
+    return {
+      files,
+      edit: { ...spot, before: lineOf(project.files, spot), after: lineOf(files, spot) },
+    };
+  };
+  const { files, edit } = change();
+  return (
+    attempt(() => {
+      const lumen = api(project.with(files));
+      const says = (lines: string[]) => lines.some((line) => line.includes(SALES_LINE));
+      return {
+        edits: [edit],
+        inEmail: says(lumen.confirmationFor(ORDERS.studio).body.split('\n')),
+        inInvoice: says(lumen.invoiceFor(ORDERS.studio)),
+      };
+    }) ?? null
+  );
 }

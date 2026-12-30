@@ -38,7 +38,11 @@ function startOf(from: string): Promise<string> {
   const known = starts.get(from);
   if (known) return known;
   const start = (async () => {
-    if (from === 'act1') return atM11().keep();
+    if (from === 'act1') {
+      const play = atM11();
+      play.local();
+      return play.keep();
+    }
     const play = playFrom();
     play.goBack(await startOf(ALL_CASES.find((info) => idOf(info) === from)?.from ?? ''));
     await ship(play, from);

@@ -24,7 +24,7 @@ import {
 import type { LumenProjectEvent } from './events';
 import type { JudgeRequest, Judgement } from './judge/types';
 import { fromRepo, repoPath, toRepo } from './project/monorepo';
-import { alsoAsked, forgottenIn, whatIfOf } from './whatIf';
+import { alsoAsked, sentBackBy, whatIfOf } from './whatIf';
 import { judgeRequest, type SolidWorld } from './world';
 
 type Moved = { world: SolidWorld; events: LumenProjectEvent[] };
@@ -40,6 +40,12 @@ export interface ReviewContext {
   said: readonly string[];
   /** The option that the player chose, by the question's id: hers, or one of the chat. */
   answers: Readonly<Record<string, string>>;
+  /** What its author wrote in the pull request. */
+  description: string;
+  /** What she wrote in every review of the act so far. */
+  summaries: readonly string[];
+  /** The reactions of the act that already spoke, by id. */
+  fired: readonly string[];
 }
 
 /**
@@ -87,7 +93,12 @@ export function ciRequest(world: SolidWorld): { sha: string; request: JudgeReque
   const waiting = waitingRun(world.release);
   if (!waiting) return null;
   const files = fromRepo(waiting.pull.head);
-  const request = { ...judgeRequest(world), files, orders: [], ...alsoAsked(world.step) };
+  const request = {
+    ...judgeRequest(world),
+    files,
+    orders: [],
+    ...alsoAsked(world.step, world.before),
+  };
   return { sha: waiting.run.sha, request };
 }
 
@@ -98,6 +109,7 @@ export function applyCi(
   result: JudgeResult<Judgement>,
   review: Reviewer,
   answers: Readonly<Record<string, string>> = {},
+  fired: readonly string[] = [],
 ): SolidWorld {
   const { release, now, pullsBefore } = world;
   const pull = openPull(release);
@@ -123,6 +135,9 @@ export function applyCi(
     judged,
     said: reviews.flatMap(({ notes }) => notes.flatMap(({ id }) => id ?? [])),
     answers: { ...answers, ...Object.fromEntries(own) },
+    description: pull.description,
+    summaries: release.pulls.flatMap((one) => one.reviews.map(({ summary }) => summary)),
+    fired,
   });
   const settled = settleRun(release, sha, results, inRepo(verdict), now);
   const whatIf = judged.passes ? whatIfOf(world.step, judged, world.sentBack) : null;
@@ -130,7 +145,9 @@ export function applyCi(
     ...world,
     release: settled,
     reviewed: judged,
-    sentBack: world.sentBack ?? (judged.passes ? null : forgottenIn(judged)),
+    sentBack:
+      world.sentBack ??
+      (judged.passes ? null : sentBackBy(world.step, judged, reviews.length === 0)),
     whatIfs: whatIf ? { ...world.whatIfs, [pull.number]: whatIf } : world.whatIfs,
   };
 }

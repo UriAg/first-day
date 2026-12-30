@@ -6,7 +6,7 @@ import { MONDAY } from '../../../reference/solid/checks/lumen.ts';
 import { diffProject, type JudgeResult, type Project } from '../../simulators/typescript';
 import type { LumenProjectEvent } from './events';
 import { advance, createRelease, discard, landed, type Release } from '../../simulators/workflow';
-import type { JudgeRequest, Judgement, RaisedCap } from './judge/types';
+import type { JudgeRequest, Judgement } from './judge/types';
 import {
   addedBy,
   baseOf,
@@ -18,7 +18,7 @@ import {
 } from './project';
 import { FIRST_PULL, fromRepo, HISTORY, REPO, toRepo } from './project/monorepo';
 import { NEXT_ORDER, ORDERS_OF, type AnyOrder } from './samples';
-import type { WhatIf } from './whatIf';
+import type { SentBack, WhatIf } from './whatIf';
 
 export type Judged = { save: number } & (
   | ({ status: 'done' } & Judgement)
@@ -69,8 +69,10 @@ export interface SolidWorld {
   placed: readonly AnyOrder[];
   /** What the last version that the reviewer got gives. */
   reviewed: Judgement | null;
-  /** The player's first version in this mission, if it was sent back for a copy of the rule. */
-  sentBack: RaisedCap | null;
+  /** The first version of this mission that was sent back, and that a new request would have hurt. */
+  sentBack: SentBack | null;
+  /** The store ran in the notebook at some point of the act. */
+  hasRunLocal: boolean;
   /** «¿Y si…?», by the number of the pull request. */
   whatIfs: Readonly<Record<number, WhatIf>>;
   /** The step of the mission was already done when it began. */
@@ -128,6 +130,7 @@ export function createWorld(act: ActId, { now = MONDAY, files = baseOf(act) } = 
     placed: [],
     reviewed: null,
     sentBack: null,
+    hasRunLocal: false,
     whatIfs: {},
     isAhead: false,
     orders: ORDERS_OF[act],
@@ -324,6 +327,7 @@ export const isAlreadyDone = (world: SolidWorld, step: StepId): boolean =>
 export const turnLocal = (world: SolidWorld, isLocalUp: boolean): SolidWorld => ({
   ...world,
   isLocalUp,
+  hasRunLocal: world.hasRunLocal || isLocalUp,
   placed: [],
 });
 

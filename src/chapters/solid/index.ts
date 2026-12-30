@@ -22,7 +22,7 @@ export * from './project/monorepo';
 export * from './publishing';
 export * from './shop';
 export { RED_CI } from './acts/reviewer';
-export type { WhatIf, WhatIfColumn } from './whatIf';
+export type { SentBack, WhatIf, WhatIfColumn } from './whatIf';
 export { ORDERS_OF, SAMPLES, type Payment, type Sample } from './samples';
 export type { Mismatch, MismatchCode, OrderRow, OrderView, RowId, Shown } from './views';
 export * from './texts';

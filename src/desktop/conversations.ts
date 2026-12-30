@@ -40,7 +40,10 @@ export function senderOf(team: Team, m: Routed): string {
 }
 
 /** Per conversation, the seq of its latest message from someone else. */
-export function latestSeqs(team: Team, played: readonly PlayedMessage[]): Record<string, number> {
+export function latestSeqs(
+  team: Team,
+  played: readonly Pick<PlayedMessage, 'from' | 'to' | 'seq'>[],
+): Record<string, number> {
   const latest: Record<string, number> = {};
   for (const m of played) {
     if (m.from === 'me') continue;

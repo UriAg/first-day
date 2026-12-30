@@ -54,9 +54,7 @@ export function StoreSite(props: StoreSiteProps) {
           <i aria-hidden="true" />
           {env === 'local' ? 'LOCAL' : 'PRODUCCIÓN'}
         </strong>
-        <span className="site__what">
-          {env === 'local' ? 'tu código guardado' : 'lo que está publicado'}
-        </span>
+        <span className="site__what">{env === 'local' ? 'tu código' : 'lo publicado'}</span>
         <select
           aria-label="Ir a otra página"
           value={here.some((one) => one.path === path) ? path : ''}
@@ -159,9 +157,26 @@ function Page({
         <InvoiceList rows={view.rows} onOpen={(order) => go(invoicePath(order))} />
       </Admin>
     );
+  if (view.kind === 'sent')
+    return (
+      <Admin of={{ kind: 'email', order: view.order }} onGo={go}>
+        <p className="admin__none">
+          Ese mail salió el {view.day.split('-').reverse().join('/')}, con la compra, y no se guarda
+          copia.
+        </p>
+      </Admin>
+    );
   if (view.kind === 'invoice' || view.kind === 'email')
     return (
-      <Admin of={view} onGo={go}>
+      <Admin
+        of={view}
+        note={
+          view.kind === 'invoice'
+            ? 'Se arma cada vez que alguien la abre.'
+            : 'Vista previa: el mail de una compra como esta, con este código.'
+        }
+        onGo={go}
+      >
         <ShopPage view={view} />
       </Admin>
     );
@@ -201,9 +216,11 @@ function Page({
 /** The inside of the store: only who works here gets in. */
 function Admin({
   of: about,
+  note,
   onGo,
   children,
 }: {
+  note?: string;
   /** The document in view. */
   of?: { kind: 'invoice' | 'email'; order: number };
   onGo: (path: string) => void;
@@ -240,11 +257,7 @@ function Admin({
               Mail de compra
             </button>
           </span>
-          <small>
-            {about.kind === 'invoice'
-              ? 'Se arma cada vez que alguien la abre.'
-              : 'Así saldría si se mandara ahora.'}
-          </small>
+          {note && <small>{note}</small>}
         </nav>
       )}
       {children}

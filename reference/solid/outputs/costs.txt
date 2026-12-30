@@ -44,6 +44,7 @@ act1/challenge                                    files   places    added  touch
   on-text-passed-in                                   1        2        1        3        0
   on-exported-from-the-checkout                       1        2        1        2        0
   already-done                                        0        0        0        0        0
+  caps-by-date                                        2        4        9        4        0
   date-condition                                      1        4       11        1        0
   date-in-the-rule                                    2        3        3        2        0
   whole-rule-by-date                                  1        4       10        2        0

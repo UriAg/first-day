@@ -28,6 +28,7 @@ export {
   revealed,
   moreHints,
   shownHints,
+  stepsOf,
   startAct,
   type EngineState,
   type Entry,

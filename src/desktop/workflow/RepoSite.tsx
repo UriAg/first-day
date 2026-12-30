@@ -34,7 +34,6 @@ export interface RepoSiteProps {
   onGo: (path: string) => void;
   onOpenPr: (about: { title: string; description: string }) => void;
   onAnswer: (option: string) => void;
-  onReviewAgain: () => void;
   onMerge: () => void;
   /** What a new pull request says before anybody writes in it. */
   template?: string | undefined;
@@ -255,7 +254,6 @@ function Talk({
   changed,
   last,
   onAnswer,
-  onReviewAgain,
   onMerge,
   onChanges,
   whenRed = {},
@@ -382,7 +380,6 @@ function Talk({
         changed={changed}
         whenRed={whenRed}
         onChanges={onChanges}
-        onReviewAgain={onReviewAgain}
       />
     </ol>
   );
@@ -395,8 +392,7 @@ function WhatNext({
   changed,
   whenRed = {},
   onChanges,
-  onReviewAgain,
-}: Pick<RepoSiteProps, 'release' | 'changed' | 'whenRed' | 'onChanges' | 'onReviewAgain'> & {
+}: Pick<RepoSiteProps, 'release' | 'changed' | 'whenRed' | 'onChanges'> & {
   pull: PullRequest;
 }) {
   const run = pull.runs.at(-1);
@@ -416,11 +412,6 @@ function WhatNext({
       <button type="button" className="pr-next__go" onClick={onChanges}>
         {hasWork ? 'Ir a Cambios' : 'Ir al Editor'}
       </button>
-      {isRejected && !isFailed && !hasWork && (
-        <button type="button" onClick={onReviewAgain}>
-          Pedir otra revisión
-        </button>
-      )}
     </li>
   );
 }

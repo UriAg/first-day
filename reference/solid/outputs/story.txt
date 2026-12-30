@@ -1,4 +1,5 @@
 act2, against act1/challenge/stored-discount:
+  removes src/checkout/create-order.test.ts
   changes src/checkout/create-order.ts
   adds src/checkout/pay-order.ts
   changes src/coupons/coupons.ts
@@ -8,6 +9,7 @@ act2, against act1/challenge/stored-discount:
   adds src/emails/abandoned-cart.ts
   changes src/emails/order-confirmed.ts
   changes src/invoices/invoice.ts
+  removes src/money.test.ts
   changes src/orders-api.ts
   removes src/orders/order-summary.ts
   adds src/orders/samples.ts

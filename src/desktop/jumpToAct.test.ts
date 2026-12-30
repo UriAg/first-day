@@ -72,7 +72,12 @@ describe('jumping to an act', () => {
     if (loaded.status !== 'ok') throw new Error('Nothing saved');
     const { transcript, missionId, manual } = loaded.progress.engine;
     const said = transcript.flatMap((entry) => (entry.kind === 'message' ? [entry] : []));
-    expect(said.map(({ from }) => from)).toEqual(['marina', 'marina', 'caro', 'marina', 'marina']);
+    expect(said.map(({ from }) => from)).toEqual([
+      'marina',
+      'marina',
+      'caro',
+      ...Array.from({ length: 4 }, () => 'marina'),
+    ]);
     expect(said[0]?.text).toMatch(/^¡Hola! Soy Marina, la tech lead del equipo API de Lumen/);
     expect(said[2]?.text).toMatch(/^Ticket #1187/);
     expect(missionId).toBe('M1.1');

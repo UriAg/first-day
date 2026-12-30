@@ -469,6 +469,10 @@ export function createEngine<W, E extends EngineEvent>(chapter: Chapter<W, E>): 
   return startAct(chapter, empty, 0);
 }
 
+/** The steps of a mission at this moment. */
+export const stepsOf = <W, E extends EngineEvent>(mission: Mission<W, E>, ctx: Ctx<W, E>) =>
+  (mission.steps ?? []).filter(({ when }) => !when || when(ctx));
+
 function isComplete<W, E extends EngineEvent>(
   mission: Mission<W, E>,
   state: EngineState<W, E>,
@@ -476,7 +480,7 @@ function isComplete<W, E extends EngineEvent>(
 ): boolean {
   const ctx = context(state, world);
   const questionsDone = state.question >= (mission.questions?.length ?? 0);
-  const stepsDone = (mission.steps ?? []).every((s) => s.optional === true || s.done(ctx));
+  const stepsDone = stepsOf(mission, ctx).every((s) => s.optional === true || s.done(ctx));
   const stateDone = mission.complete ? mission.complete(ctx) : true;
   return questionsDone && stepsDone && stateDone;
 }

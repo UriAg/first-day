@@ -25,8 +25,8 @@ const SOLUTION_FILES = import.meta.glob<string>(
     '/reference/solid/cases/act1/cart/{shared-rule,exported-from-the-checkout}/**/*.ts',
     '/reference/solid/cases/act1/invoice/{discount-apart,on-exported-from-the-checkout}/**/*.ts',
     '/reference/solid/cases/act1/challenge/{stored-discount,on-exported-from-the-checkout}/**/*.ts',
-    // The other side of «¿Y si mañana Ventas sube el tope?».
-    '/reference/solid/cases/act1/{cart/copied-cap,challenge/date-condition}/**/*.ts',
+    // The other side of «¿Y si mañana Ventas…?».
+    '/reference/solid/cases/act1/{cart/copied-cap,invoice/flag}/**/*.ts',
     '/reference/solid/cases/act2/{incident,challenge}/default-parameter/**/*.ts',
     '/reference/solid/cases/act2/incident/faked-clock/**/*.ts',
     '/reference/solid/cases/act2/request/{on-default-parameter,on-faked-clock}/**/*.ts',

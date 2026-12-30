@@ -34,6 +34,9 @@ describe('the Prologue', () => {
     const said = play.answer('p-ready', 'yes');
     expect(said[0]).toMatch(/^marina: ¡Genial!/);
     expect(said[2]).toMatch(/^caro: Ticket #1187/);
+    // The whole request, with where to try it: nothing of it waits for a window to be open.
+    expect(said[5]).toContain('`npm run dev`');
+    expect(said[6]).toContain('«Cómo llega un cambio a producción»');
     expect(
       play.state.transcript.filter((entry) => 'to' in entry && entry.to === 'tickets'),
     ).toMatchObject([{ from: 'caro', attachment: 'ana-cart' }, { from: 'marina' }]);
@@ -67,6 +70,11 @@ describe('every solution of the reference, in its pull request', () => {
     bring(play, id);
     await play.publish();
     const verdict = last(play);
+    if (info.failsOn?.includes('tests-pass')) {
+      expect.soft(play.pull?.runs.at(-1), id).toMatchObject({ result: 'failed', current: 1 });
+      expect.soft(verdict, id).toBeUndefined();
+      return;
+    }
     if (info.failsOn) {
       expect.soft(verdict?.kind, id).toBe('changes');
       const [reason] = info.remarks ?? [];
@@ -93,6 +101,35 @@ describe('every solution of the reference, in its pull request', () => {
       play.answerReview(WHY[mission] ?? '');
     }
     const approval = last(play);
+    // What is put beside it was run, and says what happened.
+    const [own, other] = play.world.whatIfs[play.pull?.number ?? 0]?.columns ?? [];
+    expect.soft(own?.isRight, id).toBe(true);
+    expect.soft(other?.isRight, id).toBe(false);
+    expect.soft(own?.says, id).not.toEqual(other?.says);
+    if (info.step === 'act1/cart') {
+      expect
+        .soft(
+          own?.says.map(({ value }) => value),
+          id,
+        )
+        .toEqual(['$ 42.000', '$ 42.000']);
+      expect
+        .soft(
+          other?.says.map(({ value }) => value),
+          id,
+        )
+        .toEqual(['$ 45.000', '$ 42.000']);
+    }
+    if (info.step === 'act1/challenge') {
+      expect.soft(own?.says[0]?.value, id).toBe('$ 5.000');
+      expect.soft(other?.title, id).toBe('Como estaba antes de este ticket');
+    }
+    // Nobody is sent to a file that is not in their project.
+    for (const { file } of [
+      ...(own?.edits ?? []),
+      ...(info.step === 'act1/challenge' ? (other?.edits ?? []) : []),
+    ])
+      expect.soft(Object.keys(play.pull?.head ?? {}), id).toContain(file);
     expect.soft(approval, id).toMatchObject({
       kind: 'approved',
       summary: 'Aprobada 👏 Mergeala cuando quieras.',
@@ -130,17 +167,9 @@ describe('M1.1', () => {
     expect(play.world.release.production.files).toBe(play.world.release.main);
   });
 
-  it('the rest of the request comes when her chat is read, once', () => {
-    const play = atM11();
-    expect(play.read('tickets')).toEqual([]);
-    const said = play.read('marina');
-    expect(said).toHaveLength(2);
-    expect(said[0]).toContain('`npm run dev`');
-    expect(play.read('marina')).toEqual([]);
-  });
-
   it('three copies in a row get more detail each time, and another mistake starts again', async () => {
     const play = atM11();
+    play.local();
     const heard: string[] = [];
     for (const id of [COPIED, 'act1/cart/copied-function', 'act1/cart/copied-with-if']) {
       bring(play, id);
@@ -182,11 +211,13 @@ describe('M1.1', () => {
 
   it('both ways end with the same lesson: one change against a cart that nobody remembered', async () => {
     const copied = atM11();
+    copied.local();
     bring(copied, COPIED);
     await copied.publish();
     expect(Object.keys(copied.world.whatIfs)).toEqual([]);
     const said = await ship(copied, RIGHT);
     const right = atM11();
+    right.local();
     const same = await ship(right, RIGHT);
 
     expect(said).toEqual(same);
@@ -200,17 +231,21 @@ describe('M1.1', () => {
     expect(whatIfOf(right)?.columns).toEqual([
       expect.objectContaining({
         title: 'Tu versión',
-        file: 'api/src/checkout/create-order.ts',
-        line: 5,
-        before: 'const MAX_COUPON_DISCOUNT = 5000;',
-        after: 'const MAX_COUPON_DISCOUNT = 8000;',
+        edits: [
+          {
+            file: 'api/src/checkout/create-order.ts',
+            line: 5,
+            before: 'const MAX_COUPON_DISCOUNT = 5000;',
+            after: 'const MAX_COUPON_DISCOUNT = 8000;',
+          },
+        ],
         says: [
           { label: 'El carrito dice', value: '$ 42.000' },
           { label: 'Se cobran', value: '$ 42.000' },
         ],
       }),
       expect.objectContaining({
-        title: 'Con el tope copiado',
+        title: 'Con el tope copiado en el carrito',
         says: [
           { label: 'El carrito dice', value: '$ 45.000' },
           { label: 'Se cobran', value: '$ 42.000' },
@@ -235,10 +270,11 @@ describe('M1.1', () => {
 
   it('tells what a change does wrong with its numbers, and a red CI is nobody’s to read', async () => {
     const play = atM11();
+    play.local();
     play.write(CART, (text) => `${text}\n`);
     await play.publish();
     expect(last(play)?.summary).toBe(
-      `${NOT_YET['cart-equals-charge']}\n\nCon 2 Lámpara, VERANO20: el carrito dice $ 40.000 y se cobran $ 45.000.`,
+      `${NOT_YET['cart-equals-charge']}\n\nCon 2 Lámparas, VERANO20: el carrito dice $ 40.000 y se cobran $ 45.000.`,
     );
     play.write(CART, (text) => text.replace('findCoupon(', 'findCupon('));
     await play.publish();
@@ -343,9 +379,6 @@ describe('M1.1', () => {
 describe('M1.2', () => {
   it('after three saves that change both, she says where to look', async () => {
     const play = await playOn('act1/cart/shared-rule');
-    expect(play.read('marina')).toEqual([
-      expect.stringMatching(/^marina: El mail queda como está/),
-    ]);
     bring(play, 'act1/invoice/both-changed');
     expect(await play.save()).toEqual([]);
     expect(await play.save()).toEqual([]);
@@ -374,7 +407,7 @@ describe('M1.2', () => {
 });
 
 describe('the challenge', () => {
-  it('names no cause, and compares with a condition by date once it is approved', async () => {
+  it('names no cause, and compares with how it was once it is approved', async () => {
     const play = await playOn('act1/invoice/on-exported-from-the-checkout');
     expect(play.chat.slice(-3)).toEqual([
       expect.stringMatching(/^vera: Ticket #1195/),
@@ -391,7 +424,7 @@ describe('the challenge', () => {
       play.world.whatIfs[320]?.columns.map(({ title, says }) => [title, says[0]?.value]),
     ).toEqual([
       ['Tu versión', '$ 5.000'],
-      ['Con una condición por fecha', '$ 8.000'],
+      ['Como estaba antes de este ticket', '$ 8.000'],
     ]);
     const said = play.merge();
     expect(said.map((line) => line.split(':')[0])).toEqual(['vera', 'nico', 'marina', 'marina']);
@@ -410,17 +443,97 @@ describe('the challenge', () => {
   it('is another one for whoever fixed it before: why it adds up now', async () => {
     const play = await playOn('act1/invoice/reads-the-order-already');
     expect(play.chat.slice(-3)).toEqual([
+      expect.stringMatching(/tiene nombre: SRP/),
       expect.stringMatching(/^vera: Estoy cerrando noviembre y tengo una duda/),
-      expect.stringMatching(/^marina: Eso lo arreglaste vos/),
-      expect.stringMatching(/^marina: ¿Me contás por qué cierra/),
+      expect.stringMatching(/^marina: Que ahora cierre es por tu cambio en la factura/),
     ]);
-    expect(play.goal).toMatch(/^Explicá/);
+    expect(play.goal).toMatch(/^Comprobá/);
+    // First they look, and then they are asked.
+    for (const id of [1893, 1907, 2071]) expect(play.visit(`/admin/facturas/${id}`)).toEqual([]);
+    expect(play.visit('/admin/facturas/1931')).toEqual([
+      expect.stringMatching(/^marina: ¿Viste\? Cierran todas/),
+    ]);
     expect(play.hint()[0]).toMatch(/^Los datos del pedido no cambiaron/);
     play.reload();
     expect(play.answer('m1c-why', 'database')).toEqual([expect.stringMatching(/La copia vive/)]);
     const said = play.answer('m1c-why', 'stored');
+    expect(said[0]).toMatch(/^marina: Exacto: la factura lee/);
     expect(said[1]).toMatch(/^vera: Ahora entiendo/);
     expect(play.state.actDone).toBe(true);
+  });
+});
+
+describe('what she says is true of that code', () => {
+  it('the cap in each coupon takes two lines, and both are there', async () => {
+    const play = await playOn('act1');
+    bring(play, 'act1/cart/cap-in-each-coupon');
+    await play.publish();
+    play.answerReview('two-files');
+    const { about, columns } = play.world.whatIfs[318] ?? {};
+    expect(about).toContain('las líneas que hacían falta');
+    expect(columns?.[0]?.edits.map(({ after }) => after)).toEqual([
+      "{ code: 'VERANO20', percent: 20, maxDiscount: 8000 },",
+      "{ code: 'BIENVENIDA10', percent: 10, maxDiscount: 8000 },",
+    ]);
+    expect(
+      last(play)
+        ?.notes.map(({ text }) => text)
+        .join(),
+    ).not.toMatch(/una línea/);
+  });
+
+  it('a version that got worse later is not called the first one', async () => {
+    const play = await playOn('act1');
+    bring(play, RIGHT);
+    await play.publish();
+    play.answerReview('two-files');
+    bring(play, COPIED);
+    await play.publish();
+    bring(play, RIGHT);
+    await play.publish();
+    expect(play.world.whatIfs[318]?.columns[1]?.title).toBe('Una versión tuya de antes');
+  });
+
+  it('of a table of caps by date, what happens if somebody writes over a row', async () => {
+    const play = await playOn('act1/invoice/discount-apart');
+    bring(play, 'act1/challenge/caps-by-date');
+    await play.publish();
+    expect(last(play)?.notes[0]?.text).toContain('Si alguien cambia el número del tope');
+    bring(play, 'act1/challenge/stored-discount');
+    await play.publish();
+    const other = play.world.whatIfs[320]?.columns[1];
+    expect(other).toMatchObject({ title: 'Tu primera versión', note: 'Otra factura que no suma.' });
+    expect(other?.edits[0]?.before).toBe("{ from: '2026-12-09', max: 5000 },");
+  });
+
+  it('of the invoice, what one more line for the email does: theirs, and an `if`', async () => {
+    const play = await playOn('act1/cart/shared-rule');
+    bring(play, 'act1/invoice/flag');
+    await play.publish();
+    bring(play, 'act1/invoice/discount-apart');
+    await play.publish();
+    const columns = play.world.whatIfs[319]?.columns;
+    expect(columns?.map(({ title, says }) => [title, ...says.map(({ value }) => value)])).toEqual([
+      ['Tu versión', 'La dice', 'Sigue igual'],
+      ['Tu primera versión', 'La dice', 'También la dice'],
+    ]);
+  });
+
+  it('asks once if they saw it running, and once how they tried it, and stops nothing', async () => {
+    const play = atM11();
+    const EMPTY = '**Ticket:** #1187\n\n**Qué cambia:** \n\n**Cómo lo probé:**';
+    bring(play, COPIED);
+    await play.publish('api: uno', EMPTY);
+    expect(last(play)?.summary).toContain('¿La viste andando en local?');
+    bring(play, 'act1/cart/copied-function');
+    await play.publish();
+    expect(last(play)?.summary).toContain('En «Cómo lo probé» no pusiste nada');
+    bring(play, RIGHT);
+    await play.publish();
+    expect(last(play)).toMatchObject({
+      kind: 'approved',
+      summary: 'Aprobada 👏 Mergeala cuando quieras.',
+    });
   });
 });
 

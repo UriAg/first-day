@@ -99,6 +99,10 @@ export function pesos(amount: number): string {
   return `$ ${String(amount).replace(/\B(?=(\d{3})+$)/g, '.')}`;
 }
 
+/** «1 Taza», «2 Lámparas»: the names of the store end in a vowel. */
+export const plural = (count: number, name: string): string =>
+  `${count} ${name}${count === 1 ? '' : 's'}`;
+
 /** «1 archivo», «4 archivos». */
 export const files = (count: number): string => `${count} ${count === 1 ? 'archivo' : 'archivos'}`;
 
@@ -160,6 +164,12 @@ const PLACES: Readonly<Record<string, string>> = {
   coupon: 'Con BIENVENIDA10',
 };
 
+/** `2 Lámpara, VERANO20`, as the checks list a cart. */
+const inPlural = (cart: string) =>
+  cart.replace(/(\d+) (\p{Lu}\p{Ll}+)/gu, (_, count: string, name: string) =>
+    plural(Number(count), name),
+  );
+
 /** `the cart (2 Lámpara, VERANO20)`, `the charge of express`, `21:00`. */
 function placeOf(what: string): string | undefined {
   const [, document, order] = /^the discount in the (invoice|email) of (\d+)$/.exec(what) ?? [];
@@ -169,7 +179,7 @@ function placeOf(what: string): string | undefined {
   if (start && kind) return `${PLACES[start]} con \`${kind}\``;
   if (/^\d\d:\d\d(?::\d\d)?$/.test(name)) return `El domingo a las ${name}`;
   const place = PLACES[name];
-  return place && cart ? `${place} de ${cart}` : place;
+  return place && cart ? `${place} de ${inPlural(cart)}` : place;
 }
 
 /** A function that the checks call and is not there: the engine names our own code. */
@@ -210,7 +220,8 @@ export function explainReason(reason: string): string | undefined {
   const [right, wrong] = onlyWhatDiffers(expected, got).map(readable);
   if (!right || !wrong || right === wrong) return undefined;
   const what = before.replace(/: $/, '');
-  const [, cart] = /^cart against charge \((.+)\)$/.exec(what) ?? [];
+  const [, listed] = /^cart against charge \((.+)\)$/.exec(what) ?? [];
+  const cart = listed && inPlural(listed);
   if (cart) return `Con ${cart}: el carrito dice ${wrong} y se cobran ${right}.`;
   const place = placeOf(what);
   return `${place ? `${place}, esperábamos` : 'Esperábamos'} ${right} y da ${wrong}.`;

@@ -137,7 +137,7 @@ export const CASES: CaseInfo[] = [
     from: 'act1',
     kind: 'wrong',
     note: 'Makes both agree by deleting the cap that Sales asked for.',
-    failsOn: ['charge-keeps-the-cap', 'cart-adds-up', 'documents-are-unchanged'],
+    failsOn: ['tests-pass', 'charge-keeps-the-cap', 'cart-adds-up', 'documents-are-unchanged'],
   },
   {
     step: 'act1/cart',
@@ -305,7 +305,7 @@ export const CASES: CaseInfo[] = [
     from: 'act1/invoice/discount-apart',
     kind: 'valid',
     note: 'Reads the discount that the order keeps.',
-    remarks: ['invoice-reads-it'],
+    remarks: ['invoice-reads-it', 'email-asks-the-rule'],
     team: true,
   },
   {
@@ -314,7 +314,7 @@ export const CASES: CaseInfo[] = [
     from: 'act1/invoice/discount-apart',
     kind: 'valid',
     note: 'Works the discount out from what was charged.',
-    remarks: ['invoice-works-it-out'],
+    remarks: ['invoice-works-it-out', 'email-asks-the-rule'],
   },
   {
     step: 'act1/challenge',
@@ -330,7 +330,7 @@ export const CASES: CaseInfo[] = [
     from: 'act1/invoice/text-passed-in',
     kind: 'valid',
     note: 'The same, for whoever passes the line to a shared summary.',
-    remarks: ['invoice-reads-it'],
+    remarks: ['invoice-reads-it', 'email-asks-the-rule'],
   },
   {
     step: 'act1/challenge',
@@ -338,7 +338,7 @@ export const CASES: CaseInfo[] = [
     from: 'act1/invoice/on-exported-from-the-checkout',
     kind: 'valid',
     note: 'The same, for whoever left the rule in the checkout.',
-    remarks: ['invoice-reads-it'],
+    remarks: ['invoice-reads-it', 'email-asks-the-rule'],
   },
   {
     step: 'act1/challenge',
@@ -346,7 +346,16 @@ export const CASES: CaseInfo[] = [
     from: 'act1/invoice/reads-the-order-already',
     kind: 'valid',
     note: 'Nothing to change: mission 2 left it reading the order.',
-    remarks: ['invoice-reads-it'],
+    remarks: ['invoice-reads-it', 'email-asks-the-rule'],
+  },
+  {
+    step: 'act1/challenge',
+    name: 'caps-by-date',
+    from: 'act1/invoice/discount-apart',
+    kind: 'wrong',
+    note: 'A table with every cap and its date. Right as long as nobody writes over a row.',
+    failsOn: ['invoice-remembers'],
+    remarks: ['today-rules'],
   },
   {
     step: 'act1/challenge',
@@ -423,7 +432,12 @@ export const CASES: CaseInfo[] = [
     from: 'act1/invoice/discount-apart',
     kind: 'wrong',
     note: 'Takes the cap out of the shared rule: November adds up, and the store is wrong.',
-    failsOn: ['invoice-says-what-was-charged', 'email-keeps-its-text', 'prices-are-unchanged'],
+    failsOn: [
+      'tests-pass',
+      'invoice-says-what-was-charged',
+      'email-keeps-its-text',
+      'prices-are-unchanged',
+    ],
   },
   {
     step: 'act2/incident',

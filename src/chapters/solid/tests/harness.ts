@@ -132,7 +132,7 @@ export function playChapter(
     const result = await judge.ask(asked.request);
     if (!result) throw new Error('The judge did not answer');
     const review = reviewers[currentMission(chapter, state)?.id ?? '']?.review ?? notAskedFor;
-    world = applyCi(world, asked.sha, result, review, state.answers);
+    world = applyCi(world, asked.sha, result, review, state.answers, state.fired);
     return then();
   };
 
@@ -196,14 +196,14 @@ export function playChapter(
       return judgeNow();
     },
     /** Saves, commits, pushes and opens the pull request if there is none: up to the verdict. */
-    async publish(message = 'api: un cambio') {
+    async publish(message = 'api: un cambio', description = 'Lo miré en local.') {
       world = save(world);
       const said = await judgeNow();
       const pushed = publish(world, { message, author: 'dev' });
       world = pushed.world;
       said.push(...emit(...pushed.events));
       if (!openPull(world.release)) {
-        const about = { title: message, description: '', author: 'dev', reviewer: 'Marina' };
+        const about = { title: message, description, author: 'dev', reviewer: 'Marina' };
         const opened = openPr(world, about);
         world = opened.world;
         said.push(...emit(...opened.events));
@@ -233,8 +233,6 @@ export function playChapter(
       world = turnLocal(world, isUp);
       return emit({ type: isUp ? 'local.started' : 'local.stopped' });
     },
-    /** That conversation is in front, and its last message arrived. */
-    read: (who: string) => emit({ type: 'chat.read', with: who }),
     /** Answers the question that the reviewer left in the pull request. */
     answerReview(option: string) {
       const next = answerPr(world, option);

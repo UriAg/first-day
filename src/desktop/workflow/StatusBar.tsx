@@ -30,7 +30,7 @@ export function StatusBar({
   const pull = lastPull(release);
   const stage = pull && stageOf(pull);
   // One that is over says nothing once there is something new.
-  const isOld = pull?.status !== 'open' && changed > 0;
+  const isOld = pull?.status !== 'open' && (changed > 0 || release.branch !== null);
   const left = [
     ...(changed > 0 ? [`${count(changed, 'archivo', 'archivos')} sin subir`] : []),
     ...(waiting > 0 ? [`${count(waiting, 'commit', 'commits')} sin subir`] : []),

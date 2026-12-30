@@ -82,6 +82,8 @@ export interface MissionDesk {
   commitExample?: string;
   /** The branch that «Cambios» suggests. Missing: one made from the message. */
   branch?: string;
+  /** The hour when its request comes, if it is later than now: `12:20`. */
+  arrivesAt?: string;
   /** What the description of its pull request says before the player writes in it. */
   pullTemplate?: string;
   /**
@@ -98,8 +100,11 @@ export interface MissionDesk {
 export interface StorePage {
   /** `/carrito/7f3k`. */
   path: string;
-  /** `invoices`: the list of them, which only has what was saved. */
-  kind: 'cart' | 'order' | 'email' | 'invoice' | 'invoices';
+  /**
+   * `invoices`: the list of them, which only has what was saved. `sent`: an email that went out some
+   * day, and that nobody kept.
+   */
+  kind: 'cart' | 'order' | 'email' | 'invoice' | 'invoices' | 'sent';
   /** By its id in `SAMPLES`. */
   sample?: string;
   /** Its name: «Carrito de Ana Ríos». */
@@ -124,7 +129,7 @@ export interface Attachment {
   address: string;
   /** A notice of the phone over the page: «Tu tarjeta: compra en LUMEN por $ 45.000». */
   notice?: string;
-  view: Exclude<ShopView, { kind: 'invoices' }>;
+  view: Exclude<ShopView, { kind: 'invoices' | 'sent' }>;
 }
 
 export interface SolidContent {

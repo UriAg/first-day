@@ -49,13 +49,7 @@ import {
 } from '../../chapters/solid';
 import type { Entry } from '../../engine';
 import type { Project } from '../../simulators/typescript/project';
-import {
-  DevTerminal,
-  mergePull,
-  reviewAgain,
-  type Checked,
-  type DevHost,
-} from '../../simulators/workflow';
+import { DevTerminal, mergePull, type Checked, type DevHost } from '../../simulators/workflow';
 import type { OpenTabs, TestCount } from '../project';
 import { count, nameOf } from '../project/text';
 import { saveWorkspace, type SavedWorkspace } from './savedWorkspace';
@@ -91,6 +85,8 @@ export interface Story {
   review: Reviewer | undefined;
   /** The questions of the act that were answered, by id. */
   answers: Readonly<Record<string, string>>;
+  /** The reactions of the act that already spoke. */
+  fired: readonly string[];
 }
 
 export interface WorkspaceState extends SavedWorkspace {
@@ -151,6 +147,7 @@ export class Workspace {
     samples: [],
     review: undefined,
     answers: {},
+    fired: [],
   };
   /** The terminals of the project's window. They go on while the window is closed. */
   private shells: DevTerminal[] = [];
@@ -632,13 +629,6 @@ export class Workspace {
     this.persist();
   };
 
-  askReviewAgain = (): void => {
-    const { world } = this.state;
-    this.set({ world: { ...world, release: reviewAgain(world.release, world.now) } });
-    this.persist();
-    this.runCi();
-  };
-
   /** Asks what the version of the pull request gives. Its steps go on with the clock. */
   private runCi(): void {
     const { judge, epoch } = this;
@@ -650,8 +640,8 @@ export class Workspace {
         if (this.judge !== judge || epoch !== this.epoch || this.ciOf !== asked.sha) return;
         this.ciOf = null;
         if (!result) return;
-        const { review = notAskedFor, answers } = this.story;
-        this.set({ world: applyCi(this.state.world, asked.sha, result, review, answers) });
+        const { review = notAskedFor, answers, fired } = this.story;
+        this.set({ world: applyCi(this.state.world, asked.sha, result, review, answers, fired) });
         this.persist();
         // Another push came meanwhile.
         this.runCi();

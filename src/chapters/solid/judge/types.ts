@@ -25,21 +25,29 @@ export interface JudgeRequest {
   placed?: readonly AnyOrder[];
   /** Another step: whether this code already does what it asks. */
   ahead?: StepId | undefined;
-  /** «¿Y si mañana Ventas sube el tope?», on this code and on another version. */
-  whatIf?: { versus: Project } | undefined;
+  /** The next request of Sales, on this code and on another version. */
+  whatIf?: { what: 'cap' | 'line'; versus: Project } | undefined;
 }
 
-/** Sales raises the cap to $ 8.000 by changing one line, and what the store says then of Ana. */
-export interface RaisedCap {
+/** A line that somebody changes. `before` is empty when it is new. */
+export interface LineEdit {
   file: string;
   /** From 1. */
   line: number;
   before: string;
   after: string;
-  cart: number;
-  charge: number;
-  /** The discount in the invoice of what she already paid. */
-  invoice: number;
+}
+
+/** What the next request of Sales does to a version, really run. Only what its step asks. */
+export interface Tried {
+  edits: LineEdit[];
+  /** The cap goes up to $ 8.000: Ana's cart, what she is charged, and the discount of her invoice. */
+  cart?: number;
+  charge?: number;
+  invoice?: number;
+  /** One more line for the email: who says it. */
+  inEmail?: boolean;
+  inInvoice?: boolean;
 }
 
 export interface CheckVerdict {
@@ -110,6 +118,6 @@ export interface Judgement {
   shipping: ShippingWatch | null;
   /** What `JudgeRequest.ahead` asked. */
   ahead?: { step: StepId; passes: boolean };
-  /** One answer for each line where the cap can be raised. Missing: nobody asked. */
-  whatIf?: { own: RaisedCap[]; versus: RaisedCap[] };
+  /** Missing: nobody asked. Null: it takes more than changing a few lines. */
+  whatIf?: { own: Tried | null; versus: Tried | null };
 }

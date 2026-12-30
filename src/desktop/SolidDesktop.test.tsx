@@ -668,6 +668,7 @@ describe('from the notebook to production', () => {
     fireEvent.click(within(list).getByText(name));
     await wait();
   };
+  const chatWindow = () => screen.getByRole('dialog', { name: 'Charla' });
   const start = async () => {
     show({ content: published });
     await wait();
@@ -740,6 +741,10 @@ describe('from the notebook to production', () => {
     expect(browser()).toHaveTextContent('Total$ 40.000');
     await wait(9_000);
     expect(browser()).toHaveTextContent('Total$ 45.000');
+    openApp('Charla');
+    await wait(5_000);
+    await chatWith('Caro');
+    await wait(12_000);
     expect(goal()).toHaveTextContent('La PR de Nico');
     expect([...new Set(events().map(({ type }) => type))]).toEqual(
       expect.arrayContaining([
@@ -830,6 +835,32 @@ describe('from the notebook to production', () => {
     await startLocal();
     await goTo('localhost:3000/admin/facturas');
     expect(browser()).not.toHaveTextContent('2072');
+  });
+
+  it('the next request waits until the closing is read, and arrives after a reload', async () => {
+    show();
+    await wait();
+    openApp('Charla');
+    await wait(8_000);
+    openCart();
+    type('// RIGHT\n');
+    await save();
+    // Caro closes it in her own chat: Nico's is the one in front.
+    await wait(30_000);
+    expect(goal()).toHaveTextContent('Leé lo que te escribieron');
+    expect(goal()).not.toHaveTextContent('La PR de Nico');
+    window.dispatchEvent(new Event('pagehide'));
+    await reload();
+    await wait(30_000);
+    expect(goal()).toHaveTextContent('Leé lo que te escribieron');
+    openApp('Charla');
+    await chatWith('Caro');
+    expect(chatWindow()).toHaveTextContent('Ahora dicen lo mismo.');
+    await wait(14_000);
+    expect(goal()).toHaveTextContent('La PR de Nico');
+    openApp('Charla');
+    await chatWith('Nico');
+    expect(chatWindow()).toHaveTextContent('Te dejé una pull request');
   });
 
   it('with code that does not compile, the notebook shows the last one that did, also after a reload', async () => {

@@ -38,12 +38,14 @@ export type ShopView =
   /** The purchase is made. `day`: `2027-01-13`. */
   | ({ kind: 'order'; number: number; day: string } & Purchase)
   | { kind: 'email'; order: number; to: string; subject: string; body: string }
+  /** It went out that day, and there is no copy. */
+  | { kind: 'sent'; order: number; day: string }
   | { kind: 'invoice'; order: number; lines: readonly string[] }
   | { kind: 'invoices'; rows: readonly InvoiceRow[] };
 
 export type ShopError = NonNullable<OrderRow['error']>;
 
-const ROW: Record<Exclude<StorePage['kind'], 'invoices'>, RowId> = {
+const ROW: Record<Exclude<StorePage['kind'], 'invoices' | 'sent'>, RowId> = {
   cart: 'cart',
   order: 'charge',
   email: 'confirmation',
@@ -55,14 +57,23 @@ export const orderPath = (order: number) => `/pedidos/${order}`;
 export const invoicePath = (order: number) => `${INVOICES_PATH}/${order}`;
 export const emailPath = (order: number) => `/admin/pedidos/${order}/mail`;
 
+/** The email of a purchase of these days can be seen as it would go out. The older ones are gone. */
+const RECENT = '2027-01-08';
+
 /** The pages of one purchase: what the customer sees, and what the company sends. */
-export const pagesOf = (order: Pick<AnyOrder, 'id'>): StorePage[] => {
+export const pagesOf = (order: Pick<AnyOrder, 'id' | 'placedAt'>): StorePage[] => {
   const sample = sampleId(order);
   const { id } = order;
   return [
     { path: orderPath(id), kind: 'order', sample, label: `Pedido ${id}`, isUnlisted: true },
     { path: invoicePath(id), kind: 'invoice', sample, label: `Factura ${id}`, isUnlisted: true },
-    { path: emailPath(id), kind: 'email', sample, label: `Mail de compra ${id}`, isUnlisted: true },
+    {
+      path: emailPath(id),
+      kind: order.placedAt < RECENT ? 'sent' : 'email',
+      sample,
+      label: `Mail de compra ${id}`,
+      isUnlisted: true,
+    },
   ];
 };
 
@@ -80,8 +91,12 @@ export function shopView(
     );
     return { kind, rows: rows.sort((a, b) => b.number - a.number) };
   }
-  const seen = orders.find((order) => order.id === id);
   const sample = sampleOf(id, placed);
+  if (kind === 'sent') {
+    const { id: order = 0, placedAt: day = '' } = sample?.order ?? {};
+    return { kind, order, day };
+  }
+  const seen = orders.find((order) => order.id === id);
   // An order that was saved some day says what it says: no code makes it again.
   const saved = kind === 'order' ? sample?.order : undefined;
   if (!sample || !(seen || saved)) return null;

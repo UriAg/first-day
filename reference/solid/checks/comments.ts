@@ -13,11 +13,11 @@ export const CHANGES: Readonly<Record<string, readonly [Comment, Comment, Commen
     [
       'Anda: todos dicen lo que se cobra. Pero ahora el tope está escrito acá y también en {otro}.',
       'Así nació este ticket: se cambió un lugar y nadie se acordó del otro. Cuando Ventas pida otro tope, vuelve a pasar.',
-      'Dejá la regla en un solo lugar, y que los demás se la pidan.',
+      'Dejá la regla entera en un solo lugar, con la cuenta y el tope juntos, y que los demás se la pidan.',
     ],
     [
       'Sigue habiendo dos topes: este y el de {otro}.',
-      'Hacé la prueba: poné 8000 en uno solo, guardá y comprá ese carrito en local. El carrito, el cobro y la factura no van a coincidir. Después dejalo como estaba.',
+      'Hacé la prueba: poné 8000 en uno solo, guardá y comprá ese carrito en local. Entre el carrito, el cobro y la factura, alguno va a decir otra cosa. Después dejalo como estaba.',
       'Lo que busco es que con cambiar un lugar alcance.',
     ],
     [
@@ -88,11 +88,11 @@ export const CHANGES: Readonly<Record<string, readonly [Comment, Comment, Commen
   'date-chooses': [
     [
       'Las facturas viejas ya cierran. Pero acá la fecha decide con qué regla se calcula.',
-      'Probé tu rama con el tope en {monto}, como puede pedir Ventas mañana: la factura de Ana, que ya pagó, pasó a descontar {monto}.',
-      'Una compra ya hecha no tendría que cambiar cuando cambia la regla.',
+      'Si alguien cambia el número del tope sin agregar otra fecha, cambian facturas ya cobradas. Lo probé con {monto}: la de Ana pasó a descontar {monto}.',
+      'Lo que ya se cobró no tendría que depender de la regla.',
     ],
     [
-      'Con otra fecha pasa lo mismo: cada cambio de Ventas va a necesitar una condición más, y alguien que se acuerde de agregarla.',
+      'Sigue dependiendo de la fecha: cada cambio de Ventas va a necesitar una más, y alguien que se acuerde de agregarla.',
       'La factura no pregunta cuánto se descuenta. Pregunta cuánto se descontó. ¿Quién lo sabe?',
     ],
     [
@@ -103,11 +103,11 @@ export const CHANGES: Readonly<Record<string, readonly [Comment, Comment, Commen
   'today-rules': [
     [
       'Las facturas viejas ya cierran. Pero acá la factura sigue calculando el descuento con la regla del cupón.',
-      'Probé tu rama con el tope en {monto}: la factura de Ana, que ya pagó, pasó a descontar {monto}.',
-      'Una compra ya hecha no tendría que cambiar cuando cambia la regla.',
+      'Si alguien cambia el número del tope, cambian facturas ya cobradas. Lo probé con {monto}: la de Ana pasó a descontar {monto}.',
+      'Lo que ya se cobró no tendría que depender de la regla.',
     ],
     [
-      'Todavía se calcula. Mientras la factura use la regla, cualquier cambio de Ventas le cambia el pasado.',
+      'Todavía se calcula. Mientras la factura use la regla, quien toque la regla puede cambiarle el pasado.',
       'La factura no pregunta cuánto se descuenta. Pregunta cuánto se descontó. ¿Quién lo sabe?',
     ],
     [
@@ -136,7 +136,7 @@ export const CHANGES: Readonly<Record<string, readonly [Comment, Comment, Commen
 export const APPROVALS: Readonly<Record<string, Comment>> = {
   'rule-approved': [
     'La cuenta del cupón está en un solo lugar, `{función}`, y de ahí sale lo que dicen todos.',
-    'Cuando Ventas cambie el tope, se toca una línea y nadie tiene que acordarse de nada más.',
+    'Cuando Ventas cambie la regla, el carrito, el cobro, el mail y la factura se enteran juntos.',
   ],
   'left-behind': [
     'Un detalle, que no frena nada: `{función}` quedó acá y ya no la usa nadie. Si la borrás, el próximo no se confunde.',
@@ -144,16 +144,21 @@ export const APPROVALS: Readonly<Record<string, Comment>> = {
   'texts-approved': [
     'El mail y la factura ya escriben cada uno lo suyo.',
     'Ventas puede cambiar su texto cuando quiera, y esta línea no se entera.',
+    'Si te quedaron líneas parecidas en los dos, acá está bien. La cuenta del cupón era una sola regla, para todos. Estos textos los pide gente distinta, y van a cambiar por separado.',
   ],
   'texts-approved-common': [
     'Cada documento escribe su línea del descuento, y lo que nadie pidió distinto sigue junto en `{función}`.',
     'Ventas puede cambiar su texto cuando quiera, y esta línea no se entera.',
+    'Si te quedaron líneas parecidas en los dos, acá está bien. La cuenta del cupón era una sola regla, para todos. Estos textos los pide gente distinta, y van a cambiar por separado.',
   ],
   'invoice-reads-it': [
     'La factura lee lo que se guardó ese día. Ventas puede cambiar el cupón mil veces, y lo que ya se cobró queda como fue.',
   ],
   'invoice-works-it-out': [
     'La factura saca el descuento de lo que se cobró ese día, sin preguntarle a la regla de hoy. Lo que ya pasó queda como fue.',
+  ],
+  'email-asks-the-rule': [
+    'Lo anoto para más adelante, no frena nada: el mail sigue calculando el descuento con la regla del cupón. Hoy está bien, porque sale el mismo día de la compra.',
   ],
   approved: ['El carrito y el cobro dicen lo mismo, y si cambia la regla cambian juntos.'],
 };

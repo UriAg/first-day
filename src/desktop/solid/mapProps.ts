@@ -5,12 +5,14 @@ import type { WorkspaceState } from './workspace';
 
 export type MapProps = Pick<ProjectMapProps, 'modules' | 'outside' | 'imports'>;
 
-const HIDDEN = '· · ·';
+const HIDDEN = 'todavía no lo viste';
 
 /** Null until the compiler has read the project once. */
 export function mapProps(
   { world, view }: Pick<WorkspaceState, 'world' | 'view'>,
   layers: ReadonlySet<string>,
+  /** The files that the player opened: those have a name from then on. */
+  opened: ReadonlySet<string> = new Set(),
 ): MapProps | null {
   if (!view) return null;
   const seen: SolidWorld = {
@@ -21,6 +23,7 @@ export function mapProps(
   if (!map) return null;
   const named = (path: string) =>
     layers.has('names') ||
+    opened.has(path) ||
     path
       .replace(/\.ts$/, '')
       .split('/')

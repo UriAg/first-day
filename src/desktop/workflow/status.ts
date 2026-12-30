@@ -42,7 +42,7 @@ export interface Milestone {
 
 /** The way to production, step by step. */
 export function milestones(pull: PullRequest): Milestone[] {
-  const { status, runs, reviews, reviewer, deploy } = pull;
+  const { status, runs, reviews, deploy } = pull;
   const run = runs.at(-1);
   const merged = status === 'merged';
   const review = reviews.at(-1);
@@ -53,7 +53,7 @@ export function milestones(pull: PullRequest): Milestone[] {
     { id: 'ci', label: 'CI', state: ci },
     {
       id: 'review',
-      label: `Revisión de ${reviewer}`,
+      label: 'Revisión',
       state:
         merged || pull.canMerge
           ? 'done'
@@ -65,7 +65,7 @@ export function milestones(pull: PullRequest): Milestone[] {
     },
     {
       id: 'merge',
-      label: 'Merge a main',
+      label: 'Merge',
       state: merged ? 'done' : pull.canMerge ? 'now' : 'waiting',
     },
     {

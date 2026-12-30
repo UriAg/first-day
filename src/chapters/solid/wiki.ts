@@ -47,6 +47,28 @@ const LATER: readonly { start: string; act: number; mission?: string }[] = [
   { start: '| `retryPay(', act: 5 },
 ];
 
+/** What only a later act uses: a section by its heading, or a piece of text. */
+const LATER_PARTS: readonly { act: number; text: string; instead?: string }[] = [
+  { act: 2, text: 'En los tests no hay red.' },
+  {
+    act: 2,
+    text: ' Los cupones por categoría son otra cosa: los maneja el catálogo y no pasan por acá.',
+  },
+  {
+    act: 3,
+    text: 'los mails, las facturas y el papel que va adentro del paquete',
+    instead: 'los mails y las facturas',
+  },
+  { act: 3, text: '- _TODO: explicar cómo se agrega un tipo de envío._\n' },
+  {
+    act: 4,
+    text: '| **Lucía**, Plataforma    | Servidores y las cuentas de los proveedores de pago |\n',
+  },
+];
+const LATER_SECTIONS: readonly { act: number; heading: string }[] = [
+  { act: 2, heading: '## Fechas y horas' },
+];
+
 const COUPONS = 'descuentan un porcentaje. Los cambia Ventas.';
 const COUPONS_NOW = 'descuentan un porcentaje, con un tope de $ 5.000. Los cambia Ventas.';
 
@@ -61,6 +83,14 @@ export function wikiPages(place: StoryPlace): WikiPage[] {
     .split('\n')
     .filter((line) => !LATER.some((later) => line.startsWith(later.start) && !reached(later)))
     .join('\n');
+  for (const { act, text, instead = '' } of LATER_PARTS)
+    if (place.act < act) welcome = welcome.replace(text, instead);
+  for (const { act, heading } of LATER_SECTIONS)
+    if (place.act < act)
+      welcome = welcome
+        .split(/^(?=## )/m)
+        .filter((part) => !part.startsWith(heading))
+        .join('');
   // From Act 2 on, `pay` gives the emails.
   if (place.act > 1) welcome = welcome.replace(/^\| `confirmationFor\(.*\n/m, '');
   if (place.act < 4) welcome = welcome.replace('`pay(order, method)`', '`pay(order)`');
