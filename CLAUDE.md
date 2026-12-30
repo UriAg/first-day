@@ -23,6 +23,7 @@
 - **Code:** for each block of the plan, use the `implement-block` skill, which coordinates `simulator-engineer` and `scenario-implementer`. The script rules: ambiguities are resolved in the script, not in the code.
 - **Roles:** Claude designs and iterates autonomously; Uri gives feedback and approves the close of each iteration. Decisions that need Uri are listed in the iteration workflow (section 1).
 - **Commits:** commit each of Uri's requests as soon as it is verified, on the block branch. Do not push or merge a milestone into `main` without his approval.
+- **Publishing:** every change goes from its own branch to `uat`, where Uri tries it; with his OK, that same branch goes to `rfp`, and `rfp` goes to `main`. **Never merge `uat` into `rfp`, `main` or a work branch.** See `docs/process/development-workflow.md` ("From a branch to production"). Decided by Uri on 2026-12-29.
 
 ## Rules that never break
 

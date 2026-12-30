@@ -30,13 +30,32 @@
 5. **Close.**
    - Record in `docs/plan/log.md`: block, what was done, technical decisions with their why, deviations from the plan and pending items.
    - **Commit** on the block branch, with a descriptive message in English.
-   - **At milestones:** real playtest with the 3 profiles (recorded in `chapters/docker/iterations.md`), summary to Uri, joint test and, with his approval, merge into `main`.
+   - **At milestones:** real playtest with the 3 profiles (recorded in `chapters/docker/iterations.md`), summary to Uri, joint test and, with his approval, the way to production (below).
 
 ## Branches and commits
 
 - One branch per block: `block/b2-simulator-read`.
-- It is merged into `main` when the block closes. At milestones, it is merged after Uri's approval.
-- The remote is `origin` (GitHub). Pushing always needs Uri's approval.
+- The remote is `origin` (GitHub).
+
+## From a branch to production
+
+Every change follows this path, whatever its size:
+
+```
+work branch ──→ uat                 Uri tries it
+     └────────→ rfp ──→ main        with his OK; main publishes the site
+```
+
+1. **Work branch**, created from `main`, one per change. Push it to `origin`.
+2. **`uat`** (tests): merge the work branch into it and tell Uri what to try. It has its own address on Vercel.
+3. **`rfp`** (ready for production): once Uri approves what he tried, merge **the same work branch** into it, by pull request with the CI green. It only holds approved changes.
+4. **`main`**: a pull request from `rfp`, with Uri's approval. Then bring `main` back into `rfp`.
+
+**`uat` is never merged into `rfp`, `main` or a work branch.** It is a place for tests: it may hold broken, unfinished or discarded code. For the same reason:
+
+- A fix found in `uat` is made in the work branch and merged into `uat` again, never committed only there.
+- A conflict that only exists between two changes in `uat` is solved in that merge, and again when both reach `rfp`.
+- `uat` can be thrown away and created again from `main` at any time.
 
 ## Definition of done (every block)
 

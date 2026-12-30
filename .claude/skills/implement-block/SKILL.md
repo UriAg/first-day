@@ -37,4 +37,4 @@ Review the diff looking for bugs, layer-boundary violations, simplifications tha
 1. Add the block's entry to `docs/plan/log.md`.
 2. Commit on the block branch (commit messages in English).
 3. **If the block closes a milestone:** real playtest with the 3 profiles (recorded in `chapters/<slug>/iterations.md`) and a summary for Uri: what can be tried, how, and what is pending. **Do not merge into `main` or push without his approval.**
-4. If it is not a milestone: merge into local `main` and continue with the next block only if Uri asked for it. Otherwise, present the summary.
+4. If it is not a milestone: merge into `uat` and continue with the next block only if Uri asked for it. Otherwise, present the summary.
