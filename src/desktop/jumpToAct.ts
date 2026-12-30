@@ -18,6 +18,7 @@ import {
 } from '../engine';
 import { forgetTimes } from './chatTimes';
 import { markNoticeSeen, storage } from './storage';
+import { send } from './metrics/send';
 
 /**
  * The acts to jump to: the first one (with the acts that flow into it, as the Prologue flows
@@ -56,7 +57,11 @@ export function jumpToAct<W, E extends EngineEvent>(
   forgetWorld();
   forgetTimes(chapter.slug);
   clearJump(chapter.slug);
+  // The first act opens as new and counts its own start (useMeasuredCourse).
   if (index === 0) return;
+  const measured = chapter.acts[index]?.id ?? 'act';
+  send(chapter.slug, measured, 'jump');
+  send(chapter.slug, measured, 'start');
   // A fresh engine has already started the first act: its welcome would read as this morning's
   // chat, so the jumped act starts with an empty one and its own messages arrive as new.
   const state = withRecap(

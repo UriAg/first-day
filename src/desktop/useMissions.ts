@@ -17,6 +17,7 @@ import {
   type Entry,
   type ProgressStorage,
 } from '../engine';
+import { useMeasuredCourse } from './metrics/useMeasuredCourse';
 
 export interface MissionsOptions<W> {
   /** The world right now (the server's). */
@@ -66,6 +67,7 @@ export function useMissions<W, E extends EngineEvent>(
 ) {
   const [boot] = useState(() => initial(chapter, options.storage));
   const [state, setState] = useState(boot.state);
+  const measureRestart = useMeasuredCourse(chapter, state, !boot.resume);
   const opts = useRef(options);
   useEffect(() => {
     opts.current = options;
@@ -120,8 +122,9 @@ export function useMissions<W, E extends EngineEvent>(
 
   const restart = useCallback(() => {
     replay.current = [];
+    measureRestart();
     setState((s) => restartAct(chapter, s));
-  }, [chapter]);
+  }, [chapter, measureRestart]);
 
   const next = useCallback(() => {
     replay.current = [];

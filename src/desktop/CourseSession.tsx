@@ -2,8 +2,9 @@
  * What has to be settled before a course's desktop opens: that no other tab is playing the
  * course, and that the saved state its progress stands on is still there.
  */
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useCourseTab } from './courseTab';
+import { send } from './metrics/send';
 import { SessionNotice } from './SessionNotice';
 
 /** How the desktop opens, after what the user chose. */
@@ -54,7 +55,11 @@ export function CourseSession({ slug, lost, playground = false, onLogout, childr
   }
   // The key: entering or leaving the Playground is another desktop.
   return (
-    <Checked key={playground ? 'playground' : 'acts'} lost={playground ? undefined : lost}>
+    <Checked
+      key={playground ? 'playground' : 'acts'}
+      slug={slug}
+      lost={playground ? undefined : lost}
+    >
       {(restartOnOpen) => children({ restartOnOpen, fromOtherTab: taken })}
     </Checked>
   );
@@ -62,16 +67,22 @@ export function CourseSession({ slug, lost, playground = false, onLogout, childr
 
 /** The desktop, unless the act's saved state is missing: then the user decides first. */
 function Checked({
+  slug,
   lost,
   children,
 }: {
+  slug: string;
   lost: LostState | undefined;
   children: (restartOnOpen: boolean) => ReactNode;
 }) {
   const [choice, setChoice] = useState<'ask' | 'restart' | 'go'>(() =>
     lost?.check() ? 'ask' : 'go',
   );
-  if (lost && choice === 'ask') {
+  const missing = choice === 'ask';
+  useEffect(() => {
+    if (missing) send(slug, 'server-lost');
+  }, [slug, missing]);
+  if (lost && missing) {
     return (
       <SessionNotice
         title={lost.title}

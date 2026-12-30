@@ -31,6 +31,7 @@ import { prodSudoer } from '../chapters/docker/world/act8';
 import { baseDirs, baseFiles, baseMeta, serverFiles } from '../chapters/docker/world/files';
 import { applyEffect, applyWorldEffect } from '../chapters/docker/world/effects';
 import { createFS, type VirtualFS } from '../simulators/shell';
+import { measureUnsupported } from './metrics/unsupported';
 import {
   forgetServer,
   loadPlayground,
@@ -736,8 +737,10 @@ export function DockerDesktop({
 
   const terminalEvents = useCallback((events: WorkstationEvent[]) => report(events), [report]);
   const terminalOutput = useCallback(
-    (line: string | null, chunks: { stream: 'stdout' | 'stderr'; text: string }[]) =>
-      reportOne({ type: 'terminal.output', line, chunks }),
+    (line: string | null, chunks: { stream: 'stdout' | 'stderr'; text: string }[]) => {
+      measureUnsupported(dockerChapter.slug, line, chunks);
+      reportOne({ type: 'terminal.output', line, chunks });
+    },
     [reportOne],
   );
 
