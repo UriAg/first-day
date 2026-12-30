@@ -59,10 +59,10 @@ describe('steps of a course', () => {
 
 it('a jump from the catalog counts under the id of the act, not its position', () => {
   const act5 = dockerChapter.acts.findIndex(({ id }) => id === 'act5');
-  jumpToAct(dockerChapter, act5);
+  jumpToAct(dockerChapter, act5, () => undefined);
   expect(sent).toEqual(['/docker/act5/jump', '/docker/act5/start']);
   sent = [];
-  jumpToAct(dockerChapter, 0);
+  jumpToAct(dockerChapter, 0, () => undefined);
   expect(sent).toEqual([]);
 });
 

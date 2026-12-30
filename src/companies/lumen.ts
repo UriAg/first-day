@@ -1,6 +1,6 @@
 import type { Company } from './types';
 
-/** Lumen: a fictional online store. The company of the Docker course. */
+/** Lumen: a fictional online store. The company of the Docker and SOLID courses. */
 export const LUMEN = {
   slug: 'lumen',
   name: 'Lumen',
@@ -31,6 +31,22 @@ export const LUMEN = {
       initials: 'NI',
       color: '#2f9e6e',
     },
+    // From the SOLID course: the player's lead in the API team. She does not appear in Docker's.
+    marina: {
+      id: 'marina',
+      name: 'Marina',
+      title: 'Tech lead · API',
+      initials: 'MA',
+      color: '#5a6fc0',
+    },
+    // From the SOLID course: invoices, refunds and money that came in or did not.
+    vera: {
+      id: 'vera',
+      name: 'Vera',
+      title: 'Administración',
+      initials: 'VE',
+      color: '#8a6d1f',
+    },
   },
   channels: {
     // The developers' channel: where Lucía, Nico and the user talk through a problem. Its id is
@@ -55,5 +71,7 @@ export const LUMEN = {
     store: 'https://lumen.example',
     staging: 'https://staging.lumen.example',
     wiki: 'https://wiki.lumen.example',
+    /** The repos and their pull requests. */
+    git: 'https://git.lumen.example',
   },
 } as const satisfies Company;

@@ -1,0 +1,22 @@
+sixth-option (valid, on act5): accepted
+  One option more, that the three documents have to answer.
+
+optional-option (valid, on act5): accepted
+  The sixth option can be left out, so only the packing slip mentions it.
+
+slip-taken-out (valid, on act5): accepted
+  The packing slip writes its own lines again, without prices.
+  shown: normal-slip-keeps-the-price: it has none
+
+three-documents (valid, on act5): accepted
+  Undoes the whole function: three documents, with two small shared pieces.
+  shown: normal-slip-keeps-the-price: it has none
+
+gift-inside-the-function (wrong, on act5): rejected
+  Looks at the gift inside the shared function: the invoice and the email lose their prices.
+  fails: email-is-unchanged: email: expected ["Hola Ana Ríos. Ya recibimos tu pago.","2 x Lámpara: $ 50.000","Envío: $ 4.500","Total: $ 54.500","IVA incluido: $ 9.459","Entrega: Envío a domicilio, Belgrano 120","Tu pedido llega a tu domicilio.","Gracias por comprar en Lumen."], got ["Hola Ana Ríos. Ya recibimos tu pago.","2 x Lámpara","Envío: $ 4.500","Total: $ 54.500","IVA incluido: $ 9.459","Entrega: Envío a domicilio, Belgrano 120","Tu pedido llega a tu domicilio.","Gracias por comprar en Lumen."]
+  fails: invoice-is-unchanged: invoice: expected ["Factura B del pedido 1042","Fecha: 2027-01-18","CUIL: 27-30111222-4","Cliente: Ana Ríos","2 x Lámpara: $ 50.000","Envío: $ 4.500","Total: $ 54.500","IVA incluido: $ 9.459","Gracias por comprar en Lumen."], got ["Factura B del pedido 1042","Fecha: 2027-01-18","CUIL: 27-30111222-4","Cliente: Ana Ríos","2 x Lámpara","Envío: $ 4.500","Total: $ 54.500","IVA incluido: $ 9.459","Gracias por comprar en Lumen."]
+
+products-hidden (wrong, on act5): rejected
+  Hides the whole line: the warehouse does not know what to pack.
+  fails: slip-says-what-to-pack: "2 x Lámpara" is missing

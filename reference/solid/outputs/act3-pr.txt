@@ -1,0 +1,5 @@
+closed (valid, on act3/express/on-table-per-operation): accepted
+  The registry and its two modules stay.
+
+merged (valid, on act3/express/on-table-per-operation): accepted
+  Nico replaces the registry with one condition.

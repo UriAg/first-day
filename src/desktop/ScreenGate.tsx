@@ -1,7 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import type { Course } from '../chapters/catalog';
 import { send } from './metrics/send';
 import { MIN_WIDTH, screenKind, type ScreenKind } from './screenKind';
 import './screenGate.css';
+
+type Workspace = NonNullable<Course['workspace']>;
 
 function useScreenKind(): ScreenKind {
   const [kind, setKind] = useState(() => screenKind());
@@ -14,12 +17,19 @@ function useScreenKind(): ScreenKind {
 }
 
 /**
- * Primer Día needs a computer: a terminal and an editor, with the team writing beside them. On a
+ * Primer Día needs a computer: the course's tools (a terminal, an editor), with the team writing beside them. On a
  * phone it says so before anything else (and offers the link to open it there); a computer window
  * too narrow asks to be made wider. What is behind stays as it was (inert), so widening the window
  * again goes on where the user was.
  */
-export function ScreenGate({ children }: { children: ReactNode }) {
+export function ScreenGate({
+  workspace,
+  children,
+}: {
+  /** What the course puts on the screen (`Course.workspace`). */
+  workspace: Workspace;
+  children: ReactNode;
+}) {
   const kind = useScreenKind();
   useEffect(() => {
     if (kind !== 'ok') send('screen', kind);
@@ -29,8 +39,8 @@ export function ScreenGate({ children }: { children: ReactNode }) {
       <div className="screen-gate__app" inert={kind !== 'ok'}>
         {children}
       </div>
-      {kind === 'phone' && <PhoneNotice />}
-      {kind === 'narrow' && <NarrowNotice />}
+      {kind === 'phone' && <PhoneNotice tools={workspace.tools} />}
+      {kind === 'narrow' && <NarrowNotice main={workspace.main} />}
     </>
   );
 }
@@ -46,7 +56,7 @@ function Brand() {
   );
 }
 
-function PhoneNotice() {
+function PhoneNotice({ tools }: { tools: string }) {
   const [copied, setCopied] = useState(false);
   const link = window.location.origin;
   const copy = () => {
@@ -90,9 +100,9 @@ function PhoneNotice() {
         </svg>
         <h1 id="screen-gate-title">Tu primer día arranca en una computadora</h1>
         <p>
-          Cada simulación te pone frente a una terminal y un editor, con tu equipo escribiéndote al
-          lado. En una pantalla de celular eso no se puede practicar bien, así que por ahora Primer
-          Día funciona solo en compu.
+          Cada simulación te pone frente a {tools}, con tu equipo escribiéndote al lado. En una
+          pantalla de celular eso no se puede practicar bien, así que por ahora Primer Día funciona
+          solo en compu.
         </p>
         <div className="screen-gate__link">
           <span>Abrilo desde tu compu en</span>
@@ -109,7 +119,7 @@ function PhoneNotice() {
   );
 }
 
-function NarrowNotice() {
+function NarrowNotice({ main }: { main: string }) {
   return (
     <div
       className="screen-gate screen-gate--narrow"
@@ -121,8 +131,8 @@ function NarrowNotice() {
       <div className="screen-gate__body">
         <h1 id="screen-gate-title">Agrandá la ventana</h1>
         <p>
-          Primer Día necesita al menos {MIN_WIDTH} px de ancho para que entren la Terminal y lo que
-          te escribe tu equipo. Agrandá la ventana (o achicá el zoom) y seguís donde estabas.
+          Primer Día necesita al menos {MIN_WIDTH} px de ancho para que entren {main} y lo que te
+          escribe tu equipo. Agrandá la ventana (o achicá el zoom) y seguís donde estabas.
         </p>
       </div>
     </div>

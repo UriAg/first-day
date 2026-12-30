@@ -66,6 +66,7 @@ import { outageReactions } from './outage';
 import { printed } from './resources';
 import { closingThenWait, dockerOnNotebook, nextCommandOr45s } from './shared';
 import { PROJECT } from './look';
+import { ACT_CARDS } from '../actCards';
 
 type LumenMission = Mission<DockerWorld, LumenEvent>;
 type LumenReaction = Reaction<DockerWorld, LumenEvent>;
@@ -1072,22 +1073,11 @@ const close4: LumenMission = {
 
 export const act4: Act<DockerWorld, LumenEvent> = {
   id: 'act4',
-  title: 'Acto 4 — La imagen de la v2',
+  // Its title, preview and what it assumes: also the catalog's, which does not load the act.
+  ...ACT_CARDS.act4,
   initialState: act4World,
   // "Al día siguiente": no chat lines; Primer Día tells the jump (see `intro`).
   transition: [],
-  // What the catalog shows before jumping here (script, "Act previews").
-  preview: {
-    summary:
-      'Sale la v2 de la API. Construís su imagen con el commit en el tag, la abrís capa por capa y revisás qué quedó adentro antes de que llegue a producción.',
-    topics: [
-      'Construir una imagen',
-      'Tags con el commit, y por qué latest no es una versión',
-      'Capas',
-      'Qué entra en una imagen',
-    ],
-    commands: ['git pull', 'docker build -t', 'docker history', 'docker run --rm'],
-  },
   intro: 'Al día siguiente',
   premise:
     'Jueves. Hoy sale la v2 de la API: cupones de descuento. A la mañana, la imagen: construirla con su nombre y apellido y revisar qué tiene adentro. El deploy es a la tarde.',
@@ -1101,8 +1091,6 @@ export const act4: Act<DockerWorld, LumenEvent> = {
     ),
     lucia('Hoy conocés a Nico, del equipo de la API: el código es de ellos, el server es nuestro.'),
   ],
-  assumes:
-    'Este acto asume que ya sabés moverte por `prod-01` (`ssh`, `cd`, `ls -la`, `cat`), usar `docker ps`, `docker images`, `logs`, `exec`, `inspect` (con `-f`) y `docker run`, y git lo básico (`git log`, `git pull`), y que una imagen es el molde del que sale un contenedor, con un nombre y un tag.',
   // Every Prologue, Act 1, Act 2 and Act 3 entry is available from the start of Act 4.
   manual: MANUAL.filter((e) => e.act <= 3).map((e) => e.id),
   // Act 3's Map, complete, and Act 4's pieces as the user discovers them.

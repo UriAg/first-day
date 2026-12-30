@@ -1,0 +1,9 @@
+TypeScript 6.0.3
+
+act1: 12 files, the longest has 31 lines, 0 compiler errors, 5 of 5 tests pass
+act2: 17 files, the longest has 33 lines, 0 compiler errors, 2 of 2 tests pass
+act3: 26 files, the longest has 42 lines, 0 compiler errors, 4 of 4 tests pass
+act4: 31 files, the longest has 45 lines, 0 compiler errors, 6 of 8 tests pass
+  fails: QR says paid when the money was captured: Error: Nobody reads this answer yet: CREDITED
+  fails: QR says rejected when there will be no money: Error: Nobody reads this answer yet: EXPIRED
+act5: 32 files, the longest has 50 lines, 0 compiler errors, 9 of 9 tests pass

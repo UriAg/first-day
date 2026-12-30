@@ -86,6 +86,7 @@ import {
   type StatsLine,
 } from './resources';
 import { closingThenWait, dockerOnNotebook, nextCommandOr45s } from './shared';
+import { ACT_CARDS } from '../actCards';
 
 type LumenMission = Mission<DockerWorld, LumenEvent>;
 type LumenReaction = Reaction<DockerWorld, LumenEvent>;
@@ -1478,22 +1479,11 @@ const wikiClose: LumenMission = {
 
 export const act3: Act<DockerWorld, LumenEvent> = {
   id: 'act3',
-  title: 'Acto 3 — Una noche movida',
+  // Its title, preview and what it assumes: also the catalog's, which does not load the act.
+  ...ACT_CARDS.act3,
   initialState: act3World,
   // "Al día siguiente": no chat lines; Primer Día tells the jump (see `intro`).
   transition: [],
-  // What the catalog shows before jumping here (script, "Act previews").
-  preview: {
-    summary:
-      'Los mails no salen y el worker se reinicia una y otra vez. Averiguás qué le pasa, cortás el loop y lo dejás andando.',
-    topics: [
-      'Loops de reinicio',
-      'Códigos de salida',
-      'Medir cuánto usa un contenedor',
-      'Parche o causa de fondo',
-    ],
-    commands: ['docker inspect -f', 'docker stats', 'docker update', 'docker run', 'mem_limit'],
-  },
   intro: 'Al día siguiente',
   // Only when the act is entered from the catalog (D246; script, "Entering an act directly").
   recap: [
@@ -1505,8 +1495,6 @@ export const act3: Act<DockerWorld, LumenEvent> = {
     ),
     lucia('Caro es de Soporte: es la primera que se entera cuando a los clientes les pasa algo.'),
   ],
-  assumes:
-    'Este acto asume que ya sabés usar `docker ps`, `logs`, `exec` e `inspect` (con `-f`), qué es una política de reinicio, y que un cambio de configuración se aplica recreando con `docker compose up -d` desde `/srv/lumen`.',
   // Every Prologue, Act 1 and Act 2 entry is available from the start of Act 3.
   manual: MANUAL.filter((e) => e.act <= 2).map((e) => e.id),
   // Act 2's Map (the boxes, the project frame and the `.env` node), and Act 3's pieces as the

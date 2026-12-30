@@ -1,0 +1,28 @@
+{
+  "slug": "solid",
+  "stage": "first-act",
+  "proposal": null,
+  "tool": {
+    "name": "TypeScript",
+    "versions": ["6.0.3"]
+  },
+  "assumes": [
+    "Writing small functions in JavaScript or TypeScript",
+    "Using import and export between files",
+    "Reading a simple TypeScript type"
+  ],
+  "outsideCommands": ["npm ", "npx ", "git ", "docker "],
+  "reference": "reference/solid",
+  "exceptions": [
+    {
+      "rule": "in-a-row",
+      "where": "M1.1 trigger",
+      "why": "Five short messages in two conversations: the ticket and its answer in «Tickets», and the request in Marina's private chat. Never more than three in one."
+    },
+    {
+      "rule": "in-a-row",
+      "where": "M1.2 trigger",
+      "why": "Four short messages in two conversations: the ticket and its answer in «Tickets», and the request in Marina's private chat. Never more than three in one."
+    }
+  ]
+}

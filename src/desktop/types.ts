@@ -32,6 +32,8 @@ export interface AppDefinition {
   title?: string;
   icon: ComponentType<{ size?: number }>;
   defaultSize: Size;
+  /** Where it opens, in fractions of the area, instead of its size in the middle. */
+  defaultFrame?: Frame;
   /** Shown as an icon on the desktop. */
   onDesktop?: boolean;
   /** Shown as a pinned launcher in the panel. */
@@ -70,10 +72,18 @@ export const shortcutsOf = (app: { newWindowShortcut?: Shortcut | Shortcut[] }):
       ? app.newWindowShortcut
       : [app.newWindowShortcut];
 
+/** Fractions of the area, from 0 to 1. */
+export interface Frame {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 /** A window the desktop opens on start, positioned relative to the area. */
 export interface InitialWindow {
   id: string;
   layout?: WindowLayout;
-  /** Fractions of the area (0 to 1): x, y, width and height. */
-  frame?: { x: number; y: number; width: number; height: number };
+  /** Missing: the app's own place. */
+  frame?: Frame;
 }

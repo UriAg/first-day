@@ -1,17 +1,19 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Markdown } from './Markdown';
+import { inline } from './markdownText';
 
 /** `M4.challenge` reads «Desafío del Acto 4» (playtest 2026-12-19); `M4.2` stays as is. */
 const missionLabel = (id: string): string =>
   id
     .replace(/^M(\d+)\.challenge$/, 'Desafío del Acto $1')
     .replace(/^M(\d+)\.(wiki|close)$/, 'Cierre del Acto $1');
-import { inline } from './markdownText';
 
 export interface GuideMission {
   id: string;
   title: string;
   goal: string;
+  /** It shows the desktop: with every step done, it says so. */
+  tour?: boolean;
   steps?: { id: string; label: string; done: boolean }[];
 }
 
@@ -34,13 +36,19 @@ function groupsOf(manual: readonly ManualEntry[]): { label?: string; entries: Ma
   return groups.reverse().map((g) => ({ ...g, entries: [...g.entries].reverse() }));
 }
 
-interface GuideProps {
+export interface GuideProps {
   chapter: string;
+  /** The company of the story, which this guide is not part of. */
+  company: string;
   /** Current act ("Prólogo", "Acto 1 — Reconocimiento"). */
   stage: string;
   mission?: GuideMission | undefined;
   /** Hints shown so far for the mission, in order. */
   hints: string[];
+  /** What each hint level is called in the course: "Pista", "Comando", "Solución explicada". */
+  hintLevels: readonly string[];
+  /** What a hint lets the user do, under it (its place in the list, from 0). */
+  hintAction?: (index: number) => ReactNode;
   /** There are more hints to ask for. */
   moreHints: boolean;
   onHint: () => void;
@@ -53,6 +61,8 @@ interface GuideProps {
   /** The act closed: the button to go on. */
   actDone?: { label: string; onNext: () => void } | undefined;
   onRestartAct?: () => void;
+  /** The question before restarting the act: what goes back in the course's world. */
+  restartConfirm: string;
   /** Ask the user to open one tab (a new Manual entry, a hint). */
   focus?: { tab: TabId; seq: number } | undefined;
   /** A checklist step was clicked: the desktop points at its app. */
@@ -63,6 +73,10 @@ interface GuideProps {
   map?: ReactNode;
   /** The act's premise, over its first mission ("Jueves. Hoy sale la v2…"). */
   premise?: string | undefined;
+  /** Under the goal: what the mission still waits for, when it is not in it. */
+  note?: string | undefined;
+  /** Over the act card's entries. */
+  learnedTitle?: string;
   /** The act closed: its card, with what was learned and the way on. */
   actCard?: ActCard | undefined;
   /** The Playground: no mission; its strips, and the buttons to reset the server or leave. */
@@ -73,6 +87,8 @@ export interface GuidePlayground {
   /** Strips shown on entering, each dismissible. */
   notices: string[];
   resetConfirm: string;
+  /** The button that asks for it: "Reiniciar el servidor". */
+  resetLabel?: string;
   onReset: () => void;
   onExit: () => void;
 }
@@ -101,17 +117,18 @@ const TABS = [
 ] as const;
 export type TabId = (typeof TABS)[number]['id'];
 
-const HINT_LEVELS = ['Pista', 'Comando', 'Solución explicada'];
-
 /**
  * Primer Día: the course guide. It is the only thing on the desktop outside the story, so it
  * has its own style (paper and yellow) that cannot be mistaken for the company's apps.
  */
 export function Guide({
   chapter,
+  company,
   stage,
   mission,
   hints,
+  hintLevels,
+  hintAction,
   moreHints,
   onHint,
   manual,
@@ -119,6 +136,7 @@ export function Guide({
   onOpenEntry,
   actDone,
   onRestartAct,
+  restartConfirm,
   focus,
   onStepClick,
   onTab,
@@ -126,6 +144,8 @@ export function Guide({
   actCard,
   playground,
   premise,
+  note,
+  learnedTitle = 'Lo que resolviste',
 }: GuideProps) {
   const [tab, setTab] = useState<TabId>('mission');
   const [entryId, setEntryId] = useState<string | undefined>(undefined);
@@ -138,6 +158,20 @@ export function Guide({
     // A notice about the Manual opens its index, where the new entries are marked.
     if (focus.tab === 'manual') setEntryId(undefined);
   }
+  // A new hint can be under the fold, and with it its button. Only this panel scrolls.
+  const content = useRef<HTMLDivElement>(null);
+  const hintsSeen = useRef(hints.length);
+  useEffect(() => {
+    const panel = content.current;
+    const last = panel?.querySelector('.guide__hints > li:last-child');
+    if (panel && last && hints.length > hintsSeen.current && tab === 'mission') {
+      const [view, hint] = [panel.getBoundingClientRect(), last.getBoundingClientRect()];
+      const below = hint.bottom - view.bottom + 12;
+      const above = hint.top - view.top - 12;
+      if (below > 0) panel.scrollTop += Math.min(below, above);
+    }
+    hintsSeen.current = hints.length;
+  }, [hints.length, tab]);
   const entry = manual.find((e) => e.id === entryId);
   const openEntry = (id: string) => {
     setEntryId(id);
@@ -167,7 +201,7 @@ export function Guide({
         </button>
       </header>
       <p className="guide__notice">
-        Fuera de la historia: esta guía es de la simulación, no de Lumen.
+        Fuera de la historia: esta guía es de la simulación, no de {company}.
       </p>
       <div className="guide__tabs" role="tablist" aria-label="Guía">
         {TABS.map((t) => (
@@ -201,6 +235,7 @@ export function Guide({
         ))}
       </div>
       <div
+        ref={content}
         className="guide__content"
         role="tabpanel"
         id={`guide-panel-${tab}`}
@@ -244,7 +279,7 @@ export function Guide({
                     </>
                   ) : (
                     <button type="button" onClick={() => setConfirmRestart(true)}>
-                      Reiniciar el servidor
+                      {playground.resetLabel ?? 'Reiniciar el servidor'}
                     </button>
                   )}
                   <button type="button" className="guide__next" onClick={playground.onExit}>
@@ -255,10 +290,17 @@ export function Guide({
             ) : mission ? (
               <>
                 {premise && <p className="guide__premise">{inline(premise)}</p>}
-                <p className="guide__mission-id">{missionLabel(mission.id)}</p>
+                {mission.id && <p className="guide__mission-id">{missionLabel(mission.id)}</p>}
                 <h2>{mission.title}</h2>
                 <p>{inline(mission.goal)}</p>
-                {mission.steps?.every((st) => st.done) && <p>¡Listo! Ya conocés tu escritorio.</p>}
+                {note && (
+                  <p className="guide__waiting" role="status">
+                    {note}
+                  </p>
+                )}
+                {mission.tour && mission.steps?.every((st) => st.done) && (
+                  <p>¡Listo! Ya conocés tu escritorio.</p>
+                )}
                 {mission.steps && (
                   <ul className="guide__steps" aria-label="Pasos">
                     {mission.steps.map((s) => (
@@ -276,8 +318,9 @@ export function Guide({
                   <ol className="guide__hints" aria-label="Ayuda">
                     {hints.map((h, i) => (
                       <li key={i}>
-                        <strong>{HINT_LEVELS[i] ?? 'Ayuda'}</strong>
+                        <strong>{hintLevels[i] ?? 'Ayuda'}</strong>
                         <Markdown source={h} />
+                        {hintAction?.(i)}
                       </li>
                     ))}
                   </ol>
@@ -314,8 +357,8 @@ export function Guide({
                 </div>
                 {actCard.learned.length > 0 && (
                   <>
-                    <h3>Lo que resolviste</h3>
-                    <ul className="guide__index" aria-label="Lo que resolviste">
+                    <h3>{learnedTitle}</h3>
+                    <ul className="guide__index" aria-label={learnedTitle}>
                       {actCard.learned.map((e) => (
                         <li key={e.id}>
                           <button
@@ -347,7 +390,7 @@ export function Guide({
               <div className="guide__restart">
                 {confirmRestart ? (
                   <>
-                    <span>¿Volver al principio del acto? El servidor vuelve a como estaba.</span>
+                    <span>{restartConfirm}</span>
                     <button
                       type="button"
                       onClick={() => {

@@ -1,7 +1,7 @@
 /**
  * "Jump to an act" from the catalog: the course starts again at that act, as if the earlier ones
- * had been played. Its saved progress, server and message times are replaced; the Playground's
- * server is not touched.
+ * had been played. Its saved progress, world and message times are replaced; the Playground's
+ * world is not touched.
  */
 import {
   actManual,
@@ -9,7 +9,7 @@ import {
   createEngine,
   saveProgress,
   startAct,
-  type ActPreview,
+  type ActChoice,
   type Chapter,
   type ChatMessage,
   type EngineEvent,
@@ -17,18 +17,8 @@ import {
   type TranscriptEntry,
 } from '../engine';
 import { forgetTimes } from './chatTimes';
-import { forgetServer, stagingSlugOf } from './serverState';
 import { markNoticeSeen, storage } from './storage';
 import { send } from './metrics/send';
-
-/** An act the catalog offers to jump to. `index` is its place in `chapter.acts`. */
-export interface ActChoice {
-  index: number;
-  title: string;
-  /** What it assumes the user already knows (none for the first act). */
-  assumes?: string;
-  preview?: ActPreview;
-}
 
 /**
  * The acts to jump to: the first one (with the acts that flow into it, as the Prologue flows
@@ -52,13 +42,19 @@ export function actChoices<W, E extends EngineEvent>(chapter: Chapter<W, E>): Ac
   });
 }
 
-/** Leaves the course saved at the start of act `index` (0: from the beginning, nothing saved). */
-export function jumpToAct<W, E extends EngineEvent>(chapter: Chapter<W, E>, index: number): void {
+/**
+ * Leaves the course saved at the start of act `index` (0: from the beginning, nothing saved).
+ * `forgetWorld` erases the course's saved world, which only the course knows.
+ */
+export function jumpToAct<W, E extends EngineEvent>(
+  chapter: Chapter<W, E>,
+  index: number,
+  forgetWorld: () => void,
+): void {
   const store = storage();
   if (!store) return;
   clearProgress(store, chapter.slug);
-  forgetServer(chapter.slug);
-  forgetServer(stagingSlugOf(chapter.slug));
+  forgetWorld();
   forgetTimes(chapter.slug);
   clearJump(chapter.slug);
   // The first act opens as new and counts its own start (useMeasuredCourse).
@@ -101,6 +97,7 @@ function withRecap<W, E extends EngineEvent>(
     from: m.from,
     text: m.text,
     ...(m.to ? { to: m.to } : {}),
+    ...(m.attachment ? { attachment: m.attachment } : {}),
   }));
   return {
     ...state,

@@ -1,0 +1,242 @@
+/* The SOLID course's own pieces, around the apps of `desktop/project`. */
+
+.solid-app {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+}
+.solid-window {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: #1b1f24;
+}
+.solid-window__part {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+}
+.solid-window__part[hidden] {
+  display: none;
+}
+
+.solid-tabs {
+  flex: none;
+  display: flex;
+  padding: 0 8px;
+  background: #171b20;
+  border-bottom: 1px solid #11151a;
+}
+.solid-tabs button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: #aab4be;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.solid-tabs button[aria-selected='true'] {
+  border-bottom-color: #5cc4a6;
+  color: #fff;
+}
+.solid-tabs button:hover {
+  color: #fff;
+}
+.solid-tabs__dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #f2bd6b;
+}
+
+/* Primer Día's colors (paper and yellow): it is not one of the company's windows. */
+.solid-strip {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  border-bottom: 1px solid #e0cfa4;
+  background: #fff8e6;
+  color: #3b2f16;
+  font-size: 13px;
+  line-height: 1.4;
+}
+.solid-strip--bad {
+  background: #ffe9e2;
+  border-color: #e9b7a5;
+}
+.solid-strip__brand {
+  flex: none;
+  color: #a33608;
+  font-weight: 700;
+}
+.solid-strip button {
+  flex: none;
+  padding: 2px 10px;
+  border: 1px solid #c9b27a;
+  border-radius: 4px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.solid-strip button:hover {
+  background: #f6ecd2;
+}
+.solid-strip .solid-strip__close {
+  margin-left: auto;
+  border-color: transparent;
+  background: none;
+}
+
+.hint-action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin-top: 8px;
+}
+.hint-action button {
+  padding: 4px 10px;
+  border: 1px solid #d9c48f;
+  border-radius: 4px;
+  background: #fffdf6;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.hint-action button:hover {
+  background: #fbf0d3;
+}
+.hint-action .hint-action__yes {
+  border-color: #c2410c;
+  background: #c2410c;
+  color: #fff;
+  font-weight: 700;
+}
+.hint-action__back {
+  font-style: italic;
+}
+
+/* ---------- «¿Y si…?», in a pull request ---------- */
+
+.what-if {
+  container-type: inline-size;
+  display: grid;
+  gap: 11px;
+  margin-top: 14px;
+  padding: 14px;
+  border: 1px solid #e5cf8f;
+  border-radius: 10px;
+  background: #fffaea;
+  color: #2f2a1c;
+}
+.what-if > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+}
+.what-if :is(h2, h3, p, dl, dd, pre) {
+  margin: 0;
+}
+.what-if h2 {
+  font-size: 16px;
+}
+.what-if > p {
+  color: #5d5539;
+  font-size: 13.5px;
+}
+.what-if__columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.what-if article {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid #dfb5b0;
+  border-radius: 9px;
+  background: #fff;
+}
+.what-if article[data-right='true'] {
+  border-color: #a5d3bd;
+}
+.what-if h3 {
+  font-size: 14.5px;
+}
+.what-if .what-if__place {
+  color: #5b6672;
+  font: 12px/1.4 var(--mono);
+  overflow-wrap: anywhere;
+}
+.what-if pre {
+  overflow-x: auto;
+  padding: 6px 0;
+  border-radius: 6px;
+  background: #0f1419;
+  color: #d6dde6;
+  font: 12px/1.6 var(--mono);
+}
+.what-if pre > span {
+  display: block;
+  padding: 0 10px 0 22px;
+  text-indent: -22px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.what-if pre i {
+  display: inline-block;
+  width: 22px;
+  font-style: normal;
+  text-align: center;
+  text-indent: 0;
+}
+.what-if pre [data-sign='-'] {
+  background: #3c1d20;
+}
+.what-if pre [data-sign='+'] {
+  background: #15362a;
+}
+.what-if dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 0;
+  border-bottom: 1px solid #edf0f3;
+}
+.what-if dd {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.what-if .what-if__note {
+  display: flex;
+  gap: 7px;
+  font-size: 13.5px;
+}
+.what-if__note i {
+  color: #b3382c;
+  font-style: normal;
+  font-weight: 700;
+}
+[data-right='true'] > .what-if__note i {
+  color: #1f7a4d;
+}
+@container (max-width: 460px) {
+  .what-if__columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -6,6 +6,8 @@ interface WikiProps {
   company: string;
   /** Breadcrumb: "Plataforma › Onboarding". */
   trail: string[];
+  /** The wiki's spaces; the page is in the first of its trail. */
+  spaces?: readonly string[];
   /** The page, in Markdown. */
   source: string;
   /** The reader reached the end of the page (fired once). */
@@ -13,11 +15,20 @@ interface WikiProps {
   onOpenLink?: (url: string) => void;
 }
 
+const SPACES = ['Plataforma', 'Producto', 'Soporte', 'Recursos humanos'];
+
 /**
  * A page of the company's intranet wiki, inside the Browser: in-world documentation, styled
  * like a corporate wiki. It tells when the reader reaches the end, which the Prologue validates.
  */
-export function Wiki({ company, trail, source, onReadToEnd, onOpenLink }: WikiProps) {
+export function Wiki({
+  company,
+  trail,
+  spaces = SPACES,
+  source,
+  onReadToEnd,
+  onOpenLink,
+}: WikiProps) {
   const endRef = useRef<HTMLDivElement>(null);
   const notify = useRef(onReadToEnd);
   useEffect(() => {
@@ -53,10 +64,11 @@ export function Wiki({ company, trail, source, onReadToEnd, onOpenLink }: WikiPr
         <nav className="wiki__nav" aria-label="Espacios de la wiki">
           <span className="wiki__space">Espacios</span>
           <ul>
-            <li className="wiki__nav-active">Plataforma</li>
-            <li>Producto</li>
-            <li>Soporte</li>
-            <li>Recursos humanos</li>
+            {spaces.map((space) => (
+              <li key={space} className={space === trail[0] ? 'wiki__nav-active' : undefined}>
+                {space}
+              </li>
+            ))}
           </ul>
         </nav>
         <article className="wiki__page" aria-label="Página de la wiki">

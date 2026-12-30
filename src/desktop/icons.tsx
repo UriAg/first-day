@@ -143,3 +143,21 @@ export function FullscreenIcon({ size = 16, exit = false }: IconProps & { exit?:
     </svg>
   );
 }
+
+/** A project's code: a page with its angle brackets. */
+export function ProjectIcon({ size = 48 }: IconProps) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 48 48" aria-hidden="true">
+      <path d="M10 4h19l10 10v27a3 3 0 0 1-3 3H10a3 3 0 0 1-3-3V7a3 3 0 0 1 3-3z" fill="#24435c" />
+      <path d="M29 4l10 10H29z" fill="#5f8fb4" />
+      <path
+        d="M19 22l-6 6 6 6M27 22l6 6-6 6"
+        fill="none"
+        stroke="#8fe0c6"
+        strokeWidth="3"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}

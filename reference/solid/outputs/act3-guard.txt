@@ -1,0 +1,49 @@
+complete-switch (valid, on act3/pickup/every-place): accepted
+  Every `switch` names all the types and has no `default`.
+
+assert-never (valid, on act3/pickup/every-place): accepted
+  A `default` that only accepts `never`.
+
+never-with-fallback (valid, on act3/pickup/every-place): accepted
+  The compiler watches, and if something slips through the customer gets a normal text.
+
+table-per-operation (valid, on act3/pickup/every-place): accepted
+  A complete table for the label and another for the email.
+
+one-table (valid, on act3/pickup/every-place): accepted
+  One table with a row per type that holds everything.
+
+type-from-the-table (valid, on act3/pickup/every-place): accepted
+  The list of types comes out of the table.
+
+label-forgotten (wrong, on act3/pickup/every-place): rejected
+  Watches the email and leaves the silent end of the label.
+  fails: label-is-watched: it compiles, and it answers "Entrega: Envío a domicilio"
+
+const-never (valid, on act3/pickup/every-place): accepted
+  The form of the TypeScript handbook: a constant of type `never`.
+
+list-with-find (wrong, on act3/pickup/every-place): rejected
+  A list and a `find`: nobody notices that a row is missing.
+  fails: label-is-watched: it compiles, and it answers "undefined"
+
+throwing-default (wrong, on act3/pickup/every-place): rejected
+  The `default` throws: it compiles, and it breaks in front of the customer.
+  fails: label-is-watched: it compiles, and then it breaks: Error: Unknown shipping
+  fails: email-is-watched: it compiles, and then it breaks: Error: Unknown shipping
+
+partial-table (wrong, on act3/pickup/every-place): rejected
+  A table that may have holes, with a text for the holes.
+  fails: email-is-watched: it compiles, and it answers "Hola Ana Ríos. Ya recibimos tu pago. Tu pedido llega a tu domicilio."
+
+type-left-out (wrong, on act3/pickup/every-place): rejected
+  Names every case and leaves out the type of the answer: the hole prints "undefined".
+  fails: email-is-watched: it compiles, and it answers "undefined"
+
+price-default-left (wrong, on act3/pickup/zero-by-default): rejected
+  Watches the label and the email, and the price still answers for any other type.
+  fails: price-is-watched: it compiles, and it answers "50000"
+
+pickup-email-still-wrong (wrong, on act3/pickup/email-missed): rejected
+  Watches everything, and pickup still "llega a tu domicilio".
+  fails: pickup-email: the email of storePickup says "Hola Ana Ríos. Ya recibimos tu pago. Tu pedido llega a tu domicilio."

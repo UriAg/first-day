@@ -239,6 +239,7 @@ function say<W, E extends EngineEvent>(
     from: m.from,
     text: m.text,
     ...(m.to ? { to: m.to } : {}),
+    ...(m.attachment ? { attachment: m.attachment } : {}),
   }));
   return { ...state, seq, transcript: [...state.transcript, ...entries] };
 }
@@ -468,6 +469,10 @@ export function createEngine<W, E extends EngineEvent>(chapter: Chapter<W, E>): 
   return startAct(chapter, empty, 0);
 }
 
+/** The steps of a mission at this moment. */
+export const stepsOf = <W, E extends EngineEvent>(mission: Mission<W, E>, ctx: Ctx<W, E>) =>
+  (mission.steps ?? []).filter(({ when }) => !when || when(ctx));
+
 function isComplete<W, E extends EngineEvent>(
   mission: Mission<W, E>,
   state: EngineState<W, E>,
@@ -475,7 +480,7 @@ function isComplete<W, E extends EngineEvent>(
 ): boolean {
   const ctx = context(state, world);
   const questionsDone = state.question >= (mission.questions?.length ?? 0);
-  const stepsDone = (mission.steps ?? []).every((s) => s.optional === true || s.done(ctx));
+  const stepsDone = stepsOf(mission, ctx).every((s) => s.optional === true || s.done(ctx));
   const stateDone = mission.complete ? mission.complete(ctx) : true;
   return questionsDone && stepsDone && stateDone;
 }
@@ -735,6 +740,23 @@ export function nextAct<W, E extends EngineEvent>(
   return startAct(chapter, state, state.act + 1);
 }
 
+/**
+ * What was said before the act began: its messages are said again. The recap of an act that was
+ * jumped to stays, because nobody says it twice.
+ */
+function beforeAct<W, E extends EngineEvent>(
+  act: Act<W, E>,
+  transcript: EngineState<W, E>['transcript'],
+): EngineState<W, E>['transcript'] {
+  let start = transcript.findLastIndex((e) => e.kind === 'act.completed' && e.actId !== act.id) + 1;
+  for (const { text } of act.recap ?? []) {
+    const entry = transcript[start];
+    if (entry?.kind !== 'message' || entry.text !== text) break;
+    start += 1;
+  }
+  return transcript.slice(0, start);
+}
+
 /** "Reiniciar acto": back to the act's snapshot; the act's missions are played again. */
 export function restartAct<W, E extends EngineEvent>(
   chapter: Chapter<W, E>,
@@ -744,7 +766,12 @@ export function restartAct<W, E extends EngineEvent>(
   const ids = new Set(missionsOf(act).map((m) => m.id));
   return startAct(
     chapter,
-    { ...state, completed: state.completed.filter((id) => !ids.has(id)), finished: false },
+    {
+      ...state,
+      completed: state.completed.filter((id) => !ids.has(id)),
+      finished: false,
+      transcript: beforeAct(act, state.transcript),
+    },
     state.act,
   );
 }

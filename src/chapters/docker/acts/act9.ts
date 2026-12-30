@@ -110,6 +110,7 @@ import {
 import { lineLooks, printed } from './resources';
 import { hostAt, serverView, targetHost } from './servers';
 import { closingThenWait, dockerOnNotebook, nextCommandOr45s } from './shared';
+import { ACT_CARDS } from '../actCards';
 
 type LumenMission = Mission<DockerWorld, LumenEvent>;
 type LumenReaction = Reaction<DockerWorld, LumenEvent>;
@@ -2468,21 +2469,10 @@ const toTeam = (m: ChatMessage): ChatMessage => ({ to: TEAM, ...m });
 
 export const act9: Act<DockerWorld, LumenEvent> = {
   id: 'act9',
-  title: 'Acto 9 — Sin techo',
+  // Its title, preview and what it assumes: also the catalog's, which does not load the act.
+  ...ACT_CARDS.act9,
   initialState: act9World,
   transition: [],
-  // What the catalog shows before jumping here (script, "Act previews").
-  preview: {
-    summary:
-      'La tienda se arrastró media hora y volvió sola, sin que nadie tocara nada. Averiguás qué pasó antes de que se repita a la noche.',
-    topics: [
-      'Lo que Docker guarda y lo que no',
-      'Mirar más abajo de Docker',
-      'Medir en el tiempo',
-      'Techos en caliente y en el compose',
-    ],
-    commands: ['free -h', 'docker stats', 'journalctl -k', 'docker update --memory', 'mem_limit'],
-  },
   intro: 'El jueves',
   premise:
     'Jueves. A la mañana Nico deployó la v2.2, como habían quedado ayer. Después del almuerzo la tienda se arrastró media hora y volvió sola. Nadie tocó nada. Averiguá qué pasó antes de que se repita a la noche.',
@@ -2496,8 +2486,6 @@ export const act9: Act<DockerWorld, LumenEvent> = {
     ),
     lucia('Caro es de Soporte: nos cuenta lo que ven los clientes.'),
   ],
-  assumes:
-    'Este acto asume que ya sabés usar `docker ps`, `logs`, `inspect` (con `-f`) y `docker stats --no-stream`; que un log que se corta sin error y un 137 suelen ser memoria, y que Docker borra `OOMKilled` cuando vuelve a arrancar un contenedor; qué cambia `docker update` y que se pierde al recrear; que el `compose.yaml` se edita con `nano` y el cambio se aplica con `docker compose up -d` desde `/srv/lumen`; que el repo de Lumen está clonado en `/srv/build/lumen` y se actualiza con `git pull`; que una imagen se construye con su commit en el tag (`docker build -t lumen-<servicio>:<commit> .`); que recos es el servicio de recomendaciones de Nico, al que la API le pregunta en cada página de producto; y que en prod-01 tenés `sudo`.',
   // Every entry up to Act 8 is available from the start of Act 9.
   manual: MANUAL.filter((e) => e.act <= 8).map((e) => e.id),
   mapStart: [

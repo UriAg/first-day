@@ -24,7 +24,7 @@
 
 Versions are pinned in block B0 to the latest stable release of each.
 
-**Platform:** the MVP is **desktop only** (≥ 1024 px). A terminal on a phone is a bad experience; small screens get a full-screen notice before anything else (`ScreenGate`): a phone or tablet with no mouse (`pointer: coarse` without `any-pointer: fine`) is told Primer Día works on a computer and can copy the link; a computer window under 1024 px is asked to widen. The app behind stays mounted and `inert`, so widening goes on where the user was.
+**Platform:** the MVP is **desktop only** (≥ 1024 px). A terminal on a phone is a bad experience; small screens get a full-screen notice before anything else (`ScreenGate`): a phone or tablet with no mouse (`pointer: coarse` without `any-pointer: fine`) is told Primer Día works on a computer and can copy the link; a computer window under 1024 px is asked to widen. The app behind stays mounted and `inert`, so widening goes on where the user was. What the notice says has to fit comes from the course (`workspace` in `src/chapters/catalog.ts`).
 
 ---
 
@@ -166,7 +166,7 @@ interface Mission {
   goal: string;
   complete: Condition; // when it is completed
   question?: Question; // answer with options
-  hints: [Hint, Hint, Hint]; // conceptual → command → solution
+  hints: [Hint, Hint, Hint]; // conceptual → command (or the course's middle step) → solution
   guards?: Guard[]; // stop dangerous actions before running them
   reactions?: Reaction[]; // respond to events (falling into the trap, direct path...)
   mapReveal?: MapDirective[];
@@ -223,10 +223,10 @@ mission: trigger (chat) → [command → simulator → events → reactions → 
 
 Decided in B5 (it replaces the replay of the act's lines): Act 2 recreates containers and changes files, and replaying lines against the act's snapshot would need the same clock and the same order of everything that happened on its own. The world is about 600 KB of JSON, well within `localStorage`.
 
-**Before the desktop opens** (`src/desktop/DockerSession.tsx`), outside the story:
+**Before the desktop opens** (`src/desktop/CourseSession.tsx`, the same for every course), outside the story:
 
 - **One tab per course** (`courseTab.ts`). `localStorage` is shared, so with two tabs the last one to save erased the other's work. The tab that plays holds a Web Lock; a second one says the course is open elsewhere and can take it: the first saves, steps aside and lets go. What one tab writes takes a moment to be seen in the other, so it writes a mark last, and the second waits for it. Browsers without the API play with no check.
-- **The server is missing** (`serverLost.ts`). If the progress is in the middle of an act and its server is not saved, the user is told and chooses: start the act over, or go on over the act's snapshot. Not in the Prologue nor in Act 1, which only read.
+- **The saved state is missing.** The course says how to know and what to tell (`LostState`); Docker's is the server (`serverLost.ts`, `DockerSession.tsx`). If the progress is in the middle of an act and its server is not saved, the user is told and chooses: start the act over, or go on over the act's snapshot. Not in the Prologue nor in Act 1, which only read.
 
 **The clock across acts:** each act's snapshot has its own time (Act 2 starts on Tuesday at 09:20). When an act starts later than the clock, the clock jumps forward to it; it never goes back.
 
@@ -258,6 +258,29 @@ The interface is **the computer of your first day**: a generic Linux desktop, wi
 - **Pure window manager:** `desktop/windows/` is a reducer without React, with tests, like the rest of the logic.
 - **Reusable:** the desktop receives the list of apps (id, name, icon, default size and content). Other chapters build their own desktop with other apps (for example, a code editor for the design chapters).
 
+### A course's desktop
+
+Each course has its own desktop, which brings only its apps and its world. `DockerDesktop.tsx` is the first; `useCourseStory.test.tsx` has the smallest one possible.
+
+- **Loading** (`courseDesktops.ts`): `COURSES` has, per available course, what the catalog needs (its acts and which one opens the Playground), always there and light, and `load()`, which brings its desktop in a chunk of its own when the course is opened. A jump to an act is saved once it has loaded. The acts' titles and previews live apart from the acts for this (`src/chapters/docker/actCards.ts`). `courseDesktops.test.ts` checks that the catalog loads no simulator and no chapter, and that what courses share knows none.
+- **`CourseDesktop`** (`dockerCourse.ts`): the course's start time, its Playground's clock, `jump` (with `jumpToAct`, telling it how to forget the course's saved world) and `render`.
+- **Session:** `CourseSession` (section 3.4) opens the desktop and tells it how to start (`SessionStart`).
+- **Story:** the desktop calls `useMissions`, builds its world and gives both to `useCourseStory` with the chapter, the company and `resetWorld`. It returns the props of `Desktop`, `Chat` and `Guide`: messages, unread counts, notifications, the pending question, hints, the Manual, the act card, and going from act to act. `conversations.ts` has its pure part. The missions read the world through `useMissions`'s `world()`: a change is reported once that function returns the new one.
+- **Wording:** `Chat` and `Guide` ask the course for what depends on its tools (the reply box, the hint levels, what restarting undoes). What the catalog says is in `src/chapters/catalog.ts` (`known`, `usesTitle`).
+
+- **SOLID's desktop:** `SolidDesktop.tsx`, with its pieces in `src/desktop/solid/`. `workspace.ts` keeps the player's project outside React: it writes, saves (`savedWorkspace.ts`), asks the judge, moves the pull request and tells the engine once the world has changed. It takes a `SolidContent` (`src/chapters/solid/content.ts`): the engine's chapter, the pages of the store, the pictures of the messages and, by mission, its places in the code, the team's solution, its reviewer and its windows. `tests/fixture.ts` is one of each. The clock of this course shows the customers' time, written as if it were UTC. `ACTS_OFFERED` (`actCards.ts`) says how many acts can be played.
+
+### From the notebook to production
+
+`src/simulators/workflow/` is plain data and pure functions, with no course in it: a `Release` has `main`, the player's branch, its pull requests (commits, CI runs, reviews, deploy) and production. Whatever takes time says when it began, and `advance(release, now)` moves it on and gives the events, so any point of it can be saved.
+
+- **The CI** waits for what the judge says of the commit (`settleRun`), and its steps then end one after another. A red one stops there.
+- **The verdict** is data (`Verdict`): changes, with notes on lines; a question to answer in the pull request or in the chat, and what comes after it; or an approval, merged by the reviewer or by the author. The course gives it as a function of what the judge found (`Reviewer`, `src/chapters/solid/publishing.ts`).
+- **Production changes only when the deploy ends.** `https://lumen.example` runs `release.production.files`, and `http://localhost:3000`, the saved files, while `npm run dev` runs.
+- **The terminal** (`dev-terminal.ts`) uses the generic shell for looking around, and its own `git` and `npm` over the same `Release` as the panel «Cambios». What it does not have, it says.
+- **Paths:** the `Release` and the windows use the repo's (`api/src/…`); the judge and `reference/solid`, the project's (`src/…`). `project/monorepo.ts` goes from one to the other.
+- **The windows** are in `src/desktop/workflow/` (panel, foot, terminals, `git.lumen.example`) and `src/desktop/shop/` (the store).
+
 ### Apps inside and outside the story
 
 | App            | What it is                                                                                                                                                                                                        | Inside the story? |
@@ -279,6 +302,7 @@ The interface is **the computer of your first day**: a generic Linux desktop, wi
 ```
 src/chapters/docker/
 ├── index.ts            Chapter
+├── actCards.ts         titles and previews of the acts, which the catalog loads without the rest
 ├── world/              per-act snapshots (builders over a Lumen base state)
 ├── apps/               AppBehavior for web, api, worker, redis, db, migrations
 ├── acts/               prologue.ts, act1.ts, act2.ts, act3.ts

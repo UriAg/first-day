@@ -1,0 +1,36 @@
+declare module 'vitest' {
+  interface Matchers {
+    toBe<E>(expected: E): void;
+    toEqual<E>(expected: E): void;
+    toContain<E>(item: E): void;
+    toMatch(expected: string | RegExp): void;
+    toThrow(expected?: string | RegExp | Error | (abstract new (...args: any[]) => unknown)): void;
+    toBeUndefined(): void;
+    toBeGreaterThan(expected: number | bigint): void;
+    toHaveLength(length: number): void;
+    toHaveBeenCalled(): void;
+    toHaveBeenCalledTimes(times: number): void;
+    toHaveBeenCalledWith<E extends any[]>(...args: E): void;
+  }
+  export interface Assertion extends Matchers {
+    readonly not: Matchers;
+  }
+  export interface TestContext {
+    readonly expect: typeof expect;
+  }
+  export type Mock<T extends (...args: any[]) => any = (...args: any[]) => any> = T & {
+    readonly mock: { readonly calls: Parameters<T>[] };
+  };
+  interface Vi {
+    fn<T extends (...args: any[]) => any = (...args: any[]) => any>(implementation?: T): Mock<T>;
+    useFakeTimers(options?: { now?: number | Date }): Vi;
+    setSystemTime(time: number | string | Date): Vi;
+    useRealTimers(): Vi;
+  }
+  type Name = string | Function;
+  export function describe(name: Name, body: () => unknown): void;
+  export function it(name: Name, body: (context: TestContext) => unknown, timeout?: number): void;
+  export const test: typeof it;
+  export function expect<T>(actual: T, message?: string): Assertion;
+  export const vi: Vi;
+}

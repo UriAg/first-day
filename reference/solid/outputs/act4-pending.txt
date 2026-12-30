@@ -1,0 +1,34 @@
+third-answer (valid, on act4): accepted
+  `pending` in the contract, and the order waits.
+
+switch-both-sides (valid, on act4): accepted
+  A `switch` in the provider, where an unknown word waits, and another in the payment.
+
+tables (valid, on act4): accepted
+  A table of answers and a table of states.
+
+other-word (weak, on act4): accepted
+  A word of ours that is not `pending`. The checks accept it; the mission asks for the name.
+
+pending-as-paid (wrong, on act4): rejected
+  Says `paid`: the order leaves without the money.
+  fails: pending-is-not-paid: it says paid, with no money
+  fails: pending-order-waits: the order: expected {"state":"waiting","confirmed":false}, got {"state":"preparing","confirmed":true}
+
+pending-as-rejected (wrong, on act4): rejected
+  Says `rejected`: the customer pays later and there is no order.
+  fails: pending-is-not-rejected: the money can still come
+  fails: pending-order-waits: the order: expected {"state":"waiting","confirmed":false}, got {"state":"cancelled","confirmed":false}
+
+payment-not-told (wrong, on act4): rejected
+  The provider says `pending`, and the payment treats it like `paid`.
+  fails: pending-order-waits: the order: expected {"state":"waiting","confirmed":false}, got {"state":"preparing","confirmed":true}
+
+expired-waits (wrong, on act4): rejected
+  An expired QR waits forever.
+  fails: tests-pass: today: "QR says rejected when there will be no money" fails with AssertionError: expected 'pending' to be 'rejected' // Object.is equality
+  fails: expired-is-rejected: expired QR: expected {"payment":"rejected","state":"cancelled","confirmed":false}, got {"payment":"pending","state":"waiting","confirmed":false}
+
+word-of-the-provider (wrong, on act4): rejected
+  Lets the word of the provider into our contract.
+  fails: pending-is-our-word: it says PENDING

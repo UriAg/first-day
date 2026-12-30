@@ -32,6 +32,7 @@ export function forgetTimes(slug: string): void {
   try {
     storage()?.removeItem(key(slug));
     storage()?.removeItem(effectsKey(slug));
+    storage()?.removeItem(readKey(slug));
   } catch {
     // Nothing to forget.
   }
@@ -57,5 +58,29 @@ export function saveEffectTimes(slug: string, times: EffectTimes): void {
     storage()?.setItem(effectsKey(slug), JSON.stringify(times));
   } catch {
     // Full or blocked storage: a reload dates the edits at the resume time.
+  }
+}
+
+const readKey = (slug: string) => `primer-dia.chat-read.${slug}`;
+
+/** Per conversation, the seq of the last message that the player had in front. */
+export type ChatReads = Record<string, number>;
+
+/** Null when nobody kept it: a save from before. */
+export function loadChatReads(slug: string): ChatReads | null {
+  try {
+    const raw = storage()?.getItem(readKey(slug));
+    const parsed: unknown = raw ? JSON.parse(raw) : null;
+    return parsed !== null && typeof parsed === 'object' ? (parsed as ChatReads) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveChatReads(slug: string, reads: ChatReads): void {
+  try {
+    storage()?.setItem(readKey(slug), JSON.stringify(reads));
+  } catch {
+    // A reload takes everything as read.
   }
 }

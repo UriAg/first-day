@@ -8,11 +8,12 @@ A website to learn technologies and software design by **solving real situations
 
 ## Courses
 
-| Course                           | Company             | Status   | Design                                 |
-| -------------------------------- | ------------------- | -------- | -------------------------------------- |
-| Docker                           | Lumen, online store | Playable | [`chapters/docker/`](chapters/docker/) |
-| Kubernetes                       | Lumen, online store | Planned  |                                        |
-| Hexagonal architecture and SOLID | To be decided       | Planned  |                                        |
+| Course                 | Company             | Status   | Design                                 |
+| ---------------------- | ------------------- | -------- | -------------------------------------- |
+| Docker                 | Lumen, online store | Playable | [`chapters/docker/`](chapters/docker/) |
+| Kubernetes             | Lumen, online store | Planned  |                                        |
+| SOLID                  | Lumen, online store | Building | [`chapters/solid/`](chapters/solid/)   |
+| Hexagonal architecture | To be decided       | Planned  |                                        |
 
 Each course is playable on its own: a linear story split into acts, with missions that build on each other.
 

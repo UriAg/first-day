@@ -1,0 +1,19 @@
+new-table (valid, on act3/express/on-table-per-operation): accepted
+  Another table: nothing that existed changes.
+
+new-switch (valid, on act3/express/on-complete-switch): accepted
+  Another checked `switch`.
+
+column-in-one-table (valid, on act3/express/on-one-table): accepted
+  A column more: every row changes.
+
+column-in-type-table (valid, on act3/express/on-type-from-the-table): accepted
+  A column more: every row changes.
+
+time-with-default (wrong, on act3/express/on-table-per-operation): rejected
+  The new operation is born with a silent `default`.
+  fails: time-is-watched: it compiles, and it answers "3 a 5 días"
+
+pickup-with-days (wrong, on act3/express/on-table-per-operation): rejected
+  Pickup shows the time of a delivery.
+  fails: time-of-each-type: storePickup: expected "En el día", got "3 a 5 días"

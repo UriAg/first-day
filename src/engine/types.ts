@@ -20,6 +20,7 @@ export type TranscriptEntry =
       text: string;
       /** A channel the line goes to (the team's); missing: the speaker's chat with the user. */
       to?: string;
+      attachment?: string;
     }
   /** The user picked an option. */
   | {
@@ -77,6 +78,8 @@ export interface ChatMessage {
   from: string;
   text: string;
   to?: string;
+  /** A file that goes with it (a screenshot), by an id that the course knows how to draw. */
+  attachment?: string;
 }
 
 /**
@@ -158,7 +161,7 @@ export interface Question<W, E extends EngineEvent> {
 export type Hint<W = unknown, E extends EngineEvent = EngineEvent> =
   string | ((ctx: Ctx<W, E>) => string);
 
-/** Tiered help: conceptual → command → explained solution. */
+/** Tiered help: conceptual → command (or the course's own middle step) → explained solution. */
 export type Hints<W = unknown, E extends EngineEvent = EngineEvent> = readonly Hint<W, E>[];
 
 /**
@@ -208,6 +211,8 @@ export interface Step<W, E extends EngineEvent> {
   id: string;
   label: string;
   done: Condition<W, E>;
+  /** Only for whoever this holds: a mission with two versions. */
+  when?: Condition<W, E>;
 }
 
 export type MissionType = 'answer' | 'repair' | 'verify' | 'intervene' | 'challenge' | 'tour';
@@ -260,8 +265,17 @@ export interface ActPreview {
   summary: string;
   /** What it is about, shortest first. */
   topics: string[];
-  /** The commands it uses most. */
-  commands: string[];
+  /** What it uses most (commands, for a course with a terminal); the course gives the heading. */
+  uses?: string[];
+}
+
+/** An act the catalog offers to jump to. `index` is its place in `chapter.acts`. */
+export interface ActChoice {
+  index: number;
+  title: string;
+  /** What it assumes the user already knows (none for the first act). */
+  assumes?: string;
+  preview?: ActPreview;
 }
 
 export interface Act<W, E extends EngineEvent> {

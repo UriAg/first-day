@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { MapModel } from '../../engine';
 import { SystemMap } from '../../visualizations';
@@ -16,12 +16,17 @@ beforeAll(() => {
 
 const base = {
   chapter: 'Docker',
+  company: 'Lumen',
+  hintLevels: ['Pista', 'Archivo'],
+  restartConfirm: '¿Volver al principio del acto?',
   stage: 'Acto 1 — Reconocimiento',
   hints: [],
   moreHints: false,
   onHint: () => {},
   manual: [{ id: 'exit-codes', title: 'Códigos de salida', body: 'El número entre paréntesis.' }],
 };
+
+const onMission = { mission: { id: 'M1.1', title: 'Leer', goal: 'Leé el módulo' } };
 
 const empty: MapModel = { nodes: [], edges: [], frames: [] };
 
@@ -37,6 +42,21 @@ describe('Primer Día', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Misión' }));
     rerender(<Guide {...base} focus={{ tab: 'manual', seq: 2 }} />);
     expect(screen.getByRole('tab', { name: /^Manual/ })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('names the company, the hint levels and what restarting undoes as the course says', () => {
+    render(
+      <Guide {...base} {...onMission} hints={['Una', 'Dos', 'Tres']} onRestartAct={() => {}} />,
+    );
+    expect(screen.getByText(/de la simulación, no de Lumen\./)).toBeInTheDocument();
+    const levels = within(screen.getByRole('list', { name: 'Ayuda' })).getAllByRole('listitem');
+    expect(levels.map((l) => l.querySelector('strong')?.textContent)).toEqual([
+      'Pista',
+      'Archivo',
+      'Ayuda',
+    ]);
+    fireEvent.click(screen.getByRole('button', { name: 'Reiniciar acto' }));
+    expect(screen.getByText('¿Volver al principio del acto?')).toBeInTheDocument();
   });
 
   it('the Mapa tab shows the map in the fog until something is discovered', () => {
