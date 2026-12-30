@@ -6,6 +6,7 @@ import { loadProgress } from '../engine';
 import type { CourseDesktop, CourseDesktops } from './courseDesktops';
 import { loadPlayground, PLAYGROUND_SLUG } from './serverState';
 import { LoginScreen } from './LoginScreen';
+import { send } from './metrics/send';
 import { ClockContext, createSimClock } from './simClock';
 import { storage } from './storage';
 
@@ -115,10 +116,12 @@ export function App({ desktops: given }: { desktops?: CourseDesktops } = {}) {
         progress={progress}
         playgrounds={playgrounds}
         onStart={(c) => {
+          if (progress[c.slug]) send(c.slug, 'resume');
           setPlayground(false);
           setCourse(c);
         }}
         onPlayground={(c) => {
+          send(c.slug, 'playground');
           setPlayground(true);
           setCourse(c);
         }}
