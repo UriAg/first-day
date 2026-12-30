@@ -34,6 +34,10 @@ import {
   solution,
   undoRestore,
   save,
+  buy,
+  orderPath,
+  purchaseOf,
+  turnLocal,
   toRepo,
   type JudgeRequest,
   type Judgement,
@@ -61,6 +65,8 @@ interface View {
   judgement: Judgement;
   /** What it was asked about. */
   key: string;
+  /** The purchases of the notebook that it has, with their amounts. */
+  placed: string;
 }
 
 /** What the last way out left, and how to take it back. */
@@ -92,8 +98,10 @@ export interface WorkspaceState extends SavedWorkspace {
   judge: 'loading' | 'ready' | 'failed';
   /** The player's save that is being tried. */
   running: boolean;
-  /** Of the saved code: what the notebook shows, and the map. */
+  /** Of the saved code: the map. */
   view: View | null;
+  /** What the notebook's store shows: the last saved code that compiles. */
+  local: View | null;
   /** Of the deployed code. */
   production: View | null;
   /** The code in the notebook never ended. */
@@ -129,6 +137,7 @@ export class Workspace {
   private timer: ReturnType<typeof setTimeout> | undefined;
   /** What was asked to look at, so that it is not asked twice. */
   private looking: string | null = null;
+  private lookingAtLocal: string | null = null;
   private lookingAtProduction: string | null = null;
   /** The commit that the CI is trying. */
   private ciOf: string | null = null;
@@ -158,6 +167,7 @@ export class Workspace {
       judge: 'loading',
       running: false,
       view: null,
+      local: null,
       production: null,
       isStuck: false,
       justClosed: false,
@@ -171,9 +181,7 @@ export class Workspace {
       judged?.status === 'done' &&
       judged.save === saved.world.save &&
       judged.orders.map(({ id }) => id).join() === asked;
-    if (isAboutThese) {
-      this.state.view = { judgement: judged, key: this.key };
-    }
+    if (isAboutThese) this.state = { ...this.state, ...this.seen(judged, this.key, '') };
   }
 
   getState = (): WorkspaceState => this.state;
@@ -238,6 +246,7 @@ export class Workspace {
 
   private forgetAsked(): void {
     this.looking = null;
+    this.lookingAtLocal = null;
     this.lookingAtProduction = null;
     this.ciOf = null;
     this.asking = false;
@@ -324,7 +333,7 @@ export class Workspace {
     const { judge, epoch } = this;
     const { world } = this.state;
     if (!judge) return;
-    const { key } = this;
+    const { key, placed } = this;
     this.asking = true;
     this.set({ running: true, asked: world.save, justClosed: false });
     this.persist();
@@ -346,14 +355,14 @@ export class Workspace {
           running: false,
           asked: null,
           isStuck: judged.status !== 'done',
-          ...(judged.status === 'done' ? this.seen(judged, key) : {}),
         });
+        if (judged.status === 'done') this.set(this.seen(judged, key, placed));
         this.persist();
         this.devLog(
           judged.status !== 'done'
             ? '[api] El código no terminaba nunca.\n'
             : judged.errors.length > 0
-              ? `[api] ${count(judged.errors.length, 'error', 'errores')} de tipos: mirá Problemas.\n`
+              ? `[api] No compila: ${count(judged.errors.length, 'error', 'errores')} de tipos. Sigo con la versión anterior.\n`
               : '[api] Listo: la página se recargó.\n',
         );
         this.report(next.events);
@@ -370,13 +379,65 @@ export class Workspace {
     return [act, save, step, ...this.samples].join(' ');
   }
 
-  private request(): JudgeRequest {
-    return { ...judgeRequest(this.state.world), orders: this.samples };
+  /** The purchases of the notebook, as a text: the code of the player may charge them another way. */
+  private get placed(): string {
+    return this.state.world.placed.map(({ id, discount, total }) => [id, discount, total]).join();
   }
 
-  private seen(judgement: Judgement, key: string): Partial<WorkspaceState> {
-    return { view: { judgement, key } };
+  private get localKey(): string {
+    const { act, served } = this.state.world;
+    return [act, served.save, ...this.samples].join(' ');
   }
+
+  private request(): JudgeRequest {
+    const { world } = this.state;
+    return { ...judgeRequest(world), orders: this.samples, placed: world.placed };
+  }
+
+  /** The notebook's store goes on with what it had while the code does not compile. */
+  private seen(judgement: Judgement, key: string, placed: string): Partial<WorkspaceState> {
+    const { world } = this.state;
+    const view = { judgement, key, placed };
+    const isServed =
+      judgement.errors.length === 0 && key === this.key && world.served.save === world.save;
+    return { view, ...(isServed ? { local: { ...view, key: this.localKey } } : {}) };
+  }
+
+  /** The store of the notebook, when the last answer is not about it. */
+  private lookAtLocal(): void {
+    const { judge, epoch, localKey: key, placed } = this;
+    const { world, local } = this.state;
+    const of = `${key} ${placed}`;
+    if (local?.key === key && local.placed === placed) return this.lookAtProduction();
+    if (!judge || this.lookingAtLocal === of) return;
+    this.lookingAtLocal = of;
+    const request = { ...this.request(), files: world.served.files, step: null };
+    judge.ask(request, { replaces: 'local' }).then(
+      (result) => {
+        if (this.judge !== judge || epoch !== this.epoch || this.lookingAtLocal !== of) return;
+        this.lookingAtLocal = null;
+        if (result?.status === 'done')
+          this.set({ local: { judgement: result.answer, key, placed } });
+        // It could not be tried: the next save asks again.
+        else return this.lookAtProduction();
+        this.lookAtLocal();
+      },
+      () => this.failed(judge),
+    );
+  }
+
+  /** «Comprar», in the notebook: the page of the new order, or null if the code broke. */
+  buy = (sample: string): string | null => {
+    const { world, local } = this.state;
+    const purchase = purchaseOf(sample, local?.judgement.orders ?? []);
+    if (!purchase) return null;
+    const next = buy(world, purchase);
+    this.set({ world: next.world });
+    this.persist();
+    this.devLog(`[api] Pedido ${next.id} creado\n`);
+    this.look();
+    return orderPath(next.id);
+  };
 
   /** The pages of production: the deployed code, which most of the time is not the notebook's. */
   private lookAtProduction(): void {
@@ -390,15 +451,16 @@ export class Workspace {
       view?.key === this.key &&
       Object.keys(deployed).length === Object.keys(world.files).length &&
       Object.entries(deployed).every(([path, text]) => world.files[path] === text);
-    if (isTheSame) return this.set({ production: { judgement: view.judgement, key } });
+    if (isTheSame) return this.set({ production: { judgement: view.judgement, key, placed: '' } });
     this.lookingAtProduction = key;
-    const request = { ...this.request(), files: deployed, step: null };
+    const request = { ...this.request(), files: deployed, step: null, placed: [] };
     judge.ask(request, { replaces: 'production' }).then(
       (result) => {
         if (this.judge !== judge || epoch !== this.epoch || this.lookingAtProduction !== key)
           return;
         this.lookingAtProduction = null;
-        if (result?.status === 'done') this.set({ production: { judgement: result.answer, key } });
+        if (result?.status === 'done')
+          this.set({ production: { judgement: result.answer, key, placed: '' } });
         this.lookAtProduction();
       },
       () => this.failed(judge),
@@ -414,7 +476,7 @@ export class Workspace {
     const { world, view, answer, running } = this.state;
     if (!judge || running || this.looking === key) return;
     // With the notebook's answer at hand, production may need none of its own.
-    if (view?.key === key) return this.lookAtProduction();
+    if (view?.key === key) return this.lookAtLocal();
     // The last save never ended: it would not end now either.
     if (
       answer &&
@@ -422,16 +484,17 @@ export class Workspace {
       isJudged({ ...world, judged: answer.judged })
     ) {
       if (!this.state.isStuck) this.set({ isStuck: true });
-      return this.lookAtProduction();
+      return this.lookAtLocal();
     }
     this.looking = key;
+    const { placed } = this;
     judge.ask({ ...this.request(), step: null }, { replaces: 'look' }).then(
       (result) => {
         if (this.judge !== judge || epoch !== this.epoch || this.looking !== key) return;
         this.looking = null;
         if (this.key !== key) return this.look();
-        if (result?.status === 'done') this.set(this.seen(result.answer, key));
-        this.lookAtProduction();
+        if (result?.status === 'done') this.set(this.seen(result.answer, key, placed));
+        this.lookAtLocal();
       },
       () => this.failed(judge),
     );
@@ -472,6 +535,7 @@ export class Workspace {
       ...newWorkspace(world, effectSeq),
       running: false,
       view: null,
+      local: null,
       production: null,
       isStuck: false,
       justClosed: false,
@@ -611,7 +675,7 @@ export class Workspace {
     // Whoever ran it is gone: the environment is too.
     const { world } = this.state;
     if (world.isLocalUp && !this.shells.some(({ runsDev }) => runsDev))
-      this.state = { ...this.state, world: { ...world, isLocalUp: false } };
+      this.state = { ...this.state, world: turnLocal(world, false) };
   }
 
   addTerminal = (): void => {
@@ -638,9 +702,10 @@ export class Workspace {
     check: () => this.check(),
     isRunning: () => this.state.world.isLocalUp,
     setRunning: (isLocalUp) => {
-      this.set({ world: { ...this.state.world, isLocalUp } });
+      this.set({ world: turnLocal(this.state.world, isLocalUp) });
       this.persist();
       this.report([{ type: isLocalUp ? 'local.started' : 'local.stopped' }]);
+      this.look();
     },
     author: { name: 'dev', email: 'dev@lumen.example' },
     emails: EMAILS,

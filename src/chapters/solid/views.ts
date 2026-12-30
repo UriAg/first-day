@@ -14,7 +14,15 @@ import type { Env } from '../../../reference/solid/checks/types.ts';
 import type { Bench, LoadedModule, Place, Project } from '../../simulators/typescript';
 import { surroundings } from './judge/project';
 import { baseOf, type ActId } from './project';
-import { DAY_OF, NEXT_ORDER, SAMPLES, type Payment, type Sample } from './samples';
+import {
+  DAY_OF,
+  NEXT_ORDER,
+  sampleId,
+  sampleOf,
+  type AnyOrder,
+  type Payment,
+  type Sample,
+} from './samples';
 
 export type Shown = string | number | null;
 
@@ -114,10 +122,12 @@ export function viewOrders(
   act: ActId,
   files: Project,
   ids: readonly string[],
+  /** Purchases made in the notebook: they are shown too. */
+  placed: readonly AnyOrder[] = [],
 ): OrderView[] {
   const texts = Object.values(files).join('\n');
-  return ids.flatMap((id) => {
-    const sample = SAMPLES[id];
+  return [...ids, ...placed.map(sampleId)].flatMap((id) => {
+    const sample = sampleOf(id, placed);
     if (!sample) throw new Error(`There is no order called ${id}`);
     const { needs, moment } = sample;
     if (needs && !new RegExp(`\\b${needs}\\b`).test(texts)) return [];

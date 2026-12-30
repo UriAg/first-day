@@ -35,9 +35,9 @@ export const LUMEN = {
     marina: {
       id: 'marina',
       name: 'Marina',
-      title: 'Tech lead de API',
+      title: 'Tech lead · API',
       initials: 'MA',
-      color: '#7a4fc0',
+      color: '#5a6fc0',
     },
     // From the SOLID course: invoices, refunds and money that came in or did not.
     vera: {

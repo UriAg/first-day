@@ -3,9 +3,16 @@
  * team's says which one it is, and goes to the same page of the other.
  */
 import type { ReactNode } from 'react';
-import type { ShopError, ShopView, StorePage } from '../../chapters/solid';
+import {
+  emailPath,
+  invoicePath,
+  INVOICES_PATH,
+  type ShopError,
+  type ShopView,
+  type StorePage,
+} from '../../chapters/solid';
 import { inline } from '../apps/markdownText';
-import { ShopHome, ShopPage, Store } from './ShopPage';
+import { InvoiceList, ShopHome, ShopPage, Store } from './ShopPage';
 
 export type StoreEnv = 'production' | 'local';
 
@@ -24,15 +31,19 @@ export interface StoreSiteProps {
   onRetry?: () => void;
   /** Opens a place of the code: from the error of the notebook. */
   onOpenPlace?: (place: { file: string; line: number; column: number }) => void;
-  /** Outside the story, when the player does something that has no place here. */
-  onNotice?: (text: string) => void;
+  /** The last code that was saved does not compile: this is the version before. */
+  isBehind?: boolean;
+  /** Buys the cart of that sample: the page of its order, or null if the code broke. */
+  onBuy?: ((sample: string) => string | null) | undefined;
 }
 
 const offered = (env: StoreEnv) => (page: StorePage) => env === 'local' || page.only !== 'local';
 
 export function StoreSite(props: StoreSiteProps) {
-  const { env, path, pages, refreshing = false, onGo } = props;
-  const here = pages.filter(offered(env));
+  const { env, path, pages, refreshing = false, isBehind = false, onGo } = props;
+  const here = pages.filter(
+    (one) => offered(env)(one) && (one.isUnlisted !== true || one.path === path),
+  );
   const other: StoreEnv = env === 'local' ? 'production' : 'local';
   const page = pages.find((one) => one.path === path);
   const isThere = !page || offered(other)(page);
@@ -44,14 +55,14 @@ export function StoreSite(props: StoreSiteProps) {
           {env === 'local' ? 'LOCAL' : 'PRODUCCIÓN'}
         </strong>
         <span className="site__what">
-          {env === 'local' ? 'tu código guardado' : 'lo que ven los clientes'}
+          {env === 'local' ? 'tu código guardado' : 'lo que está publicado'}
         </span>
         <select
           aria-label="Ir a otra página"
           value={here.some((one) => one.path === path) ? path : ''}
           onChange={(e) => onGo(env, e.target.value)}
         >
-          <option value="">Inicio</option>
+          <option value="">Inicio de la tienda</option>
           {here.map((one) => (
             <option key={one.path} value={one.path}>
               {one.label}
@@ -63,6 +74,11 @@ export function StoreSite(props: StoreSiteProps) {
         </button>
       </div>
       {refreshing && <div className="site__loading" aria-hidden="true" />}
+      {isBehind && (
+        <p className="site__behind" role="status">
+          Tu código no compila: esto es lo último que andaba.
+        </p>
+      )}
       <div className="site__page">
         <Page {...props} page={page && offered(env)(page) ? page : undefined} />
       </div>
@@ -80,7 +96,7 @@ function Page({
   onGo,
   onRetry,
   onOpenPlace,
-  onNotice,
+  onBuy,
 }: StoreSiteProps & { page: StorePage | undefined }): ReactNode {
   const onHome = () => onGo(env, '');
   if (path === '') return <ShopHome />;
@@ -136,28 +152,103 @@ function Page({
       </Store>
     );
   }
-  const same = pages.filter((one) => one.sample === page.sample).filter(offered(env));
-  const purchase = same.find(({ kind }) => kind === 'order');
-  const words = { email: 'Ver el mail que te mandamos', invoice: 'Ver la factura' };
+  const go = (to: string) => onGo(env, to);
+  if (view.kind === 'invoices')
+    return (
+      <Admin onGo={go}>
+        <InvoiceList rows={view.rows} onOpen={(order) => go(invoicePath(order))} />
+      </Admin>
+    );
+  if (view.kind === 'invoice' || view.kind === 'email')
+    return (
+      <Admin of={view} onGo={go}>
+        <ShopPage view={view} />
+      </Admin>
+    );
+  const { sample = '' } = page;
   return (
     <ShopPage
       view={view}
       onHome={onHome}
-      onBuy={() =>
-        purchase
-          ? onGo(env, purchase.path)
-          : onNotice?.(
-              env === 'production'
-                ? 'Es el carrito de una clienta de verdad, en producción: ahí no se prueba. Hacelo en local.'
-                : 'Esta compra no está en el simulador.',
-            )
+      onGo={go}
+      {...(view.kind === 'cart'
+        ? {
+            buy:
+              env === 'local' && onBuy
+                ? {
+                    label: 'Comprar con la tarjeta de prueba',
+                    hint: 'No se cobra nada: el pedido queda en tu copia de la base, hasta que cortes el entorno.',
+                    // With the code broken, the page of the purchase says where.
+                    onBuy: () => go(onBuy(sample) ?? `${path}/compra`),
+                  }
+                : null,
+          }
+        : {})}
+      links={
+        view.kind === 'order' && env === 'local'
+          ? [
+              { label: 'Ver el mail de compra', path: emailPath(view.number) },
+              { label: 'Ver la factura', path: invoicePath(view.number) },
+            ]
+              .filter((link) => pages.some((one) => one.path === link.path))
+              .map(({ label, path: to }) => ({ label, onGo: () => go(to) }))
+          : []
       }
-      links={same.flatMap(({ kind, path: to }) =>
-        kind === 'email' || kind === 'invoice'
-          ? [{ label: words[kind], onGo: () => onGo(env, to) }]
-          : [],
-      )}
     />
+  );
+}
+
+/** The inside of the store: only who works here gets in. */
+function Admin({
+  of: about,
+  onGo,
+  children,
+}: {
+  /** The document in view. */
+  of?: { kind: 'invoice' | 'email'; order: number };
+  onGo: (path: string) => void;
+  children: ReactNode;
+}) {
+  return (
+    <div className="admin">
+      <header className="admin__bar">
+        <strong>lumen</strong>
+        <span>Administración</span>
+        <span className="admin__who">dev</span>
+      </header>
+      {about && (
+        <nav className="admin__nav" aria-label={`Pedido ${about.order}`}>
+          <button type="button" className="admin__back" onClick={() => onGo(INVOICES_PATH)}>
+            ← Facturas
+          </button>
+          <strong>Pedido {about.order}</strong>
+          <span role="tablist" aria-label="Documentos del pedido">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={about.kind === 'invoice'}
+              onClick={() => onGo(invoicePath(about.order))}
+            >
+              Factura
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={about.kind === 'email'}
+              onClick={() => onGo(emailPath(about.order))}
+            >
+              Mail de compra
+            </button>
+          </span>
+          <small>
+            {about.kind === 'invoice'
+              ? 'Se arma cada vez que alguien la abre.'
+              : 'Así saldría si se mandara ahora.'}
+          </small>
+        </nav>
+      )}
+      {children}
+    </div>
   );
 }
 

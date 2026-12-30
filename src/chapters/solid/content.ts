@@ -70,7 +70,7 @@ export interface MissionDesk {
   /** A function, when its hints go by stage. */
   places?: readonly HintPlace[] | ((world: SolidWorld) => readonly HintPlace[]);
   /** The button of its last hint. A function, when it depends on what the player brings. */
-  solution?: TeamSolution | ((world: SolidWorld) => TeamSolution);
+  solution?: TeamSolution | ((world: SolidWorld) => TeamSolution | undefined);
   pullRequest?: PullRequestCard;
   /**
    * The player publishes the change of this mission, and this is what the reviewer decides of it.
@@ -98,13 +98,18 @@ export interface MissionDesk {
 export interface StorePage {
   /** `/carrito/7f3k`. */
   path: string;
-  kind: 'cart' | 'order' | 'email' | 'invoice';
+  /** `invoices`: the list of them, which only has what was saved. */
+  kind: 'cart' | 'order' | 'email' | 'invoice' | 'invoices';
   /** By its id in `SAMPLES`. */
-  sample: string;
-  /** In the list of pages: «Carrito de Ana Ríos». */
+  sample?: string;
+  /** Its name: «Carrito de Ana Ríos». */
   label: string;
   /** Only in the notebook: nobody buys with a customer's cart in production. */
   only?: 'local';
+  /** Reached from another page: it is not in the list of the team's bar. */
+  isUnlisted?: boolean;
+  /** A cart that was bought already: the sample of that order. */
+  bought?: string;
 }
 
 /** A picture in a message: what a customer saw, drawn with the pages of the store. */
@@ -119,7 +124,7 @@ export interface Attachment {
   address: string;
   /** A notice of the phone over the page: «Tu tarjeta: compra en LUMEN por $ 45.000». */
   notice?: string;
-  view: ShopView;
+  view: Exclude<ShopView, { kind: 'invoices' }>;
 }
 
 export interface SolidContent {

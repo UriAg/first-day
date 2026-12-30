@@ -7,8 +7,8 @@ import type { OpenTabs, PullRequestTests } from '../project';
 import type { SavedTerminal } from '../../simulators/workflow';
 import { storage } from '../storage';
 
-/** 2: the world has the commits, the pull requests and production. */
-const VERSION = 2;
+/** 3: the world has what the notebook serves, and what was bought in it. */
+const VERSION = 3;
 const key = (slug: string) => `primer-dia.project.${slug}`;
 
 /** What the last save gave. It stays in view when the next mission begins. */

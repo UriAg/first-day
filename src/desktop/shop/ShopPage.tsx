@@ -3,7 +3,7 @@
  * are given: the course runs the code, and a message may bring one as a picture.
  */
 import type { ReactNode } from 'react';
-import type { ShopLine, ShopView } from '../../chapters/solid';
+import type { InvoiceRow, ShopLine, ShopView } from '../../chapters/solid';
 import { ProductArt } from './art';
 import './shop.css';
 
@@ -18,19 +18,40 @@ const money = (amount: Amount): string =>
       : amount;
 
 export interface ShopActions {
-  /** «Finalizar compra». */
-  onBuy?: (() => void) | undefined;
+  /** The button of a cart. Null: it is only to look at. Missing: the customer's, in a picture. */
+  buy?: { label: string; hint: string; onBuy: () => void } | null;
   onHome?: (() => void) | undefined;
+  onGo?: (path: string) => void;
   /** Other pages of the same purchase. */
   links?: readonly { label: string; onGo: () => void }[];
 }
 
-export function ShopPage({ view, ...actions }: { view: ShopView } & ShopActions) {
+/** What has a page of the store. The list of invoices is `InvoiceList`. */
+type Drawn = Exclude<ShopView, { kind: 'invoices' }>;
+
+const CUSTOMERS = {
+  label: 'Finalizar compra',
+  hint: 'Pagás con tarjeta. Llega en 3 a 5 días hábiles.',
+  onBuy: undefined,
+};
+
+export function ShopPage({ view, ...actions }: { view: Drawn } & ShopActions) {
   switch (view.kind) {
-    case 'cart':
+    case 'cart': {
+      const { bought } = view;
+      const { buy = CUSTOMERS } = actions;
       return (
         <Store customer={view.customer} lines={view.lines} onHome={actions.onHome}>
           <h1>Tu carrito</h1>
+          {bought && (
+            <p className="shop__bought">
+              Este carrito ya se compró:{' '}
+              <button type="button" onClick={() => actions.onGo?.(bought.path)}>
+                pedido {bought.number}
+              </button>
+              , y se cobraron <strong>{money(bought.total)}</strong>.
+            </p>
+          )}
           <div className="shop__columns">
             <Lines lines={view.lines} />
             <section className="shop-card shop-sum" aria-label="Resumen">
@@ -39,14 +60,19 @@ export function ShopPage({ view, ...actions }: { view: ShopView } & ShopActions)
               <Discount coupon={view.coupon} discount={view.discount} />
               <Sum label="Envío" text="Gratis" />
               <Sum label="Total" amount={view.total} total />
-              <button type="button" className="shop__buy" onClick={actions.onBuy}>
-                Finalizar compra
-              </button>
-              <p className="shop__hint">Pagás con tarjeta. Llega en 3 a 5 días hábiles.</p>
+              {buy && (
+                <>
+                  <button type="button" className="shop__buy" onClick={buy.onBuy}>
+                    {buy.label}
+                  </button>
+                  <p className="shop__hint">{buy.hint}</p>
+                </>
+              )}
             </section>
           </div>
         </Store>
       );
+    }
     case 'order':
       return (
         <Store customer={view.customer} lines={[]} onHome={actions.onHome}>
@@ -96,6 +122,52 @@ function dayOf(day: string): string {
   const date = new Date(`${day}T12:00:00Z`);
   if (Number.isNaN(date.getTime())) return day;
   return new Intl.DateTimeFormat('es-AR', { dateStyle: 'long', timeZone: 'UTC' }).format(date);
+}
+
+/** What Administration has of each purchase. It was saved that day: no code works it out again. */
+export function InvoiceList({
+  rows,
+  onOpen,
+}: {
+  rows: readonly InvoiceRow[];
+  onOpen: (order: number) => void;
+}) {
+  return (
+    <main className="admin__page">
+      <h1>Facturas</h1>
+      <table className="admin__table">
+        <thead>
+          <tr>
+            <th>Pedido</th>
+            <th>Día</th>
+            <th>Cliente</th>
+            <th>Se cobró</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(({ number, day, customer, total }) => (
+            <tr key={number} onClick={() => onOpen(number)}>
+              <td>
+                <button
+                  type="button"
+                  aria-label={`Factura del pedido ${number}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onOpen(number);
+                  }}
+                >
+                  {number}
+                </button>
+              </td>
+              <td>{day.split('-').reverse().join('/')}</td>
+              <td>{customer}</td>
+              <td>{money(total)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </main>
+  );
 }
 
 /** The front of the store: its bar, a page and its foot. */

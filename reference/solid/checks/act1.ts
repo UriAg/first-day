@@ -125,8 +125,8 @@ const documentsAreUnchanged = check(
         return [
           restOfTheEmail(project, order),
           restOfTheInvoice(project, order),
-          differs('the discount in the email', amount(email), order.discount),
-          differs('the discount in the invoice', amount(invoice), order.discount),
+          differs(`the discount in the email of ${order.id}`, amount(email), order.discount),
+          differs(`the discount in the invoice of ${order.id}`, amount(invoice), order.discount),
           order.discount > 0 && ![email, invoice].every((lines) => lines.some(saysSaved))
             ? `the text of the discount changed in ${order.id}`
             : null,
@@ -144,7 +144,7 @@ const invoiceSaysDiscount = (project: Project, orders: Order[]) =>
         return `the invoice of ${order.id} still says "${discountLine(invoice)}"`;
       const line = invoice.find((text) => /descuento/i.test(text));
       if (!line) return `the invoice of ${order.id} has no line with the discount`;
-      return differs('the discount in the invoice', amountIn(line), order.discount);
+      return differs(`the discount in the invoice of ${order.id}`, amountIn(line), order.discount);
     }),
   );
 

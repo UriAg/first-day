@@ -42,7 +42,11 @@ import type { AppDefinition, DesktopNotification } from './types';
 import { useChatPlayback, type Missions, type PlayedMessage } from './useMissions';
 
 /** What the story itself reports to the missions, whatever the course. */
-export type StoryEvent = { type: 'chat.caughtUp' } | { type: 'guide.tab'; tab: TabId };
+export type StoryEvent =
+  | { type: 'chat.caughtUp' }
+  /** That conversation is in front, with every message so far in it. */
+  | { type: 'chat.read'; with: string }
+  | { type: 'guide.tab'; tab: TabId };
 
 /** Charla and Primer Día on the desktop; the course adds what they render. */
 export const CHAT_APP = {
@@ -89,6 +93,8 @@ export interface CourseStoryOptions<W, E extends EngineEvent> {
   welcome: string;
   /** The card when the last act closes. */
   end: { line: string; catalog: string; playground: string };
+  /** What passes between a mission that closes and the first message of the next one. */
+  restMs?: number;
   /** In the Playground there are no missions: its Manual, and its notice on entering. */
   playground?: { manual: readonly string[]; welcome: string } | undefined;
   onPlayground?: (() => void) | undefined;
@@ -127,6 +133,7 @@ export function useCourseStory<W, E extends EngineEvent>({
   stepApps,
   welcome,
   end,
+  restMs,
   playground,
   onPlayground,
   onLogout,
@@ -263,6 +270,7 @@ export function useCourseStory<W, E extends EngineEvent>({
     // separator falls back to its act's first day.
     timeOf: (seq) => chatTimes.current?.[seq] ?? formatTime(new Date(clock.now())),
     onDeliver,
+    ...(restMs === undefined ? {} : { restMs }),
   });
   // Each message keeps the time it arrived (those of a save from before the times were kept get
   // the resume time once).
@@ -305,6 +313,9 @@ export function useCourseStory<W, E extends EngineEvent>({
   useEffect(() => {
     if (chatInFront && caughtUp && played.length > 0) report({ type: 'chat.caughtUp' });
   }, [chatInFront, caughtUp, played.length, report]);
+  useEffect(() => {
+    if (chatInFront && caughtUp) report({ type: 'chat.read', with: activeChat });
+  }, [chatInFront, caughtUp, activeChat, report]);
 
   const onFocusChange = useCallback(
     (appId: string | null) => {

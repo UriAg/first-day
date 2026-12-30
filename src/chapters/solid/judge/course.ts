@@ -1,3 +1,4 @@
+import { raiseTheCap } from '../../../../reference/solid/checks/act1-design.ts';
 import { STEPS } from '../../../../reference/solid/checks/index.ts';
 import { today } from '../../../../reference/solid/checks/common.ts';
 import type {
@@ -10,15 +11,15 @@ import type { Bench, Project, RunResult } from '../../../simulators/typescript';
 import { viewOrders } from '../views';
 import { checkedProject, runTests, testResults } from './project';
 import { watchShipping } from './shipping';
-import type { CheckVerdict, JudgeRequest, Judgement, Shape } from './types';
+import type { CheckVerdict, JudgeRequest, Judgement, RaisedCap, Shape } from './types';
 
 /** Everything one save tells. It runs inside the sandbox (see `inside.ts`). */
 export async function judge(bench: Bench, request: JudgeRequest): Promise<Judgement> {
-  const { files, act, step: stepId, before, red, orders } = request;
+  const { files, act, step: stepId, before, red, orders, placed, ahead, whatIf } = request;
   const { diagnostics: errors, escapes, graph } = bench.check(files, before);
   const tests = await runTests(bench, files, today);
-  const step = stepId === null ? undefined : STEPS.find(({ id }) => id === stepId);
-  if (stepId !== null && !step) throw new Error(`Unknown step ${stepId}`);
+  const step = stepId === null ? undefined : stepOf(stepId);
+  const next = ahead === undefined ? undefined : stepOf(ahead);
   const { checks, remarks } = step
     ? await runChecks(bench, step, files, red, tests)
     : { checks: [], remarks: [] };
@@ -31,12 +32,34 @@ export async function judge(bench: Bench, request: JudgeRequest): Promise<Judgem
     tests,
     checks,
     remarks,
-    orders: viewOrders(bench, act, files, orders),
+    orders: viewOrders(bench, act, files, orders, placed),
     cost: costOf(before, files),
     shape: { graph, outside: outsideOf(bench, files) },
     shapeBefore: shapeOf(bench, before),
     shipping: watchShipping(bench, files),
+    ...(next
+      ? {
+          ahead: {
+            step: next.id,
+            passes: passesAll((await runChecks(bench, next, files, red, tests)).checks),
+          },
+        }
+      : {}),
+    ...(whatIf && errors.length === 0
+      ? { whatIf: { own: raised(bench, files), versus: raised(bench, whatIf.versus) } }
+      : {}),
   };
+}
+
+function stepOf(id: string): Step {
+  const step = STEPS.find((one) => one.id === id);
+  if (!step) throw new Error(`Unknown step ${id}`);
+  return step;
+}
+
+function raised(bench: Bench, files: Project): RaisedCap[] {
+  bench.at('what if');
+  return raiseTheCap(checkedProject(bench, files)).map((one) => ({ ...one, line: one.line + 1 }));
 }
 
 const passesAll = (checks: readonly CheckVerdict[]) =>

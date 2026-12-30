@@ -83,4 +83,11 @@ Two new players went through the whole course: a novice who asks for every hint,
   - Whoever reads `order.discount` in mission 2 solves the challenge before it opens. Then Vera's message is another one, and Marina asks why it adds up now.
   - A copy of the rule that nobody uses does not block: it is a detail in the approval.
 - **Known limits of the probes:** a cap written as text, or a function that receives the cap and is called with it in two places, would pass. A `Descuento` in a shared error message would be sent back.
-- **Not played yet.** The 25 minutes are an estimate, and at the limit. Next: a blind playtest with whoever copies first and whoever does not, and Uri.
+- **On the screen (2026-12-30).** The prologue and Act 1 are played whole, copying first and doing it right. What the screen changed in the script:
+  - The next ticket waits 8 seconds after a closing: two closings and three messages at once felt sudden.
+  - A red CI is told by the page of the pull request, not by Marina. The nudges never come together.
+  - Ana's cart says next to its total what was charged, so the problem is seen on one page.
+  - M1.2 has its list of steps too. The third hint keeps the player's structure when the rule is still in the checkout.
+  - Whoever already had the invoice right gets no comparison: there is no pull request.
+  - What the email and the invoice share gets no owner on the map.
+- **Not timed yet.** The 25 minutes are an estimate, and at the limit. Next: a blind playtest with whoever copies first and whoever does not, and Uri.

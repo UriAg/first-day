@@ -1,5 +1,5 @@
 /** `git.lumen.example`: the pull requests of the repo, with their CI, their reviews and the deploy. */
-import { Fragment, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { diffProject } from '../../simulators/typescript/project';
 import {
   canOpenPull,
@@ -38,6 +38,10 @@ export interface RepoSiteProps {
   onMerge: () => void;
   /** What a new pull request says before anybody writes in it. */
   template?: string | undefined;
+  /** What to do with a red CI, by the step that failed. */
+  whenRed?: Readonly<Record<string, string>>;
+  /** Under the approval of that pull request. */
+  afterApproval?: (number: number) => ReactNode;
   /** To the editor, to go on with the changes. */
   onChanges: () => void;
 }
@@ -122,7 +126,7 @@ function Pulls({ release, onGo, missing }: RepoSiteProps & { missing: boolean })
       {missing && <p className="repo__note">Esa pull request no existe.</p>}
       {pulls.length === 0 ? (
         <p className="repo__empty">
-          Todavía no abriste ninguna. Se abre desde «Cambios», en el Proyecto, después del primer
+          Todavía no abriste ninguna. Se abre desde «Cambios», en el Editor, después del primer
           push.
         </p>
       ) : (
@@ -166,6 +170,14 @@ function PullPage({ pull, ...props }: RepoSiteProps & { pull: PullRequest }) {
     );
   const stage = stageOf(pull);
   const last = useRef<HTMLLIElement>(null);
+  // Something new was said, or it is being deployed: whoever is on the page sees it come.
+  const news = `${reviews.length} ${pull.deploy ? 'deploy' : ''}`;
+  const seen = useRef(news);
+  useEffect(() => {
+    if (seen.current === news) return;
+    seen.current = news;
+    last.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+  }, [news]);
   return (
     <div className="repo__page">
       <div className="pr__title">
@@ -246,6 +258,8 @@ function Talk({
   onReviewAgain,
   onMerge,
   onChanges,
+  whenRed = {},
+  afterApproval,
 }: RepoSiteProps & { pull: PullRequest; last: React.RefObject<HTMLLIElement | null> }) {
   const { author, reviewer, description, commits, runs, reviews, deploy } = pull;
   const pushes = groupBy(commits, ({ pushedAt }) => pushedAt ?? 0);
@@ -273,12 +287,15 @@ function Talk({
       at: review.at,
       key: `review-${i}`,
       node: (
-        <ReviewBox
-          review={review}
-          by={reviewer}
-          people={people}
-          onAnswer={i === reviews.length - 1 && pull.status === 'open' ? onAnswer : undefined}
-        />
+        <>
+          <ReviewBox
+            review={review}
+            by={reviewer}
+            people={people}
+            onAnswer={i === reviews.length - 1 && pull.status === 'open' ? onAnswer : undefined}
+          />
+          {review.kind === 'approved' && afterApproval?.(pull.number)}
+        </>
       ),
     })),
     ...(pull.status === 'merged' && pull.endedAt !== null
@@ -311,12 +328,29 @@ function Talk({
             key: 'deploy',
             node: <RunBox title="Deploy a producción" run={deploy} isLast />,
           },
+          ...(deploy.result === 'passed'
+            ? [
+                {
+                  at: deploy.startedAt + 2,
+                  key: 'deployed',
+                  node: (
+                    <p className="pr-line pr-line--merged">
+                      Deploy listo:{' '}
+                      <code>
+                        lumen-{release.repo.service}:{short(deploy.sha)}
+                      </code>{' '}
+                      está en producción.
+                    </p>
+                  ),
+                },
+              ]
+            : []),
         ]
       : []),
   ].sort((a, b) => a.at - b.at);
 
   // The last word on the change: what comes after it is in view with it.
-  const lastWord = items.findLastIndex(({ key }) => /^(review|ci)-/.test(key));
+  const lastWord = items.findLastIndex(({ key }) => /^(review-|ci-|deploy$)/.test(key));
   const isReading =
     pull.status === 'open' && pull.next?.at != null && runs.at(-1)?.result === 'passed';
   return (
@@ -346,6 +380,7 @@ function Talk({
         pull={pull}
         release={release}
         changed={changed}
+        whenRed={whenRed}
         onChanges={onChanges}
         onReviewAgain={onReviewAgain}
       />
@@ -358,9 +393,10 @@ function WhatNext({
   pull,
   release,
   changed,
+  whenRed = {},
   onChanges,
   onReviewAgain,
-}: Pick<RepoSiteProps, 'release' | 'changed' | 'onChanges' | 'onReviewAgain'> & {
+}: Pick<RepoSiteProps, 'release' | 'changed' | 'whenRed' | 'onChanges' | 'onReviewAgain'> & {
   pull: PullRequest;
 }) {
   const run = pull.runs.at(-1);
@@ -374,11 +410,11 @@ function WhatNext({
         {hasWork
           ? 'Tenés cambios sin subir. Con otro push a la misma rama, esta PR se actualiza y se revisa de nuevo.'
           : isFailed
-            ? 'Arreglalo en el Proyecto y subí otro commit a la misma rama: el CI corre de nuevo.'
-            : 'Cambialo en el Proyecto, probalo en local y subí otro commit a la misma rama: esta PR se actualiza sola.'}
+            ? `${whenRed[run.steps[run.current]?.id ?? ''] ?? ''} Cuando subas otro commit a la misma rama, corre de nuevo.`
+            : 'Cambialo en el Editor, probalo en local y subí otro commit a la misma rama: esta PR se actualiza sola.'}
       </p>
       <button type="button" className="pr-next__go" onClick={onChanges}>
-        {hasWork ? 'Ir a Cambios' : 'Ir al Proyecto'}
+        {hasWork ? 'Ir a Cambios' : 'Ir al Editor'}
       </button>
       {isRejected && !isFailed && !hasWork && (
         <button type="button" onClick={onReviewAgain}>

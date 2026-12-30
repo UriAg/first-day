@@ -31,7 +31,7 @@ import {
   publish,
   type Reviewer,
 } from '../publishing';
-import { openPull } from '../../../simulators/workflow';
+import { mergePull, openPull } from '../../../simulators/workflow';
 import type { LumenProjectEvent } from '../events';
 import type { Project } from '../../../simulators/typescript';
 import type { SolidJudge } from '../judge';
@@ -51,6 +51,7 @@ import {
   restoreLastGood,
   save,
   setFiles,
+  turnLocal,
   undoRestore,
   type SolidWorld,
 } from '../world';
@@ -124,15 +125,15 @@ export function playChapter(
         applyEffects();
       }
     });
-  /** The CI tries what was pushed, and the reviewer reads it. */
-  const reviewed = async (): Promise<string[]> => {
+  /** The CI tries what was pushed, and the reviewer reads it, unless something happens before. */
+  const reviewed = async (then = () => wait(40_000)): Promise<string[]> => {
     const asked = ciRequest(world);
     if (!asked) return [];
     const result = await judge.ask(asked.request);
     if (!result) throw new Error('The judge did not answer');
     const review = reviewers[currentMission(chapter, state)?.id ?? '']?.review ?? notAskedFor;
     world = applyCi(world, asked.sha, result, review, state.answers);
-    return wait(40_000);
+    return then();
   };
 
   return {
@@ -209,6 +210,31 @@ export function playChapter(
       }
       return [...said, ...(await reviewed())];
     },
+    /** `publish`, up to when the CI has its answer: the clock has not moved yet. */
+    async push(message = 'api: un cambio') {
+      world = save(world);
+      const said = await judgeNow();
+      const pushed = publish(world, { message, author: 'dev' });
+      world = pushed.world;
+      said.push(...emit(...pushed.events));
+      const about = { title: message, description: '', author: 'dev', reviewer: 'Marina' };
+      const opened = openPr(world, about);
+      world = opened.world;
+      said.push(...emit(...opened.events));
+      return [...said, ...(await reviewed(() => []))];
+    },
+    /** «Mergear en main», and the deploy. */
+    merge() {
+      world = { ...world, release: mergePull(world.release, world.now) };
+      return wait(40_000);
+    },
+    /** The store of the notebook goes up, or down. */
+    local(isUp = true) {
+      world = turnLocal(world, isUp);
+      return emit({ type: isUp ? 'local.started' : 'local.stopped' });
+    },
+    /** That conversation is in front, and its last message arrived. */
+    read: (who: string) => emit({ type: 'chat.read', with: who }),
     /** Answers the question that the reviewer left in the pull request. */
     answerReview(option: string) {
       const next = answerPr(world, option);
@@ -250,6 +276,15 @@ export function playChapter(
     reload() {
       world = JSON.parse(JSON.stringify(world)) as SolidWorld;
       state = JSON.parse(JSON.stringify(state)) as State;
+    },
+    /** The whole game, to go on from there as many times as it takes. */
+    keep: () => JSON.stringify({ world, state, appliedSeq }),
+    goBack(kept: string) {
+      ({ world, state, appliedSeq } = JSON.parse(kept) as {
+        world: SolidWorld;
+        state: State;
+        appliedSeq: number;
+      });
     },
     wait,
     nextAct: () =>

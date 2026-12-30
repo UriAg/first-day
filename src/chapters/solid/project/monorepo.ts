@@ -33,7 +33,7 @@ export const OTHER_FILES: Project = {
 La tienda de Lumen, en un solo repo.
 
 - \`api/\`: carrito, cobro, cupones, mails y facturas. Equipo API.
-- \`web/\`: lo que se ve en la tienda. Equipo Front.
+- \`web/\`: lo que se ve en la tienda. Equipo web.
 
 ## Para trabajar
 
@@ -110,14 +110,15 @@ const cart = await api.get(\`/carts/\${useRoute().params.id}\`);
 /** Why one of those cannot be edited. */
 export const whoseIs = (path: string): string =>
   path.startsWith('web/')
-    ? 'La web la lleva el equipo de Front. Acá se puede leer, no editar.'
-    : 'Es de la configuración del repo. En este curso se puede leer, no editar.';
+    ? 'Esto es del equipo de web. Para este ticket no hace falta.'
+    : 'Es de la configuración del repo. Para este ticket no hace falta.';
 
-const FRONT = 'Front Lumen';
+const FRONT = 'Equipo web';
 export const EMAILS: Readonly<Record<string, string>> = {
   Nico: 'nico@lumen.example',
+  Marina: 'marina@lumen.example',
   Lucía: 'lucia@lumen.example',
-  [FRONT]: 'front@lumen.example',
+  [FRONT]: 'web@lumen.example',
 };
 
 const commit = (author: string, date: string, message: string): Commit => ({
@@ -132,10 +133,12 @@ const commit = (author: string, date: string, message: string): Commit => ({
 /** The last commits of `main` when the course begins, the newest first. */
 export const HISTORY: readonly Commit[] = [
   commit(FRONT, '2027-01-12T16:20:00Z', 'web: fotos más livianas en el catálogo'),
-  commit('Nico', '2026-12-09T11:05:00Z', 'api: tope de $ 5.000 por cupón en el cobro'),
-  commit('Nico', '2026-11-24T10:42:00Z', 'api: mail cuando se confirma un pedido'),
+  commit('Nico', '2027-01-07T10:12:00Z', 'api: decir cuánto se ahorró en el mail de compra'),
+  commit('Marina', '2027-01-04T14:47:00Z', 'ci: construir y deployar lo que se mergea a main'),
+  commit('Nico', '2026-12-09T11:05:00Z', 'api: tope de descuento en el checkout'),
   commit(FRONT, '2026-11-10T15:31:00Z', 'web: el carrito muestra el descuento'),
-  commit('Nico', '2026-10-06T09:58:00Z', 'api: factura de cada pedido'),
+  commit('Nico', '2026-09-21T10:42:00Z', 'api: guardar el descuento en el pedido'),
+  commit('Nico', '2026-08-12T09:58:00Z', 'api: resumen del pedido para el mail y la factura'),
 ];
 
 export const REPO: Release['repo'] = {

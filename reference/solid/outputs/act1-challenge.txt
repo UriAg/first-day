@@ -18,6 +18,11 @@ on-text-passed-in (valid, on act1/invoice/text-passed-in): accepted
   Marina, src/invoices/invoice.ts:6: const line = order.discount > 0 ? [`Descuento: ${formatPesos(order.discount)}`] : [];
     La factura lee lo que se guardó ese día. Ventas puede cambiar el cupón mil veces, y lo que ya se cobró queda como fue.
 
+on-exported-from-the-checkout (valid, on act1/invoice/on-exported-from-the-checkout): accepted
+  The same, for whoever left the rule in the checkout.
+  Marina, src/invoices/invoice.ts:11: const discount = order.discount;
+    La factura lee lo que se guardó ese día. Ventas puede cambiar el cupón mil veces, y lo que ya se cobró queda como fue.
+
 already-done (valid, on act1/invoice/reads-the-order-already): accepted
   Nothing to change: mission 2 left it reading the order.
   Marina, src/invoices/invoice.ts:11: const discount = order.discount;
@@ -68,19 +73,19 @@ when-it-does-not-add-up (wrong, on act1/invoice/discount-apart): rejected
 
 without-the-cap (wrong, on act1/invoice/discount-apart): rejected
   The invoice forgets the cap: November adds up, and Ana does not.
-  fails: invoice-says-what-was-charged: the discount in the invoice: expected 5000, got 16000
+  fails: invoice-says-what-was-charged: the discount in the invoice of 2064: expected 5000, got 16000
 
 one-order-only (wrong, on act1/invoice/discount-apart): rejected
   A condition with the number of the order that Vera sent.
-  fails: invoice-says-what-was-charged: the discount in the invoice: expected 12000, got 5000
+  fails: invoice-says-what-was-charged: the discount in the invoice of 1907: expected 12000, got 5000
 
 total-made-to-fit (wrong, on act1/invoice/discount-apart): rejected
   Recalculates the total, so that the invoice adds up with a false number.
   fails: invoice-total-is-unchanged: the invoice of 1893: "Total: $ 40.000" is missing
-  fails: invoice-says-what-was-charged: the discount in the invoice: expected 10000, got 5000
+  fails: invoice-says-what-was-charged: the discount in the invoice of 1893: expected 10000, got 5000
 
 cap-gone (wrong, on act1/invoice/discount-apart): rejected
   Takes the cap out of the shared rule: November adds up, and the store is wrong.
-  fails: invoice-says-what-was-charged: the discount in the invoice: expected 5000, got 16000
+  fails: invoice-says-what-was-charged: the discount in the invoice of 2064: expected 5000, got 16000
   fails: email-keeps-its-text: the email does not say what Ana saved
   fails: prices-are-unchanged: the cart (2 Lámpara, VERANO20): expected [5000,45000], got [10000,40000]

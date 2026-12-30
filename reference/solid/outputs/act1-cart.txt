@@ -110,7 +110,7 @@ cap-removed (wrong, on act1): rejected
   Makes both agree by deleting the cap that Sales asked for.
   fails: charge-keeps-the-cap: the charge (2 Lámpara, VERANO20): expected [5000,45000], got [10000,40000]
   fails: cart-adds-up: the cart (2 Lámpara, VERANO20): expected [5000,45000], got [10000,40000]
-  fails: documents-are-unchanged: the discount in the email: expected 5000, got 10000
+  fails: documents-are-unchanged: the discount in the email of 2071: expected 5000, got 10000
 
 cap-on-the-total (wrong, on act1): rejected
   Caps the wrong number: the total instead of the discount.
@@ -128,4 +128,4 @@ fixed-amount (wrong, on act1): rejected
 
 documents-without-discount (wrong, on act1): rejected
   Moves the rule and drops the line of the discount from the documents.
-  fails: documents-are-unchanged: the discount in the email: expected 5000, got 0
+  fails: documents-are-unchanged: the discount in the email of 2071: expected 5000, got 0

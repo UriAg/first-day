@@ -334,6 +334,14 @@ export const CASES: CaseInfo[] = [
   },
   {
     step: 'act1/challenge',
+    name: 'on-exported-from-the-checkout',
+    from: 'act1/invoice/on-exported-from-the-checkout',
+    kind: 'valid',
+    note: 'The same, for whoever left the rule in the checkout.',
+    remarks: ['invoice-reads-it'],
+  },
+  {
+    step: 'act1/challenge',
     name: 'already-done',
     from: 'act1/invoice/reads-the-order-already',
     kind: 'valid',

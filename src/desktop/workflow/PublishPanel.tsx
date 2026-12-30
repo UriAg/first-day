@@ -49,7 +49,7 @@ export function PublishPanel({
   const name = branch ?? suggested;
   const waiting = unpushed(release).length;
   const isReady = message.trim() !== '' && changed > 0 && (own !== undefined || isBranchName(name));
-  const first = release.branch?.commits[0]?.message ?? '';
+  const first = release.branch?.commits.at(-1)?.message ?? '';
 
   return (
     <div className="publish">

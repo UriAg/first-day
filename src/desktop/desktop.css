@@ -645,6 +645,11 @@
   margin: 2px 0 0;
   line-height: 1.45;
 }
+.chat__messages > li > p a {
+  /* An address goes to its own line before it is cut in the middle. */
+  display: inline-block;
+  max-width: 100%;
+}
 .chat-file {
   display: grid;
   gap: 6px;

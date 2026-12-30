@@ -24,6 +24,7 @@ import {
 import type { LumenProjectEvent } from './events';
 import type { JudgeRequest, Judgement } from './judge/types';
 import { fromRepo, repoPath, toRepo } from './project/monorepo';
+import { alsoAsked, forgottenIn, whatIfOf } from './whatIf';
 import { judgeRequest, type SolidWorld } from './world';
 
 type Moved = { world: SolidWorld; events: LumenProjectEvent[] };
@@ -86,7 +87,8 @@ export function ciRequest(world: SolidWorld): { sha: string; request: JudgeReque
   const waiting = waitingRun(world.release);
   if (!waiting) return null;
   const files = fromRepo(waiting.pull.head);
-  return { sha: waiting.run.sha, request: { ...judgeRequest(world), files, orders: [] } };
+  const request = { ...judgeRequest(world), files, orders: [], ...alsoAsked(world.step) };
+  return { sha: waiting.run.sha, request };
 }
 
 /** The judge answered about that version: the CI has its results, and the reviewer, her verdict. */
@@ -123,7 +125,14 @@ export function applyCi(
     answers: { ...answers, ...Object.fromEntries(own) },
   });
   const settled = settleRun(release, sha, results, inRepo(verdict), now);
-  return { ...world, release: settled, reviewed: judged };
+  const whatIf = judged.passes ? whatIfOf(world.step, judged, world.sentBack) : null;
+  return {
+    ...world,
+    release: settled,
+    reviewed: judged,
+    sentBack: world.sentBack ?? (judged.passes ? null : forgottenIn(judged)),
+    whatIfs: whatIf ? { ...world.whatIfs, [pull.number]: whatIf } : world.whatIfs,
+  };
 }
 
 /** Never said: the CI stops before. */

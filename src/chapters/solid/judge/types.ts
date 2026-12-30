@@ -7,6 +7,7 @@ import type {
   TypeEscape,
 } from '../../../simulators/typescript';
 import type { ActId, StepId } from '../project';
+import type { AnyOrder } from '../samples';
 import type { OrderView } from '../views';
 
 export interface JudgeRequest {
@@ -20,6 +21,25 @@ export interface JudgeRequest {
   red: Project | null;
   /** The orders to show, by their id in `SAMPLES`. */
   orders: readonly string[];
+  /** The purchases made in the notebook. Their documents are shown with the rest. */
+  placed?: readonly AnyOrder[];
+  /** Another step: whether this code already does what it asks. */
+  ahead?: StepId | undefined;
+  /** «¿Y si mañana Ventas sube el tope?», on this code and on another version. */
+  whatIf?: { versus: Project } | undefined;
+}
+
+/** Sales raises the cap to $ 8.000 by changing one line, and what the store says then of Ana. */
+export interface RaisedCap {
+  file: string;
+  /** From 1. */
+  line: number;
+  before: string;
+  after: string;
+  cart: number;
+  charge: number;
+  /** The discount in the invoice of what she already paid. */
+  invoice: number;
 }
 
 export interface CheckVerdict {
@@ -88,4 +108,8 @@ export interface Judgement {
   shapeBefore: Shape;
   /** Null until the shipping types have a name in the code (Act 3). */
   shipping: ShippingWatch | null;
+  /** What `JudgeRequest.ahead` asked. */
+  ahead?: { step: StepId; passes: boolean };
+  /** One answer for each line where the cap can be raised. Missing: nobody asked. */
+  whatIf?: { own: RaisedCap[]; versus: RaisedCap[] };
 }

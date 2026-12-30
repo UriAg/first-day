@@ -1,6 +1,7 @@
 /** What a page of the store shows, as data: from what the code answered, or written by the story. */
+import { ORDERS } from '../../../reference/solid/checks/act1-store.ts';
 import type { StorePage } from './content';
-import { NEXT_ORDER, SAMPLES } from './samples';
+import { NEXT_ORDER, sampleId, sampleOf, type AnyOrder } from './samples';
 import type { OrderRow, OrderView, RowId, Shown } from './views';
 
 export interface ShopLine {
@@ -19,61 +20,125 @@ interface Purchase {
   total: Shown;
 }
 
+/** A purchase as Administration sees it in a list: only what was saved. */
+export interface InvoiceRow {
+  number: number;
+  day: string;
+  customer: string;
+  total: Shown;
+}
+
 export type ShopView =
-  | ({ kind: 'cart'; subtotal: Shown } & Purchase)
+  | ({
+      kind: 'cart';
+      subtotal: Shown;
+      /** It was bought already, as this order. */
+      bought?: { number: number; total: Shown; path: string };
+    } & Purchase)
   /** The purchase is made. `day`: `2027-01-13`. */
   | ({ kind: 'order'; number: number; day: string } & Purchase)
-  | { kind: 'email'; to: string; subject: string; body: string }
-  | { kind: 'invoice'; lines: readonly string[] };
+  | { kind: 'email'; order: number; to: string; subject: string; body: string }
+  | { kind: 'invoice'; order: number; lines: readonly string[] }
+  | { kind: 'invoices'; rows: readonly InvoiceRow[] };
 
 export type ShopError = NonNullable<OrderRow['error']>;
 
-const ROW: Record<StorePage['kind'], RowId> = {
+const ROW: Record<Exclude<StorePage['kind'], 'invoices'>, RowId> = {
   cart: 'cart',
   order: 'charge',
   email: 'confirmation',
   invoice: 'invoice',
 };
 
+export const INVOICES_PATH = '/admin/facturas';
+export const orderPath = (order: number) => `/pedidos/${order}`;
+export const invoicePath = (order: number) => `${INVOICES_PATH}/${order}`;
+export const emailPath = (order: number) => `/admin/pedidos/${order}/mail`;
+
+/** The pages of one purchase: what the customer sees, and what the company sends. */
+export const pagesOf = (order: Pick<AnyOrder, 'id'>): StorePage[] => {
+  const sample = sampleId(order);
+  const { id } = order;
+  return [
+    { path: orderPath(id), kind: 'order', sample, label: `Pedido ${id}`, isUnlisted: true },
+    { path: invoicePath(id), kind: 'invoice', sample, label: `Factura ${id}`, isUnlisted: true },
+    { path: emailPath(id), kind: 'email', sample, label: `Mail de compra ${id}`, isUnlisted: true },
+  ];
+};
+
 /** A page with what the code answered for its sample. Null while there is no answer. */
 export function shopView(
-  { kind, sample: id }: Pick<StorePage, 'kind' | 'sample'>,
+  { kind, sample: id = '', bought }: Pick<StorePage, 'kind' | 'sample' | 'bought'>,
   orders: readonly OrderView[],
+  /** The purchases made in the notebook: in production there are none. */
+  placed: readonly AnyOrder[] = [],
 ): ShopView | { error: ShopError } | null {
+  if (kind === 'invoices') {
+    const rows = [...Object.values(ORDERS), ...placed].map(
+      ({ id: number, placedAt: day, customer: { name: customer }, total }) =>
+        ({ number, day, customer, total }) satisfies InvoiceRow,
+    );
+    return { kind, rows: rows.sort((a, b) => b.number - a.number) };
+  }
   const seen = orders.find((order) => order.id === id);
-  const sample = SAMPLES[id];
-  if (!seen || !sample) return null;
-  const row = seen.rows.find((one) => one.id === ROW[kind]);
+  const sample = sampleOf(id, placed);
   // An order that was saved some day says what it says: no code makes it again.
-  const saved = kind === 'order' ? sample.order : undefined;
+  const saved = kind === 'order' ? sample?.order : undefined;
+  if (!sample || !(seen || saved)) return null;
+  const row = seen?.rows.find((one) => one.id === ROW[kind]);
   if (!row && !saved) return null;
-  if (row?.error) return { error: row.error };
+  if (row?.error && !saved) return { error: row.error };
 
-  const bought = sample.cart ?? sample.order;
-  if (!bought) return null;
+  const about = sample.cart ?? sample.order;
+  if (!about) return null;
   const facts = row?.facts ?? {};
   const purchase: Purchase = {
-    customer: bought.customer.name,
-    lines: bought.lines.map(({ name, quantity, price }) => ({ name, quantity, price })),
-    coupon: bought.couponCode,
+    customer: about.customer.name,
+    lines: about.lines.map(({ name, quantity, price }) => ({ name, quantity, price })),
+    coupon: about.couponCode,
     discount: saved?.discount ?? facts['discount'] ?? null,
     total: saved?.total ?? facts['total'] ?? null,
   };
   switch (kind) {
-    case 'cart':
-      return { kind, ...purchase, subtotal: facts['subtotal'] ?? null };
+    case 'cart': {
+      const order = sampleOf(bought ?? '')?.order;
+      return {
+        kind,
+        ...purchase,
+        subtotal: facts['subtotal'] ?? null,
+        ...(order
+          ? { bought: { number: order.id, total: order.total, path: orderPath(order.id) } }
+          : {}),
+      };
+    }
     case 'order':
       return {
         kind,
         ...purchase,
         number: saved?.id ?? NEXT_ORDER,
-        day: (saved?.placedAt ?? seen.now).slice(0, 10),
+        day: (saved?.placedAt ?? seen?.now ?? '').slice(0, 10),
       };
     case 'email': {
       const [email] = row?.emails ?? [];
-      return email ? { kind, to: email.to, subject: email.subject, body: email.body } : null;
+      const order = sample.order?.id ?? NEXT_ORDER;
+      return email ? { kind, order, to: email.to, subject: email.subject, body: email.body } : null;
     }
     case 'invoice':
-      return { kind, lines: row?.lines ?? [] };
+      return { kind, order: sample.order?.id ?? NEXT_ORDER, lines: row?.lines ?? [] };
   }
+}
+
+/**
+ * What a cart becomes when somebody buys it, with what the code charges. Null when the code does not
+ * get there.
+ */
+export function purchaseOf(
+  id: string,
+  orders: readonly OrderView[],
+): Omit<AnyOrder, 'id' | 'placedAt'> | null {
+  const cart = sampleOf(id)?.cart;
+  const row = orders.find((order) => order.id === id)?.rows.find((one) => one.id === ROW.order);
+  if (!cart || !row || row.error) return null;
+  const { discount, total } = row.facts;
+  return { ...cart, discount: Number(discount), total: Number(total) };
 }

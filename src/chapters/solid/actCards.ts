@@ -9,14 +9,14 @@ export const ACT_CARDS = {
     title: 'Acto 1: Decía 40.000',
     preview: {
       summary:
-        'El carrito le dijo $ 40.000 a una clienta y le cobraron $ 45.000. Encontrás la regla que uno de los dos no conoce y decidís dónde tiene que vivir.',
+        'Tu primer día en el equipo API. A una clienta le cobraron más de lo que decía el carrito. Lo arreglás, lo probás en tu máquina y lo defendés en una revisión.',
       topics: [
-        'Buscar una regla copiada',
-        'Compartirla entre archivos',
-        'Qué se junta y qué no',
+        'Compartir una regla entre archivos',
+        'Qué se junta y qué se separa',
+        'Que te revisen una PR',
         'SRP',
       ],
-      uses: ['import', 'export', 'filter'],
+      uses: ['import', 'export'],
     },
   },
   act2: {

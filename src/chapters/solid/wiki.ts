@@ -38,6 +38,7 @@ const PAGES = Object.fromEntries(
 
 /** The rows that are not there from the start: from an act, or from a mission of it. */
 const LATER: readonly { start: string; act: number; mission?: string }[] = [
+  { start: '| `remindCart(', act: 2 },
   { start: '| `pay(', act: 2 },
   { start: 'El panel de Ventas usa una más', act: 2, mission: 'M2.3' },
   { start: '| `packingSlipFor(', act: 3 },
@@ -60,12 +61,14 @@ export function wikiPages(place: StoryPlace): WikiPage[] {
     .split('\n')
     .filter((line) => !LATER.some((later) => line.startsWith(later.start) && !reached(later)))
     .join('\n');
+  // From Act 2 on, `pay` gives the emails.
+  if (place.act > 1) welcome = welcome.replace(/^\| `confirmationFor\(.*\n/m, '');
   if (place.act < 4) welcome = welcome.replace('`pay(order, method)`', '`pay(order)`');
   if (closed(1, 'M1.1')) {
     welcome = welcome
       .replace(COUPONS, COUPONS_NOW)
       .replace(
-        'Última edición: hace 3 meses',
+        'Última edición: hace 2 semanas',
         `Última edición: ${place.act > 1 ? 'hace unos días' : 'hoy'}`,
       );
   }

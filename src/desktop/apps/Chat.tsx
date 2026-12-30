@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { plainText } from './markdownText';
 import { inline } from './markdownText';
 
@@ -130,13 +130,16 @@ export function Chat({
   useEffect(() => {
     const list = listRef.current;
     if (!list || typeof ResizeObserver === 'undefined') return;
+    let height = list.clientHeight;
     const onScroll = () => {
-      if (Date.now() < autoScrollUntil.current) return;
+      // The answers took or left room: nobody scrolled, and the observer puts it in its place.
+      if (Date.now() < autoScrollUntil.current || list.clientHeight !== height) return;
       // A few pixels off still counts as reading the latest (a line's worth).
       atBottom.current = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
       if (atBottom.current) setUnseen(0);
     };
     const resize = new ResizeObserver(() => {
+      height = list.clientHeight;
       if (atBottom.current) list.scrollTop = list.scrollHeight;
     });
     resize.observe(list);
@@ -286,7 +289,9 @@ export function Chat({
   );
 }
 
-const THUMB = { width: 190, height: 210 };
+const THUMB = { width: 190, height: 290 };
+/** A picture taller than the chat is drawn smaller, but not so much that it cannot be read. */
+const MIN_ZOOM = 0.75;
 
 function Attached({
   file,
@@ -327,6 +332,12 @@ function Attached({
 function Viewer({ file, onClose }: { file: ChatAttachment; onClose: () => void }) {
   const close = useRef<HTMLButtonElement>(null);
   useEffect(() => close.current?.focus(), []);
+  const room = useRef<HTMLDivElement>(null);
+  const [zoom, setZoom] = useState(1);
+  useLayoutEffect(() => {
+    const height = room.current?.clientHeight ?? 0;
+    if (height > 0) setZoom(Math.min(1, Math.max(MIN_ZOOM, height / file.height)));
+  }, [file.height]);
   return (
     <div
       className="chat-viewer"
@@ -343,11 +354,11 @@ function Viewer({ file, onClose }: { file: ChatAttachment; onClose: () => void }
           ×
         </button>
       </header>
-      <div>
+      <div ref={room}>
         <div
           role="img"
           aria-label={file.alt}
-          style={{ width: file.width, maxWidth: '100%', height: file.height }}
+          style={{ width: file.width, maxWidth: `${100 / zoom}%`, height: file.height, zoom }}
           onClick={(e) => e.stopPropagation()}
         >
           <div inert style={{ height: '100%' }}>

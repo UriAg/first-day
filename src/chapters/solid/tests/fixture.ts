@@ -124,7 +124,9 @@ export const fixture: SolidContent = {
         sample: 'ana-cart',
         label: 'Comprarlo',
         only: 'local',
+        isUnlisted: true,
       },
+      { path: '/admin/facturas', kind: 'invoices', label: 'Facturas' },
     ],
   },
   attachments: {

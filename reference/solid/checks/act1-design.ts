@@ -382,16 +382,24 @@ export interface RaisedCap extends Spot {
   charge: number;
   /** The invoice of what she already paid. */
   invoice: number;
+  /** The line, as it was and as it is left. */
+  before: string;
+  after: string;
 }
 
 /** Sales raises the cap to $ 8.000: one answer for each line where somebody could change it. */
 export function raiseTheCap(project: Project): RaisedCap[] {
   return numbers(readSource(project.files)).flatMap(({ piece, text }) => {
     const found = attempt((): RaisedCap => {
-      const changed = project.with(rewrite(project.files, piece, text));
+      const files = rewrite(project.files, piece, text);
+      const changed = project.with(files);
+      const lineIn = (all: Project['files']) =>
+        all[piece.file]?.split('\n')[piece.line]?.trim() ?? '';
       return {
         file: piece.file,
         line: piece.line,
+        before: lineIn(project.files),
+        after: lineIn(files),
         cart: api(changed).viewCart(ANA_CART).total,
         charge: api(changed).placeOrder(1, ANA_CART, '2027-02-01').total,
         invoice: discountIn(api(changed).invoiceFor(ORDERS.ana)),

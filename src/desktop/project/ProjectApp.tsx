@@ -376,7 +376,7 @@ export function ProjectApp({
   return (
     <div className="project" ref={root} tabIndex={-1} onKeyDown={onKeyDown}>
       <div className="project__main" inert={question !== null}>
-        <div className="project__toolbar" role="toolbar" aria-label="Proyecto">
+        <div className="project__toolbar" role="toolbar" aria-label="Editor">
           <button
             type="button"
             className="project-button project-button--primary"

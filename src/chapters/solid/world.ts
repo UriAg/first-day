@@ -6,7 +6,7 @@ import { MONDAY } from '../../../reference/solid/checks/lumen.ts';
 import { diffProject, type JudgeResult, type Project } from '../../simulators/typescript';
 import type { LumenProjectEvent } from './events';
 import { advance, createRelease, discard, landed, type Release } from '../../simulators/workflow';
-import type { JudgeRequest, Judgement } from './judge/types';
+import type { JudgeRequest, Judgement, RaisedCap } from './judge/types';
 import {
   addedBy,
   baseOf,
@@ -17,7 +17,8 @@ import {
   type StepId,
 } from './project';
 import { FIRST_PULL, fromRepo, HISTORY, REPO, toRepo } from './project/monorepo';
-import { ORDERS_OF } from './samples';
+import { NEXT_ORDER, ORDERS_OF, type AnyOrder } from './samples';
+import type { WhatIf } from './whatIf';
 
 export type Judged = { save: number } & (
   | ({ status: 'done' } & Judgement)
@@ -60,10 +61,20 @@ export interface SolidWorld {
   release: Release;
   /** How many pull requests there were when the mission began. */
   pullsBefore: number;
-  /** The store runs in the notebook, with the saved files. */
+  /** The store runs in the notebook, with the last saved files that compile. */
   isLocalUp: boolean;
+  /** Those files, and the save that they are of. */
+  served: { files: Project; save: number };
+  /** What was bought in the notebook since the store is up. Its database is a copy of last night's. */
+  placed: readonly AnyOrder[];
   /** What the last version that the reviewer got gives. */
   reviewed: Judgement | null;
+  /** The player's first version in this mission, if it was sent back for a copy of the rule. */
+  sentBack: RaisedCap | null;
+  /** «¿Y si…?», by the number of the pull request. */
+  whatIfs: Readonly<Record<number, WhatIf>>;
+  /** The step of the mission was already done when it began. */
+  isAhead: boolean;
   /** The orders in view, by their id in `SAMPLES`. */
   orders: readonly string[];
   pullRequests: Readonly<Record<StepId, PullRequestState>>;
@@ -113,7 +124,12 @@ export function createWorld(act: ActId, { now = MONDAY, files = baseOf(act) } = 
     }),
     pullsBefore: 0,
     isLocalUp: false,
+    served: { files, save: 0 },
+    placed: [],
     reviewed: null,
+    sentBack: null,
+    whatIfs: {},
+    isAhead: false,
     orders: ORDERS_OF[act],
     pullRequests: {},
   };
@@ -179,6 +195,7 @@ export function applyJudged(
       : { save, status: result.status, step, at: result.at };
   const next: SolidWorld = { ...world, judged };
   if (judged.status === 'done') {
+    if (judged.errors.length === 0) next.served = { files, save };
     if (judged.works) next.lastGood = files;
     const tests = failedForItsReason(judged);
     if (asksForARed(judged) && tests.length > 0 && isStillBroken(judged) && saysWhen(step, files))
@@ -278,6 +295,9 @@ export function startMission(world: SolidWorld, step: StepId | null): SolidWorld
     files,
     before: files,
     save: world.save + (changes ? 1 : 0),
+    ...(changes ? { served: { files, save: world.save + 1 } } : {}),
+    sentBack: null,
+    isAhead: isDone(world, step),
     // The answer to the mission before says nothing about this one.
     judged: null,
     red: null,
@@ -285,6 +305,36 @@ export function startMission(world: SolidWorld, step: StepId | null): SolidWorld
     replaced: null,
     replacedRelease: null,
   };
+}
+
+/** What the reviewer approved last also does this step: nobody had to ask for it. */
+const isDone = ({ reviewed }: SolidWorld, step: StepId | null): boolean =>
+  reviewed?.ahead?.step === step && reviewed?.ahead?.passes === true;
+
+/**
+ * The step was done before its mission. It is asked also when the mission is about to begin, to
+ * choose what is said.
+ */
+export const isAlreadyDone = (world: SolidWorld, step: StepId): boolean =>
+  world.step === step ? world.isAhead : isDone(world, step);
+
+// --- The store in the notebook ---
+
+/** The store goes up, or down. Its database starts again from the copy. */
+export const turnLocal = (world: SolidWorld, isLocalUp: boolean): SolidWorld => ({
+  ...world,
+  isLocalUp,
+  placed: [],
+});
+
+/** Something is bought in the notebook. The code of the player says how much it is. */
+export function buy(
+  world: SolidWorld,
+  purchase: Omit<AnyOrder, 'id' | 'placedAt'>,
+): { world: SolidWorld; id: number } {
+  const id = NEXT_ORDER + world.placed.length;
+  const placedAt = new Date(world.now).toISOString().slice(0, 10);
+  return { id, world: { ...world, placed: [...world.placed, { ...purchase, id, placedAt }] } };
 }
 
 // --- Ways out ---

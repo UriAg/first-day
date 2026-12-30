@@ -44,12 +44,15 @@ export const solidContent: SolidContent = {
     : 'Hasta acá llega el curso por ahora. El próximo acto se está preparando: tu progreso queda guardado.',
   stepApps: {
     chat: 'charla',
-    store: 'navegador',
     project: 'proyecto',
-    local: 'proyecto',
     wiki: 'navegador',
     manual: 'primer-dia',
-    red: 'proyecto',
-    done: 'proyecto',
+    // The way of a change (Act 1).
+    local: 'proyecto',
+    fix: 'proyecto',
+    email: 'navegador',
+    pull: 'proyecto',
+    review: 'navegador',
+    merge: 'navegador',
   },
 };

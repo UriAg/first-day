@@ -29,4 +29,6 @@ export type LumenProjectEvent =
   | { type: 'wiki.read'; url: string }
   /** Charla is in front and every message so far has arrived. */
   | { type: 'chat.caughtUp' }
+  /** The conversation in front, with every message so far in it. */
+  | { type: 'chat.read'; with: string }
   | { type: 'guide.tab'; tab: 'mission' | 'map' | 'manual' };

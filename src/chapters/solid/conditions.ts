@@ -64,6 +64,46 @@ export const visited =
         (env === undefined || event.env === env),
     );
 
+/** The checks that only the reviewer speaks of: how the change was made, and not what it does. */
+const ON_DESIGN = ['rule-in-one-place', 'each-text-apart', 'invoice-remembers'];
+
+/** What was saved compiles and does what the mission asks, however it was done. */
+export const doesWhatIsAsked = (event: LumenProjectEvent): boolean =>
+  event.type === 'project.saved' &&
+  event.status === 'done' &&
+  event.step !== null &&
+  event.errors.length === 0 &&
+  event.failed.every(({ id, level }) => level !== 'required' || ON_DESIGN.includes(id));
+
+/** So does the last thing that was saved in this mission. */
+export const lastSaveIsRight: SolidCondition = ({ missionEvents }) => {
+  const last = missionEvents.findLast(({ type }) => type === 'project.saved');
+  return last !== undefined && doesWhatIsAsked(last);
+};
+
+/** With code that does what is asked, that page was looked at in the notebook. */
+export const seenRight =
+  (path: string): SolidCondition =>
+  ({ missionEvents }) => {
+    let isRight = false;
+    return missionEvents.some((event) => {
+      if (event.type === 'project.saved') isRight = doesWhatIsAsked(event);
+      return (
+        isRight && event.type === 'page.opened' && event.env === 'local' && event.path === path
+      );
+    });
+  };
+
+/** Something of this kind happened in the mission: `pr.opened`, `review.approved`… */
+export const inMission =
+  (type: LumenProjectEvent['type']): SolidCondition =>
+  ({ missionEvents }) =>
+    missionEvents.some((event) => event.type === type);
+
+/** A pull request of this mission is in `main`. */
+export const merged: SolidCondition = ({ world: { release, pullsBefore } }) =>
+  release.pulls.slice(pullsBefore).some(({ status }) => status === 'merged');
+
 /** The store is up in the notebook. */
 export const localIsUp: SolidCondition = ({ world }) => world.isLocalUp;
 

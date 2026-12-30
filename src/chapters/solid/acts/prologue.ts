@@ -1,4 +1,4 @@
-/** The Prologue. Its texts are provisional: the story is written in chapters/solid/script.md. */
+/** The Prologue, from chapters/solid/script.md (section 2). */
 import { happened } from '../../../engine';
 import type { SolidAct } from '../content';
 import { WIKI_WELCOME_URL } from '../wiki';
@@ -22,49 +22,81 @@ export const prologue: SolidAct = {
   missions: [
     {
       id: 'P.1',
-      title: 'Tu primer día',
+      title: 'Primeros pasos',
       type: 'tour',
       trigger: [
         marina(
-          '¡Hola! Soy Marina, la tech lead del equipo API. Hacemos lo que hay detrás de la tienda: el carrito, el cobro, los mails y las facturas.',
+          '¡Hola! Soy Marina, la tech lead del equipo API. ¡Qué bueno que ya estés en Lumen! 👋',
         ),
         marina(
-          'Hoy vas a trabajar conmigo: yo te paso los pedidos y reviso lo que hacés. Date una vuelta por el Proyecto mientras llega el primero.',
+          'Somos los que calculamos cuánto sale una compra, la cobramos y armamos los mails y las facturas. Con vos somos tres: Nico es el otro dev, y escribió buena parte de lo que vas a ver.',
+        ),
+        marina(
+          `Para arrancar, leé la bienvenida del equipo en la Wiki. Es cortita: ${WIKI_WELCOME_URL}`,
         ),
       ],
-      goal: 'Leé a Marina y abrí el Proyecto. Lo demás, cuando quieras.',
+      goal: 'Leé a Marina y la bienvenida del equipo, y abrí el proyecto. Con eso arranca el día.',
       steps: [
         {
           id: 'chat',
-          label: 'Leé lo que te escribió Marina en la Charla',
+          label: 'Leé los mensajes de Marina en Charla',
           done: happened((event) => event.type === 'chat.caughtUp'),
         },
         {
-          id: 'project',
-          label: 'Abrí el Proyecto: es el repo de Lumen, y tu equipo lleva `api/`',
-          done: happened((event) => event.type === 'app.opened' && event.app === 'proyecto'),
+          id: 'wiki',
+          label: 'Leé la bienvenida del equipo en la Wiki',
+          done: happened((event) => event.type === 'wiki.opened' && event.url === WIKI_WELCOME_URL),
         },
         {
-          id: 'wiki',
-          optional: true,
-          label: 'Leé la bienvenida del equipo en la Wiki',
-          done: happened((e) => e.type === 'wiki.opened' && e.url === WIKI_WELCOME_URL),
+          id: 'project',
+          label: 'Abrí el proyecto en el Editor',
+          done: happened((event) => event.type === 'app.opened' && event.app === 'proyecto'),
         },
         {
           id: 'manual',
           optional: true,
-          label: 'En el Manual, «¿Qué es SOLID?»',
-          done: happened((e) => e.type === 'guide.tab' && e.tab === 'manual'),
+          label: 'Abrí el Manual: ahí está «¿Qué es SOLID?» (opcional)',
+          done: happened((event) => event.type === 'guide.tab' && event.tab === 'manual'),
         },
       ],
       hints: [
-        'Lo que falta está en la lista de arriba. Si hacés clic en un paso, se ilumina la ventana que tenés que abrir.',
-        'La Charla y el Proyecto están abajo, en el panel.',
-        'Con leer los mensajes de Marina en la Charla y abrir el Proyecto ya arrancás.',
+        'Lo que falta está en «Primeros pasos», en Primer Día. Si hacés clic en un paso, se ilumina la app que tenés que abrir.',
+        'La Wiki se abre con el link que te pasó Marina, o desde los favoritos del Navegador. El proyecto está en el Editor, en el panel de abajo.',
+        'Hacé clic en el link de Marina: es una página corta, y no hace falta aprenderla. Después abrí el Editor. A la izquierda vas a ver `api`, que es lo nuestro, y `web`, que es de otro equipo. Con eso alcanza para empezar.',
       ],
+      closing: [],
+    },
+    {
+      id: 'P.2',
+      title: 'Primeros pasos',
+      type: 'tour',
+      trigger: [],
+      goal: 'Contale a Marina cuando estés listo para arrancar.',
+      questions: [
+        {
+          id: 'p-ready',
+          ask: [marina('¿Cómo vas? ¿Pudiste leer la Wiki y abrir el proyecto?')],
+          options: [
+            {
+              id: 'yes',
+              text: 'Sí, ya está',
+              correct: true,
+              reply: [
+                marina(
+                  '¡Genial! Acá se trabaja así: cambiás el código en tu máquina, lo probás en local y abrís una PR. Yo la reviso y, cuando la mergeás, el CI la lleva a producción.',
+                ),
+                marina(
+                  'Los pedidos llegan por «Tickets». Ahí están Caro, de Soporte, y Vera, de Administración. Si algo no se entiende, preguntá sin vueltas 🙂',
+                ),
+              ],
+            },
+          ],
+        },
+      ],
+      hints: [],
       closing: [],
     },
   ],
   closing: [],
-  estimatedMinutes: 3,
+  estimatedMinutes: 4,
 };

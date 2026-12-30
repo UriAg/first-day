@@ -43,6 +43,7 @@ export type DesktopEvent =
   | { type: 'store.product'; product: number; status: number | null; recommendations: boolean }
   /** Charla is in front and every message so far has arrived. */
   | { type: 'chat.caughtUp' }
+  | { type: 'chat.read'; with: string }
   /** Ctrl+C stopped a command that held a Terminal (a `logs -f`, an `up --wait`). */
   | { type: 'terminal.interrupted' }
   /** A tab of Primer Día was opened. */

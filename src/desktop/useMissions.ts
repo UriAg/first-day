@@ -185,6 +185,8 @@ export function useChatPlayback(
     /** When an earlier entry arrived (saved times), if known. */
     timeOf?: (seq: number) => string | undefined;
     onDeliver: (message: PlayedMessage) => void;
+    /** What passes between a mission that closes and the first message of the next one. */
+    restMs?: number;
   },
 ) {
   const [played, setPlayed] = useState<PlayedMessage[]>(() =>
@@ -215,6 +217,12 @@ export function useChatPlayback(
   }
 
   const entry = transcript[cursor];
+  const { restMs = PAUSE_MS } = options;
+  const isRequest =
+    transcript
+      .slice(0, cursor)
+      .findLast(({ kind }) => kind !== 'effect' && kind !== 'act.completed')?.kind ===
+    'mission.completed';
   const messagesSoFar = played.filter((m) => m.from !== 'me').length;
   const blockedUntilOpened = !options.chatOpened && messagesSoFar >= 1;
 
@@ -239,7 +247,12 @@ export function useChatPlayback(
     }
     if (blockedUntilOpened) return;
     const typeFor = typingTime(entry.text);
-    const pause = messagesSoFar === 0 ? Math.max(PAUSE_MS, FIRST_MESSAGE_MS - typeFor) : PAUSE_MS;
+    const pause =
+      messagesSoFar === 0
+        ? Math.max(PAUSE_MS, FIRST_MESSAGE_MS - typeFor)
+        : isRequest
+          ? Math.max(PAUSE_MS, restMs - typeFor)
+          : PAUSE_MS;
     const typingTimer = setTimeout(
       () => setTyping({ from: entry.from, ...(entry.to ? { to: entry.to } : {}) }),
       pause,
@@ -262,7 +275,7 @@ export function useChatPlayback(
       clearTimeout(typingTimer);
       clearTimeout(sendTimer);
     };
-  }, [entry, blockedUntilOpened, messagesSoFar]);
+  }, [entry, blockedUntilOpened, messagesSoFar, isRequest, restMs]);
 
   /** Everything in the transcript has been shown. */
   const caughtUp = cursor >= transcript.length;

@@ -97,7 +97,10 @@ function answerTo({ files, step, orders }: JudgeRequest): Judgement {
                 error: { kind: 'threw', message: 'boom', at: { file: CART, line: 2, column: 3 } },
               },
             ]
-          : [{ id: 'cart', facts: { subtotal: 50000, total }, ...row }],
+          : [
+              { id: 'cart', facts: { subtotal: 50000, total }, ...row },
+              { id: 'charge', facts: { discount: 5000, total: 45000 }, ...row },
+            ],
       },
     ],
     cost: { files: 1, places: 2, added: 1, touched: 1, tests: 0 },
@@ -167,8 +170,8 @@ async function reload(props?: Partial<SolidDesktopProps>) {
   await wait();
 }
 
-const project = () => screen.getByRole('dialog', { name: 'Proyecto' });
-const browser = () => screen.getByRole('dialog', { name: 'Navegador web' });
+const project = () => screen.getByRole('dialog', { name: 'Editor' });
+const browser = () => screen.getByRole('dialog', { name: 'Navegador' });
 const goTo = async (url: string) => {
   const bar = within(browser()).getByRole('textbox', { name: 'Dirección' });
   fireEvent.change(bar, { target: { value: url } });
@@ -358,7 +361,7 @@ it('going to a window that was already in front counts, by its launcher or by it
   show();
   await wait();
   expect(opened()).toEqual([]);
-  await click('Abrir Proyecto');
+  await click('Abrir Editor');
   expect(opened()).toEqual(['proyecto']);
   fireEvent.pointerDown(within(browser()).getByRole('heading', { name: 'Accesos rápidos' }));
   await wait();
@@ -653,7 +656,7 @@ describe('from the notebook to production', () => {
     return terminal;
   };
   const publish = async (message: string) => {
-    openApp('Proyecto');
+    openApp('Editor');
     fireEvent.click(within(project()).getByRole('button', { name: /^Cambios/ }));
     fireEvent.change(within(project()).getByLabelText('Mensaje del commit'), {
       target: { value: message },
@@ -802,6 +805,52 @@ describe('from the notebook to production', () => {
     expect(project()).toHaveTextContent('solo en tu máquina');
     expect(work()).toHaveTextContent(/main\d archivos sin subir/);
     expect(goal()).toHaveTextContent('Que digan lo mismo');
+  });
+
+  it('what is bought in the notebook stays there, until the store goes down', async () => {
+    await start();
+    await store('production');
+    expect(within(browser()).queryByRole('button', { name: /^Comprar/ })).toBeNull();
+    await startLocal();
+    await store('local');
+    await click('Comprar con la tarjeta de prueba');
+    await wait(500);
+    expect(browser()).toHaveTextContent('Pedido 2072 · 14 de enero de 2027');
+    expect(browser()).toHaveTextContent('Se cobró$ 45.000');
+    await store('local');
+    await click('Comprar con la tarjeta de prueba');
+    await goTo('localhost:3000/admin/facturas');
+    expect(browser()).toHaveTextContent('207314/01/2027');
+    expect(browser()).toHaveTextContent('207214/01/2027');
+    await goTo('lumen.example/admin/facturas');
+    expect(browser()).not.toHaveTextContent('2072');
+    expect(browser()).toHaveTextContent('207113/01/2027Ana Ríos$ 45.000');
+    act(() => lastTerminal().interrupt());
+    await wait();
+    await startLocal();
+    await goTo('localhost:3000/admin/facturas');
+    expect(browser()).not.toHaveTextContent('2072');
+  });
+
+  it('with code that does not compile, the notebook shows the last one that did, also after a reload', async () => {
+    await start();
+    await startLocal();
+    await store('local');
+    type('// RIGHT\n');
+    await save();
+    expect(browser()).toHaveTextContent('Total$ 45.000');
+    act(() => editor().dispatch({ changes: { from: 0, to: 8, insert: 'BROKEN' } }));
+    await save();
+    const strip = 'Tu código no compila: esto es lo último que andaba.';
+    expect(browser()).toHaveTextContent(strip);
+    expect(browser()).toHaveTextContent('Total$ 45.000');
+    await store('production');
+    expect(browser()).not.toHaveTextContent(strip);
+    window.dispatchEvent(new Event('pagehide'));
+    await reload({ content: published });
+    await store('local');
+    expect(browser()).toHaveTextContent(strip);
+    expect(browser()).toHaveTextContent('Total$ 45.000');
   });
 
   it('code that throws says it in the notebook, with its place', async () => {

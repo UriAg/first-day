@@ -25,7 +25,7 @@ type AnyCart = Pick<Cart, 'couponCode'> &
     customer: Pick<Cart['customer'], 'name' | 'email'> & Partial<Cart['customer']>;
     lines: readonly (Pick<Line, 'name' | 'price' | 'quantity'> & Partial<Line>)[];
   };
-type AnyOrder = AnyCart &
+export type AnyOrder = AnyCart &
   Pick<Order, 'id' | 'placedAt' | 'discount' | 'total'> & { shippingPrice?: number };
 
 /** With a cart, the order is placed first. With an order, it was placed before. */
@@ -128,6 +128,13 @@ export const SAMPLES: Readonly<Record<string, Sample>> = {
 
 /** The number that the next purchase gets. */
 export const NEXT_ORDER = 2072;
+
+/** By its id: one of the course's, or a purchase made in the notebook. */
+export const sampleOf = (id: string, placed: readonly AnyOrder[] = []): Sample | undefined => {
+  const order = placed.find((one) => sampleId(one) === id);
+  return order ? { order } : SAMPLES[id];
+};
+export const sampleId = ({ id }: Pick<AnyOrder, 'id'>): string => `order-${id}`;
 
 export const ORDERS_OF: Readonly<Record<ActId, readonly string[]>> = {
   act1: ['ana-cart', ...Object.values(ORDERS).map(({ id }) => `order-${id}`)],

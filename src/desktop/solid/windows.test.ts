@@ -107,7 +107,7 @@ describe('the layers of the map', () => {
   } as unknown as Judgement;
   const world = createWorld('act2', { files: baseOf('act2') });
   const map = (...layers: string[]) =>
-    mapProps({ world, view: { judgement, key: '' } }, new Set(layers));
+    mapProps({ world, view: { judgement, key: '', placed: '' } }, new Set(layers));
 
   it('says on the arrows how the rule knows the time, and who asks for each end', () => {
     const arrows = (line: string, ...layers: string[]) => {
@@ -119,7 +119,10 @@ describe('the layers of the map', () => {
       };
       const reads = { graph, outside: [{ file: RULE, line: 2, what: 'clock' }] };
       const judged = { ...judgement, shape: reads, shapeBefore: reads } as unknown as Judgement;
-      const seen = { world: createWorld('act2', { files }), view: { judgement: judged, key: '' } };
+      const seen = {
+        world: createWorld('act2', { files }),
+        view: { judgement: judged, key: '', placed: '' },
+      };
       return mapProps(seen, new Set(layers))?.imports.map(({ label }) => label);
     };
     expect(arrows('  const today = new Date().toISOString();', 'outside')).toEqual([

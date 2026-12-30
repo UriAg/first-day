@@ -677,3 +677,160 @@
   flex-direction: column;
   overflow: hidden;
 }
+
+/* ---------- The purchase that was already made ---------- */
+
+.shop .shop__bought {
+  margin: -4px 0 16px;
+  padding: 10px 14px;
+  border: 1px solid #ecd2a8;
+  border-radius: 9px;
+  background: #fff4e0;
+  color: #5d4210;
+}
+.shop__bought button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #8a3d05;
+  font: inherit;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.site__behind {
+  margin: 0;
+  padding: 8px 14px;
+  border-bottom: 1px solid #e3b0aa;
+  background: #fdeeec;
+  color: #7d231b;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+/* ---------- Administration ---------- */
+
+.admin {
+  container-type: inline-size;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  background: #f1f4f7;
+  color: #232b35;
+  font-size: 14px;
+}
+.admin__bar {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 10px 20px;
+  background: #24323f;
+  color: #dbe3ea;
+}
+.admin__bar strong {
+  color: #f0a062;
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+.admin__who {
+  margin-left: auto;
+  font-size: 13px;
+}
+.admin__nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  padding: 8px 20px;
+  border-bottom: 1px solid #d5dce3;
+  background: #fff;
+}
+.admin__nav button {
+  padding: 5px 11px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  color: #2b4f86;
+  font: inherit;
+  cursor: pointer;
+}
+.admin__nav .admin__back {
+  padding-left: 0;
+}
+.admin__nav button:hover {
+  text-decoration: underline;
+}
+.admin__nav [role='tablist'] {
+  display: inline-flex;
+  gap: 3px;
+  padding: 2px;
+  border-radius: 8px;
+  background: #e8edf2;
+}
+.admin__nav [role='tab'] {
+  color: #42505d;
+}
+.admin__nav [role='tab'][aria-selected='true'] {
+  border-color: #cfd7df;
+  background: #fff;
+  color: #1a222b;
+  font-weight: 650;
+}
+.admin__nav small {
+  color: #5b6672;
+  font-size: 12.5px;
+}
+.admin__page {
+  width: 100%;
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 22px 20px 32px;
+}
+.admin__page h1 {
+  margin: 0 0 14px;
+  font-size: 21px;
+}
+.admin__table {
+  width: 100%;
+  overflow: hidden;
+  border: 1px solid #d5dce3;
+  border-radius: 10px;
+  border-spacing: 0;
+  background: #fff;
+}
+.admin__table :is(th, td) {
+  padding: 10px 14px;
+  text-align: left;
+}
+.admin__table th {
+  background: #f7f9fb;
+  color: #5b6672;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.admin__table td {
+  border-top: 1px solid #e6ebf0;
+  font-variant-numeric: tabular-nums;
+}
+.admin__table :is(th, td):last-child {
+  text-align: right;
+}
+.admin__table tbody tr {
+  cursor: pointer;
+}
+.admin__table tbody tr:hover {
+  background: #f3f7fb;
+}
+.admin__table td button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #2b4f86;
+  font: inherit;
+  font-weight: 650;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}

@@ -5,6 +5,8 @@ import {
   knowsUtc,
   manualEntry,
   fromRepo,
+  pagesOf,
+  RED_CI,
   INSIDE,
   OTHER_FILES,
   repoPath,
@@ -48,6 +50,7 @@ import { ProjectWindow } from './solid/ProjectWindow';
 import { preparedPullRequest, stageOf } from './solid/pullRequest';
 import { resultsOf } from './solid/results';
 import { loadPlayground, loadWorkspace, PLAYGROUND_SLUG } from './solid/savedWorkspace';
+import { WhatIfBox } from './solid/WhatIfBox';
 import { newWorkspace, Workspace } from './solid/workspace';
 import { storage } from './storage';
 import type { AppContext, AppDefinition, DesktopNotification } from './types';
@@ -59,7 +62,7 @@ import { StatusBar } from './workflow/StatusBar';
 import { Terminals } from './workflow/Terminals';
 
 /*
- * The SOLID course's desktop: a repo that the player edits (Proyecto), the store that its code makes
+ * The SOLID course's desktop: a repo that the player edits (Editor), the store that its code makes
  * and the pull requests that take it to production (Navegador), and the story around it. What is
  * said and asked comes from the chapter (src/chapters/solid), and what the code does, from the judge.
  */
@@ -68,6 +71,8 @@ const HINT_LEVELS = ['Pista', 'Dónde mirar', 'Solución explicada'];
 const WIKI_SPACES = ['API', 'Plataforma', 'Producto', 'Soporte', 'Recursos humanos'];
 const NO_DESK: MissionDesk = {};
 const TICK_MS = 1_000;
+/** Between a request that closes and the next one (script, P.2). */
+const REST_MS = 8_000;
 
 /** The store and the code side by side, and both usable from 1024 px on. */
 const BROWSER_PLACE = { x: 0, y: 0, width: 0.42, height: 1 };
@@ -134,7 +139,7 @@ export function SolidDesktop({
     () => (playground ? [] : (content.pages[act.id] ?? [])),
     [playground, content, act.id],
   );
-  const samples = useMemo(() => [...new Set(pages.map(({ sample }) => sample))], [pages]);
+  const samples = useMemo(() => [...new Set(pages.flatMap(({ sample }) => sample ?? []))], [pages]);
   const desk = (missionId && desks[missionId]) || NO_DESK;
 
   const [workspace] = useState(() => {
@@ -148,7 +153,15 @@ export function SolidDesktop({
     return new Workspace(chapter.slug, start, createJudge, { samples });
   });
   const work = useSyncExternalStore(workspace.subscribe, workspace.getState);
-  const { world, view } = work;
+  const { world, view, local } = work;
+  // What was bought in the notebook has its pages there, and nowhere else.
+  const localPages = useMemo(
+    () => [
+      ...pages,
+      ...world.placed.flatMap(pagesOf).map((page) => ({ ...page, only: 'local' as const })),
+    ],
+    [pages, world.placed],
+  );
 
   // --- The story moves the project, and the project tells the story ------------------------------
 
@@ -278,7 +291,7 @@ export function SolidDesktop({
     [workspace],
   );
 
-  // --- Proyecto --------------------------------------------------------------------------------------
+  // --- Editor ----------------------------------------------------------------------------------------
 
   const files = useMemo(() => ({ ...world.files, ...world.drafts }), [world.files, world.drafts]);
   const { release } = world;
@@ -350,11 +363,12 @@ export function SolidDesktop({
   const shownPath = shown?.path || '/';
   const isServed =
     shownEnv === 'production' ||
-    (shownEnv === 'local' && world.isLocalUp && (view !== null || shownPath === '/'));
+    (shownEnv === 'local' && world.isLocalUp && (local !== null || shownPath === '/'));
+  // And again when what was saved changes the store: they are looking at another thing.
   useEffect(() => {
     if (shownEnv && isServed && browserOnScreen)
       report([{ type: 'page.opened', env: shownEnv, path: shownPath }]);
-  }, [shownEnv, shownPath, isServed, browserOnScreen, missionId, report]);
+  }, [shownEnv, shownPath, isServed, browserOnScreen, missionId, report, local]);
 
   const wiki = useMemo<Site[]>(
     () =>
@@ -380,10 +394,10 @@ export function SolidDesktop({
   );
   const bookmarks = useMemo(
     () => [
-      { title: 'Tienda', url: STORE, color: '#c2600f' },
-      { title: 'Local', url: LOCAL, color: '#5a3b9c' },
-      { title: 'Repo', url: REPO, color: '#24323f' },
-      ...wiki.map(({ url }) => url),
+      { title: 'Lumen', url: STORE, color: '#c2600f' },
+      { title: 'Lumen en local', url: LOCAL, color: '#5a3b9c' },
+      { title: 'Pull requests', url: `${REPO}/pulls`, color: '#24323f' },
+      ...wiki.map(({ url, color }, i) => (i === 0 ? { title: 'Wiki', url, color } : url)),
     ],
     [wiki],
   );
@@ -394,9 +408,6 @@ export function SolidDesktop({
     },
     [wiki, report],
   );
-  const notice = (body: string) =>
-    notify({ id: `notice-${body}`, appId: GUIDE_APP.id, title: GUIDE_APP.name, body });
-
   const siteAt = (url: string, ctx: AppContext) => {
     const store = storeAt(url);
     if (store) {
@@ -404,8 +415,10 @@ export function SolidDesktop({
       const isLocal = env === 'local';
       if (isLocal && !world.isLocalUp)
         return { title: 'localhost:3000', content: <Refused host="localhost:3000" /> };
-      const page = pages.find((one) => one.path === path);
-      const answer = isLocal ? view : work.production;
+      const here = isLocal ? localPages : pages;
+      const page = here.find((one) => one.path === path);
+      const answer = isLocal ? local : work.production;
+      const placed = isLocal ? world.placed : [];
       return {
         title: `${isLocal ? 'Local · ' : ''}${page?.label ?? 'Lumen'}`,
         color: isLocal ? '#5a3b9c' : '#c2600f',
@@ -413,16 +426,17 @@ export function SolidDesktop({
           <StoreSite
             env={env}
             path={path}
-            pages={pages}
-            view={page && answer ? shopView(page, answer.judgement.orders) : null}
+            pages={here}
+            view={page ? shopView(page, answer?.judgement.orders ?? [], placed) : null}
             trouble={
               work.judge === 'failed' ? 'failed' : isLocal && work.isStuck ? 'stuck' : undefined
             }
+            isBehind={isLocal && (view?.judgement.errors.length ?? 0) > 0}
             refreshing={isLocal && work.running}
             onGo={(to, next) => go(`${to === 'local' ? LOCAL : STORE}${next}`)}
+            onBuy={isLocal ? workspace.buy : undefined}
             onRetry={workspace.load}
             onOpenPlace={(place) => openPlace(place, ctx)}
-            onNotice={notice}
           />
         ),
       };
@@ -445,6 +459,11 @@ export function SolidDesktop({
             onReviewAgain={workspace.askReviewAgain}
             onMerge={workspace.merge}
             template={desk.pullTemplate}
+            whenRed={RED_CI}
+            afterApproval={(number) => {
+              const whatIf = world.whatIfs[number];
+              return whatIf && <WhatIfBox whatIf={whatIf} />;
+            }}
             onChanges={() => {
               if (changed > 0) showPanel('changes');
               ctx.openApp('proyecto');
@@ -479,6 +498,7 @@ export function SolidDesktop({
     manualEntry,
     stepApps: content.stepApps,
     welcome: 'Tu primer día: la lista de lo que hay para hacer está en Primer Día.',
+    restMs: REST_MS,
     end: { line: content.end, catalog: 'Volver al catálogo', playground: 'Ir al Playground' },
     playground: playground
       ? { manual: solidPlayground.manual, welcome: solidPlayground.welcome }
@@ -545,7 +565,7 @@ export function SolidDesktop({
         world.red === null &&
         (touchedFiles(world).length > 0 || hasDrafts(world)) && (
           <p className="hint-action__back">
-            ¿Ya cambiaste otras cosas y no era por ahí? En Proyecto, «Volver atrás» y «Deshacer
+            ¿Ya cambiaste otras cosas y no era por ahí? En el Editor, «Volver atrás» y «Deshacer
             todo», y empezá desde esta solución.
           </p>
         )}
@@ -565,7 +585,7 @@ export function SolidDesktop({
   const apps: AppDefinition[] = [
     {
       id: 'proyecto',
-      name: 'Proyecto',
+      name: 'Editor',
       icon: ProjectIcon,
       defaultSize: { width: 820, height: 640 },
       defaultFrame: PROJECT_PLACE,
@@ -654,7 +674,7 @@ export function SolidDesktop({
     },
     {
       id: 'navegador',
-      name: 'Navegador web',
+      name: 'Navegador',
       icon: BrowserIcon,
       defaultSize: { width: 900, height: 600 },
       defaultFrame: BROWSER_PLACE,
@@ -677,8 +697,8 @@ export function SolidDesktop({
       render: (ctx) => (
         <Chat
           {...story.chat}
-          placeholder="Seguí en el Proyecto: acá vas a poder responder"
-          waitingText="Vas a poder responder cuando lo hayas mirado en el Proyecto."
+          placeholder="Acá aparecen tus respuestas"
+          waitingText="Vas a poder responder cuando lo hayas mirado."
           onOpenLink={(url) => openLink(url, ctx)}
           attachmentOf={attachmentOf}
         />

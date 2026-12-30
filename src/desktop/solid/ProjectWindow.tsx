@@ -1,4 +1,4 @@
-/** «Proyecto»: the code, the pull request when there is one, and what Primer Día has to say of both. */
+/** «Editor»: the code, the pull request when there is one, and what Primer Día has to say of both. */
 import { useState, type ReactNode } from 'react';
 import {
   ProjectApp,
@@ -41,7 +41,7 @@ export function ProjectWindow({
   return (
     <div className="solid-window">
       {pull && (
-        <div className="solid-tabs" role="tablist" aria-label="Proyecto">
+        <div className="solid-tabs" role="tablist" aria-label="Editor">
           <button
             type="button"
             role="tab"
