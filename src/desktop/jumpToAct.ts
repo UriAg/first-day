@@ -19,6 +19,7 @@ import {
 import { forgetTimes } from './chatTimes';
 import { forgetServer, stagingSlugOf } from './serverState';
 import { markNoticeSeen, storage } from './storage';
+import { send } from './metrics/send';
 
 /** An act the catalog offers to jump to. `index` is its place in `chapter.acts`. */
 export interface ActChoice {
@@ -60,7 +61,11 @@ export function jumpToAct<W, E extends EngineEvent>(chapter: Chapter<W, E>, inde
   forgetServer(stagingSlugOf(chapter.slug));
   forgetTimes(chapter.slug);
   clearJump(chapter.slug);
+  // The first act opens as new and counts its own start (useMeasuredCourse).
   if (index === 0) return;
+  const measured = chapter.acts[index]?.id ?? 'act';
+  send(chapter.slug, measured, 'jump');
+  send(chapter.slug, measured, 'start');
   // A fresh engine has already started the first act: its welcome would read as this morning's
   // chat, so the jumped act starts with an empty one and its own messages arrive as new.
   const state = withRecap(

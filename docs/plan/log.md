@@ -648,3 +648,10 @@ Uri asked Claude to finish the whole Docker chapter on its own.
 - **Done:** the server is saved together with every change of the progress; a missing server is told, with "Reiniciar el acto"; one tab per course (technical design, 3.4). `e2e/session.spec.ts` covers the three, and the plain reload.
 - **Tested by three agents** (one breaking it, one playing Acts 2 and 5, one reading the code). Fixed after them: a double click on "Seguir en esta" took the course back later; with three tabs one could stay waiting; a server lost in an act's first mission was not told; with no room left, an older server passed as good; a complete act jumped to the next one when another tab took it; a jump kept the old staging-01; a browser that denies locks showed a blank screen.
 - **Not covered:** jumping to another act from the catalog of a second tab, while the first one plays, may keep the first one's progress. "Seguir igual" after restarting an act may apply effects from before the restart. A saved progress that is not valid starts the course over without saying why, or shows a blank page.
+
+## Analytics of the courses (2026-12-30)
+
+- **Before:** only visits to the site, which has a single address.
+- **Done:** `src/desktop/metrics/`, from the mission engine, so every course has it. What is sent and how to read it: [`analytics.md`](../architecture/analytics.md).
+- **Decided by Uri:** Vercel's free plan for now. It has no custom events, so each step is sent as a visit to a page that does not exist.
+- **Pending:** no path of a single person and one month of history, both limits of the plan.
