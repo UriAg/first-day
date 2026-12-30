@@ -1,5 +1,5 @@
 /** The SOLID course: its missions, its world, its judge and the data of its windows. */
-export { solidChapter, solidContent } from './chapter';
+export { allActs, solidChapter, solidContent } from './chapter';
 export * from './conditions';
 export * from './content';
 export type * from './events';
@@ -18,6 +18,9 @@ export {
 } from './project';
 export { isNotWritten, MARKS, ORDER_TITLES, PAYMENT_WORDS, ROW_TITLES } from './orderTexts';
 export { solidPlayground } from './playground';
+export * from './project/monorepo';
+export * from './publishing';
+export * from './shop';
 export { ORDERS_OF, SAMPLES, type Payment, type Sample } from './samples';
 export type { Mismatch, MismatchCode, OrderRow, OrderView, RowId, Shown } from './views';
 export * from './texts';

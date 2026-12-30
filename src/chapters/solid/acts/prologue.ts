@@ -1,46 +1,48 @@
-/** The Prologue, "Un pedido que no cierra" (script, section 2). */
+/** The Prologue. Its texts are provisional: the story is written in chapters/solid/script.md. */
 import { happened } from '../../../engine';
-import type { SolidCondition } from '../conditions';
 import type { SolidAct } from '../content';
-import type { AppId } from '../events';
 import { WIKI_WELCOME_URL } from '../wiki';
 import { createWorld } from '../world';
-import { nico, THURSDAY } from './people';
-
-const appOpened = (app: AppId): SolidCondition =>
-  happened((event) => event.type === 'app.opened' && event.app === app);
+import { marina, THURSDAY } from './people';
 
 export const prologue: SolidAct = {
   id: 'prologue',
   title: 'Prólogo',
   initialState: () => createWorld('act1', { now: THURSDAY }),
   transition: [],
-  manual: ['what-is-solid', 'reading-this-code', 'how-code-is-checked', 'compiler-errors'],
+  manual: [
+    'what-is-solid',
+    'reading-this-code',
+    'how-a-change-ships',
+    'how-code-is-checked',
+    'compiler-errors',
+  ],
   mapStart: ['names:orders-api'],
   flowsIntoNext: true,
   missions: [
     {
       id: 'P.1',
-      title: 'Tu primer pedido',
+      title: 'Tu primer día',
       type: 'tour',
-      effects: ['orders:ana-cart'],
       trigger: [
-        nico(
-          '¡Hola! Soy Nico, del equipo API. ¡Qué bueno que llegaste! Con vos ya somos dos para los pedidos.',
+        marina(
+          '¡Hola! Soy Marina, la tech lead del equipo API. Hacemos lo que hay detrás de la tienda: el carrito, el cobro, los mails y las facturas.',
         ),
-        nico('Abrí Pedidos y mirá el carrito de Ana Ríos. Hay algo que no cierra.'),
+        marina(
+          'Hoy vas a trabajar conmigo: yo te paso los pedidos y reviso lo que hacés. Date una vuelta por el Proyecto mientras llega el primero.',
+        ),
       ],
-      goal: 'Mirá el carrito de Ana en Pedidos y después abrí el Proyecto. Lo demás, cuando quieras.',
+      goal: 'Leé a Marina y abrí el Proyecto. Lo demás, cuando quieras.',
       steps: [
         {
-          id: 'order',
-          label: 'Abrí Pedidos y compará lo que dice el carrito con el cobro',
-          done: appOpened('pedidos'),
+          id: 'chat',
+          label: 'Leé lo que te escribió Marina en la Charla',
+          done: happened((event) => event.type === 'chat.caughtUp'),
         },
         {
           id: 'project',
-          label: 'Abrí el Proyecto: ese pedido sale de ese código',
-          done: appOpened('proyecto'),
+          label: 'Abrí el Proyecto: es el repo de Lumen, y tu equipo lleva `api/`',
+          done: happened((event) => event.type === 'app.opened' && event.app === 'proyecto'),
         },
         {
           id: 'wiki',
@@ -57,8 +59,8 @@ export const prologue: SolidAct = {
       ],
       hints: [
         'Lo que falta está en la lista de arriba. Si hacés clic en un paso, se ilumina la ventana que tenés que abrir.',
-        'Pedidos y Proyecto están abajo, en el panel. En Pedidos, compará «El carrito dice» con «Se cobró».',
-        'El carrito de Ana dice $ 40.000 y se cobraron $ 45.000. Los dos números salen del código que ves en el Proyecto. Con abrir las dos ventanas ya arrancás.',
+        'La Charla y el Proyecto están abajo, en el panel.',
+        'Con leer los mensajes de Marina en la Charla y abrir el Proyecto ya arrancás.',
       ],
       closing: [],
     },

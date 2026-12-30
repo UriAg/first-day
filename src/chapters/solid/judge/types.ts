@@ -56,6 +56,19 @@ export interface Cost {
   tests: number;
 }
 
+/**
+ * What the reviewer has to say of a place in the player's code, by its reason. The words are the
+ * course's.
+ */
+export interface Remark {
+  reason: string;
+  file: string;
+  /** From 1. */
+  line: number;
+  /** What the words name, such as another file. */
+  names: Readonly<Record<string, string>>;
+}
+
 export interface Judgement {
   step: StepId | null;
   /** The compiler finds no errors, and the project's own tests pass, on the day of the story. */
@@ -67,6 +80,8 @@ export interface Judgement {
   escapes: TypeEscape[];
   tests: RunResult;
   checks: CheckVerdict[];
+  /** Of the design: what rejects it, or what the approval says when everything passes. */
+  remarks: Remark[];
   orders: OrderView[];
   cost: Cost;
   shape: Shape;

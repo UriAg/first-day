@@ -1,36 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { baseOf, createWorld, type Judgement, type OrderView } from '../../chapters/solid';
+import { baseOf, createWorld, type Judgement, type MissionDesk } from '../../chapters/solid';
 import { mapProps } from './mapProps';
-import { sampleOrders } from './orderCards';
 import { resultsOf } from './results';
 import type { WorkspaceState } from './workspace';
-
-const order = (id: string, now: string): OrderView => ({
-  id,
-  now,
-  shipping: 'home',
-  gift: false,
-  customer: { name: 'Ana', kind: 'person' },
-  rows: [],
-});
-
-describe('the UTC time of an order', () => {
-  const orders = [
-    order('sunday-21-00', '2027-01-17T21:00:00-03:00'),
-    { ...order('panel-friday', ''), moment: '2027-01-22T12:00:00-03:00' },
-  ];
-
-  it('goes with the ones that are about an hour, once the story got to it', () => {
-    expect(sampleOrders(orders).map(({ detail }) => detail)).toEqual([
-      'cupón VERANO20',
-      '1 Silla · cupón VUELTA10',
-    ]);
-    expect(sampleOrders(orders, [], { showUtc: true }).map(({ detail }) => detail)).toEqual([
-      'cupón VERANO20 · en UTC, lunes 00:00',
-      '1 Silla · cupón VUELTA10',
-    ]);
-  });
-});
 
 describe('what the last save gave', () => {
   const RED = 'src/a.test.ts > on Sunday';
@@ -39,7 +11,12 @@ describe('what the last save gave', () => {
     breaks: 'it breaks: TypeError: boom',
     pending: 'it breaks: Error: priceAt is not written yet',
   };
-  const after = (checks: Record<string, string>, failing: string[] = [], seen: string[] = []) => {
+  const after = (
+    checks: Record<string, string>,
+    failing: string[] = [],
+    seen: string[] = [],
+    desk: MissionDesk = {},
+  ) => {
     const judged = {
       save: 0,
       status: 'done',
@@ -67,7 +44,7 @@ describe('what the last save gave', () => {
     };
     const world = { ...createWorld('act2'), red: { files: {}, tests: seen } };
     const state = { running: false, settled: 0, world, answer: { judged, mission: 'M2.2' } };
-    return resultsOf(state as unknown as WorkspaceState, {}, () => ({}));
+    return resultsOf(state as unknown as WorkspaceState, desk, () => desk);
   };
   const SUNDAY = 'coupon-works-on-sunday-night';
 
@@ -78,6 +55,14 @@ describe('what the last save gave', () => {
     const pending = after({ 'price-on-friday': reasons.pending });
     expect(pending.status.kind).toBe('missing');
     expect(pending.checks[0]?.detail).toBe('Todavía no está escrita.');
+  });
+
+  it('with a review, the notebook does not tell what only the reviewer can say', () => {
+    const desk: MissionDesk = { review: () => ({ kind: 'approved', summary: '' }) };
+    const { status, checks, summary } = after({ [SUNDAY]: reasons.wrong }, ['on Sunday'], [], desk);
+    expect(checks).toEqual([]);
+    expect(status).toEqual({ kind: 'problems', count: 1 });
+    expect(summary).toBe('No pasa 1 test.');
   });
 
   it('a code that stops halfway is one', () => {

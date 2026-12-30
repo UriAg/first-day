@@ -12,13 +12,31 @@ interface FileTreeProps {
   paths: readonly string[];
   marks: ReadonlyMap<string, FileMark>;
   active: string | null;
+  /** Files that are only to be read, with why. */
+  locked?: (path: string) => string | undefined;
   onOpen: (path: string) => void;
   onRename: (path: string) => void;
   onDelete: (path: string) => void;
 }
 
-export function FileTree({ paths, marks, active, onOpen, onRename, onDelete }: FileTreeProps) {
-  const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
+export function FileTree({
+  paths,
+  marks,
+  active,
+  locked,
+  onOpen,
+  onRename,
+  onDelete,
+}: FileTreeProps) {
+  // What cannot be changed starts out of the way.
+  const [closed, setClosed] = useState<ReadonlySet<string>>(
+    () =>
+      new Set(
+        buildTree(paths).flatMap((item) =>
+          item.kind === 'folder' && whyLocked(item, locked) ? item.path : [],
+        ),
+      ),
+  );
   const [cursor, setCursor] = useState<string | null>(active);
   // The file that was just opened (from a tab, a search, a hint) is where the tree is.
   const [seen, setSeen] = useState(active);
@@ -80,10 +98,10 @@ export function FileTree({ paths, marks, active, onOpen, onRename, onDelete }: F
         else onOpen(current.path);
         break;
       case 'F2':
-        if (!isFolder) onRename(current.path);
+        if (!isFolder && !locked?.(current.path)) onRename(current.path);
         break;
       case 'Delete':
-        if (!isFolder) onDelete(current.path);
+        if (!isFolder && !locked?.(current.path)) onDelete(current.path);
         break;
       default:
         return;
@@ -94,6 +112,7 @@ export function FileTree({ paths, marks, active, onOpen, onRename, onDelete }: F
   const renderItem = (item: TreeItem, level: number) => {
     const isFolder = item.kind === 'folder';
     const isOpen = isFolder && !closed.has(item.path);
+    const why = whyLocked(item, locked);
     const mark = isFolder ? (isOpen ? {} : marksInside(marks, item.path)) : marks.get(item.path);
     return (
       <li
@@ -101,7 +120,7 @@ export function FileTree({ paths, marks, active, onOpen, onRename, onDelete }: F
         role="treeitem"
         data-path={item.path}
         aria-level={level}
-        aria-label={[item.name, ...describeMark(mark)].join(', ')}
+        aria-label={[item.name, ...(why ? ['solo lectura'] : []), ...describeMark(mark)].join(', ')}
         aria-selected={item.path === active}
         {...(isFolder ? { 'aria-expanded': isOpen } : {})}
         tabIndex={item === current ? 0 : -1}
@@ -111,9 +130,9 @@ export function FileTree({ paths, marks, active, onOpen, onRename, onDelete }: F
         }}
       >
         <div
-          className={`file-tree__row${mark?.problems ? ' file-tree__row--broken' : ''}${mark?.change ? ` file-tree__row--${mark.change}` : ''}`}
+          className={`file-tree__row${mark?.problems ? ' file-tree__row--broken' : ''}${mark?.change ? ` file-tree__row--${mark.change}` : ''}${why ? ' file-tree__row--locked' : ''}`}
           style={{ paddingLeft: 6 + (level - 1) * 12 }}
-          title={[item.path, ...describeMark(mark)].join(' · ')}
+          title={[item.path, ...(why ? [why] : []), ...describeMark(mark)].join(' · ')}
           onClick={() => {
             if (isFolder) toggle(item.path, !isOpen);
             else onOpen(item.path);
@@ -144,6 +163,13 @@ export function FileTree({ paths, marks, active, onOpen, onRename, onDelete }: F
       {tree.map((item) => renderItem(item, 1))}
     </ul>
   );
+}
+
+/** A folder is, when everything in it is. */
+function whyLocked(item: TreeItem, locked: FileTreeProps['locked']): string | undefined {
+  if (item.kind === 'file') return locked?.(item.path);
+  const [first, ...rest] = item.children.map((child) => whyLocked(child, locked));
+  return rest.every(Boolean) ? first : undefined;
 }
 
 /** A closed folder tells what is inside. */

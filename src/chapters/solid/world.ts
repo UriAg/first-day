@@ -5,6 +5,7 @@
 import { MONDAY } from '../../../reference/solid/checks/lumen.ts';
 import { diffProject, type JudgeResult, type Project } from '../../simulators/typescript';
 import type { LumenProjectEvent } from './events';
+import { advance, createRelease, discard, landed, type Release } from '../../simulators/workflow';
 import type { JudgeRequest, Judgement } from './judge/types';
 import {
   addedBy,
@@ -15,6 +16,7 @@ import {
   type SolutionId,
   type StepId,
 } from './project';
+import { FIRST_PULL, fromRepo, HISTORY, REPO, toRepo } from './project/monorepo';
 import { ORDERS_OF } from './samples';
 
 export type Judged = { save: number } & (
@@ -52,6 +54,16 @@ export interface SolidWorld {
   lastGood: Project;
   /** What the last restore replaced, to undo it. */
   replaced: Project | null;
+  /** The commits, the pull request and production as they were then, if it touched them. */
+  replacedRelease: Release | null;
+  /** What was committed, reviewed and deployed. Its paths are the repo's: `api/src/…`. */
+  release: Release;
+  /** How many pull requests there were when the mission began. */
+  pullsBefore: number;
+  /** The store runs in the notebook, with the saved files. */
+  isLocalUp: boolean;
+  /** What the last version that the reviewer got gives. */
+  reviewed: Judgement | null;
   /** The orders in view, by their id in `SAMPLES`. */
   orders: readonly string[];
   pullRequests: Readonly<Record<StepId, PullRequestState>>;
@@ -74,9 +86,12 @@ export interface SavedSummary {
   touched: string[];
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 export function createWorld(act: ActId, { now = MONDAY, files = baseOf(act) } = {}): SolidWorld {
+  const time = new Date(now).getTime();
   return {
-    now: new Date(now).getTime(),
+    now: time,
     act,
     step: null,
     files,
@@ -88,6 +103,17 @@ export function createWorld(act: ActId, { now = MONDAY, files = baseOf(act) } = 
     red: null,
     lastGood: files,
     replaced: null,
+    replacedRelease: null,
+    release: createRelease({
+      repo: REPO,
+      files: toRepo(files),
+      log: HISTORY,
+      deployedAt: Math.min(HISTORY[0]?.at ?? time, time - DAY_MS),
+      nextPull: FIRST_PULL,
+    }),
+    pullsBefore: 0,
+    isLocalUp: false,
+    reviewed: null,
     orders: ORDERS_OF[act],
     pullRequests: {},
   };
@@ -238,6 +264,16 @@ export function startMission(world: SolidWorld, step: StepId | null): SolidWorld
   const changes = Object.keys(files).length > Object.keys(world.files).length;
   return {
     ...world,
+    // Somebody else wrote them, and they are already in production.
+    release: changes
+      ? landed(world.release, toRepo(added), {
+          message: 'api: archivos para lo que sigue',
+          author: 'Nico',
+          at: world.now,
+        })
+      : world.release,
+    // One that is still open is of this mission too.
+    pullsBefore: world.release.pulls.filter(({ status }) => status !== 'open').length,
     step,
     files,
     before: files,
@@ -247,6 +283,7 @@ export function startMission(world: SolidWorld, step: StepId | null): SolidWorld
     red: null,
     lastGood: files,
     replaced: null,
+    replacedRelease: null,
   };
 }
 
@@ -260,6 +297,7 @@ const replaceWith = (world: SolidWorld, files: Project): SolidWorld => ({
   drafts: {},
   save: world.save + 1,
   replaced: { ...world.files, ...world.drafts },
+  replacedRelease: null,
 });
 
 /** The whole project becomes the solution's, which may use other names than the player. */
@@ -288,19 +326,46 @@ export const restoreLastGood = (world: SolidWorld): Restored => ({
   events: [{ type: 'project.restored', to: 'last-good' }],
 });
 
-/** The mission from the start: its files, and nothing seen failing yet. */
-export const restartMission = (world: SolidWorld): Restored => ({
-  world: { ...replaceWith(world, world.before), red: null, lastGood: world.before, judged: null },
-  events: [{ type: 'project.restored', to: 'mission' }],
-});
+/**
+ * The mission from the start: its files, and nothing seen failing yet. What was published and not
+ * merged is closed. What is already in `main` stays there, and the notebook goes on from it.
+ */
+export function restartMission(world: SolidWorld): Restored {
+  const { release, pullsBefore, now } = world;
+  const isMerged = release.pulls.slice(pullsBefore).some(({ status }) => status === 'merged');
+  const files = isMerged ? fromRepo(release.main) : world.before;
+  const isPublished = release.branch !== null;
+  return {
+    world: {
+      ...replaceWith(world, files),
+      red: null,
+      lastGood: files,
+      judged: null,
+      ...(isPublished ? { release: discard(release, now), replacedRelease: release } : {}),
+    },
+    events: [{ type: 'project.restored', to: 'mission' }],
+  };
+}
 
 /** Takes back the last of these. Null when there is nothing to take back. */
 export function undoRestore(world: SolidWorld): Restored | null {
   if (!world.replaced) return null;
   return {
-    world: { ...replaceWith(world, world.replaced), replaced: null },
+    world: {
+      ...replaceWith(world, world.replaced),
+      replaced: null,
+      release: world.replacedRelease ?? world.release,
+    },
     events: [{ type: 'project.restored', to: 'undone' }],
   };
+}
+
+// --- Time ---
+
+/** The clock is at `now`: the CI, the reviewer and the deploy go on. */
+export function passTime(world: SolidWorld, now: number): Restored {
+  const { release, events } = advance(world.release, now);
+  return { world: { ...world, now, release }, events };
 }
 
 // --- What the story does ---
@@ -321,7 +386,7 @@ export function applyEffect(world: SolidWorld, effect: string): SolidWorld {
 
 export function openPullRequest(world: SolidWorld, id: StepId): Restored {
   if (world.pullRequests[id]) return { world, events: [] };
-  return { world: decide(world, id, 'open'), events: [{ type: 'pr.opened', id }] };
+  return { world: decide(world, id, 'open'), events: [{ type: 'story.prOpened', id }] };
 }
 
 export const decidePullRequest = (

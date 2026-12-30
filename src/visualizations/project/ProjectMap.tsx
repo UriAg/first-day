@@ -43,6 +43,8 @@ export interface ProjectMapProps {
    * What is touched or broken always matters. Without it, everything does.
    */
   relevant?: readonly string[];
+  /** The folder of the repo where the project is, for the paths that are shown. */
+  inside?: string;
   onOpen?: (module: string) => void;
 }
 
@@ -68,7 +70,14 @@ function widthOf({ id, label, owner, state, watched, tags }: ProjectMapModule): 
 }
 
 /** The modules of a project and who imports whom, from left to right. */
-export function ProjectMap({ modules, outside = [], imports, relevant, onOpen }: ProjectMapProps) {
+export function ProjectMap({
+  modules,
+  outside = [],
+  imports,
+  relevant,
+  onOpen,
+  inside = '',
+}: ProjectMapProps) {
   const id = useId();
   const [unfolded, setUnfolded] = useState<ReadonlySet<string>>(new Set());
   const [types, setTypes] = useState(false);
@@ -266,7 +275,7 @@ export function ProjectMap({ modules, outside = [], imports, relevant, onOpen }:
                 data-dim={isDim(module.id)}
                 style={boxStyle(module.id)}
                 aria-label={describe(module)}
-                title={module.id}
+                title={`${inside}${module.id}`}
                 onPointerEnter={() => setNear(module.id)}
                 onPointerLeave={() => setNear(null)}
                 onFocus={() => setNear(module.id)}

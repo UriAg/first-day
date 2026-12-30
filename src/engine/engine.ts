@@ -239,6 +239,7 @@ function say<W, E extends EngineEvent>(
     from: m.from,
     text: m.text,
     ...(m.to ? { to: m.to } : {}),
+    ...(m.attachment ? { attachment: m.attachment } : {}),
   }));
   return { ...state, seq, transcript: [...state.transcript, ...entries] };
 }

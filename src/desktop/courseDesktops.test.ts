@@ -3,7 +3,8 @@ import { dirname, join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { courses } from '../chapters/catalog';
 import { dockerChapter, playgroundOpen } from '../chapters/docker';
-import { solidChapter } from '../chapters/solid';
+import { allActs, solidChapter } from '../chapters/solid';
+import { ACTS_OFFERED } from '../chapters/solid/actCards';
 import { createEngine, startAct } from '../engine';
 import { COURSES } from './courseDesktops';
 import { actChoices } from './jumpToAct';
@@ -46,6 +47,15 @@ describe('the available courses', () => {
   it('SOLID’s acts in the catalog are the chapter’s', () => {
     expect(COURSES['solid']?.acts).toEqual(actChoices(solidChapter));
   });
+
+  it('SOLID offers its first acts, and the Playground only with all of them', () => {
+    const { acts = [], playgroundAct } = COURSES['solid'] ?? {};
+    expect(acts).toHaveLength(ACTS_OFFERED);
+    // The Prologue goes with Act 1.
+    expect(solidChapter.acts).toEqual(allActs.acts.slice(0, ACTS_OFFERED + 1));
+    const isWhole = solidChapter.acts.length === allActs.acts.length;
+    expect(playgroundAct !== undefined).toBe(isWhole);
+  });
 });
 
 describe('what loads with what', () => {
@@ -57,6 +67,12 @@ describe('what loads with what', () => {
       'chapters/docker/actCards.ts',
       'chapters/solid/actCards.ts',
     ]);
+  });
+
+  it('SOLID loads nothing of Docker', () => {
+    const files = loadedWith(join(src, 'desktop/solidCourse'));
+    expect(files).toContain('desktop/terminal/Terminal.tsx');
+    expect(files.filter((f) => /docker|simulators\/ssh/i.test(f))).toEqual([]);
   });
 
   it.each([

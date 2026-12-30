@@ -44,6 +44,29 @@ export const checkPasses =
   ({ world }) =>
     verdictOf(world, id)?.passed === true;
 
+/**
+ * A change that the reviewer approved in this mission is in production. It is the `complete` of a
+ * mission whose desk has a `review`: what the change has to do is what she asks for.
+ */
+export const deployed =
+  (): SolidCondition =>
+  ({ missionEvents }) =>
+    missionEvents.some(({ type }) => type === 'deployed');
+
+/** A page of the store came into view in this mission. Without `env`, in any of the two. */
+export const visited =
+  (path: string, env?: 'production' | 'local'): SolidCondition =>
+  ({ missionEvents }) =>
+    missionEvents.some(
+      (event) =>
+        event.type === 'page.opened' &&
+        event.path === path &&
+        (env === undefined || event.env === env),
+    );
+
+/** The store is up in the notebook. */
+export const localIsUp: SolidCondition = ({ world }) => world.isLocalUp;
+
 // --- What a check got: they choose what somebody says, and never block ---
 
 /** What a check compared: `the cart: expected [5000,45000], got [10000,40000]`. */

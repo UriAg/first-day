@@ -114,7 +114,7 @@ describe('editing', () => {
     fireEvent.keyDown(screen.getByRole('tree'), { key: 's', ctrlKey: true });
     expect(onSave).toHaveBeenCalledTimes(1);
     rerender(<Harness onSave={onSave} status={{ kind: 'running' }} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Guardar y probar' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
     expect(onSave).toHaveBeenCalledTimes(1);
   });
 
@@ -222,13 +222,28 @@ describe('search and changes', () => {
     expect(state.doc.lineAt(state.selection.main.from).number).toBe(2);
   });
 
-  it('shows what changed since the start', () => {
+  it('shows what is in no commit yet, one file at a time', () => {
     render(<Harness files={{ ...start, 'src/money.ts': 'export const pesos = 2;\n' }} />);
-    fireEvent.click(screen.getByRole('button', { name: /Ver cambios/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Cambios/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^M.*money\.ts/ }));
     const file = screen.getByRole('region', { name: 'src/money.ts' });
     expect(file).toHaveTextContent('Sacada: export const pesos = 1;');
     expect(file).toHaveTextContent('Agregada: export const pesos = 2;');
   });
+});
+
+it('what is of another team is read, and neither edited nor deleted', () => {
+  const why = 'La lleva otro equipo.';
+  render(
+    <Harness files={start} others={{ files: { 'web/main.js': 'boot();\n' }, why: () => why }} />,
+  );
+  fireEvent.click(
+    screen.getByRole('treeitem', { name: 'web, solo lectura' }).firstChild as Element,
+  );
+  fireEvent.click(screen.getByRole('treeitem', { name: /^main\.js/ }).firstChild as Element);
+  expect(screen.getByText(why)).toBeInTheDocument();
+  expect(editor().state.readOnly).toBe(true);
+  expect(screen.getByRole('button', { name: 'Borrar main.js' })).toBeDisabled();
 });
 
 describe('results', () => {

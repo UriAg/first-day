@@ -1,4 +1,7 @@
-/** The words of «Pedidos»: how each order, each document and each mark is called. */
+/**
+ * How each order, each document and each mark is called. Acts 2 to 5 need them when they come back:
+ * their pages are still to be made (`actCards.ts`, `ACTS_OFFERED`).
+ */
 import type { MismatchCode, RowId } from './views';
 
 /** A function that the story left for the player to write: it is not that their code broke. */
@@ -8,11 +11,12 @@ export const isNotWritten = (message: string): boolean => / is not written yet$/
 export const ORDER_TITLES: Readonly<Record<string, { title: string; detail: string }>> = {
   // Act 1
   'ana-cart': { title: 'Carrito de Ana Ríos', detail: '2 Lámpara · cupón VERANO20' },
-  'sale-cart': {
-    title: 'Carrito con una manta en oferta',
-    detail: '2 Taza y 1 Manta en oferta · cupón VERANO20',
-  },
-  'november-order': { title: 'Pedido de noviembre', detail: '2 Lámpara · cupón VERANO20' },
+  'order-1893': { title: 'Pedido 1893', detail: '2 Lámpara · cupón VERANO20' },
+  'order-1907': { title: 'Pedido 1907', detail: '3 Silla · cupón VERANO20' },
+  'order-1931': { title: 'Pedido 1931', detail: '1 Manta' },
+  'order-1985': { title: 'Pedido 1985', detail: '2 Taza · cupón VERANO20' },
+  'order-2064': { title: 'Pedido 2064', detail: '4 Silla · cupón VERANO20' },
+  'order-2071': { title: 'Pedido 2071', detail: '2 Lámpara · cupón VERANO20' },
   // Act 2
   'sunday-20-59': { title: 'Domingo, 20:59', detail: 'cupón VERANO20' },
   'sunday-21-00': { title: 'Domingo, 21:00', detail: 'cupón VERANO20' },
@@ -61,6 +65,7 @@ export const ROW_TITLES: Readonly<Record<RowId, string>> = {
   cart: 'El carrito dice',
   charge: 'Se cobró',
   reminder: 'Mail del carrito abandonado',
+  confirmation: 'Mail de la compra',
   payment: 'Pago',
   retry: 'Reintentar el pago',
   emails: 'Mails',

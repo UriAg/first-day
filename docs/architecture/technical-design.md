@@ -268,7 +268,18 @@ Each course has its own desktop, which brings only its apps and its world. `Dock
 - **Story:** the desktop calls `useMissions`, builds its world and gives both to `useCourseStory` with the chapter, the company and `resetWorld`. It returns the props of `Desktop`, `Chat` and `Guide`: messages, unread counts, notifications, the pending question, hints, the Manual, the act card, and going from act to act. `conversations.ts` has its pure part. The missions read the world through `useMissions`'s `world()`: a change is reported once that function returns the new one.
 - **Wording:** `Chat` and `Guide` ask the course for what depends on its tools (the reply box, the hint levels, what restarting undoes). What the catalog says is in `src/chapters/catalog.ts` (`known`, `usesTitle`).
 
-- **SOLID's desktop:** `SolidDesktop.tsx`, with its pieces in `src/desktop/solid/`. `workspace.ts` keeps the player's project outside React: it writes, saves (`savedWorkspace.ts`), asks the judge and tells the engine once the world has changed. It takes a `SolidContent` (`src/chapters/solid/content.ts`): the engine's chapter and, by mission, its places in the code, the team's solution, its pull request and its windows. `tests/fixture.ts` is one of each. The clock of this course shows the customers' time, written as if it were UTC.
+- **SOLID's desktop:** `SolidDesktop.tsx`, with its pieces in `src/desktop/solid/`. `workspace.ts` keeps the player's project outside React: it writes, saves (`savedWorkspace.ts`), asks the judge, moves the pull request and tells the engine once the world has changed. It takes a `SolidContent` (`src/chapters/solid/content.ts`): the engine's chapter, the pages of the store, the pictures of the messages and, by mission, its places in the code, the team's solution, its reviewer and its windows. `tests/fixture.ts` is one of each. The clock of this course shows the customers' time, written as if it were UTC. `ACTS_OFFERED` (`actCards.ts`) says how many acts can be played.
+
+### From the notebook to production
+
+`src/simulators/workflow/` is plain data and pure functions, with no course in it: a `Release` has `main`, the player's branch, its pull requests (commits, CI runs, reviews, deploy) and production. Whatever takes time says when it began, and `advance(release, now)` moves it on and gives the events, so any point of it can be saved.
+
+- **The CI** waits for what the judge says of the commit (`settleRun`), and its steps then end one after another. A red one stops there.
+- **The verdict** is data (`Verdict`): changes, with notes on lines; a question to answer in the pull request or in the chat, and what comes after it; or an approval, merged by the reviewer or by the author. The course gives it as a function of what the judge found (`Reviewer`, `src/chapters/solid/publishing.ts`).
+- **Production changes only when the deploy ends.** `https://lumen.example` runs `release.production.files`, and `http://localhost:3000`, the saved files, while `npm run dev` runs.
+- **The terminal** (`dev-terminal.ts`) uses the generic shell for looking around, and its own `git` and `npm` over the same `Release` as the panel «Cambios». What it does not have, it says.
+- **Paths:** the `Release` and the windows use the repo's (`api/src/…`); the judge and `reference/solid`, the project's (`src/…`). `project/monorepo.ts` goes from one to the other.
+- **The windows** are in `src/desktop/workflow/` (panel, foot, terminals, `git.lumen.example`) and `src/desktop/shop/` (the store).
 
 ### Apps inside and outside the story
 

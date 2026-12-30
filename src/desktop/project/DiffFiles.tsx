@@ -1,4 +1,4 @@
-import { memo } from 'react';
+import { Fragment, memo, type ReactNode } from 'react';
 import type { FileChange, ProjectDiff } from '../../simulators/typescript/project';
 import { diffParts, type DiffRow } from './diffView';
 import { count } from './text';
@@ -14,13 +14,23 @@ const STATUS: Record<FileChange['status'], string> = {
 const SIGN = { same: ' ', added: '+', removed: '-' } as const;
 const SPOKEN = { same: '', added: 'Agregada: ', removed: 'Sacada: ' } as const;
 
+export interface DiffNote {
+  file: string;
+  line: number;
+  content: ReactNode;
+}
+const NO_NOTES: readonly DiffNote[] = [];
+
 /** A diff, file by file. `onOpen` makes the names of the files that still exist into buttons. */
 export const DiffFiles = memo(function DiffFiles({
   diff,
   onOpen,
+  notes = NO_NOTES,
 }: {
   diff: ProjectDiff;
   onOpen?: (file: string) => void;
+  /** What goes under a line, by its number after the change. */
+  notes?: readonly DiffNote[];
 }) {
   return (
     <div className="diff">
@@ -45,10 +55,25 @@ export const DiffFiles = memo(function DiffFiles({
             <div className="diff__code" tabIndex={0} role="region" aria-label="Líneas">
               <table>
                 <tbody>
-                  {diffParts(file).map((part, i) =>
+                  {diffParts(
+                    file,
+                    notes.flatMap((note) => (note.file === file.path ? note.line : [])),
+                  ).map((part, i) =>
                     'rows' in part ? (
                       part.rows.map((row) => (
-                        <Row key={`${row.before ?? ''}/${row.after ?? ''}`} row={row} />
+                        <Fragment key={`${row.before ?? ''}/${row.after ?? ''}`}>
+                          <Row row={row} />
+                          {notes
+                            .filter(
+                              ({ file: of, line }) =>
+                                of === file.path && row.after === line && row.kind !== 'removed',
+                            )
+                            .map(({ content }, at) => (
+                              <tr key={at} className="diff__comment">
+                                <td colSpan={4}>{content}</td>
+                              </tr>
+                            ))}
+                        </Fragment>
                       ))
                     ) : (
                       <tr key={`skipped-${i}`} className="diff__skipped">

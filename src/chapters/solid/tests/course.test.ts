@@ -23,10 +23,9 @@ const actStarts = (play: Play, act: number, mission: string) => {
 };
 
 describe('the whole course', () => {
-  it('from the Prologue to the end, each request on the code that the player left', async () => {
-    const play = playFrom();
-    play.emit({ type: 'app.opened', app: 'pedidos' });
-    play.emit({ type: 'app.opened', app: 'proyecto' });
+  // Act 1 goes through the pull requests, and has its own (act1.test.ts).
+  it('from Act 2 to the end, each request on the code that the player left', async () => {
+    const play = playFrom(2);
     const goesOn = async (id: string, says: RegExp, next: string | undefined) => {
       const { files } = play.world;
       expect.soft((await adapt(play, id)).at(0), id).toMatch(says);
@@ -34,16 +33,7 @@ describe('the whole course', () => {
       expect(play.world.files, id).not.toEqual(files);
     };
 
-    // Act 1: the copies stay, and each request costs once per copy.
-    play.open('src/checkout/create-order.ts');
-    play.answer('m11-rule', 'cap');
-    await goesOn('act1/incident/copied-cap', /^caro: Ya le contesté a Ana/, 'M1.3');
-    await goesOn('act1/request/three-copies', /escrita en 3 archivos/, 'M1.challenge');
-    await goesOn('act1/challenge/stored-discount', /^vera: Ahora sí cierra/, undefined);
-    expect(play.world.files['src/coupons/discount.ts']).toBeUndefined();
-
     // Act 2: the hour comes from the edge.
-    actStarts(play, 2, 'M2.1');
     play.open('src/coupons/discount.ts');
     play.answer('m21-why', 'utc');
     await goesOn('act2/incident/from-the-edge', /^nico: Quedó, y ese domingo/, 'M2.3');

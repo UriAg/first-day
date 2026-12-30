@@ -10,10 +10,19 @@ interface CodeEditorProps {
   /** A place to show. Each new object is a new request. */
   range: Range | null;
   hidden: boolean;
+  readOnly?: boolean;
 }
 
 /** The place where the session draws the visible file. */
-export function CodeEditor({ session, path, text, problems, range, hidden }: CodeEditorProps) {
+export function CodeEditor({
+  session,
+  path,
+  text,
+  problems,
+  range,
+  hidden,
+  readOnly = false,
+}: CodeEditorProps) {
   const host = useRef<HTMLDivElement>(null);
   // In this order: the view, its file, its problems, and the place to show.
   useLayoutEffect(() => {
@@ -24,8 +33,8 @@ export function CodeEditor({ session, path, text, problems, range, hidden }: Cod
     };
   }, [session]);
   useLayoutEffect(() => {
-    session.open(path, text);
-  }, [session, path, text]);
+    session.open(path, text, readOnly);
+  }, [session, path, text, readOnly]);
   useEffect(() => {
     session.mark(problems);
   }, [session, path, problems]);

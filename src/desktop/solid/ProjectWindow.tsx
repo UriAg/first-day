@@ -1,5 +1,5 @@
 /** «Proyecto»: the code, the pull request when there is one, and what Primer Día has to say of both. */
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   ProjectApp,
   PullRequestView,
@@ -11,8 +11,8 @@ import './solid.css';
 
 const DONE: Record<Undo['what'], string> = {
   'last-good': 'Volviste a la última versión que compilaba, con sus tests bien.',
-  mission: 'El código volvió a como estaba al empezar esto.',
-  solution: 'Pusimos la versión del equipo.',
+  mission: 'El código volvió a como estaba al empezar este pedido.',
+  solution: 'Pusimos la versión del equipo, solo en tu máquina. Falta publicarla.',
   red: 'Pusimos la versión del equipo con el test que falla.',
 };
 
@@ -23,7 +23,6 @@ export function ProjectWindow({
   teamVersion = false,
   code,
   pull,
-  onTab,
 }: {
   workspace: Workspace;
   state: Pick<WorkspaceState, 'judge' | 'undo' | 'unsaved'>;
@@ -34,14 +33,11 @@ export function ProjectWindow({
   code: ProjectAppProps;
   /** `fresh`: the mission is about it, and it was not opened yet. */
   pull: (PullRequestViewProps & { fresh: boolean; onOpen: () => void }) | null;
-  /** What is in view: its results must not be under a notification. */
-  onTab?: (tab: 'code' | 'pull') => void;
 }) {
   const [toldTeam, setToldTeam] = useState(false);
   const [tab, setTab] = useState<'code' | 'pull'>('code');
   const shown = pull ? tab : 'code';
   const { undo } = state;
-  useEffect(() => onTab?.(shown), [onTab, shown]);
   return (
     <div className="solid-window">
       {pull && (

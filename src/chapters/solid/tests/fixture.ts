@@ -4,7 +4,8 @@
  */
 import type { ExtraLine, SolidContent } from '../content';
 import { all } from '../../../engine';
-import { lineHolds, stepPasses } from '../conditions';
+import { deployed, lineHolds, stepPasses } from '../conditions';
+import type { Reviewer } from '../publishing';
 import { createWorld } from '../world';
 
 const nico = (text: string) => ({ from: 'nico', text });
@@ -37,10 +38,10 @@ export const fixture: SolidContent = {
             id: 'M1.1',
             title: 'Que digan lo mismo',
             type: 'repair',
-            effects: ['step:act1/incident', 'orders:ana-cart'],
+            effects: ['step:act1/cart'],
             trigger: [nico('Hacé que digan lo mismo.')],
             goal: 'Que el carrito diga el mismo total que se cobra.',
-            complete: all(stepPasses('act1/incident'), lineHolds(NO_NEW_ESCAPES)),
+            complete: all(stepPasses('act1/cart'), lineHolds(NO_NEW_ESCAPES)),
             hints: ['Una idea.', 'Un lugar.', 'La solución.'],
             reactions: [
               {
@@ -79,7 +80,7 @@ export const fixture: SolidContent = {
           id: 'M1.challenge',
           title: 'La factura',
           type: 'challenge',
-          effects: ['step:act1/challenge', 'orders:november-order,ana-cart'],
+          effects: ['step:act1/challenge'],
           trigger: [{ from: 'vera', text: 'Falta el descuento en la factura.' }],
           goal: 'Que la factura diga el descuento.',
           complete: stepPasses('act1/challenge'),
@@ -113,12 +114,41 @@ export const fixture: SolidContent = {
       },
     ],
   },
+  lead: 'marina',
+  pages: {
+    act1: [
+      { path: '/carrito/ana', kind: 'cart', sample: 'ana-cart', label: 'Carrito de Ana' },
+      {
+        path: '/carrito/ana/compra',
+        kind: 'order',
+        sample: 'ana-cart',
+        label: 'Comprarlo',
+        only: 'local',
+      },
+    ],
+  },
+  attachments: {
+    cart: {
+      name: 'carrito.png',
+      alt: 'El carrito dice $ 40.000.',
+      address: 'lumen.example',
+      view: {
+        kind: 'cart',
+        customer: 'Ana Ríos',
+        lines: [{ name: 'Lámpara', quantity: 2, price: 25000 }],
+        coupon: 'VERANO20',
+        subtotal: 50000,
+        discount: 10000,
+        total: 40000,
+      },
+    },
+  },
   desks: {
     'M1.1': {
       checks: ['cart-equals-charge', 'charge-keeps-the-cap', 'cart-adds-up'],
       extra: [NO_NEW_ESCAPES],
       places: [{ hint: 2, file: 'src/checkout/create-order.ts', find: 'Math.min' }],
-      solution: { id: 'act1/incident/shared-rule' },
+      solution: { id: 'act1/cart/shared-rule' },
       cost: (touched) => `Tocaste ${touched} de 9.`,
     },
     'M1.2': {
@@ -139,4 +169,69 @@ export const fixture: SolidContent = {
   layouts: {},
   stepApps: {},
   end: 'Terminaste.',
+};
+
+/**
+ * The first mission again, closed by a review: changes while the cart is wrong, then a question in
+ * the pull request, another one in the chat, and the approval.
+ */
+const review: Reviewer = ({ judged, said, answers }) => {
+  if (!judged.passes) {
+    const text = said.includes('wrong') ? 'Sigue igual.' : 'Falta el tope.\n\nMiralo de nuevo.';
+    const notes = [{ id: 'wrong', file: 'src/cart/cart-summary.ts', line: 2, text }];
+    return { kind: 'changes', summary: 'Todavía no.', notes };
+  }
+  const approved = { kind: 'approved', summary: 'Aprobada.' } as const;
+  if (answers['why'] !== undefined) return approved;
+  return {
+    kind: 'question',
+    id: 'why',
+    summary: '¿Por qué no copiarla?',
+    options: [
+      { id: 'long', text: 'Es más largo', reply: '¿Y si cambia?' },
+      { id: 'two', text: 'Son dos lugares', correct: true, reply: 'Eso.' },
+    ],
+    then: { kind: 'question', id: 'chat', summary: 'Una más, por la Charla.', then: approved },
+  };
+};
+
+const [first, ...others] = fixture.chapter.acts;
+const [repair, ...rest] = first?.missions ?? [];
+if (!first || !repair) throw new Error('The fixture has no first mission');
+
+export const published: SolidContent = {
+  ...fixture,
+  chapter: {
+    ...fixture.chapter,
+    acts: [
+      {
+        ...first,
+        missions: [
+          {
+            ...repair,
+            trigger: [{ ...caro('Mirá la captura.'), to: 'tickets', attachment: 'cart' }],
+            complete: deployed(),
+            questions: [
+              {
+                id: 'chat',
+                ask: [{ from: 'marina', text: '¿Quién pide ese cambio?' }],
+                askWhen: ({ missionEvents }) =>
+                  missionEvents.some((e) => e.type === 'review.asked' && e.where === 'chat'),
+                options: [
+                  { id: 'sales', text: 'Ventas', correct: true, reply: [] },
+                  { id: 'nobody', text: 'Nadie', reply: [] },
+                ],
+              },
+            ],
+          },
+          ...rest,
+        ],
+      },
+      ...others,
+    ],
+  },
+  desks: {
+    ...fixture.desks,
+    'M1.1': { review, commitExample: 'api: el carrito', solution: { id: 'act1/cart/shared-rule' } },
+  },
 };

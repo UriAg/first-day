@@ -49,10 +49,6 @@ interface DesktopProps {
   onVisibleChange?: (appIds: string[]) => void;
   /** The user went to an app by its launcher or its window, even if it was already in front. */
   onUseApp?: (appId: string) => void;
-  /** Where the notifications start (px): lower, when a window has its buttons in that corner. */
-  notificationsTop?: number | undefined;
-  /** They come up at the bottom left: what matters in front is at the other side. */
-  notificationsBelow?: boolean | undefined;
   /** The menu's "Cerrar sesión": goes back to the course catalog. */
   onLogout?: () => void;
 }
@@ -105,8 +101,6 @@ export function Desktop({
   onFocusChange,
   onVisibleChange,
   onUseApp,
-  notificationsTop,
-  notificationsBelow = false,
   onLogout,
 }: DesktopProps) {
   const [state, dispatch] = useReducer(windowsReducer, undefined, () =>
@@ -291,15 +285,7 @@ export function Desktop({
           />
         )}
 
-        <ol
-          className={`notifications${notificationsBelow ? ' notifications--below' : ''}`}
-          aria-label="Notificaciones"
-          style={
-            notificationsTop === undefined || notificationsBelow
-              ? undefined
-              : { top: notificationsTop }
-          }
-        >
+        <ol className="notifications" aria-label="Notificaciones">
           {notifications.map((n) => (
             <NotificationToast
               key={n.id}

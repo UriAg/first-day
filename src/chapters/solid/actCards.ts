@@ -86,13 +86,20 @@ export const ACT_CARDS = {
 } satisfies Record<string, Omit<ActChoice, 'index'>>;
 
 /**
+ * How many acts the course offers. The others stay in the repo, with their tests, and nobody can
+ * reach them: they still save without publishing, and speak of a window that is gone. Each one comes
+ * back when it is rewritten, by raising this number. The Playground comes back with the last one.
+ */
+export const ACTS_OFFERED = 1;
+
+/**
  * The acts to pick in the catalog, by their place in the chapter. Act 1 starts from the Prologue,
  * which is 0.
  */
-export const SOLID_ACTS: ActChoice[] = Object.values(ACT_CARDS).map((card, i) => ({
-  index: i === 0 ? 0 : i + 1,
-  ...card,
-}));
+export const SOLID_ACTS: ActChoice[] = Object.values(ACT_CARDS)
+  .slice(0, ACTS_OFFERED)
+  .map((card, i) => ({ index: i === 0 ? 0 : i + 1, ...card }));
 
 /** The act that opens the Playground once it is done: Act 5, the last one. */
-export const PLAYGROUND_ACT = 5;
+const LAST_ACT = Object.keys(ACT_CARDS).length;
+export const PLAYGROUND_ACT: number | undefined = ACTS_OFFERED < LAST_ACT ? undefined : LAST_ACT;

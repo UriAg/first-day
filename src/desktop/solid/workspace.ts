@@ -7,15 +7,26 @@
  * hears comes after the change (`report`).
  */
 import {
+  answerPr,
+  applyCi,
   applyEffect,
   applyJudged,
   applyRed,
   applySolution,
+  ciRequest,
   decidePullRequest,
+  EMAILS,
+  fromRepo,
   hasDrafts,
+  hearAnswers,
   isJudged,
   judgeRequest,
+  notAskedFor,
+  openPr,
   openPullRequest,
+  OTHER_FILES,
+  passTime,
+  publish,
   PULL_REQUESTS,
   restartMission,
   restoreLastGood,
@@ -23,18 +34,29 @@ import {
   solution,
   undoRestore,
   save,
+  toRepo,
+  type JudgeRequest,
   type Judgement,
   type LumenProjectEvent,
+  type Reviewer,
   type SolidJudge,
   type SolidWorld,
   type TeamSolution,
 } from '../../chapters/solid';
 import type { Entry } from '../../engine';
 import type { Project } from '../../simulators/typescript/project';
+import {
+  DevTerminal,
+  mergePull,
+  reviewAgain,
+  type Checked,
+  type DevHost,
+} from '../../simulators/workflow';
 import type { OpenTabs, TestCount } from '../project';
+import { count, nameOf } from '../project/text';
 import { saveWorkspace, type SavedWorkspace } from './savedWorkspace';
 
-/** What the orders and the map draw: the last answer there is about the code. */
+/** What the store and the map draw: the last answer there is about a version of the code. */
 interface View {
   judgement: Judgement;
   /** What it was asked about. */
@@ -51,18 +73,33 @@ export interface Undo {
   after: Project;
 }
 
-/** What the save that closed a mission gave: in view until the player gets to the next request. */
-export type Solved = Pick<Judgement, 'orders'> & { earlier: Judgement | null };
+/** What the workspace has to know of the story, besides the world. */
+export interface Story {
+  /** Tells the engine what happened, once the world has it. */
+  report: (events: LumenProjectEvent[]) => void;
+  /** The mission that is open: whose answer the next one is. */
+  mission: string | null;
+  /** The orders that the pages of the act show, by their id. */
+  samples: readonly string[];
+  /** Who decides on the pull request of this mission. */
+  review: Reviewer | undefined;
+  /** The questions of the act that were answered, by id. */
+  answers: Readonly<Record<string, string>>;
+}
 
 export interface WorkspaceState extends SavedWorkspace {
   /** The compiler and the checks: they are heavy, and come after the desktop opens. */
   judge: 'loading' | 'ready' | 'failed';
   /** The player's save that is being tried. */
   running: boolean;
+  /** Of the saved code: what the notebook shows, and the map. */
   view: View | null;
-  /** The view of the save before, for what changed. */
-  earlier: Judgement | null;
-  solved: Solved | null;
+  /** Of the deployed code. */
+  production: View | null;
+  /** The code in the notebook never ended. */
+  isStuck: boolean;
+  /** The last save closed its mission: what it gave is in view until the next one. */
+  justClosed: boolean;
   undo: Undo | null;
   /** The browser has no room for the project. */
   unsaved: boolean;
@@ -80,6 +117,7 @@ export const newWorkspace = (world: SolidWorld, effectSeq = 0): SavedWorkspace =
   asked: null,
   compared: [],
   tabs: null,
+  terminals: [],
 });
 
 export class Workspace {
@@ -91,33 +129,44 @@ export class Workspace {
   private timer: ReturnType<typeof setTimeout> | undefined;
   /** What was asked to look at, so that it is not asked twice. */
   private looking: string | null = null;
+  private lookingAtProduction: string | null = null;
+  /** The commit that the CI is trying. */
+  private ciOf: string | null = null;
   /** A save is with the judge now. */
   private asking = false;
   private readonly trying = new Set<string>();
 
-  /** Tells the engine what happened, once the world has it. */
-  private report: (events: LumenProjectEvent[]) => void = () => undefined;
-  /** The mission that is open: whose answer the next one is. */
-  private mission: string | null = null;
+  private story: Story = {
+    report: () => undefined,
+    mission: null,
+    samples: [],
+    review: undefined,
+    answers: {},
+  };
+  /** The terminals of the project's window. They go on while the window is closed. */
+  private shells: DevTerminal[] = [];
 
   constructor(
     private readonly slug: string,
     saved: SavedWorkspace,
     private readonly createJudge: () => SolidJudge,
+    story: Partial<Story> = {},
   ) {
+    this.story = { ...this.story, ...story };
     this.state = {
       ...saved,
       judge: 'loading',
       running: false,
       view: null,
-      earlier: null,
-      solved: null,
+      production: null,
+      isStuck: false,
+      justClosed: false,
       undo: null,
       unsaved: false,
     };
+    this.bringTerminals();
     const judged = saved.answer?.judged;
-    // An answer that closed its mission is not about the orders of the one that is open.
-    const asked = saved.world.orders.join();
+    const asked = this.samples.join();
     const isAboutThese =
       judged?.status === 'done' &&
       judged.save === saved.world.save &&
@@ -139,9 +188,18 @@ export class Workspace {
     for (const listener of this.listeners) listener();
   }
 
-  connect(report: (events: LumenProjectEvent[]) => void, mission: string | null): void {
-    this.report = report;
-    this.mission = mission;
+  connect(story: Story): void {
+    this.story = story;
+    // A question that the reviewer asked in the chat may have been answered now.
+    this.tell(hearAnswers(this.state.world, story.answers));
+  }
+
+  private report(events: LumenProjectEvent[]): void {
+    this.story.report(events);
+  }
+
+  private get samples(): readonly string[] {
+    return this.story.samples.length > 0 ? this.story.samples : this.state.world.orders;
   }
 
   // --- Opening and closing ---
@@ -163,6 +221,7 @@ export class Workspace {
         // A reload in the middle of a save: its answer still has to come.
         if (this.state.asked === this.state.world.save && !this.asking) this.ask();
         else this.look();
+        this.runCi();
         for (const [id, decision] of Object.entries(this.state.world.pullRequests)) {
           if (decision !== 'open' && !this.state.compared.includes(id)) this.compare(id);
         }
@@ -173,17 +232,22 @@ export class Workspace {
 
   private failed(judge: SolidJudge): void {
     if (this.judge !== judge) return;
-    this.looking = null;
-    this.asking = false;
+    this.forgetAsked();
     this.set({ judge: 'failed', running: false });
+  }
+
+  private forgetAsked(): void {
+    this.looking = null;
+    this.lookingAtProduction = null;
+    this.ciOf = null;
+    this.asking = false;
   }
 
   close(): void {
     this.persist();
     this.judge?.dispose();
     this.judge = null;
-    this.asking = false;
-    this.looking = null;
+    this.forgetAsked();
     this.trying.clear();
   }
 
@@ -203,6 +267,7 @@ export class Workspace {
       compared,
       ...(tried ? { tried } : {}),
       tabs,
+      terminals: this.shells.map((terminal) => terminal.save()),
     });
     if (saved === this.state.unsaved) this.set({ unsaved: !saved });
   };
@@ -216,9 +281,19 @@ export class Workspace {
     this.persistSoon();
   };
 
-  /** The story's time goes on. Nothing in the windows depends on it, so nobody is told. */
+  /** The story's time goes on, and with it the CI, the reviewer and the deploy. */
   tick(now: number): void {
-    this.state = { ...this.state, world: { ...this.state.world, now } };
+    const { release } = this.state.world;
+    const moved = passTime(this.state.world, now);
+    if (moved.world.release !== release) {
+      this.set({ world: moved.world });
+      this.persist();
+      this.report(moved.events);
+      this.look();
+    } else {
+      // Nothing in the windows depends on the time alone, so nobody is told.
+      this.state = { ...this.state, world: moved.world };
+    }
   }
 
   // --- Writing ---
@@ -234,10 +309,12 @@ export class Workspace {
     this.persistSoon();
   };
 
-  /** «Guardar y probar». */
+  /** «Guardar»: the files go to the disk, and the notebook tries them. */
   run = (): void => {
     if (this.state.running) return;
-    this.set({ world: save(this.state.world), undo: null });
+    const { world } = this.state;
+    for (const path of Object.keys(world.drafts)) this.devLog(`[api] Cambió ${nameOf(path)}\n`);
+    this.set({ world: save(world), undo: null });
     this.ask();
     if (this.state.judge === 'failed') this.load();
   };
@@ -249,9 +326,9 @@ export class Workspace {
     if (!judge) return;
     const { key } = this;
     this.asking = true;
-    this.set({ running: true, asked: world.save, solved: null });
+    this.set({ running: true, asked: world.save, justClosed: false });
     this.persist();
-    judge.ask(judgeRequest(world), { replaces: 'save' }).then(
+    judge.ask(this.request(), { replaces: 'save' }).then(
       (result) => {
         // Closed, or it is about files that are not there any more.
         if (this.judge !== judge || epoch !== this.epoch) return;
@@ -264,14 +341,23 @@ export class Workspace {
         }
         this.set({
           world: next.world,
-          answer: { judged, mission: this.mission },
+          answer: { judged, mission: this.story.mission },
           settled: world.save,
           running: false,
           asked: null,
+          isStuck: judged.status !== 'done',
           ...(judged.status === 'done' ? this.seen(judged, key) : {}),
         });
         this.persist();
+        this.devLog(
+          judged.status !== 'done'
+            ? '[api] El código no terminaba nunca.\n'
+            : judged.errors.length > 0
+              ? `[api] ${count(judged.errors.length, 'error', 'errores')} de tipos: mirá Problemas.\n`
+              : '[api] Listo: la página se recargó.\n',
+        );
         this.report(next.events);
+        this.look();
       },
       () => this.failed(judge),
     );
@@ -280,18 +366,43 @@ export class Workspace {
   // --- What the windows show without anybody saving ---
 
   private get key(): string {
-    const { save, step, act, orders } = this.state.world;
-    return [act, save, step, ...orders].join(' ');
+    const { save, step, act } = this.state.world;
+    return [act, save, step, ...this.samples].join(' ');
+  }
+
+  private request(): JudgeRequest {
+    return { ...judgeRequest(this.state.world), orders: this.samples };
   }
 
   private seen(judgement: Judgement, key: string): Partial<WorkspaceState> {
-    const { view } = this.state;
-    const sameCode = view?.key.split(' ')[1] === key.split(' ')[1];
-    return {
-      view: { judgement, key },
-      // Against the last version that worked: one that did not compile changed everything.
-      earlier: sameCode || !view?.judgement.works ? this.state.earlier : view.judgement,
-    };
+    return { view: { judgement, key } };
+  }
+
+  /** The pages of production: the deployed code, which most of the time is not the notebook's. */
+  private lookAtProduction(): void {
+    const { judge, epoch } = this;
+    const { world, view, production } = this.state;
+    const { files, sha } = world.release.production;
+    const key = [world.act, sha, ...this.samples].join(' ');
+    if (!judge || production?.key === key || this.lookingAtProduction === key) return;
+    const deployed = fromRepo(files);
+    const isTheSame =
+      view?.key === this.key &&
+      Object.keys(deployed).length === Object.keys(world.files).length &&
+      Object.entries(deployed).every(([path, text]) => world.files[path] === text);
+    if (isTheSame) return this.set({ production: { judgement: view.judgement, key } });
+    this.lookingAtProduction = key;
+    const request = { ...this.request(), files: deployed, step: null };
+    judge.ask(request, { replaces: 'production' }).then(
+      (result) => {
+        if (this.judge !== judge || epoch !== this.epoch || this.lookingAtProduction !== key)
+          return;
+        this.lookingAtProduction = null;
+        if (result?.status === 'done') this.set({ production: { judgement: result.answer, key } });
+        this.lookAtProduction();
+      },
+      () => this.failed(judge),
+    );
   }
 
   /**
@@ -301,17 +412,26 @@ export class Workspace {
   look = (): void => {
     const { judge, epoch, key } = this;
     const { world, view, answer, running } = this.state;
-    if (!judge || running || view?.key === key || this.looking === key) return;
+    if (!judge || running || this.looking === key) return;
+    // With the notebook's answer at hand, production may need none of its own.
+    if (view?.key === key) return this.lookAtProduction();
     // The last save never ended: it would not end now either.
-    if (answer && answer.judged.status !== 'done' && isJudged({ ...world, judged: answer.judged }))
-      return;
+    if (
+      answer &&
+      answer.judged.status !== 'done' &&
+      isJudged({ ...world, judged: answer.judged })
+    ) {
+      if (!this.state.isStuck) this.set({ isStuck: true });
+      return this.lookAtProduction();
+    }
     this.looking = key;
-    judge.ask({ ...judgeRequest(world), step: null }, { replaces: 'look' }).then(
+    judge.ask({ ...this.request(), step: null }, { replaces: 'look' }).then(
       (result) => {
         if (this.judge !== judge || epoch !== this.epoch || this.looking !== key) return;
         this.looking = null;
         if (this.key !== key) return this.look();
         if (result?.status === 'done') this.set(this.seen(result.answer, key));
+        this.lookAtProduction();
       },
       () => this.failed(judge),
     );
@@ -327,28 +447,18 @@ export class Workspace {
     const last = fresh.at(-1);
     if (!last) return;
     let { world, settled } = this.state;
-    const { answer, view, earlier } = this.state;
-    // The next mission brings its own orders: what the player has just fixed must be seen first.
-    const judged = answer?.judged;
+    const { answer } = this.state;
     const closes = fresh.some(({ effect }) => effect.startsWith('step:'));
-    const solved =
-      closes && judged?.status === 'done' && judged.passes && view?.judgement === judged
-        ? { orders: judged.orders, earlier }
-        : null;
+    const justClosed = closes && answer?.judged.status === 'done' && answer.judged.passes;
     for (const { effect } of fresh) {
       const next = applyEffect(world, effect);
       // The files that the story adds are not a change of the player's.
       if (settled === world.save) settled = next.save;
       world = next;
     }
-    this.set({ world, settled, effectSeq: last.seq, ...(closes ? { solved } : {}) });
+    this.set({ world, settled, effectSeq: last.seq, ...(closes ? { justClosed } : {}) });
     this.persist();
   }
-
-  /** The player got to the next request: its orders come in. */
-  release = (): void => {
-    if (this.state.solved) this.set({ solved: null });
-  };
 
   /**
    * The project of the start of an act. It may be called while React draws, which reads it at once:
@@ -356,17 +466,18 @@ export class Workspace {
    */
   reset(world: SolidWorld, effectSeq: number): void {
     this.epoch += 1;
-    this.looking = null;
-    this.asking = false;
+    this.forgetAsked();
     this.state = {
       ...this.state,
       ...newWorkspace(world, effectSeq),
       running: false,
       view: null,
-      earlier: null,
-      solved: null,
+      production: null,
+      isStuck: false,
+      justClosed: false,
       undo: null,
     };
+    this.bringTerminals();
   }
 
   /** The Playground's «Volver a empezar»: as `reset`, from a click. */
@@ -383,7 +494,7 @@ export class Workspace {
     const { files, drafts } = this.state.world;
     const undo = what && {
       what,
-      mission: this.mission,
+      mission: this.story.mission,
       before: { ...files, ...drafts },
       after: moved.world.files,
     };
@@ -416,7 +527,7 @@ export class Workspace {
 
   dismissUndo = (): void => this.set({ undo: null });
 
-  // --- Pull requests ---
+  // --- From the notebook to production ---
 
   private tell({ world, events }: Moved): void {
     if (events.length === 0) return;
@@ -424,6 +535,134 @@ export class Workspace {
     this.persist();
     this.report(events);
   }
+
+  /** «Commit y push»: what is written is saved first. */
+  publish = (message: string, branch: string | undefined, author: string): void => {
+    if (hasDrafts(this.state.world)) {
+      this.set({ world: save(this.state.world), undo: null });
+      this.ask();
+    }
+    // What the last way out left is in the commit now.
+    this.set({ undo: null });
+    this.tell(publish(this.state.world, { message, author, ...(branch ? { branch } : {}) }));
+    this.runCi();
+  };
+
+  openPr = (about: Parameters<typeof openPr>[1]): number | undefined => {
+    this.tell(openPr(this.state.world, about));
+    this.runCi();
+    return this.state.world.release.pulls.at(-1)?.number;
+  };
+
+  answerReview = (option: string): void => {
+    const { world, events } = answerPr(this.state.world, option);
+    // A wrong answer is no news for the story, and its reply has to be seen.
+    this.set({ world });
+    this.persist();
+    if (events.length > 0) this.report(events);
+  };
+
+  merge = (): void => {
+    const { world } = this.state;
+    this.set({ world: { ...world, release: mergePull(world.release, world.now) } });
+    this.persist();
+  };
+
+  askReviewAgain = (): void => {
+    const { world } = this.state;
+    this.set({ world: { ...world, release: reviewAgain(world.release, world.now) } });
+    this.persist();
+    this.runCi();
+  };
+
+  /** Asks what the version of the pull request gives. Its steps go on with the clock. */
+  private runCi(): void {
+    const { judge, epoch } = this;
+    const asked = ciRequest(this.state.world);
+    if (!judge || !asked || this.ciOf === asked.sha) return;
+    this.ciOf = asked.sha;
+    judge.ask(asked.request, { replaces: 'ci' }).then(
+      (result) => {
+        if (this.judge !== judge || epoch !== this.epoch || this.ciOf !== asked.sha) return;
+        this.ciOf = null;
+        if (!result) return;
+        const { review = notAskedFor, answers } = this.story;
+        this.set({ world: applyCi(this.state.world, asked.sha, result, review, answers) });
+        this.persist();
+        // Another push came meanwhile.
+        this.runCi();
+      },
+      () => this.failed(judge),
+    );
+  }
+
+  // --- The terminals ---
+
+  get terminals(): readonly DevTerminal[] {
+    return this.shells;
+  }
+
+  private bringTerminals(): void {
+    this.shells.forEach((one) => one.dispose());
+    const saved = this.state.terminals;
+    this.shells = saved.length
+      ? saved.map((one) => new DevTerminal(this.host, one))
+      : [new DevTerminal(this.host)];
+    // Whoever ran it is gone: the environment is too.
+    const { world } = this.state;
+    if (world.isLocalUp && !this.shells.some(({ runsDev }) => runsDev))
+      this.state = { ...this.state, world: { ...world, isLocalUp: false } };
+  }
+
+  addTerminal = (): void => {
+    this.shells = [...this.shells, new DevTerminal(this.host)];
+    this.set({});
+    this.persistSoon();
+  };
+
+  private devLog(text: string): void {
+    for (const terminal of this.shells) terminal.devLog(text);
+  }
+
+  private readonly host: DevHost = {
+    disk: () => ({ ...OTHER_FILES, ...toRepo(this.state.world.files) }),
+    own: () => toRepo(this.state.world.files),
+    release: () => this.state.world.release,
+    apply: (release, events) => {
+      this.set({ world: { ...this.state.world, release } });
+      this.persist();
+      if (events.length > 0) this.report([...events]);
+      this.runCi();
+    },
+    now: () => this.state.world.now,
+    check: () => this.check(),
+    isRunning: () => this.state.world.isLocalUp,
+    setRunning: (isLocalUp) => {
+      this.set({ world: { ...this.state.world, isLocalUp } });
+      this.persist();
+      this.report([{ type: isLocalUp ? 'local.started' : 'local.stopped' }]);
+    },
+    author: { name: 'dev', email: 'dev@lumen.example' },
+    emails: EMAILS,
+  };
+
+  /** What the disk gives, for the terminal. */
+  private async check(): Promise<Checked> {
+    const { judge } = this;
+    if (!judge) throw new Error('The course was closed');
+    const asked = await judge.ask({ ...judgeRequest(this.state.world), step: null, orders: [] });
+    if (!asked) throw new Error('The judge gave no answer');
+    return asked.status === 'done'
+      ? {
+          status: 'done',
+          inside: 'api/',
+          errors: asked.answer.errors,
+          tests: asked.answer.tests.files,
+        }
+      : { status: asked.status };
+  }
+
+  // --- The pull requests of the story ---
 
   openPullRequest = (id: string): void => this.tell(openPullRequest(this.state.world, id));
 

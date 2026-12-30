@@ -114,6 +114,7 @@ export function conversationsOf<W, E extends EngineEvent>(
           author: m.from === 'me' ? team.company.user : nameOf(team, m.from),
           time,
           text: m.text,
+          ...(m.attachment ? { attachment: m.attachment } : {}),
           ...(date ? { day: dayLabel(date, today) } : {}),
         };
       });

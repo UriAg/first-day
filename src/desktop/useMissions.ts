@@ -158,6 +158,8 @@ export interface PlayedMessage {
   to?: string;
   text: string;
   time: string;
+  /** See `ChatMessage.attachment`. */
+  attachment?: string;
 }
 
 /** How long a character "types" a message (script: about 1 s plus 30 ms per character, up to 3 s). */
@@ -249,6 +251,7 @@ export function useChatPlayback(
         text: entry.text,
         time: time.current(),
         ...(entry.to ? { to: entry.to } : {}),
+        ...(entry.attachment ? { attachment: entry.attachment } : {}),
       };
       setTyping(null);
       setPlayed((p) => [...p, message]);
@@ -274,7 +277,16 @@ function toMessages(
   return transcript.flatMap((e): PlayedMessage[] => {
     const time = timeOf?.(e.seq) ?? now;
     return e.kind === 'message'
-      ? [{ seq: e.seq, from: e.from, text: e.text, time, ...(e.to ? { to: e.to } : {}) }]
+      ? [
+          {
+            seq: e.seq,
+            from: e.from,
+            text: e.text,
+            time,
+            ...(e.to ? { to: e.to } : {}),
+            ...(e.attachment ? { attachment: e.attachment } : {}),
+          },
+        ]
       : e.kind === 'answer'
         ? [{ seq: e.seq, from: 'me', text: e.text, time, ...(e.to ? { to: e.to } : {}) }]
         : [];

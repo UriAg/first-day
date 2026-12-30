@@ -1,20 +1,25 @@
 /** What the missions of the course can observe. The interface emits them; it never decides one. */
+import type { WorkflowEvent } from '../../simulators/workflow';
 import type { SavedSummary } from './world';
 import type { SolutionId, StepId } from './project';
 
-export type AppId = 'proyecto' | 'pedidos' | 'navegador' | 'charla' | 'primer-dia';
+export type AppId = 'proyecto' | 'navegador' | 'charla' | 'primer-dia';
 
 export type LumenProjectEvent =
   // The project window
   | { type: 'project.opened'; path: string }
   | { type: 'project.searched'; text: string }
-  /** «Guardar y probar» gave its answer. `applyJudged` builds it. */
+  /** Saving ran the project's tests in the notebook. `applyJudged` builds it. */
   | ({ type: 'project.saved' } & SavedSummary)
   /** The project went back, or on, without the player writing it. */
   | { type: 'project.restored'; to: 'last-good' | 'mission' | 'undone' }
   | { type: 'project.restored'; to: 'solution'; solution: SolutionId }
-  // A pull request
-  | { type: 'pr.opened'; id: StepId }
+  // From the notebook to production: `commit.pushed`, `pr.opened`, `ci.finished`, `deployed`…
+  | WorkflowEvent
+  /** A page of the store came into view, with what the code gives. */
+  | { type: 'page.opened'; env: 'production' | 'local'; path: string }
+  // A pull request of the story, to be read and decided (Acts 2, 3 and 5)
+  | { type: 'story.prOpened'; id: StepId }
   | { type: 'pr.decided'; id: StepId; decision: 'merged' | 'closed' }
   | { type: 'pr.compared'; id: StepId }
   // The desktop

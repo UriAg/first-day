@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { STEPS } from '../../../../reference/solid/checks/index.ts';
 import { actManual } from '../../../engine';
 import {
+  allActs,
   CHECK_LABELS,
   explain,
   EXPLANATIONS,
@@ -9,7 +10,6 @@ import {
   manualEntry,
   ORDER_TITLES,
   SAMPLES,
-  solidContent,
   wikiPages,
 } from '..';
 
@@ -61,7 +61,7 @@ describe('the words read from the script', () => {
   });
 
   it('has every entry that the chapter unlocks, with the compiler’s table in its own', () => {
-    for (const act of solidContent.chapter.acts)
+    for (const act of allActs.acts)
       for (const id of actManual(act)) expect(manualEntry(id)?.body, id).toBeTruthy();
     expect(manualEntry('compiler-errors')?.body).toContain('| TS2307 |');
     expect(manualEntry('what-is-solid')?.act).toBe(0);

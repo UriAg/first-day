@@ -14,7 +14,7 @@ import type { Env } from '../../../reference/solid/checks/types.ts';
 import type { Bench, LoadedModule, Place, Project } from '../../simulators/typescript';
 import { surroundings } from './judge/project';
 import { baseOf, type ActId } from './project';
-import { DAY_OF, SAMPLES, type Payment, type Sample } from './samples';
+import { DAY_OF, NEXT_ORDER, SAMPLES, type Payment, type Sample } from './samples';
 
 export type Shown = string | number | null;
 
@@ -22,6 +22,7 @@ const ROWS = [
   'cart',
   'charge',
   'reminder',
+  'confirmation',
   'payment',
   'retry',
   'cancellation',
@@ -198,7 +199,9 @@ function viewOrder(
   if (sample.cart && !sample.moment) {
     const asked = sample.cart;
     // First, because the charge is what says if the cart is right.
-    const charged = ask('charge', 'placeOrder', [order().id, asked], (answer: Order) => ({
+    // In Act 1 the number and the day come from the outside.
+    const [number, ...today] = act === 'act1' ? [NEXT_ORDER, now.slice(0, 10)] : [order().id];
+    const charged = ask('charge', 'placeOrder', [number, asked, ...today], (answer: Order) => ({
       facts: { discount: answer.discount, total: answer.total },
     })) as Order | undefined;
     ask('cart', 'viewCart', [asked], (answer: Order & { subtotal: number; shipping: unknown }) => {
@@ -218,7 +221,9 @@ function viewOrder(
                 ...unlike('not-what-is-charged', 'total', total, charged.total),
               ]
             : []),
-          ...(shippingLabel === undefined ? [] : arrival(asked.shipping, 'label', shippingLabel)),
+          ...(shippingLabel === undefined
+            ? []
+            : arrival(asked.shipping ?? 'home', 'label', shippingLabel)),
         ],
       };
     });
@@ -237,7 +242,11 @@ function viewOrder(
   }
 
   if (placed) {
-    const paid = placed;
+    const paid = { shipping: 'home', ...placed };
+    ask('confirmation', 'confirmationFor', [paid], (email: Email) => ({
+      facts: { total: paid.total },
+      emails: [email],
+    }));
     if (payment) {
       ask('payment', 'pay', [paid, payment.method], (answer: Paid) => ({
         facts: {
@@ -324,7 +333,7 @@ function viewOrder(
     }));
   }
 
-  const { customer, shipping, gift } = sample.cart ?? sample.order ?? cart();
+  const { customer, shipping = 'home', gift = false } = sample.cart ?? sample.order ?? cart();
   return {
     id,
     now,
@@ -332,7 +341,7 @@ function viewOrder(
     ...(sample.moment ? { moment: sample.moment } : {}),
     shipping,
     gift,
-    customer: { name: customer.name, kind: customer.kind },
+    customer: { name: customer.name, kind: customer.kind ?? 'person' },
     rows: rows.sort((a, b) => ROWS.indexOf(a.id) - ROWS.indexOf(b.id)),
   };
 }

@@ -314,7 +314,7 @@ export const act5: SolidAct = {
               'Antes de decidir: cuando una tarjeta quede en revisión, ¿qué versión te avisa si falta un cambio?',
             ),
           ],
-          gate: happened((event) => event.type === 'pr.opened', 'mission'),
+          gate: happened((event) => event.type === 'story.prOpened', 'mission'),
           askWhenOpen: true,
           options: [
             prediction('with', 'La que tiene la PR', 'Anotado. Decidí y lo vemos.'),
@@ -327,7 +327,7 @@ export const act5: SolidAct = {
       reactions: [
         {
           id: 'review-cards',
-          when: (event) => event.type === 'pr.opened',
+          when: (event) => event.type === 'story.prOpened',
           effects: ['orders:card-in-review,normal'],
           say: [
             vera(

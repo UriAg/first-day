@@ -1,7 +1,7 @@
 /** For the tests of each act: the judge, and how to reach the start of a mission. */
 import { afterAll, expect, vi } from 'vitest';
 import { createNodeJudge } from '../../../simulators/typescript/node';
-import { judgeSource, solidChapter, solidContent, type JudgeRequest, type Judgement } from '..';
+import { allActs, judgeSource, solidContent, type JudgeRequest, type Judgement } from '..';
 import { playChapter } from './harness';
 import { STATES } from './reference';
 
@@ -15,8 +15,9 @@ afterAll(() => {
 
 export type Play = ReturnType<typeof playChapter>;
 
-/** The course from an act: 0, the Prologue. */
-export const playFrom = (act = 0): Play => playChapter(solidChapter, { judge, act });
+/** Every act there is, offered or not. `act`: 0, the Prologue. */
+export const playFrom = (act = 0): Play =>
+  playChapter(allActs, { judge, act, reviewers: solidContent.desks });
 
 export const stateOf = (id: string) => {
   const found = STATES[id];
