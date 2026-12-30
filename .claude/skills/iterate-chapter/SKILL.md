@@ -40,4 +40,4 @@ Launch **`teaching-reviewer`** and **`technical-verifier`** in the same message,
 1. Add the iteration to `chapters/<slug>/iterations.md` with the format in section 5 of the workflow: version, inputs, decisions with their why, rubric (⚠️/❌), playtest, changes, pending items and questions.
 2. Update the version in the script header.
 3. Give Uri a **short summary**: what was decided, what changed, what is pending, and the questions (only the ones the workflow marks as "Uri decides").
-4. Commit on the working branch; **do not push or merge into `rfp` or `main`** until Uri approves closing the iteration.
+4. Commit on the working branch; **do not push or merge into `main`** until Uri approves closing the iteration.

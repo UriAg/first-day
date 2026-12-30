@@ -42,19 +42,18 @@
 Every change follows this path, whatever its size:
 
 ```
-work branch ──→ uat                 Uri tries it
-     └────────→ rfp ──→ main        with his OK; main publishes the site
+work branch ──→ uat       Uri tries it
+     └────────→ main      with his OK; it publishes the site
 ```
 
 1. **Work branch**, created from `main`, one per change. Push it to `origin`.
 2. **`uat`** (tests): merge the work branch into it and tell Uri what to try. It has its own address on Vercel.
-3. **`rfp`** (ready for production): once Uri approves what he tried, merge **the same work branch** into it, by pull request with the CI green. It only holds approved changes.
-4. **`main`**: a pull request from `rfp`, with Uri's approval. Then bring `main` back into `rfp`.
+3. **`main`** (production): once Uri approves what he tried, merge **the same work branch** into it, by pull request with the CI green.
 
-**`uat` is never merged into `rfp`, `main` or a work branch.** It is a place for tests: it may hold broken, unfinished or discarded code. For the same reason:
+**`uat` is never merged into `main` or a work branch.** It is a place for tests: it may hold broken, unfinished or discarded code. For the same reason:
 
 - A fix found in `uat` is made in the work branch and merged into `uat` again, never committed only there.
-- A conflict that only exists between two changes in `uat` is solved in that merge, and again when both reach `rfp`.
+- A conflict that only exists between two changes in `uat` is solved in that merge, and again when the second one goes to `main`.
 - `uat` can be thrown away and created again from `main` at any time.
 
 ## Definition of done (every block)
