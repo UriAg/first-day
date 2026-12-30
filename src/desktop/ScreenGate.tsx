@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { Course } from '../chapters/catalog';
+import { send } from './metrics/send';
 import { MIN_WIDTH, screenKind, type ScreenKind } from './screenKind';
 import './screenGate.css';
 
@@ -30,6 +31,9 @@ export function ScreenGate({
   children: ReactNode;
 }) {
   const kind = useScreenKind();
+  useEffect(() => {
+    if (kind !== 'ok') send('screen', kind);
+  }, [kind]);
   return (
     <>
       <div className="screen-gate__app" inert={kind !== 'ok'}>

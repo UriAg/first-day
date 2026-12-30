@@ -657,3 +657,10 @@ Uri asked Claude to finish the whole Docker chapter on its own.
   - **The story returns props, not apps:** each desktop renders `Chat` and `Guide` itself, so what only it has (a map, a Playground, what a link opens) needs no option in the hook.
 - **Changes the user may notice:** Docker's desktop loads when the course is opened, not while looking at the catalog, so "Encendiendo la notebook…" may show for a moment. If it cannot load, a notice offers to reload the page.
 - **Found on the way:** in the catalog, a click right after opening a course could land on a card still moving over the panel. The moving cards no longer take the pointer.
+
+## Analytics of the courses (2026-12-30)
+
+- **Before:** only visits to the site, which has a single address.
+- **Done:** `src/desktop/metrics/`, from the mission engine, so every course has it. What is sent and how to read it: [`analytics.md`](../architecture/analytics.md).
+- **Decided by Uri:** Vercel's free plan for now. It has no custom events, so each step is sent as a visit to a page that does not exist.
+- **Pending:** no path of a single person and one month of history, both limits of the plan.

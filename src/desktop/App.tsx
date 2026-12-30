@@ -5,6 +5,7 @@ import { companies } from '../companies';
 import { loadProgress } from '../engine';
 import { COURSES, type CourseDesktop } from './courseDesktops';
 import { LoginScreen } from './LoginScreen';
+import { send } from './metrics/send';
 import { ScreenGate } from './ScreenGate';
 import { SessionNotice } from './SessionNotice';
 import { ClockContext, createSimClock } from './simClock';
@@ -114,8 +115,14 @@ function CourseCatalog({ onOpen }: { onOpen: (opened: Opened) => void }) {
             .map(([slug]) => slug),
         )
       }
-      onStart={(c) => open(c, false)}
-      onPlayground={(c) => open(c, true)}
+      onStart={(c) => {
+        if (saved.some(([slug]) => slug === c.slug)) send(c.slug, 'resume');
+        open(c, false);
+      }}
+      onPlayground={(c) => {
+        send(c.slug, 'playground');
+        open(c, true);
+      }}
       acts={ACTS}
       onJump={(c, act) => open(c, false, act)}
     />
