@@ -31,6 +31,14 @@ export const LUMEN = {
       initials: 'NI',
       color: '#2f9e6e',
     },
+    // From the SOLID course: the player's lead in the API team. She does not appear in Docker's.
+    marina: {
+      id: 'marina',
+      name: 'Marina',
+      title: 'Tech lead · API',
+      initials: 'MA',
+      color: '#5a6fc0',
+    },
     // From the SOLID course: invoices, refunds and money that came in or did not.
     vera: {
       id: 'vera',
@@ -63,5 +71,7 @@ export const LUMEN = {
     store: 'https://lumen.example',
     staging: 'https://staging.lumen.example',
     wiki: 'https://wiki.lumen.example',
+    /** The repos and their pull requests. */
+    git: 'https://git.lumen.example',
   },
 } as const satisfies Company;

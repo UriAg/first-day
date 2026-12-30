@@ -327,7 +327,7 @@ export const act3: SolidAct = {
         {
           id: 'm34-predict',
           ask: [nico('Antes de decidir: el número de Vera, ¿en qué versión es menos trabajo?')],
-          gate: happened((event) => event.type === 'pr.opened', 'mission'),
+          gate: happened((event) => event.type === 'story.prOpened', 'mission'),
           askWhenOpen: true,
           options: [
             prediction('with', 'En la que tiene la PR', 'Anotado. Decidí.'),

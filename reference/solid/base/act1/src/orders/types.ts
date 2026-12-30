@@ -7,7 +7,6 @@ export interface CartLine {
   name: string;
   price: number;
   quantity: number;
-  onSale: boolean;
 }
 
 export interface Cart {
@@ -16,11 +15,11 @@ export interface Cart {
   couponCode: string | null;
 }
 
-export interface Order {
+/** A purchase, as it was saved the day it was made. */
+export interface Order extends Cart {
   id: number;
-  customer: Customer;
-  lines: CartLine[];
-  couponCode: string | null;
+  /** For example, '2027-01-13'. */
+  placedAt: string;
   discount: number;
   total: number;
 }

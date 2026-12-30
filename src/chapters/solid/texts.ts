@@ -99,6 +99,10 @@ export function pesos(amount: number): string {
   return `$ ${String(amount).replace(/\B(?=(\d{3})+$)/g, '.')}`;
 }
 
+/** «1 Taza», «2 Lámparas»: the names of the store end in a vowel. */
+export const plural = (count: number, name: string): string =>
+  `${count} ${name}${count === 1 ? '' : 's'}`;
+
 /** «1 archivo», «4 archivos». */
 export const files = (count: number): string => `${count} ${count === 1 ? 'archivo' : 'archivos'}`;
 
@@ -144,7 +148,6 @@ const PLACES: Readonly<Record<string, string>> = {
   charge: 'En el cobro',
   'the price in the email': 'En el mail del carrito abandonado',
   'the packing slip': 'En el papel del paquete',
-  'the discount in the invoice': 'En la factura',
   'total and VAT': 'En la factura',
   total: 'En la factura',
   discount: 'En la factura de diciembre',
@@ -161,14 +164,22 @@ const PLACES: Readonly<Record<string, string>> = {
   coupon: 'Con BIENVENIDA10',
 };
 
+/** `2 Lámpara, VERANO20`, as the checks list a cart. */
+const inPlural = (cart: string) =>
+  cart.replace(/(\d+) (\p{Lu}\p{Ll}+)/gu, (_, count: string, name: string) =>
+    plural(Number(count), name),
+  );
+
 /** `the cart (2 Lámpara, VERANO20)`, `the charge of express`, `21:00`. */
 function placeOf(what: string): string | undefined {
+  const [, document, order] = /^the discount in the (invoice|email) of (\d+)$/.exec(what) ?? [];
+  if (order) return `En ${document === 'email' ? 'el mail de la compra' : 'la factura'} ${order}`;
   const [, name = what, cart] = /^(.*?) \((.+)\)$/.exec(what) ?? [];
   const [, start, kind] = /^(the c(?:art|harge)) of (\w+)$/.exec(name) ?? [];
   if (start && kind) return `${PLACES[start]} con \`${kind}\``;
   if (/^\d\d:\d\d(?::\d\d)?$/.test(name)) return `El domingo a las ${name}`;
   const place = PLACES[name];
-  return place && cart ? `${place} de ${cart}` : place;
+  return place && cart ? `${place} de ${inPlural(cart)}` : place;
 }
 
 /** A function that the checks call and is not there: the engine names our own code. */
@@ -177,12 +188,27 @@ const whatBroke = (thrown: string): string => {
   return missing ? `no está \`${missing}\`, y el resto de Lumen la llama` : thrown;
 };
 
+/** What a document of an order says, or does not. */
+function inDocument(reason: string): string | undefined {
+  const [, kind, order, rest = ''] =
+    /^the (invoice|email) of (\d+)(?:: | )(.+)$/s.exec(reason) ?? [];
+  if (!order) return undefined;
+  const which = kind === 'email' ? `El mail de la compra ${order}` : `La factura ${order}`;
+  const [, text = ''] = /"(.+)"/s.exec(rest) ?? [];
+  if (rest.startsWith('still says')) return `${which} todavía dice «${text}».`;
+  if (rest.startsWith('has no line')) return `${which} no tiene la línea del descuento.`;
+  if (rest.startsWith('does not say')) return `${which} no dice «${text}».`;
+  return rest.endsWith('is missing') ? `${which} ya no dice «${text}».` : undefined;
+}
+
 /**
  * Why a check does not pass, from the reason that the check gives, which is for us: in English and
  * with values. Nothing when the reason has nothing to add to the label.
  */
 export function explainReason(reason: string): string | undefined {
   if (isNotWritten(reason)) return 'Todavía no está escrita.';
+  const document = inDocument(reason);
+  if (document) return document;
   const [, thrown] = /it breaks: (?:Error: )?(.+)/.exec(reason) ?? [];
   if (thrown) return `Tu código se cortó: ${whatBroke(thrown)}`;
   const [, answer] = /it compiles, and it answers "(.*)"$/s.exec(reason) ?? [];
@@ -194,7 +220,8 @@ export function explainReason(reason: string): string | undefined {
   const [right, wrong] = onlyWhatDiffers(expected, got).map(readable);
   if (!right || !wrong || right === wrong) return undefined;
   const what = before.replace(/: $/, '');
-  const [, cart] = /^cart against charge \((.+)\)$/.exec(what) ?? [];
+  const [, listed] = /^cart against charge \((.+)\)$/.exec(what) ?? [];
+  const cart = listed && inPlural(listed);
   if (cart) return `Con ${cart}: el carrito dice ${wrong} y se cobran ${right}.`;
   const place = placeOf(what);
   return `${place ? `${place}, esperábamos` : 'Esperábamos'} ${right} y da ${wrong}.`;

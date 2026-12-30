@@ -4,12 +4,14 @@
  */
 import type { Judged, SolidWorld } from '../../chapters/solid';
 import type { OpenTabs, PullRequestTests } from '../project';
+import type { SavedTerminal } from '../../simulators/workflow';
 import { storage } from '../storage';
 
-const VERSION = 1;
+/** 3: the world has what the notebook serves, and what was bought in it. */
+const VERSION = 3;
 const key = (slug: string) => `primer-dia.project.${slug}`;
 
-/** What the last «Guardar y probar» gave. It stays in view when the next mission begins. */
+/** What the last save gave. It stays in view when the next mission begins. */
 export interface Answer {
   judged: Judged;
   /** The mission it was for. */
@@ -30,6 +32,7 @@ export interface SavedWorkspace {
   /** By pull request, the tests of its two versions. A save from before this has none. */
   tried?: Readonly<Record<string, PullRequestTests>>;
   tabs: OpenTabs | null;
+  terminals: readonly SavedTerminal[];
 }
 
 /**
@@ -60,7 +63,13 @@ export function saveWorkspace(slug: string, saved: SavedWorkspace): boolean {
   // The answers can be asked again; the code cannot.
   const light: SavedWorkspace = {
     ...saved,
-    world: { ...saved.world, judged: null, replaced: null },
+    world: {
+      ...saved.world,
+      judged: null,
+      reviewed: null,
+      replaced: null,
+      replacedRelease: null,
+    },
     answer: null,
   };
   for (const one of [saved, light]) {

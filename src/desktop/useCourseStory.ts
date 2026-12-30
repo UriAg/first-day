@@ -17,6 +17,7 @@ import {
   moreHints,
   pendingQuestion,
   shownHints,
+  stepsOf,
   type Act,
   type Chapter,
   type EngineEvent,
@@ -24,7 +25,13 @@ import {
 import type { ChatProps } from './apps/Chat';
 import type { ActCard, GuideProps, ManualEntry, TabId } from './apps/Guide';
 import { plainText } from './apps/markdownText';
-import { loadChatTimes, saveChatTimes, type ChatTimes } from './chatTimes';
+import {
+  loadChatReads,
+  loadChatTimes,
+  saveChatReads,
+  saveChatTimes,
+  type ChatTimes,
+} from './chatTimes';
 import { formatStamp, formatTime } from './clock';
 import {
   conversationOf,
@@ -89,6 +96,11 @@ export interface CourseStoryOptions<W, E extends EngineEvent> {
   welcome: string;
   /** The card when the last act closes. */
   end: { line: string; catalog: string; playground: string };
+  /**
+   * Between a mission that closes and the first message of the next one: the closing has to be
+   * read, and then this passes. Until then the guide says so in the place of the next mission.
+   */
+  rest?: { ms: number; title: string; goal: string; onEnd?: () => void };
   /** In the Playground there are no missions: its Manual, and its notice on entering. */
   playground?: { manual: readonly string[]; welcome: string } | undefined;
   onPlayground?: (() => void) | undefined;
@@ -99,6 +111,8 @@ export interface CourseStoryOptions<W, E extends EngineEvent> {
 }
 
 export interface CourseStory {
+  /** A mission closed, and what comes next has not arrived. */
+  isResting: boolean;
   /** For `<Desktop>`, with the course's `apps`. */
   desktop: {
     company: string;
@@ -127,6 +141,7 @@ export function useCourseStory<W, E extends EngineEvent>({
   stepApps,
   welcome,
   end,
+  rest,
   playground,
   onPlayground,
   onLogout,
@@ -255,14 +270,37 @@ export function useCourseStory<W, E extends EngineEvent>({
     },
     [team, notify, setActiveChat],
   );
-  const { played, typing, caughtUp } = useChatPlayback(state.transcript, {
+  // What had not arrived when the page was closed arrives now, with its notification.
+  const [startAt] = useState(() => {
+    if (!resumed) return 0;
+    const times = loadChatTimes(slug);
+    const last = state.transcript.findLastIndex(({ seq }) => times[seq] !== undefined);
+    return last < 0 ? state.transcript.length : last + 1;
+  });
+  // Per conversation, the last message read (its seq); with nothing kept, a resumed course starts
+  // all read.
+  const [lastRead, setLastRead] = useState(
+    () =>
+      (resumed ? loadChatReads(slug) : null) ??
+      latestSeqs(
+        team,
+        state.transcript.slice(0, startAt).flatMap((e) => (e.kind === 'message' ? [e] : [])),
+      ),
+  );
+  useEffect(() => saveChatReads(slug, lastRead), [slug, lastRead]);
+  const { played, typing, caughtUp, isResting } = useChatPlayback(state.transcript, {
     chatOpened,
-    startAt: resumed ? state.transcript.length : 0,
+    startAt,
     time: () => formatStamp(new Date(clock.now())),
     // A message of a save that did not keep its time shows the resume time, but no day: its
     // separator falls back to its act's first day.
     timeOf: (seq) => chatTimes.current?.[seq] ?? formatTime(new Date(clock.now())),
     onDeliver,
+    rest: rest && {
+      ms: rest.ms,
+      isRead: (message) => (lastRead[conversationOf(team, message)] ?? -1) >= message.seq,
+      onEnd: () => rest.onEnd?.(),
+    },
   });
   // Each message keeps the time it arrived (those of a save from before the times were kept get
   // the resume time once).
@@ -275,8 +313,6 @@ export function useCourseStory<W, E extends EngineEvent>({
     saveChatTimes(slug, times);
   }, [played, slug]);
 
-  // Per conversation, the last message read (its seq); a resumed course starts all read.
-  const [lastRead, setLastRead] = useState(() => latestSeqs(team, played));
   const lastReadRef = useRef(lastRead);
   const playedRef = useRef(played);
   useEffect(() => {
@@ -350,7 +386,12 @@ export function useCourseStory<W, E extends EngineEvent>({
 
   const mission = playing ? currentMission(chapter, state) : undefined;
   const ctx = context(state, world);
-  const steps = mission?.steps?.map((s) => ({ id: s.id, label: s.label, done: s.done(ctx) }));
+  const isBetween = isResting && rest !== undefined;
+  const listed = mission && !isBetween ? stepsOf(mission, ctx) : [];
+  const steps =
+    listed.length > 0
+      ? listed.map((s) => ({ id: s.id, label: s.label, done: s.done(ctx) }))
+      : undefined;
 
   // New Manual entries since the user last looked at the Manual.
   const unlocked = state.manual.length;
@@ -416,6 +457,7 @@ export function useCourseStory<W, E extends EngineEvent>({
 
   const manual = playground?.manual ?? state.manual;
   return {
+    isResting: isBetween,
     desktop: {
       company: company.name,
       badges: { [CHAT_APP.id]: unread, [GUIDE_APP.id]: guideBadge },
@@ -444,15 +486,17 @@ export function useCourseStory<W, E extends EngineEvent>({
       company: company.name,
       stage: playing ? act.title : 'Playground',
       premise: mission && missionsOf(act)[0]?.id === mission.id ? act.premise : undefined,
-      mission: mission && {
-        id: mission.id,
-        title: mission.title,
-        tour: mission.type === 'tour',
-        goal: goalOf(chapter, state, world) ?? '',
-        ...(steps ? { steps } : {}),
-      },
-      hints: shownHints(chapter, state, world),
-      moreHints: moreHints(chapter, state, world),
+      mission: isBetween
+        ? { id: '', title: rest.title, goal: rest.goal }
+        : mission && {
+            id: mission.id,
+            title: mission.title,
+            tour: mission.type === 'tour',
+            goal: goalOf(chapter, state, world) ?? '',
+            ...(steps ? { steps } : {}),
+          },
+      hints: isBetween ? [] : shownHints(chapter, state, world),
+      moreHints: !isBetween && moreHints(chapter, state, world),
       onHint: hint,
       manual: manual.flatMap((id) => {
         const entry = manualEntry(id, manual);

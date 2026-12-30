@@ -1,68 +1,102 @@
-/** The Prologue, "Un pedido que no cierra" (script, section 2). */
+/** The Prologue, from chapters/solid/script.md (section 2). */
 import { happened } from '../../../engine';
-import type { SolidCondition } from '../conditions';
 import type { SolidAct } from '../content';
-import type { AppId } from '../events';
 import { WIKI_WELCOME_URL } from '../wiki';
 import { createWorld } from '../world';
-import { nico, THURSDAY } from './people';
-
-const appOpened = (app: AppId): SolidCondition =>
-  happened((event) => event.type === 'app.opened' && event.app === app);
+import { marina, THURSDAY } from './people';
 
 export const prologue: SolidAct = {
   id: 'prologue',
   title: 'Prólogo',
   initialState: () => createWorld('act1', { now: THURSDAY }),
   transition: [],
-  manual: ['what-is-solid', 'reading-this-code', 'how-code-is-checked', 'compiler-errors'],
+  manual: [
+    'what-is-solid',
+    'reading-this-code',
+    'how-a-change-ships',
+    'how-code-is-checked',
+    'compiler-errors',
+  ],
   mapStart: ['names:orders-api'],
   flowsIntoNext: true,
   missions: [
     {
       id: 'P.1',
-      title: 'Tu primer pedido',
+      title: 'Primeros pasos',
       type: 'tour',
-      effects: ['orders:ana-cart'],
       trigger: [
-        nico(
-          '¡Hola! Soy Nico, del equipo API. ¡Qué bueno que llegaste! Con vos ya somos dos para los pedidos.',
+        marina(
+          '¡Hola! Soy Marina, la tech lead del equipo API. ¡Qué bueno que ya estés en Lumen! 👋',
         ),
-        nico('Abrí Pedidos y mirá el carrito de Ana Ríos. Hay algo que no cierra.'),
+        marina(
+          'Somos los que calculamos cuánto sale una compra, la cobramos y armamos los mails y las facturas. Con vos somos tres: Nico es el otro dev, y escribió buena parte de lo que vas a ver.',
+        ),
+        marina(
+          `Para arrancar, leé la bienvenida del equipo en la Wiki. Es cortita: ${WIKI_WELCOME_URL}`,
+        ),
       ],
-      goal: 'Mirá el carrito de Ana en Pedidos y después abrí el Proyecto. Lo demás, cuando quieras.',
+      goal: 'Leé a Marina y la bienvenida del equipo, y abrí el proyecto. Con eso arranca el día.',
       steps: [
         {
-          id: 'order',
-          label: 'Abrí Pedidos y compará lo que dice el carrito con el cobro',
-          done: appOpened('pedidos'),
-        },
-        {
-          id: 'project',
-          label: 'Abrí el Proyecto: ese pedido sale de ese código',
-          done: appOpened('proyecto'),
+          id: 'chat',
+          label: 'Leé los mensajes de Marina en Charla',
+          done: happened((event) => event.type === 'chat.caughtUp'),
         },
         {
           id: 'wiki',
-          optional: true,
           label: 'Leé la bienvenida del equipo en la Wiki',
-          done: happened((e) => e.type === 'wiki.opened' && e.url === WIKI_WELCOME_URL),
+          done: happened((event) => event.type === 'wiki.opened' && event.url === WIKI_WELCOME_URL),
+        },
+        {
+          id: 'project',
+          label: 'Abrí el proyecto en el Editor',
+          done: happened((event) => event.type === 'app.opened' && event.app === 'proyecto'),
         },
         {
           id: 'manual',
           optional: true,
-          label: 'En el Manual, «¿Qué es SOLID?»',
-          done: happened((e) => e.type === 'guide.tab' && e.tab === 'manual'),
+          label: 'Abrí el Manual: ahí está «¿Qué es SOLID?» (opcional)',
+          done: happened((event) => event.type === 'guide.tab' && event.tab === 'manual'),
         },
       ],
       hints: [
-        'Lo que falta está en la lista de arriba. Si hacés clic en un paso, se ilumina la ventana que tenés que abrir.',
-        'Pedidos y Proyecto están abajo, en el panel. En Pedidos, compará «El carrito dice» con «Se cobró».',
-        'El carrito de Ana dice $ 40.000 y se cobraron $ 45.000. Los dos números salen del código que ves en el Proyecto. Con abrir las dos ventanas ya arrancás.',
+        'Lo que falta está en «Primeros pasos», en Primer Día. Si hacés clic en un paso, se ilumina la app que tenés que abrir.',
+        'La Wiki se abre con el link que te pasó Marina, o desde los favoritos del Navegador. El proyecto está en el Editor, en el panel de abajo.',
+        'Hacé clic en el link de Marina: es una página corta, y no hace falta aprenderla. Después abrí el Editor. A la izquierda vas a ver `api`, que es lo nuestro, y `web`, que es de otro equipo. Con eso alcanza para empezar.',
       ],
+      closing: [],
+    },
+    {
+      id: 'P.2',
+      title: 'Primeros pasos',
+      type: 'tour',
+      trigger: [],
+      goal: 'Contale a Marina cuando estés listo para arrancar.',
+      questions: [
+        {
+          id: 'p-ready',
+          ask: [marina('¿Cómo vas? ¿Pudiste leer la Wiki y abrir el proyecto?')],
+          options: [
+            {
+              id: 'yes',
+              text: 'Sí, ya está',
+              correct: true,
+              reply: [
+                marina(
+                  '¡Genial! Acá se trabaja así: cambiás el código en tu máquina, lo probás en local y abrís una PR. Yo la reviso y, cuando la mergeás, el CI la lleva a producción.',
+                ),
+                marina(
+                  'Los pedidos llegan por «Tickets». Ahí están Caro, de Soporte, y Vera, de Administración. Si algo no se entiende, preguntá sin vueltas 🙂',
+                ),
+              ],
+            },
+          ],
+        },
+      ],
+      hints: [],
       closing: [],
     },
   ],
   closing: [],
-  estimatedMinutes: 3,
+  estimatedMinutes: 4,
 };

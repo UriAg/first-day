@@ -4,10 +4,18 @@ import {
   hasDrafts,
   knowsUtc,
   manualEntry,
+  fromRepo,
+  pagesOf,
+  RED_CI,
+  INSIDE,
+  OTHER_FILES,
+  repoPath,
+  shopView,
   solidContent,
   solidPlayground,
+  toRepo,
   touchedFiles,
-  WIKI_WELCOME_URL,
+  whoseIs,
   wikiPages,
   WORK,
   type AppId,
@@ -23,45 +31,72 @@ import { LUMEN } from '../companies';
 import { currentAct, currentMission, revealed, type Entry } from '../engine';
 import { ProjectMap } from '../visualizations/project/ProjectMap';
 import { Browser, type Site } from './apps/Browser';
-import { Chat } from './apps/Chat';
+import { Chat, type ChatAttachment } from './apps/Chat';
 import { Guide } from './apps/Guide';
 import { normalizeUrl } from './apps/url';
 import { Wiki } from './apps/Wiki';
 import type { SessionStart } from './CourseSession';
 import { Desktop } from './Desktop';
-import { BrowserIcon, OrdersIcon, ProjectIcon } from './icons';
-import { OrdersApp, type OpenRequest, type OpenTabs } from './project';
+import { headOf, openPull, uncommitted, type WorkflowEvent } from '../simulators/workflow';
+import { BrowserIcon, ProjectIcon } from './icons';
+import type { OpenRequest, OpenTabs, PanelRequest } from './project';
 import { useSimClock } from './simClock';
 import { ApplySolution, HintPlaces } from './solid/HintAction';
 import { mapProps } from './solid/mapProps';
-import { sampleOrders } from './solid/orderCards';
-import { OrdersWait } from './solid/OrdersWait';
+import { SCREENS } from './shop/screens';
+import { Screenshot } from './shop/Screenshot';
+import { Refused, StoreSite, type StoreEnv } from './shop/StoreSite';
 import { ProjectWindow } from './solid/ProjectWindow';
 import { preparedPullRequest, stageOf } from './solid/pullRequest';
 import { resultsOf } from './solid/results';
 import { loadPlayground, loadWorkspace, PLAYGROUND_SLUG } from './solid/savedWorkspace';
+import { WhatIfBox } from './solid/WhatIfBox';
 import { newWorkspace, Workspace } from './solid/workspace';
 import { storage } from './storage';
-import type { AppContext, AppDefinition } from './types';
+import type { AppContext, AppDefinition, DesktopNotification } from './types';
 import { useMissions } from './useMissions';
 import { CHAT_APP, GUIDE_APP, useCourseStory } from './useCourseStory';
+import { PublishPanel } from './workflow/PublishPanel';
+import { RepoSite, type People } from './workflow/RepoSite';
+import { StatusBar } from './workflow/StatusBar';
+import { Terminals } from './workflow/Terminals';
 
 /*
- * The SOLID course's desktop: a project that the player edits (Proyecto), what its code gives the
- * customers (Pedidos), and the story around it. What is said and asked comes from the chapter
- * (src/chapters/solid), and what the code does, from the judge.
+ * The SOLID course's desktop: a repo that the player edits (Editor), the store that its code makes
+ * and the pull requests that take it to production (Navegador), and the story around it. What is
+ * said and asked comes from the chapter (src/chapters/solid), and what the code does, from the judge.
  */
 
 const HINT_LEVELS = ['Pista', 'Dónde mirar', 'Solución explicada'];
 const WIKI_SPACES = ['API', 'Plataforma', 'Producto', 'Soporte', 'Recursos humanos'];
 const NO_DESK: MissionDesk = {};
 const TICK_MS = 1_000;
-/** Under the buttons of Proyecto, also with its tabs and a strip of Primer Día over them (px). */
-const NOTIFICATIONS_TOP = 150;
+/** Between a request that closes and the next one (script, P.2). */
+const REST_MS = 8_000;
 
-/** Pedidos and Proyecto side by side, and both usable from 1024 px on. */
-const ORDERS_PLACE = { x: 0, y: 0, width: 0.4, height: 1 };
-const PROJECT_PLACE = { x: 0.4, y: 0, width: 0.6, height: 1 };
+/** The store and the code side by side, and both usable from 1024 px on. */
+const BROWSER_PLACE = { x: 0, y: 0, width: 0.39, height: 1 };
+const PROJECT_PLACE = { x: 0.39, y: 0, width: 0.61, height: 1 };
+
+const GUIDE_PLACE = { x: 0.01, y: 0.02, width: 0.7, height: 0.92 };
+
+const STORE = LUMEN.sites.store;
+const LOCAL = 'http://localhost:3000';
+const REPO = `${LUMEN.sites.git}/lumen/lumen`;
+const AUTHOR = LUMEN.user;
+const PEOPLE: People = Object.fromEntries(
+  Object.values(LUMEN.people).map(({ name, color, initials }) => [name, { color, initials }]),
+);
+
+/** Which store an address is of, and its page. Null: it is of none. */
+function storeAt(url: string | null): { env: StoreEnv; path: string } | null {
+  for (const [env, base] of [
+    ['production', STORE],
+    ['local', LOCAL],
+  ] as const)
+    if (url === base || url?.startsWith(`${base}/`)) return { env, path: url.slice(base.length) };
+  return null;
+}
 
 /** Where the act's own effects start in the transcript: after the last act that closed. */
 function actStart(transcript: readonly Entry[]): number {
@@ -101,6 +136,14 @@ export function SolidDesktop({
   const mission = playground ? undefined : currentMission(chapter, state);
   const missionId = mission?.id ?? null;
 
+  // The pages of the act: the judge runs the code for the orders that they show.
+  const pages = useMemo(
+    () => (playground ? [] : (content.pages[act.id] ?? [])),
+    [playground, content, act.id],
+  );
+  const samples = useMemo(() => [...new Set(pages.flatMap(({ sample }) => sample ?? []))], [pages]);
+  const desk = (missionId && desks[missionId]) || NO_DESK;
+
   const [workspace] = useState(() => {
     if (playground) {
       const saved = loadPlayground() ?? newWorkspace(solidPlayground.initialState());
@@ -109,28 +152,69 @@ export function SolidDesktop({
     const world = act.initialState();
     const saved = missions.resume ? loadWorkspace(chapter.slug, world.act, state.seq) : null;
     const start = saved ?? newWorkspace(world, actStart(state.transcript));
-    return new Workspace(chapter.slug, start, createJudge);
+    return new Workspace(chapter.slug, start, createJudge, { samples });
   });
   const work = useSyncExternalStore(workspace.subscribe, workspace.getState);
-  const { world, view, earlier } = work;
+  const { world, view, local } = work;
+  // What was bought in the notebook has its pages there, and nowhere else.
+  const localPages = useMemo(
+    () => [
+      ...pages,
+      ...world.placed.flatMap(pagesOf).map((page) => ({ ...page, only: 'local' as const })),
+    ],
+    [pages, world.placed],
+  );
 
   // --- The story moves the project, and the project tells the story ------------------------------
 
+  const lead = Object.values(LUMEN.people).find(({ id }) => id === content.lead)?.name ?? '';
+  const [notices, setNotices] = useState<DesktopNotification[]>([]);
+  const notify = useCallback(
+    (notice: DesktopNotification) =>
+      setNotices((all) => [...all.filter(({ id }) => id !== notice.id), notice]),
+    [],
+  );
+  /** Goes to an address in the Browser. */
+  const [browserRequest, setBrowserRequest] = useState<{ url: string; seq: number }>();
+  const go = useCallback(
+    (url: string) => setBrowserRequest((prev) => ({ url, seq: (prev?.seq ?? 0) + 1 })),
+    [],
+  );
+  /** The address in view, and whether the Browser is. */
+  const [address, setAddress] = useState<string | null>(null);
+  const inView = useRef<string | null>(null);
+
   const report = useCallback(
     (events: LumenProjectEvent[]) => {
+      for (const event of events) {
+        const told = noticeOf(event as WorkflowEvent, lead);
+        if (!told) continue;
+        const { number, body } = told;
+        const url = event.type === 'deployed' ? STORE : `${REPO}/pulls/${number}`;
+        // Whoever is looking at the pull request sees it there.
+        if (inView.current === `${REPO}/pulls/${number}`) continue;
+        notify({
+          id: `work-${event.type}-${number}-${workspace.getState().world.now}`,
+          appId: 'navegador',
+          title: `PR #${number} · lumen/lumen`,
+          body,
+          onOpen: () => go(url),
+        });
+      }
       if (!playground) reportEvents(events);
     },
-    [playground, reportEvents],
+    [playground, reportEvents, lead, notify, go, workspace],
   );
+  const { answers, fired } = state;
   useEffect(() => {
-    workspace.connect(report, missionId);
-  }, [workspace, report, missionId]);
+    workspace.connect({ report, mission: missionId, samples, review: desk.review, answers, fired });
+  }, [workspace, report, missionId, samples, desk.review, answers, fired]);
 
   // Before the judge opens: a mission that began has to be in the world it is asked about.
   useEffect(() => {
     if (!playground) workspace.applyEffects(state.transcript);
     workspace.look();
-  }, [workspace, playground, state.transcript, state.act]);
+  }, [workspace, playground, state.transcript, state.act, samples]);
 
   useEffect(() => {
     workspace.open();
@@ -183,7 +267,10 @@ export function SolidDesktop({
   const [activeFile, setActiveFile] = useState(work.tabs?.active ?? null);
   const projectOnScreen = onScreen.includes('proyecto');
   useEffect(() => {
-    if (activeFile && projectOnScreen) report([{ type: 'project.opened', path: activeFile }]);
+    if (!activeFile || !projectOnScreen) return;
+    // The missions name the files as the judge does.
+    const path = activeFile.startsWith(INSIDE) ? activeFile.slice(INSIDE.length) : activeFile;
+    report([{ type: 'project.opened', path }]);
   }, [activeFile, projectOnScreen, missionId, report]);
 
   const [openRequest, setOpenRequest] = useState<OpenRequest>();
@@ -191,7 +278,7 @@ export function SolidDesktop({
   const openPlace = useCallback(
     (place: { file: string; line?: number; column?: number }, ctx: AppContext) => {
       requests.current += 1;
-      setOpenRequest({ ...place, seq: requests.current });
+      setOpenRequest({ ...place, file: repoPath(place.file), seq: requests.current });
       ctx.openApp('proyecto');
     },
     [],
@@ -206,10 +293,35 @@ export function SolidDesktop({
     [workspace],
   );
 
-  // --- Proyecto --------------------------------------------------------------------------------------
+  // --- Editor ----------------------------------------------------------------------------------------
 
   const files = useMemo(() => ({ ...world.files, ...world.drafts }), [world.files, world.drafts]);
-  const desk = (missionId && desks[missionId]) || NO_DESK;
+  const { release } = world;
+  /** As the editor has them: with the paths of the repo. */
+  const code = useMemo(
+    () => ({
+      files: toRepo(files),
+      saved: toRepo(world.files),
+      start: toRepo(world.before),
+      lastWorking: toRepo(world.lastGood),
+    }),
+    [files, world.files, world.before, world.lastGood],
+  );
+  const committed = useMemo(() => headOf(release), [release]);
+  const changed = useMemo(
+    () => uncommitted(release, code.files).files.length,
+    [release, code.files],
+  );
+  const onChange = useCallback(
+    (next: Parameters<typeof workspace.write>[0]) => workspace.write(fromRepo(next)),
+    [workspace],
+  );
+  const [panelRequest, setPanelRequest] = useState<PanelRequest>();
+  const showPanel = useCallback(
+    (panel: PanelRequest['panel']) =>
+      setPanelRequest((prev) => ({ panel, seq: (prev?.seq ?? 0) + 1 })),
+    [],
+  );
   const results = useMemo(
     () => resultsOf(work, desk, (id) => (id && desks[id]) || NO_DESK, missionId),
     [work, desk, desks, missionId],
@@ -241,43 +353,26 @@ export function SolidDesktop({
 
   const showUtc = knowsUtc({ act: playground ? 5 : state.act, done: state.completed });
 
-  // --- Pedidos --------------------------------------------------------------------------------------
-
-  // What the save that closed a mission gave stays until the player gets to the next request.
-  const { solved } = work;
-  const orders = useMemo(
-    () =>
-      sampleOrders(
-        solved?.orders ?? view?.judgement.orders ?? [],
-        (solved ? solved.earlier : earlier)?.orders,
-        { showUtc },
-      ),
-    [solved, view, earlier, showUtc],
-  );
-  // What was there before the loop, with its own errors, says nothing of the code that hangs.
-  const staleErrors =
-    results.status.kind === 'endless' && !solved && (view?.judgement.errors.length ?? 0) > 0;
-  const [order, setOrder] = useState('');
-  const nextOrders = useCallback(() => {
-    if (workspace.getState().solved) setOrder('');
-    workspace.release();
-  }, [workspace]);
-  // The last mission of an act has none after it.
-  const lastSolved = !playground && state.actDone && results.status.kind === 'ok';
-  const ordersSolved = solved ? { onNext: nextOrders } : lastSolved ? {} : undefined;
-  const ordersNotice =
-    results.status.kind === 'running' ||
-    results.status.kind === 'unsaved' ||
-    results.status.kind === 'endless'
-      ? results.status.kind
-      : view && view.judgement.errors.length > 0
-        ? ('errors' as const)
-        : undefined;
-
   // --- Navegador ------------------------------------------------------------------------------------
 
-  const [browserRequest, setBrowserRequest] = useState<{ url: string; seq: number }>();
-  const sites = useMemo<Site[]>(
+  const browserOnScreen = onScreen.includes('navegador');
+  useEffect(() => {
+    inView.current = browserOnScreen ? address : null;
+  }, [browserOnScreen, address]);
+  // A page in view counts for the mission that is open, even if it was there when it began.
+  const shown = storeAt(address);
+  const shownEnv = shown?.env;
+  const shownPath = shown?.path || '/';
+  const isServed =
+    shownEnv === 'production' ||
+    (shownEnv === 'local' && world.isLocalUp && (local !== null || shownPath === '/'));
+  // And again when what was saved changes the store: they are looking at another thing.
+  useEffect(() => {
+    if (shownEnv && isServed && browserOnScreen)
+      report([{ type: 'page.opened', env: shownEnv, path: shownPath }]);
+  }, [shownEnv, shownPath, isServed, browserOnScreen, missionId, report, local]);
+
+  const wiki = useMemo<Site[]>(
     () =>
       wikiPages({
         act: playground ? 5 : state.act,
@@ -299,59 +394,147 @@ export function SolidDesktop({
       })),
     [playground, state.act, state.completed, missionId, report],
   );
+  const bookmarks = useMemo(
+    () => [
+      { title: 'Lumen', url: STORE, color: '#c2600f' },
+      { title: 'Lumen en local', url: LOCAL, color: '#5a3b9c' },
+      { title: 'Pull requests', url: `${REPO}/pulls`, color: '#24323f' },
+      ...wiki.map(({ url, color }, i) => (i === 0 ? { title: 'Wiki', url, color } : url)),
+    ],
+    [wiki],
+  );
   const onLoad = useCallback(
     (url: string) => {
-      const site = sites.find((one) => normalizeUrl(one.url) === normalizeUrl(url));
+      const site = wiki.find((one) => normalizeUrl(one.url) === normalizeUrl(url));
       if (site) report([{ type: 'wiki.opened', url: site.url }]);
     },
-    [sites, report],
+    [wiki, report],
   );
+  const siteAt = (url: string, ctx: AppContext) => {
+    const store = storeAt(url);
+    if (store) {
+      const { env, path } = store;
+      const isLocal = env === 'local';
+      if (isLocal && !world.isLocalUp)
+        return { title: 'localhost:3000', content: <Refused host="localhost:3000" /> };
+      const here = isLocal ? localPages : pages;
+      const page = here.find((one) => one.path === path);
+      const answer = isLocal ? local : work.production;
+      const placed = isLocal ? world.placed : [];
+      return {
+        title: `${isLocal ? 'Local · ' : ''}${page?.label ?? 'Lumen'}`,
+        color: isLocal ? '#5a3b9c' : '#c2600f',
+        content: (
+          <StoreSite
+            env={env}
+            path={path}
+            pages={here}
+            view={page ? shopView(page, answer?.judgement.orders ?? [], placed) : null}
+            trouble={
+              work.judge === 'failed' ? 'failed' : isLocal && work.isStuck ? 'stuck' : undefined
+            }
+            isBehind={isLocal && (view?.judgement.errors.length ?? 0) > 0}
+            refreshing={isLocal && work.running}
+            onGo={(to, next) => go(`${to === 'local' ? LOCAL : STORE}${next}`)}
+            onBuy={isLocal ? workspace.buy : undefined}
+            onRetry={workspace.load}
+            onOpenPlace={(place) => openPlace(place, ctx)}
+          />
+        ),
+      };
+    }
+    if (url === LUMEN.sites.git || url === REPO || url.startsWith(`${REPO}/`)) {
+      const path = url.startsWith(REPO) ? url.slice(REPO.length) : '';
+      const number = /^\/pulls\/(\d+)$/.exec(path)?.[1];
+      return {
+        title: number ? `PR #${number} · lumen/lumen` : 'lumen/lumen',
+        color: '#24323f',
+        content: (
+          <RepoSite
+            release={release}
+            path={path}
+            people={PEOPLE}
+            changed={changed}
+            onGo={(to) => go(`${REPO}${to}`)}
+            onOpenPr={openPr}
+            onAnswer={workspace.answerReview}
+            onMerge={workspace.merge}
+            template={desk.pullTemplate}
+            whenRed={RED_CI}
+            afterApproval={(number) => {
+              const whatIf = world.whatIfs[number];
+              return whatIf && <WhatIfBox whatIf={whatIf} />;
+            }}
+            onChanges={() => {
+              if (changed > 0) showPanel('changes');
+              ctx.openApp('proyecto');
+            }}
+          />
+        ),
+      };
+    }
+    return /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(url)
+      ? { title: 'localhost', content: <Refused host="localhost" /> }
+      : null;
+  };
+  const openPr = (about: { title: string; description: string }) => {
+    const number = workspace.openPr({ ...about, author: AUTHOR, reviewer: lead });
+    if (number !== undefined) go(`${REPO}/pulls/${number}`);
+  };
   const openLink = (url: string, ctx: AppContext) => {
-    setBrowserRequest((prev) => ({ url, seq: (prev?.seq ?? 0) + 1 }));
+    go(url);
     onLoad(url);
     ctx.openApp('navegador');
   };
 
   // --- The story: chat, notifications, Primer Día ----------------------------------------------------
 
-  // The next request was read: in the chat, or as the goal in Primer Día (`onFocusChange`).
-  const reportStory = useCallback<typeof reportEvents>(
-    (events) => {
-      if (events.some(({ type }) => type === 'chat.caughtUp')) nextOrders();
-      reportEvents(events);
-    },
-    [reportEvents, nextOrders],
-  );
   const story = useCourseStory({
     chapter,
-    missions: { ...missions, report: reportStory },
+    missions,
     company: LUMEN,
-    lead: LUMEN.people.nico.id,
+    lead: content.lead,
     world,
     resetWorld,
     manualEntry,
     stepApps: content.stepApps,
-    welcome: 'Tu primer pedido: la lista de lo que hay para hacer está en Primer Día.',
+    welcome: 'Tu primer día: la lista de lo que hay para hacer está en Primer Día.',
+    rest: {
+      ms: REST_MS,
+      title: 'Leé lo que te escribieron',
+      goal: 'Está en la Charla. Cuando lo leas, llega lo que sigue.',
+      // Tickets do not come one after another: the day goes on. Whoever is already on it stays.
+      onEnd: () => {
+        const began = state.events
+          .slice(state.missionStart)
+          .some(({ type }) => type === 'project.saved');
+        if (!desk.arrivesAt || began) return;
+        const day = new Date(clock.now()).toISOString().slice(0, 10);
+        clock.advanceTo(Date.parse(`${day}T${desk.arrivesAt}:00Z`));
+      },
+    },
     end: { line: content.end, catalog: 'Volver al catálogo', playground: 'Ir al Playground' },
     playground: playground
       ? { manual: solidPlayground.manual, welcome: solidPlayground.welcome }
       : undefined,
     // Its code is Act 5's: before that, it would give everything away.
-    onPlayground: state.act >= PLAYGROUND_ACT ? onPlayground : undefined,
+    onPlayground:
+      PLAYGROUND_ACT !== undefined && state.act >= PLAYGROUND_ACT ? onPlayground : undefined,
     onLogout,
     restartOnOpen,
     fromOtherTab,
   });
+  /** Nothing of a request is suggested before it comes. */
+  const arrived = story.isResting ? NO_DESK : desk;
   const { onFocusChange: storyFocus, onVisibleChange: storyVisible } = story.desktop;
   const onFocusChange = useCallback(
     (app: string | null) => {
       storyFocus(app);
       if (app === lastFocus.current) return;
       lastFocus.current = app;
-      if (app === GUIDE_APP.id) nextOrders();
       if (app) wentTo(app as AppId);
     },
-    [storyFocus, wentTo, nextOrders],
+    [storyFocus, wentTo],
   );
   const onVisibleChange = useCallback(
     (apps: string[]) => {
@@ -368,7 +551,24 @@ export function SolidDesktop({
     () => (playground ? new Set(solidPlayground.mapLayers) : revealed(chapter, state)),
     [playground, chapter, state],
   );
-  const map = useMemo(() => mapProps({ world, view }, layers), [world, view, layers]);
+  const openedFiles = useMemo(
+    () =>
+      new Set(
+        state.events.flatMap((event) => (event.type === 'project.opened' ? [event.path] : [])),
+      ),
+    [state.events],
+  );
+  const map = useMemo(
+    () => mapProps({ world, view }, layers, openedFiles),
+    [world, view, layers, openedFiles],
+  );
+
+  const attachmentOf = (id: string): ChatAttachment | undefined => {
+    const file = content.attachments[id];
+    if (!file) return undefined;
+    const { name, alt, device = 'phone' } = file;
+    return { name, alt, ...SCREENS[device], picture: <Screenshot file={file} /> };
+  };
 
   // The code is ready, or there is none to write, and the mission waits for an answer.
   const waitsForAnswer =
@@ -376,7 +576,6 @@ export function SolidDesktop({
     !desk.pullRequest &&
     story.chat.conversations.some(({ question }) => question?.open === true);
   const waitingNote = waitsForAnswer ? 'Falta tu respuesta en la Charla.' : undefined;
-  const [projectTab, setProjectTab] = useState<'code' | 'pull'>('code');
 
   const solution = typeof desk.solution === 'function' ? desk.solution(world) : desk.solution;
   const places = typeof desk.places === 'function' ? desk.places(world) : (desk.places ?? []);
@@ -392,7 +591,7 @@ export function SolidDesktop({
         world.red === null &&
         (touchedFiles(world).length > 0 || hasDrafts(world)) && (
           <p className="hint-action__back">
-            ¿Ya cambiaste otras cosas y no era por ahí? En Proyecto, «Volver atrás» y «Deshacer
+            ¿Ya cambiaste otras cosas y no era por ahí? En el Editor, «Volver atrás» y «Deshacer
             todo», y empezá desde esta solución.
           </p>
         )}
@@ -412,13 +611,13 @@ export function SolidDesktop({
   const apps: AppDefinition[] = [
     {
       id: 'proyecto',
-      name: 'Proyecto',
+      name: 'Editor',
       icon: ProjectIcon,
       defaultSize: { width: 820, height: 640 },
       defaultFrame: PROJECT_PLACE,
       onDesktop: true,
       pinned: true,
-      render: () => (
+      render: (ctx) => (
         <div className="solid-app">
           <ProjectWindow
             workspace={workspace}
@@ -426,88 +625,96 @@ export function SolidDesktop({
             closed={work.undo?.mission !== missionId || (!playground && state.actDone)}
             teamVersion={!playground && state.act > 1 && !state.actDone && isUntouched(world)}
             pull={pull || null}
-            onTab={setProjectTab}
             code={{
               ...results,
               ...(waitingNote && results.summary && results.status.kind === 'ok'
                 ? { summary: `${results.summary} ${waitingNote}` }
                 : {}),
-              files,
-              baseline: world.before,
-              saved: world.files,
-              lastWorking: world.lastGood,
+              ...code,
+              baseline: committed,
+              others: OTHERS,
+              inside: INSIDE,
               ...(work.tabs ? { initialTabs: work.tabs } : {}),
               ...(openRequest ? { openRequest } : {}),
-              onChange: workspace.write,
+              panelRequest,
+              onChange,
               onSave: workspace.run,
               onRestore: (to) =>
                 to === 'start' ? workspace.restartMission() : workspace.restoreLastGood(),
               onSearch: (text) => report([{ type: 'project.searched', text }]),
               onTabsChange,
+              publish: (
+                <PublishPanel
+                  release={release}
+                  changed={changed}
+                  example={arrived.commitExample}
+                  branch={arrived.branch}
+                  template={arrived.pullTemplate}
+                  problems={
+                    results.status.kind === 'problems'
+                      ? 'En tu máquina hay problemas. Lo podés subir, pero el CI va a dar rojo.'
+                      : results.status.kind === 'unsaved'
+                        ? 'Hay cambios sin guardar: se guardan con el commit.'
+                        : undefined
+                  }
+                  onPublish={(message, branch) => {
+                    workspace.publish(message, branch, AUTHOR);
+                    const open = openPull(workspace.getState().world.release);
+                    if (!open) return;
+                    go(`${REPO}/pulls/${open.number}`);
+                    ctx.openApp('navegador');
+                  }}
+                  onOpenPr={(about) => {
+                    openPr(about);
+                    ctx.openApp('navegador');
+                  }}
+                  onShowPr={(number) => {
+                    go(`${REPO}/pulls/${number}`);
+                    ctx.openApp('navegador');
+                  }}
+                />
+              ),
+              terminal: (isAsked) => (
+                <Terminals
+                  terminals={workspace.terminals}
+                  focused={isAsked && ctx.focused}
+                  onAdd={workspace.addTerminal}
+                />
+              ),
+              foot: (
+                <StatusBar
+                  release={release}
+                  changed={changed}
+                  isLocalUp={world.isLocalUp}
+                  onChanges={() => showPanel('changes')}
+                  onTerminal={() => showPanel('terminal')}
+                  onLocal={() => openLink(LOCAL, ctx)}
+                  onPr={(number) => openLink(`${REPO}/pulls/${number}`, ctx)}
+                  onProduction={() => openLink(STORE, ctx)}
+                />
+              ),
             }}
           />
         </div>
       ),
     },
     {
-      id: 'pedidos',
-      name: 'Pedidos',
-      icon: OrdersIcon,
-      defaultSize: { width: 760, height: 600 },
-      defaultFrame: ORDERS_PLACE,
+      id: 'navegador',
+      name: 'Navegador',
+      icon: BrowserIcon,
+      defaultSize: { width: 900, height: 600 },
+      defaultFrame: BROWSER_PLACE,
       onDesktop: true,
       pinned: true,
       render: (ctx) => (
-        <div className="solid-app">
-          {orders.length > 0 && !staleErrors ? (
-            <OrdersApp
-              orders={orders}
-              selected={order}
-              onSelect={setOrder}
-              onOpenPlace={(place) => openPlace(place, ctx)}
-              {...(ordersNotice ? { notice: ordersNotice } : {})}
-              {...(ordersSolved ? { solved: ordersSolved } : {})}
-            />
-          ) : (
-            <OrdersWait
-              orders={world.orders}
-              why={
-                work.judge === 'failed'
-                  ? 'failed'
-                  : results.status.kind === 'endless'
-                    ? 'endless'
-                    : 'loading'
-              }
-              actions={
-                work.judge === 'failed'
-                  ? [{ label: 'Reintentar', onClick: workspace.load }]
-                  : [
-                      { label: 'Ver el código', onClick: () => ctx.openApp('proyecto') },
-                      {
-                        label: 'Leer la bienvenida del equipo',
-                        onClick: () => openLink(WIKI_WELCOME_URL, ctx),
-                      },
-                    ]
-              }
-            />
-          )}
-        </div>
-      ),
-    },
-    {
-      id: 'navegador',
-      name: 'Navegador web',
-      icon: BrowserIcon,
-      defaultSize: { width: 900, height: 600 },
-      onDesktop: true,
-      pinned: true,
-      render: () => (
         <Browser
           company={LUMEN.name}
-          sites={sites}
-          bookmarks={sites.map(({ url }) => url)}
+          sites={wiki}
+          bookmarks={bookmarks}
           request={browserRequest}
           onLoad={onLoad}
+          onShow={setAddress}
+          renderOther={(url) => siteAt(url, ctx)}
         />
       ),
     },
@@ -516,16 +723,18 @@ export function SolidDesktop({
       render: (ctx) => (
         <Chat
           {...story.chat}
-          placeholder="Seguí en el Proyecto: acá vas a poder responder"
-          waitingText="Vas a poder responder cuando lo hayas mirado en el Proyecto."
+          placeholder="Acá aparecen tus respuestas"
+          waitingText="Vas a poder responder cuando lo hayas mirado."
           onOpenLink={(url) => openLink(url, ctx)}
+          attachmentOf={attachmentOf}
         />
       ),
     },
     {
       ...GUIDE_APP,
-      // The map goes from left to right.
+      // The map goes from left to right. On the left, the notifications do not cover its buttons.
       defaultSize: { width: 960, height: 640 },
+      defaultFrame: GUIDE_PLACE,
       render: (ctx) => (
         <Guide
           {...story.guide}
@@ -536,7 +745,7 @@ export function SolidDesktop({
           restartConfirm="¿Volver al principio del acto? El proyecto vuelve a como estaba."
           map={
             map ? (
-              <ProjectMap {...map} onOpen={(file) => openPlace({ file }, ctx)} />
+              <ProjectMap {...map} inside={INSIDE} onOpen={(file) => openPlace({ file }, ctx)} />
             ) : (
               <p>El mapa se arma con el código, y el compilador todavía lo está leyendo.</p>
             )
@@ -560,14 +769,41 @@ export function SolidDesktop({
   return (
     <Desktop
       {...story.desktop}
+      notifications={[...story.desktop.notifications, ...notices]}
+      onDismissNotification={(id) => {
+        story.desktop.onDismissNotification(id);
+        setNotices((all) => all.filter((one) => one.id !== id));
+      }}
       apps={apps}
       showUtc={showUtc}
       initial={layout.map((id) => ({ id }))}
       onFocusChange={onFocusChange}
       onVisibleChange={onVisibleChange}
       onUseApp={onUseApp}
-      notificationsTop={NOTIFICATIONS_TOP}
-      notificationsBelow={projectTab === 'pull' && onScreen.includes('proyecto')}
     />
   );
+}
+
+const OTHERS = { files: OTHER_FILES, why: whoseIs };
+
+/** What the desktop says of the player's change while they look at something else. */
+function noticeOf(event: WorkflowEvent, lead: string): { number: number; body: string } | null {
+  switch (event.type) {
+    case 'ci.finished':
+      return event.ok
+        ? null
+        : { number: event.number, body: 'El CI dio rojo. En la PR está el log con el motivo.' };
+    case 'review.changesRequested':
+      return { number: event.number, body: `${lead} pidió cambios en tu PR.` };
+    case 'review.asked':
+      return event.where === 'pr'
+        ? { number: event.number, body: `${lead} te hizo una pregunta en tu PR.` }
+        : null;
+    case 'review.approved':
+      return { number: event.number, body: `${lead} aprobó tu PR.` };
+    case 'deployed':
+      return { number: event.number, body: 'Tu cambio ya está en producción.' };
+    default:
+      return null;
+  }
 }

@@ -1,4 +1,4 @@
-act1: 12 valid, 1 weak, 8 wrong
+act1: 19 valid, 0 weak, 32 wrong
 act2: 15 valid, 3 weak, 10 wrong
 act3: 21 valid, 3 weak, 14 wrong
 act4: 9 valid, 2 weak, 13 wrong

@@ -38,12 +38,35 @@ const PAGES = Object.fromEntries(
 
 /** The rows that are not there from the start: from an act, or from a mission of it. */
 const LATER: readonly { start: string; act: number; mission?: string }[] = [
+  { start: '| `remindCart(', act: 2 },
   { start: '| `pay(', act: 2 },
   { start: 'El panel de Ventas usa una más', act: 2, mission: 'M2.3' },
   { start: '| `packingSlipFor(', act: 3 },
   { start: '| `deliveryTimeFor(', act: 3, mission: 'M3.challenge' },
   { start: '| `cancel(', act: 4 },
   { start: '| `retryPay(', act: 5 },
+];
+
+/** What only a later act uses: a section by its heading, or a piece of text. */
+const LATER_PARTS: readonly { act: number; text: string; instead?: string }[] = [
+  { act: 2, text: 'En los tests no hay red.' },
+  {
+    act: 2,
+    text: ' Los cupones por categoría son otra cosa: los maneja el catálogo y no pasan por acá.',
+  },
+  {
+    act: 3,
+    text: 'los mails, las facturas y el papel que va adentro del paquete',
+    instead: 'los mails y las facturas',
+  },
+  { act: 3, text: '- _TODO: explicar cómo se agrega un tipo de envío._\n' },
+  {
+    act: 4,
+    text: '| **Lucía**, Plataforma    | Servidores y las cuentas de los proveedores de pago |\n',
+  },
+];
+const LATER_SECTIONS: readonly { act: number; heading: string }[] = [
+  { act: 2, heading: '## Fechas y horas' },
 ];
 
 const COUPONS = 'descuentan un porcentaje. Los cambia Ventas.';
@@ -60,12 +83,22 @@ export function wikiPages(place: StoryPlace): WikiPage[] {
     .split('\n')
     .filter((line) => !LATER.some((later) => line.startsWith(later.start) && !reached(later)))
     .join('\n');
+  for (const { act, text, instead = '' } of LATER_PARTS)
+    if (place.act < act) welcome = welcome.replace(text, instead);
+  for (const { act, heading } of LATER_SECTIONS)
+    if (place.act < act)
+      welcome = welcome
+        .split(/^(?=## )/m)
+        .filter((part) => !part.startsWith(heading))
+        .join('');
+  // From Act 2 on, `pay` gives the emails.
+  if (place.act > 1) welcome = welcome.replace(/^\| `confirmationFor\(.*\n/m, '');
   if (place.act < 4) welcome = welcome.replace('`pay(order, method)`', '`pay(order)`');
   if (closed(1, 'M1.1')) {
     welcome = welcome
       .replace(COUPONS, COUPONS_NOW)
       .replace(
-        'Última edición: hace 3 meses',
+        'Última edición: hace 2 semanas',
         `Última edición: ${place.act > 1 ? 'hace unos días' : 'hoy'}`,
       );
   }

@@ -55,11 +55,12 @@ export const courses: Course[] = [
     topic: 'Diseño de software',
     company: 'lumen',
     role: 'Dev del equipo API',
-    premise: 'Cambiás código de verdad y, a los minutos, el pedido siguiente cae sobre ese código.',
+    premise:
+      'Entrás al equipo que cobra. Cambiás código de verdad, te lo revisan y el ticket siguiente cae sobre lo que dejaste.',
     status: 'preview',
     known: 'Ya escribo TypeScript',
     usesTitle: 'Lo que vas a usar en el código',
-    workspace: { tools: 'un editor de código', main: 'el Proyecto' },
+    workspace: { tools: 'un editor de código', main: 'el Editor' },
   },
   {
     slug: 'arquitectura',

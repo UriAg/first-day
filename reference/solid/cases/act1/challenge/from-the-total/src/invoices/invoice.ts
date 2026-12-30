@@ -1,16 +1,21 @@
 import { formatPesos, vatIncluded } from '../money';
 import { linesTotal } from '../orders/lines-total';
+import { productLines } from '../orders/order-summary';
 import type { Order } from '../orders/types';
 
 export function invoiceLines(order: Order): string[] {
-  return [
+  const invoice = [
     `Factura del pedido ${order.id}`,
     `Cliente: ${order.customer.name}`,
-    ...order.lines.map(
-      (line) => `${line.quantity} x ${line.name}: ${formatPesos(line.price * line.quantity)}`,
-    ),
-    `Descuento: ${formatPesos(linesTotal(order.lines) - order.total)}`,
+    ...productLines(order),
+  ];
+  const discount = linesTotal(order.lines) - order.total;
+  if (discount > 0) {
+    invoice.push(`Descuento: ${formatPesos(discount)}`);
+  }
+  invoice.push(
     `Total: ${formatPesos(order.total)}`,
     `IVA incluido: ${formatPesos(vatIncluded(order.total))}`,
-  ];
+  );
+  return invoice;
 }

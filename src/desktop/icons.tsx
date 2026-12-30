@@ -161,18 +161,3 @@ export function ProjectIcon({ size = 48 }: IconProps) {
     </svg>
   );
 }
-
-/** The store's orders: a receipt with its total. */
-export function OrdersIcon({ size = 48 }: IconProps) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 48 48" aria-hidden="true">
-      <path
-        d="M10 5l4.7 3L19.3 5l4.7 3 4.7-3 4.6 3L38 5v38l-4.7-3-4.6 3-4.7-3-4.7 3-4.6-3-4.7 3z"
-        fill="#f4efe4"
-      />
-      <path d="M16 17h16M16 23h16" stroke="#b9ae97" strokeWidth="3" strokeLinecap="round" />
-      <path d="M16 31h7" stroke="#e0803a" strokeWidth="4" strokeLinecap="round" />
-      <path d="M29 31h3" stroke="#2f7d6d" strokeWidth="4" strokeLinecap="round" />
-    </svg>
-  );
-}

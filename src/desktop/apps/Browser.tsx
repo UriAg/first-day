@@ -15,8 +15,8 @@ interface BrowserProps {
   /** The company whose sites it reaches. */
   company: string;
   sites: Site[];
-  /** Bookmarks: urls from `sites`. */
-  bookmarks: string[];
+  /** Bookmarks: urls from `sites`, or others that say what they are. */
+  bookmarks: (string | Omit<Site, 'render'>)[];
   /** Request to open an address from another app (a chat link). `seq` tells repeated requests apart. */
   request?: { url: string; seq: number } | undefined;
   /**
@@ -24,18 +24,33 @@ interface BrowserProps {
    * through `request` are not reported: whoever asked already knows.
    */
   onLoad?: (url: string) => void;
+  /** The address in view, whoever asked for it. Null: the browser's own start page. */
+  onShow?: (url: string | null) => void;
   /**
    * Pages that are not `sites` (a server's address): what to show for that url, with the tab's
    * title, or null for the simulator's "does not exist" notice.
    */
-  renderOther?: (url: string) => { title: string; content: ReactNode } | null;
+  renderOther?: (url: string) => { title: string; content: ReactNode; color?: string } | null;
 }
 
 /**
  * The desktop web browser: tab, history buttons, address bar and bookmarks.
  * Only the company's sites exist; anything else shows an honest simulator notice.
  */
-export function Browser({ company, sites, bookmarks, request, onLoad, renderOther }: BrowserProps) {
+export function Browser({
+  company,
+  sites,
+  bookmarks,
+  request,
+  onLoad,
+  onShow,
+  renderOther,
+}: BrowserProps) {
+  const marks = bookmarks.map((mark) => {
+    if (typeof mark !== 'string') return mark;
+    const { title = mark, color } = sites.find(({ url }) => url === mark) ?? {};
+    return { url: mark, title, color };
+  });
   const [history, setHistory] = useState<string[]>([HOME]);
   const [index, setIndex] = useState(0);
   const current = history[index] ?? HOME;
@@ -52,6 +67,14 @@ export function Browser({ company, sites, bookmarks, request, onLoad, renderOthe
     const timer = setTimeout(() => setLoading(false), LOAD_MS);
     return () => clearTimeout(timer);
   }, [loads]);
+  // Another page starts at its top.
+  const page = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (page.current) page.current.scrollTop = 0;
+  }, [current]);
+  useEffect(() => {
+    onShow?.(current === HOME ? null : current);
+  }, [current, onShow]);
   const startLoad = () => {
     setLoading(true);
     setLoads((n) => n + 1);
@@ -97,7 +120,10 @@ export function Browser({ company, sites, bookmarks, request, onLoad, renderOthe
             <span className="browser__spinning" aria-label="Cargando" />
           ) : (
             current !== HOME && (
-              <Favicon title={site?.title ?? other?.title ?? hostOf(current)} color={site?.color} />
+              <Favicon
+                title={site?.title ?? other?.title ?? hostOf(current)}
+                color={site?.color ?? other?.color}
+              />
             )
           )}
           <span>{tabTitle}</span>
@@ -151,32 +177,26 @@ export function Browser({ company, sites, bookmarks, request, onLoad, renderOthe
         </form>
       </div>
       <div className="browser__bookmarks" aria-label="Marcadores">
-        {bookmarks.map((url) => {
-          const s = sites.find((x) => x.url === url);
-          return (
-            <button key={url} type="button" onClick={() => go(url)}>
-              <Favicon title={s?.title ?? url} color={s?.color} />
-              {s?.title ?? url}
-            </button>
-          );
-        })}
+        {marks.map(({ url, title, color }) => (
+          <button key={url} type="button" onClick={() => go(url)}>
+            <Favicon title={title} color={color} />
+            {title}
+          </button>
+        ))}
       </div>
-      <div className="browser__page">
+      <div className="browser__page" ref={page}>
         {loading && <div className="browser__loading" aria-hidden="true" />}
         {current === HOME ? (
           <div className="browser__home">
             <h2>Accesos rápidos</h2>
             <div>
-              {bookmarks.map((url) => {
-                const s = sites.find((x) => x.url === url);
-                return (
-                  <button key={url} type="button" onClick={() => go(url)}>
-                    <Favicon title={s?.title ?? url} color={s?.color} size={28} />
-                    <strong>{s?.title ?? url}</strong>
-                    <span>{hostOf(url)}</span>
-                  </button>
-                );
-              })}
+              {marks.map(({ url, title, color }) => (
+                <button key={url} type="button" onClick={() => go(url)}>
+                  <Favicon title={title} color={color} size={28} />
+                  <strong>{title}</strong>
+                  <span>{hostOf(url)}</span>
+                </button>
+              ))}
             </div>
           </div>
         ) : site ? (

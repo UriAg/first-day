@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 import { createNodeJudge } from '../../../simulators/typescript/node';
 import {
   applyJudged,
@@ -26,6 +26,9 @@ import { PREPARED } from '../project';
 import { playChapter, type SolidChapter } from './harness';
 import { idOf, STATES } from './reference';
 
+// The first question brings the compiler.
+vi.setConfig({ testTimeout: 30_000 });
+
 const judge = createNodeJudge<JudgeRequest, Judgement>(judgeSource);
 afterAll(() => {
   judge.dispose();
@@ -51,7 +54,7 @@ const marks = (orders: OrderView[]) =>
 describe('the code of the course', () => {
   it('is the one of `reference/solid`, with every solution of the team', () => {
     for (const info of PREPARED) expect(solution(idOf(info))).toEqual(STATES[idOf(info)]?.files);
-    expect(teamSolution('act1/incident')).toBe('act1/incident/shared-rule-everywhere');
+    expect(teamSolution('act1/cart')).toBe('act1/cart/shared-rule');
     for (const { merged, closed, next } of Object.values(PULL_REQUESTS)) {
       for (const id of [merged, closed, next.merged, next.closed])
         expect(solution(id)).toBeDefined();
@@ -60,20 +63,17 @@ describe('the code of the course', () => {
 });
 
 describe('the order view', () => {
-  it('shows the incident of Act 1: the cart and the email do not say what is charged', async () => {
-    const { answer } = await judged('act1', 'act1/incident');
+  it('shows the incident of Act 1: the cart does not say what is charged', async () => {
+    const { answer } = await judged('act1', 'act1/cart');
     expect(row(answer.orders, 'ana-cart', 'cart').facts).toEqual({
       subtotal: 50000,
       discount: 10000,
       total: 40000,
     });
     expect(row(answer.orders, 'ana-cart', 'charge').facts.total).toBe(45000);
-    expect(marks(answer.orders).filter((mark) => mark.startsWith('ana-cart'))).toEqual([
-      'ana-cart cart discount: not-what-is-charged',
-      'ana-cart cart total: not-what-is-charged',
-      'ana-cart reminder price: not-what-is-charged',
-    ]);
-    expect(row(answer.orders, 'november-order', 'invoice').facts.total).toBe(40000);
+    expect(row(answer.orders, 'order-1893', 'invoice').facts.total).toBe(40000);
+    expect(row(answer.orders, 'order-2064', 'confirmation').emails[0]?.body).toContain('Ahorraste');
+    expect(answer.remarks).toEqual([]);
   });
 
   it('makes the documents from what the code charged, with the date of the act', async () => {
@@ -126,14 +126,14 @@ describe('the order view', () => {
 
   it('answers for code that cannot be read, throws, or lost an entry point', async () => {
     const half = { ...baseOf('act1'), 'src/cart/cart-summary.ts': 'export function cartSummary(' };
-    const broken = await judged('act1', 'act1/incident', half);
+    const broken = await judged('act1', 'act1/cart', half);
     expect(broken.answer.works).toBe(false);
     expect(row(broken.answer.orders, 'ana-cart', 'cart').error?.at?.file).toBe(
       'src/cart/cart-summary.ts',
     );
     const api = baseOf('act1')['src/orders-api.ts'] ?? '';
     const renamed = { ...baseOf('act1'), 'src/orders-api.ts': api.replace('viewCart', 'showCart') };
-    const lost = await judged('act1', 'act1/incident', renamed);
+    const lost = await judged('act1', 'act1/cart', renamed);
     expect(row(lost.answer.orders, 'ana-cart', 'cart').error).toEqual({
       kind: 'missing',
       message: 'viewCart',
@@ -159,13 +159,9 @@ describe('the map', () => {
   };
 
   it('says who asks for each module, and where the rule is written', async () => {
-    const map = await mapOf('act1', 'act1/incident');
+    const map = await mapOf('act1', 'act1/cart');
     const ruled = map.modules.filter(({ tags }) => tags.length > 0).map(({ id }) => id);
-    expect(ruled).toEqual([
-      'src/cart/cart-summary.ts',
-      'src/checkout/create-order.ts',
-      'src/emails/abandoned-cart.ts',
-    ]);
+    expect(ruled).toEqual(['src/cart/cart-summary.ts', 'src/checkout/create-order.ts']);
     expect(map.modules.find(({ id }) => id === 'src/invoices/invoice.ts')?.owner).toBe(
       'Administración',
     );
@@ -175,7 +171,7 @@ describe('the map', () => {
     const map = await mapOf(
       'act1',
       'act1/challenge',
-      STATES['act1/challenge/shared-rule-again']?.files,
+      STATES['act1/challenge/date-in-the-rule']?.files,
     );
     expect(map.imports.filter(({ otherOwner }) => otherOwner)).toEqual([
       {
@@ -220,7 +216,7 @@ describe('the map', () => {
   it('draws a file that is imported and does not exist, and what does not compile', async () => {
     const text = `import { x } from '../rates';\nexport const cartSummary = () => x;`;
     const files = { ...baseOf('act1'), 'src/cart/cart-summary.ts': text };
-    const { modules } = await mapOf('act1', 'act1/incident', files);
+    const { modules } = await mapOf('act1', 'act1/cart', files);
     expect(modules.find(({ missing }) => missing)?.id).toBe('src/rates.ts');
     expect(modules.find(({ id }) => id === 'src/cart/cart-summary.ts')).toMatchObject({
       touched: true,

@@ -5,6 +5,7 @@
 import { MONDAY } from '../../../reference/solid/checks/lumen.ts';
 import { diffProject, type JudgeResult, type Project } from '../../simulators/typescript';
 import type { LumenProjectEvent } from './events';
+import { advance, createRelease, discard, landed, type Release } from '../../simulators/workflow';
 import type { JudgeRequest, Judgement } from './judge/types';
 import {
   addedBy,
@@ -15,7 +16,9 @@ import {
   type SolutionId,
   type StepId,
 } from './project';
-import { ORDERS_OF } from './samples';
+import { FIRST_PULL, fromRepo, HISTORY, REPO, toRepo } from './project/monorepo';
+import { NEXT_ORDER, ORDERS_OF, type AnyOrder } from './samples';
+import type { SentBack, WhatIf } from './whatIf';
 
 export type Judged = { save: number } & (
   | ({ status: 'done' } & Judgement)
@@ -52,6 +55,28 @@ export interface SolidWorld {
   lastGood: Project;
   /** What the last restore replaced, to undo it. */
   replaced: Project | null;
+  /** The commits, the pull request and production as they were then, if it touched them. */
+  replacedRelease: Release | null;
+  /** What was committed, reviewed and deployed. Its paths are the repo's: `api/src/…`. */
+  release: Release;
+  /** How many pull requests there were when the mission began. */
+  pullsBefore: number;
+  /** The store runs in the notebook, with the last saved files that compile. */
+  isLocalUp: boolean;
+  /** Those files, and the save that they are of. */
+  served: { files: Project; save: number };
+  /** What was bought in the notebook since the store is up. Its database is a copy of last night's. */
+  placed: readonly AnyOrder[];
+  /** What the last version that the reviewer got gives. */
+  reviewed: Judgement | null;
+  /** The first version of this mission that was sent back, and that a new request would have hurt. */
+  sentBack: SentBack | null;
+  /** The store ran in the notebook at some point of the act. */
+  hasRunLocal: boolean;
+  /** «¿Y si…?», by the number of the pull request. */
+  whatIfs: Readonly<Record<number, WhatIf>>;
+  /** The step of the mission was already done when it began. */
+  isAhead: boolean;
   /** The orders in view, by their id in `SAMPLES`. */
   orders: readonly string[];
   pullRequests: Readonly<Record<StepId, PullRequestState>>;
@@ -74,9 +99,12 @@ export interface SavedSummary {
   touched: string[];
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 export function createWorld(act: ActId, { now = MONDAY, files = baseOf(act) } = {}): SolidWorld {
+  const time = new Date(now).getTime();
   return {
-    now: new Date(now).getTime(),
+    now: time,
     act,
     step: null,
     files,
@@ -88,6 +116,23 @@ export function createWorld(act: ActId, { now = MONDAY, files = baseOf(act) } = 
     red: null,
     lastGood: files,
     replaced: null,
+    replacedRelease: null,
+    release: createRelease({
+      repo: REPO,
+      files: toRepo(files),
+      log: HISTORY,
+      deployedAt: Math.min(HISTORY[0]?.at ?? time, time - DAY_MS),
+      nextPull: FIRST_PULL,
+    }),
+    pullsBefore: 0,
+    isLocalUp: false,
+    served: { files, save: 0 },
+    placed: [],
+    reviewed: null,
+    sentBack: null,
+    hasRunLocal: false,
+    whatIfs: {},
+    isAhead: false,
     orders: ORDERS_OF[act],
     pullRequests: {},
   };
@@ -153,6 +198,7 @@ export function applyJudged(
       : { save, status: result.status, step, at: result.at };
   const next: SolidWorld = { ...world, judged };
   if (judged.status === 'done') {
+    if (judged.errors.length === 0) next.served = { files, save };
     if (judged.works) next.lastGood = files;
     const tests = failedForItsReason(judged);
     if (asksForARed(judged) && tests.length > 0 && isStillBroken(judged) && saysWhen(step, files))
@@ -238,16 +284,61 @@ export function startMission(world: SolidWorld, step: StepId | null): SolidWorld
   const changes = Object.keys(files).length > Object.keys(world.files).length;
   return {
     ...world,
+    // Somebody else wrote them, and they are already in production.
+    release: changes
+      ? landed(world.release, toRepo(added), {
+          message: 'api: archivos para lo que sigue',
+          author: 'Nico',
+          at: world.now,
+        })
+      : world.release,
+    // One that is still open is of this mission too.
+    pullsBefore: world.release.pulls.filter(({ status }) => status !== 'open').length,
     step,
     files,
     before: files,
     save: world.save + (changes ? 1 : 0),
+    ...(changes ? { served: { files, save: world.save + 1 } } : {}),
+    sentBack: null,
+    isAhead: isDone(world, step),
     // The answer to the mission before says nothing about this one.
     judged: null,
     red: null,
     lastGood: files,
     replaced: null,
+    replacedRelease: null,
   };
+}
+
+/** What the reviewer approved last also does this step: nobody had to ask for it. */
+const isDone = ({ reviewed }: SolidWorld, step: StepId | null): boolean =>
+  reviewed?.ahead?.step === step && reviewed?.ahead?.passes === true;
+
+/**
+ * The step was done before its mission. It is asked also when the mission is about to begin, to
+ * choose what is said.
+ */
+export const isAlreadyDone = (world: SolidWorld, step: StepId): boolean =>
+  world.step === step ? world.isAhead : isDone(world, step);
+
+// --- The store in the notebook ---
+
+/** The store goes up, or down. Its database starts again from the copy. */
+export const turnLocal = (world: SolidWorld, isLocalUp: boolean): SolidWorld => ({
+  ...world,
+  isLocalUp,
+  hasRunLocal: world.hasRunLocal || isLocalUp,
+  placed: [],
+});
+
+/** Something is bought in the notebook. The code of the player says how much it is. */
+export function buy(
+  world: SolidWorld,
+  purchase: Omit<AnyOrder, 'id' | 'placedAt'>,
+): { world: SolidWorld; id: number } {
+  const id = NEXT_ORDER + world.placed.length;
+  const placedAt = new Date(world.now).toISOString().slice(0, 10);
+  return { id, world: { ...world, placed: [...world.placed, { ...purchase, id, placedAt }] } };
 }
 
 // --- Ways out ---
@@ -260,6 +351,7 @@ const replaceWith = (world: SolidWorld, files: Project): SolidWorld => ({
   drafts: {},
   save: world.save + 1,
   replaced: { ...world.files, ...world.drafts },
+  replacedRelease: null,
 });
 
 /** The whole project becomes the solution's, which may use other names than the player. */
@@ -288,19 +380,46 @@ export const restoreLastGood = (world: SolidWorld): Restored => ({
   events: [{ type: 'project.restored', to: 'last-good' }],
 });
 
-/** The mission from the start: its files, and nothing seen failing yet. */
-export const restartMission = (world: SolidWorld): Restored => ({
-  world: { ...replaceWith(world, world.before), red: null, lastGood: world.before, judged: null },
-  events: [{ type: 'project.restored', to: 'mission' }],
-});
+/**
+ * The mission from the start: its files, and nothing seen failing yet. What was published and not
+ * merged is closed. What is already in `main` stays there, and the notebook goes on from it.
+ */
+export function restartMission(world: SolidWorld): Restored {
+  const { release, pullsBefore, now } = world;
+  const isMerged = release.pulls.slice(pullsBefore).some(({ status }) => status === 'merged');
+  const files = isMerged ? fromRepo(release.main) : world.before;
+  const isPublished = release.branch !== null;
+  return {
+    world: {
+      ...replaceWith(world, files),
+      red: null,
+      lastGood: files,
+      judged: null,
+      ...(isPublished ? { release: discard(release, now), replacedRelease: release } : {}),
+    },
+    events: [{ type: 'project.restored', to: 'mission' }],
+  };
+}
 
 /** Takes back the last of these. Null when there is nothing to take back. */
 export function undoRestore(world: SolidWorld): Restored | null {
   if (!world.replaced) return null;
   return {
-    world: { ...replaceWith(world, world.replaced), replaced: null },
+    world: {
+      ...replaceWith(world, world.replaced),
+      replaced: null,
+      release: world.replacedRelease ?? world.release,
+    },
     events: [{ type: 'project.restored', to: 'undone' }],
   };
+}
+
+// --- Time ---
+
+/** The clock is at `now`: the CI, the reviewer and the deploy go on. */
+export function passTime(world: SolidWorld, now: number): Restored {
+  const { release, events } = advance(world.release, now);
+  return { world: { ...world, now, release }, events };
 }
 
 // --- What the story does ---
@@ -321,7 +440,7 @@ export function applyEffect(world: SolidWorld, effect: string): SolidWorld {
 
 export function openPullRequest(world: SolidWorld, id: StepId): Restored {
   if (world.pullRequests[id]) return { world, events: [] };
-  return { world: decide(world, id, 'open'), events: [{ type: 'pr.opened', id }] };
+  return { world: decide(world, id, 'open'), events: [{ type: 'story.prOpened', id }] };
 }
 
 export const decidePullRequest = (

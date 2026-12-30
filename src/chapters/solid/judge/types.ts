@@ -7,6 +7,7 @@ import type {
   TypeEscape,
 } from '../../../simulators/typescript';
 import type { ActId, StepId } from '../project';
+import type { AnyOrder } from '../samples';
 import type { OrderView } from '../views';
 
 export interface JudgeRequest {
@@ -20,6 +21,33 @@ export interface JudgeRequest {
   red: Project | null;
   /** The orders to show, by their id in `SAMPLES`. */
   orders: readonly string[];
+  /** The purchases made in the notebook. Their documents are shown with the rest. */
+  placed?: readonly AnyOrder[];
+  /** Another step: whether this code already does what it asks. */
+  ahead?: StepId | undefined;
+  /** The next request of Sales, on this code and on another version. */
+  whatIf?: { what: 'cap' | 'line'; versus: Project } | undefined;
+}
+
+/** A line that somebody changes. `before` is empty when it is new. */
+export interface LineEdit {
+  file: string;
+  /** From 1. */
+  line: number;
+  before: string;
+  after: string;
+}
+
+/** What the next request of Sales does to a version, really run. Only what its step asks. */
+export interface Tried {
+  edits: LineEdit[];
+  /** The cap goes up to $ 8.000: Ana's cart, what she is charged, and the discount of her invoice. */
+  cart?: number;
+  charge?: number;
+  invoice?: number;
+  /** One more line for the email: who says it. */
+  inEmail?: boolean;
+  inInvoice?: boolean;
 }
 
 export interface CheckVerdict {
@@ -56,6 +84,19 @@ export interface Cost {
   tests: number;
 }
 
+/**
+ * What the reviewer has to say of a place in the player's code, by its reason. The words are the
+ * course's.
+ */
+export interface Remark {
+  reason: string;
+  file: string;
+  /** From 1. */
+  line: number;
+  /** What the words name, such as another file. */
+  names: Readonly<Record<string, string>>;
+}
+
 export interface Judgement {
   step: StepId | null;
   /** The compiler finds no errors, and the project's own tests pass, on the day of the story. */
@@ -67,10 +108,16 @@ export interface Judgement {
   escapes: TypeEscape[];
   tests: RunResult;
   checks: CheckVerdict[];
+  /** Of the design: what rejects it, or what the approval says when everything passes. */
+  remarks: Remark[];
   orders: OrderView[];
   cost: Cost;
   shape: Shape;
   shapeBefore: Shape;
   /** Null until the shipping types have a name in the code (Act 3). */
   shipping: ShippingWatch | null;
+  /** What `JudgeRequest.ahead` asked. */
+  ahead?: { step: StepId; passes: boolean };
+  /** Missing: nobody asked. Null: it takes more than changing a few lines. */
+  whatIf?: { own: Tried | null; versus: Tried | null };
 }

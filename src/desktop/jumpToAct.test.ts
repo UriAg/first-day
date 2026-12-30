@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from 'vitest';
 import { dockerChapter } from '../chapters/docker';
+import { allActs } from '../chapters/solid';
 import { ACT3_START } from '../chapters/docker/world/act3';
 import { createEngine, loadProgress, nextAct, restartAct, startAct } from '../engine';
 import { saveChatTimes } from './chatTimes';
 import { dockerCourse } from './dockerCourse';
-import { actChoices, clearJump, jumpedTo } from './jumpToAct';
+import { actChoices, clearJump, jumpedTo, jumpToAct } from './jumpToAct';
 import { saveServer } from './serverState';
 
 describe('jumping to an act', () => {
@@ -64,6 +65,24 @@ describe('jumping to an act', () => {
       expect(seqs).toEqual([...seqs].sort((a, b) => a - b));
     }
   }, 30_000);
+
+  it('SOLID: Act 1 says who is who and how work is done, and then brings its first ticket', () => {
+    jumpToAct(allActs, 1, () => undefined);
+    const loaded = loadProgress(localStorage, 'solid');
+    if (loaded.status !== 'ok') throw new Error('Nothing saved');
+    const { transcript, missionId, manual } = loaded.progress.engine;
+    const said = transcript.flatMap((entry) => (entry.kind === 'message' ? [entry] : []));
+    expect(said.map(({ from }) => from)).toEqual([
+      'marina',
+      'marina',
+      'caro',
+      ...Array.from({ length: 4 }, () => 'marina'),
+    ]);
+    expect(said[0]?.text).toMatch(/^¡Hola! Soy Marina, la tech lead del equipo API de Lumen/);
+    expect(said[2]?.text).toMatch(/^Ticket #1187/);
+    expect(missionId).toBe('M1.1');
+    expect(manual).toContain('how-a-change-ships');
+  });
 
   it('D246: the jump variant of the first line stays after the recap (Act 5)', () => {
     dockerCourse.jump(5);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { solidContent } from '..';
+import { allActs, solidContent } from '..';
 import { playFrom, stateOf, verdict, write } from './acts';
 
 const RULE = 'src/coupons/discount.ts';
@@ -48,7 +48,7 @@ describe('M2.1', () => {
     ]);
     // The Manual has what the acts before unlocked.
     expect(play.state.manual).toEqual(
-      expect.arrayContaining(['srp', 'same-code-different-owner', 'compiler-errors']),
+      expect.arrayContaining(['srp', 'stored-or-worked-out', 'compiler-errors']),
     );
     expect(play.question?.open).toBe(false);
     play.write(RULE, (text) => `${text}// mine\n`);
@@ -106,7 +106,7 @@ describe('M2.2', () => {
   it('goes from the test that fails to the fix: the steps and the hints follow', async () => {
     const play = await atM22();
     const steps = () =>
-      solidContent.chapter.acts[2]?.missions[1]?.steps?.map(({ done }) =>
+      allActs.acts[2]?.missions[1]?.steps?.map(({ done }) =>
         done({
           world: play.world,
           initial: play.state.initial,

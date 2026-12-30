@@ -58,7 +58,7 @@ export function ApplySolution({ red, onApply }: { red: boolean; onApply: () => v
       <span>
         {red
           ? 'Reemplaza tu proyecto por el del equipo. Lo podés deshacer.'
-          : 'Reemplaza tu proyecto por el del equipo. Si con eso queda resuelto, seguís desde ahí y tu versión no vuelve.'}
+          : 'Reemplaza tus archivos por los del equipo, solo en tu máquina. No publica nada: después falta el commit y la PR.'}
       </span>
       <button
         type="button"

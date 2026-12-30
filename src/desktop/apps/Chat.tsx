@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { plainText } from './markdownText';
 import { inline } from './markdownText';
 
@@ -8,6 +8,18 @@ export interface ChatMessage {
   text: string;
   /** The day it arrived, as the separator says it ("Hoy"); a new one opens a separator. */
   day?: string;
+  /** A file that came with it, by its id (`ChatProps.attachmentOf`). */
+  attachment?: string;
+}
+
+/** A picture in a message. It is drawn at its own size, and shown smaller until it is opened. */
+export interface ChatAttachment {
+  name: string;
+  /** For whoever cannot see it. */
+  alt: string;
+  width: number;
+  height: number;
+  picture: ReactNode;
 }
 
 export interface ChatConversation {
@@ -56,6 +68,7 @@ export interface ChatProps {
   onSelect?: (id: string) => void;
   /** A link in a message. The desktop decides which app opens it. */
   onOpenLink?: (url: string) => void;
+  attachmentOf?: (id: string) => ChatAttachment | undefined;
   /** The act is complete: how to start the next one, below the messages. */
   onward?: { label: string; onClick: () => void } | undefined;
 }
@@ -70,6 +83,7 @@ export function Chat({
   waitingText,
   conversations,
   onOpenLink,
+  attachmentOf,
   onward,
   ...props
 }: ChatProps) {
@@ -78,6 +92,7 @@ export function Chat({
   const setActiveId = (id: string) => (props.onSelect ? props.onSelect(id) : setOwnId(id));
   const active = conversations.find((c) => c.id === activeId) ?? conversations[0];
   const listRef = useRef<HTMLOListElement>(null);
+  const [viewed, setViewed] = useState<ChatAttachment | null>(null);
 
   // Scrolls only the message list: scrollIntoView would also scroll the window and the desktop.
   const lastCount = active?.messages.length ?? 0;
@@ -115,13 +130,16 @@ export function Chat({
   useEffect(() => {
     const list = listRef.current;
     if (!list || typeof ResizeObserver === 'undefined') return;
+    let height = list.clientHeight;
     const onScroll = () => {
-      if (Date.now() < autoScrollUntil.current) return;
+      // The answers took or left room: nobody scrolled, and the observer puts it in its place.
+      if (Date.now() < autoScrollUntil.current || list.clientHeight !== height) return;
       // A few pixels off still counts as reading the latest (a line's worth).
       atBottom.current = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
       if (atBottom.current) setUnseen(0);
     };
     const resize = new ResizeObserver(() => {
+      height = list.clientHeight;
       if (atBottom.current) list.scrollTop = list.scrollHeight;
     });
     resize.observe(list);
@@ -208,6 +226,10 @@ export function Chat({
                       <time>{m.time}</time>
                     </div>
                     <MessageText text={m.text} onOpenLink={onOpenLink} />
+                    <Attached
+                      file={m.attachment ? attachmentOf?.(m.attachment) : undefined}
+                      onOpen={setViewed}
+                    />
                   </li>
                 </Fragment>
               ))}
@@ -262,6 +284,88 @@ export function Chat({
           )}
         </section>
       )}
+      {viewed && <Viewer file={viewed} onClose={() => setViewed(null)} />}
+    </div>
+  );
+}
+
+const THUMB = { width: 190, height: 290 };
+/** A picture taller than the chat is drawn smaller, but not so much that it cannot be read. */
+const MIN_ZOOM = 0.75;
+
+function Attached({
+  file,
+  onOpen,
+}: {
+  file: ChatAttachment | undefined;
+  onOpen: (file: ChatAttachment) => void;
+}) {
+  if (!file) return null;
+  const { name, alt, width, height, picture } = file;
+  const scale = THUMB.width / width;
+  return (
+    <button
+      type="button"
+      className="chat-file"
+      aria-label={`Abrir ${name}: ${alt}`}
+      onClick={() => onOpen(file)}
+    >
+      <span
+        className="chat-file__picture"
+        style={{ width: THUMB.width, height: Math.min(height * scale, THUMB.height) }}
+        aria-hidden="true"
+      >
+        <span
+          className="chat-file__scaled"
+          style={{ width, height, transform: `scale(${scale})` }}
+          inert
+        >
+          {picture}
+        </span>
+      </span>
+      <span className="chat-file__name">{name}</span>
+    </button>
+  );
+}
+
+/** The picture at its size, over the chat. */
+function Viewer({ file, onClose }: { file: ChatAttachment; onClose: () => void }) {
+  const close = useRef<HTMLButtonElement>(null);
+  useEffect(() => close.current?.focus(), []);
+  const room = useRef<HTMLDivElement>(null);
+  const [zoom, setZoom] = useState(1);
+  useLayoutEffect(() => {
+    const height = room.current?.clientHeight ?? 0;
+    if (height > 0) setZoom(Math.min(1, Math.max(MIN_ZOOM, height / file.height)));
+  }, [file.height]);
+  return (
+    <div
+      className="chat-viewer"
+      role="dialog"
+      aria-label={file.name}
+      onClick={onClose}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') onClose();
+      }}
+    >
+      <header>
+        <span>{file.name}</span>
+        <button ref={close} type="button" aria-label="Cerrar la imagen" onClick={onClose}>
+          ×
+        </button>
+      </header>
+      <div ref={room}>
+        <div
+          role="img"
+          aria-label={file.alt}
+          style={{ width: file.width, maxWidth: `${100 / zoom}%`, height: file.height, zoom }}
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div inert style={{ height: '100%' }}>
+            {file.picture}
+          </div>
+        </div>
+      </div>
     </div>
   );
 }

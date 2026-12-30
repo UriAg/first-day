@@ -1,5 +1,6 @@
 /** For the tests: every solution of `reference/solid`, and what its capture says of each one. */
 import { CASES } from '../../../../reference/solid/cases/index.ts';
+import { commentFor } from '../../../../reference/solid/checks/comments.ts';
 import type { CaseInfo } from '../../../../reference/solid/checks/types.ts';
 import type { JudgeRequest, Judgement } from '../judge';
 import type { ActId } from '../project';
@@ -43,7 +44,8 @@ export function requestFor(info: CaseInfo): JudgeRequest {
 }
 
 /** The verdict as `outputs/<step>.txt` writes it. */
-export function reportOf(info: CaseInfo, { checks, passes }: Judgement): string {
+export function reportOf(info: CaseInfo, { checks, passes, remarks }: Judgement): string {
+  const files = STATES[idOf(info)]?.files ?? {};
   return [
     `${info.name} (${info.kind}, on ${info.from}): ${passes ? 'accepted' : 'rejected'}`,
     `  ${info.note}`,
@@ -52,6 +54,11 @@ export function reportOf(info: CaseInfo, { checks, passes }: Judgement): string 
       .map(
         ({ id, level, reason }) => `  ${level === 'shown' ? 'shown' : 'fails'}: ${id}: ${reason}`,
       ),
+    // A change that is rejected gets one remark, the first.
+    ...(passes ? remarks : remarks.slice(0, 1)).flatMap((remark) => [
+      `  Marina, ${remark.file}:${remark.line}: ${files[remark.file]?.split('\n')[remark.line - 1]?.trim()}`,
+      ...commentFor({ ...remark, names: { ...remark.names } }).map((text) => `    ${text}`),
+    ]),
   ].join('\n');
 }
 

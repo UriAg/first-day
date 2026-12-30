@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { STEPS } from '../../../../reference/solid/checks/index.ts';
 import { actManual } from '../../../engine';
 import {
+  allActs,
   CHECK_LABELS,
   explain,
   EXPLANATIONS,
@@ -9,7 +10,6 @@ import {
   manualEntry,
   ORDER_TITLES,
   SAMPLES,
-  solidContent,
   wikiPages,
 } from '..';
 
@@ -41,7 +41,7 @@ describe('the words read from the script', () => {
         'cart against charge (2 Taza y 1 Manta en oferta, VERANO20): expected 45000, got 46000',
       ),
     ).toBe(
-      'Con 2 Taza y 1 Manta en oferta, VERANO20: el carrito dice $ 46.000 y se cobran $ 45.000.',
+      'Con 2 Tazas y 1 Manta en oferta, VERANO20: el carrito dice $ 46.000 y se cobran $ 45.000.',
     );
     expect(explainReason('the charge of express: expected 59000, got 50900')).toBe(
       'En el cobro con `express`, esperábamos $ 59.000 y da $ 50.900.',
@@ -61,7 +61,7 @@ describe('the words read from the script', () => {
   });
 
   it('has every entry that the chapter unlocks, with the compiler’s table in its own', () => {
-    for (const act of solidContent.chapter.acts)
+    for (const act of allActs.acts)
       for (const id of actManual(act)) expect(manualEntry(id)?.body, id).toBeTruthy();
     expect(manualEntry('compiler-errors')?.body).toContain('| TS2307 |');
     expect(manualEntry('what-is-solid')?.act).toBe(0);

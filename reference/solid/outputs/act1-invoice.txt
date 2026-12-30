@@ -1,0 +1,105 @@
+discount-apart (valid, on act1/cart/shared-rule): accepted
+  Each document writes its discount and its total; the products stay shared.
+  Marina, src/invoices/invoice.ts:14: invoice.push(`Descuento: ${formatPesos(discount)}`);
+    El mail y la factura ya escriben cada uno lo suyo.
+    Ventas puede cambiar su texto cuando quiera, y esta línea no se entera.
+    Si te quedaron líneas parecidas en los dos, acá está bien. La cuenta del cupón era una sola regla, para todos. Estos textos los pide gente distinta, y van a cambiar por separado.
+
+each-one-writes-all (valid, on act1/cart/shared-rule): accepted
+  Nothing shared: the invoice has its own copy of the summary.
+  Marina, src/invoices/invoice.ts:13: ...(discount > 0 ? [`Descuento: -${formatPesos(discount)}`] : []),
+    El mail y la factura ya escriben cada uno lo suyo.
+    Ventas puede cambiar su texto cuando quiera, y esta línea no se entera.
+    Si te quedaron líneas parecidas en los dos, acá está bien. La cuenta del cupón era una sola regla, para todos. Estos textos los pide gente distinta, y van a cambiar por separado.
+
+two-functions-in-one-file (valid, on act1/cart/shared-rule): accepted
+  Two functions side by side: each document calls its own.
+  Marina, src/orders/order-summary.ts:25: summary.push(`Descuento: ${formatPesos(discount)}`);
+    El mail y la factura ya escriben cada uno lo suyo.
+    Ventas puede cambiar su texto cuando quiera, y esta línea no se entera.
+    Si te quedaron líneas parecidas en los dos, acá está bien. La cuenta del cupón era una sola regla, para todos. Estos textos los pide gente distinta, y van a cambiar por separado.
+
+text-passed-in (valid, on act1/cart/shared-rule): accepted
+  The summary is shared, and each document brings its line already written.
+  Marina, src/invoices/invoice.ts:8: const line = discount > 0 ? [`Descuento: ${formatPesos(discount)}`] : [];
+    Cada documento escribe su línea del descuento, y lo que nadie pidió distinto sigue junto en `orderSummary`.
+    Ventas puede cambiar su texto cuando quiera, y esta línea no se entera.
+    Si te quedaron líneas parecidas en los dos, acá está bien. La cuenta del cupón era una sola regla, para todos. Estos textos los pide gente distinta, y van a cambiar por separado.
+
+reads-the-order-already (valid, on act1/cart/shared-rule): accepted
+  Separates the texts, and the invoice reads the discount that the order keeps.
+  Marina, src/invoices/invoice.ts:13: invoice.push(`Descuento: ${formatPesos(discount)}`);
+    El mail y la factura ya escriben cada uno lo suyo.
+    Ventas puede cambiar su texto cuando quiera, y esta línea no se entera.
+    Si te quedaron líneas parecidas en los dos, acá está bien. La cuenta del cupón era una sola regla, para todos. Estos textos los pide gente distinta, y van a cambiar por separado.
+
+on-exported-from-the-checkout (valid, on act1/cart/exported-from-the-checkout): accepted
+  The same separation, for whoever left the rule in the checkout.
+  Marina, src/invoices/invoice.ts:14: invoice.push(`Descuento: ${formatPesos(discount)}`);
+    El mail y la factura ya escriben cada uno lo suyo.
+    Ventas puede cambiar su texto cuando quiera, y esta línea no se entera.
+    Si te quedaron líneas parecidas en los dos, acá está bien. La cuenta del cupón era una sola regla, para todos. Estos textos los pide gente distinta, y van a cambiar por separado.
+
+flag (wrong, on act1/cart/shared-rule): rejected
+  An option in the shared function chooses the text.
+  fails: each-text-apart: two-texts at src/orders/order-summary.ts:13
+  Marina, src/orders/order-summary.ts:13: forInvoice ? `Descuento: ${formatPesos(discount)}` : `¡Ahorraste ${formatPesos(discount)}!`,
+    La factura ya dice «Descuento» y el mail quedó igual. Bien ahí.
+    Pero los dos siguen pasando por `orderSummary`, y de ahí salen los dos textos. El próximo pedido de Ventas toca lo mismo que usan las facturas.
+    Separá lo que pide cada uno: que ninguno tenga que pasar por el texto del otro.
+
+table-of-texts (wrong, on act1/cart/shared-rule): rejected
+  No `if`: a table with the two texts, and the shared function looks it up.
+  fails: each-text-apart: two-texts at src/orders/order-summary.ts:9
+  Marina, src/orders/order-summary.ts:9: invoice: (amount) => `Descuento: ${amount}`,
+    La factura ya dice «Descuento» y el mail quedó igual. Bien ahí.
+    Pero los dos siguen pasando por `orderSummary`, y de ahí salen los dos textos. El próximo pedido de Ventas toca lo mismo que usan las facturas.
+    Separá lo que pide cada uno: que ninguno tenga que pasar por el texto del otro.
+
+chooses-the-function (wrong, on act1/cart/shared-rule): rejected
+  Two functions for the line, and the shared one still decides which.
+  fails: each-text-apart: two-texts at src/orders/order-summary.ts:20
+  Marina, src/orders/order-summary.ts:20: const invoiceDiscount = (amount: number) => `Descuento: ${formatPesos(amount)}`;
+    La factura ya dice «Descuento» y el mail quedó igual. Bien ahí.
+    Pero los dos siguen pasando por `orderSummary`, y de ahí salen los dos textos. El próximo pedido de Ventas toca lo mismo que usan las facturas.
+    Separá lo que pide cada uno: que ninguno tenga que pasar por el texto del otro.
+
+fixed-afterwards (wrong, on act1/cart/shared-rule): rejected
+  The invoice takes the text of Sales and replaces it.
+  fails: each-text-apart: one-text at src/orders/order-summary.ts:12
+  Marina, src/orders/order-summary.ts:12: summary.push(`¡Ahorraste ${formatPesos(discount)}!`);
+    La factura y el mail ya dicen lo que tienen que decir.
+    Pero los dos pasan por `orderSummary`, que tiene escrito el texto de Ventas. Cuando Ventas lo cambie, hay que revisar también la factura.
+    Ese texto tendría que estar solo del lado de quien lo pide.
+
+default-text (wrong, on act1/cart/shared-rule): rejected
+  The text of Sales is the default value of an option, inside the shared function.
+  fails: each-text-apart: one-text at src/orders/order-summary.ts:12
+  Marina, src/orders/order-summary.ts:12: summary.push(invoiceLine ?? `¡Ahorraste ${formatPesos(discount)}!`);
+    La factura y el mail ya dicen lo que tienen que decir.
+    Pero los dos pasan por `orderSummary`, que tiene escrito el texto de Ventas. Cuando Ventas lo cambie, hay que revisar también la factura.
+    Ese texto tendría que estar solo del lado de quien lo pide.
+
+from-the-email (wrong, on act1/cart/shared-rule): rejected
+  The invoice reads the body of the email and changes a word.
+  fails: each-text-apart: one-text at src/orders/order-summary.ts:12
+  Marina, src/orders/order-summary.ts:12: summary.push(`¡Ahorraste ${formatPesos(discount)}!`);
+    La factura y el mail ya dicen lo que tienen que decir.
+    Pero los dos pasan por `orderSummary`, que tiene escrito el texto de Ventas. Cuando Ventas lo cambie, hay que revisar también la factura.
+    Ese texto tendría que estar solo del lado de quien lo pide.
+
+invoice-copies-the-rule (wrong, on act1/cart/shared-rule): rejected
+  Separates the texts, and writes the sum of the coupon again in the invoice.
+  fails: rule-in-one-place: copied-again at src/invoices/invoice.ts:15
+  Marina, src/invoices/invoice.ts:15: 5000,
+    Lo que pidieron anda. Pero ahora la cuenta del cupón está hecha acá y también en `api/src/coupons/discount.ts`.
+    Es lo que le pasó a Ana: cuando Ventas cambie la regla, alguien se va a tener que acordar de los dos lugares.
+    Que la haga uno solo.
+
+both-changed (wrong, on act1/cart/shared-rule): rejected
+  Changes the shared text: now the email says «Descuento» too.
+  fails: email-keeps-its-text: the email of 2064 does not say "¡Ahorraste $ 5.000!"
+
+line-removed (wrong, on act1/cart/shared-rule): rejected
+  Takes the line out of the invoice instead of changing it.
+  fails: invoice-says-discount: the invoice of 2064 has no line with the discount

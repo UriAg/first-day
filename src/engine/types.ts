@@ -20,6 +20,7 @@ export type TranscriptEntry =
       text: string;
       /** A channel the line goes to (the team's); missing: the speaker's chat with the user. */
       to?: string;
+      attachment?: string;
     }
   /** The user picked an option. */
   | {
@@ -77,6 +78,8 @@ export interface ChatMessage {
   from: string;
   text: string;
   to?: string;
+  /** A file that goes with it (a screenshot), by an id that the course knows how to draw. */
+  attachment?: string;
 }
 
 /**
@@ -208,6 +211,8 @@ export interface Step<W, E extends EngineEvent> {
   id: string;
   label: string;
   done: Condition<W, E>;
+  /** Only for whoever this holds: a mission with two versions. */
+  when?: Condition<W, E>;
 }
 
 export type MissionType = 'answer' | 'repair' | 'verify' | 'intervene' | 'challenge' | 'tour';

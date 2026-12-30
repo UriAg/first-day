@@ -290,7 +290,7 @@ export function Guide({
             ) : mission ? (
               <>
                 {premise && <p className="guide__premise">{inline(premise)}</p>}
-                <p className="guide__mission-id">{missionLabel(mission.id)}</p>
+                {mission.id && <p className="guide__mission-id">{missionLabel(mission.id)}</p>}
                 <h2>{mission.title}</h2>
                 <p>{inline(mission.goal)}</p>
                 {note && (

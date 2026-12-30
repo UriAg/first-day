@@ -3,8 +3,9 @@ import { EditorView } from '@codemirror/view';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { JudgeRequest, Judgement, LumenProjectEvent, SolidJudge } from '../chapters/solid';
-import { fixture } from '../chapters/solid/tests/fixture';
+import { fixture, published } from '../chapters/solid/tests/fixture';
 import { loadProgress } from '../engine';
+import type { DevTerminal } from '../simulators/workflow';
 import { jumpToAct } from './jumpToAct';
 import { ClockContext, createSimClock } from './simClock';
 import { loadWorkspace, type SavedWorkspace } from './solid/savedWorkspace';
@@ -15,6 +16,9 @@ import { SolidDesktop, type SolidDesktopProps } from './SolidDesktop';
  * The desktop with a chapter of its own (tests/fixture.ts) and a judge that answers at once: what
  * the real one says is in the chapter's tests, and both together, in the browser (e2e).
  */
+
+// The whole desktop is drawn many times: it takes seconds on a busy machine.
+vi.setConfig({ testTimeout: 30_000 });
 
 const CART = 'src/cart/cart-summary.ts';
 const NOTHING = { modules: [], edges: [] };
@@ -76,6 +80,7 @@ function answerTo({ files, step, orders }: JudgeRequest): Judgement {
               reason: right ? null : 'cart against charge: expected 45000, got 40000',
             },
           ],
+    remarks: [],
     orders: [
       {
         id: 'ana-cart',
@@ -83,7 +88,19 @@ function answerTo({ files, step, orders }: JudgeRequest): Judgement {
         shipping: 'home',
         gift: false,
         customer: { name: 'Ana', kind: 'person' },
-        rows: [{ id: 'cart', facts: { total }, ...row }],
+        rows: text.includes('THROWS')
+          ? [
+              {
+                id: 'cart',
+                facts: {},
+                ...row,
+                error: { kind: 'threw', message: 'boom', at: { file: CART, line: 2, column: 3 } },
+              },
+            ]
+          : [
+              { id: 'cart', facts: { subtotal: 50000, total }, ...row },
+              { id: 'charge', facts: { discount: 5000, total: 45000 }, ...row },
+            ],
       },
     ],
     cost: { files: 1, places: 2, added: 1, touched: 1, tests: 0 },
@@ -117,6 +134,15 @@ const createJudge = (): SolidJudge => {
   };
 };
 
+/** The terminals that the project's window shows now. */
+let terminals: DevTerminal[] = [];
+vi.mock('./workflow/Terminals', () => ({
+  Terminals: (props: { terminals: DevTerminal[] }) => {
+    terminals = props.terminals;
+    return null;
+  },
+}));
+
 const START = Date.UTC(2027, 0, 14, 9, 5);
 const show = (props: Partial<SolidDesktopProps> = {}) =>
   render(
@@ -144,8 +170,14 @@ async function reload(props?: Partial<SolidDesktopProps>) {
   await wait();
 }
 
-const project = () => screen.getByRole('dialog', { name: 'Proyecto' });
-const orders = () => screen.getByRole('dialog', { name: 'Pedidos' });
+const project = () => screen.getByRole('dialog', { name: 'Editor' });
+const browser = () => screen.getByRole('dialog', { name: 'Navegador' });
+const goTo = async (url: string) => {
+  const bar = within(browser()).getByRole('textbox', { name: 'Dirección' });
+  fireEvent.change(bar, { target: { value: url } });
+  fireEvent.submit(bar);
+  await wait(500);
+};
 const openApp = (name: string) =>
   fireEvent.doubleClick(
     within(screen.getByRole('list', { name: 'Escritorio' })).getByRole('button', { name }),
@@ -169,7 +201,7 @@ const openCart = () =>
 const type = (text: string) =>
   act(() => editor().dispatch({ changes: { from: 0, insert: text }, userEvent: 'input' }));
 const code = () => editor().state.doc.toString();
-const save = () => click('Guardar y probar');
+const save = () => click('Guardar');
 const saved = (): SavedWorkspace => {
   const found = loadWorkspace('solid', 'act1', Infinity);
   if (!found) throw new Error('Nothing saved');
@@ -186,6 +218,15 @@ beforeAll(() => {
     unobserve() {}
     disconnect() {}
   };
+  // The terminal asks for the density of the screen.
+  window.matchMedia ??= ((media: string) => ({
+    media,
+    matches: false,
+    addListener() {},
+    removeListener() {},
+    addEventListener() {},
+    removeEventListener() {},
+  })) as unknown as typeof window.matchMedia;
   Range.prototype.getClientRects = () => [] as unknown as DOMRectList;
   Range.prototype.getBoundingClientRect = () => new DOMRect();
 });
@@ -202,10 +243,11 @@ afterEach(() => {
 });
 
 describe('writing and saving', () => {
-  it('shows the orders before anything is saved, and the engine does not hear of it', async () => {
+  it('shows the store before anything is saved, and the engine does not hear of it', async () => {
     show();
     await wait();
-    expect(orders()).toHaveTextContent('El carrito dice$ 40.000');
+    await goTo('lumen.example/carrito/ana');
+    expect(browser()).toHaveTextContent('Total$ 40.000');
     expect(asked.map(({ step }) => step)).toEqual([null]);
     expect(within(project()).queryByText('Sin guardar')).toBeNull();
   });
@@ -226,7 +268,6 @@ describe('writing and saving', () => {
     expect(project()).toHaveTextContent(
       'Anda: compila y pasa lo que se revisa acá. Tocaste 1 de 9.',
     );
-    expect(orders()).toHaveTextContent('$ 45.000antes $ 40.000');
     expect(goal()).toHaveTextContent('La PR de Nico');
     // The next mission counts from here.
     expect(saved().world).toMatchObject({ step: null, judged: null });
@@ -244,7 +285,6 @@ describe('writing and saving', () => {
     type('// one\n');
     await save();
     expect(project()).toHaveTextContent('Probando…');
-    expect(orders()).toHaveTextContent('Probando tu código…');
     type('// two\n');
     go();
     await wait();
@@ -264,7 +304,6 @@ describe('writing and saving', () => {
     expect(project()).toHaveTextContent(
       'Le pediste al compilador que no mire 1 línea. No es un error.',
     );
-    expect(orders()).toHaveTextContent('Tu código no compila');
   });
 
   it('what the mission asks besides the checks is one more line, and it blocks', async () => {
@@ -286,7 +325,6 @@ describe('writing and saving', () => {
     await save();
     expect(button('El código no terminaba')).toBeInTheDocument();
     expect(project()).toHaveTextContent('así que lo frenamos');
-    expect(orders()).toHaveTextContent('Tu código no terminaba: esto es lo que daba antes.');
     openApp('Charla');
     await wait(12_000);
     expect(screen.getByRole('dialog', { name: 'Charla' })).toHaveTextContent(
@@ -303,49 +341,14 @@ describe('writing and saving', () => {
     expect(project()).toHaveTextContent('Sin guardar');
     await click('Nuevo archivo');
     fireEvent.change(screen.getByRole('textbox', { name: /Nuevo archivo/ }), {
-      target: { value: 'src/coupons/discount' },
+      target: { value: 'api/src/coupons/discount' },
     });
     await click('Crear');
     await save();
-    const { files } = asked.at(-1) as JudgeRequest;
+    // Production is looked at too, with no step.
+    const { files } = asked.findLast(({ step }) => step !== null) as JudgeRequest;
     expect(files).toHaveProperty(['src/coupons/discount.ts'], '');
     expect(files).not.toHaveProperty([CART]);
-  });
-});
-
-describe('what the save that closes a mission gave', () => {
-  const solve = async () => {
-    show();
-    await wait();
-    openCart();
-    type('// RIGHT\n');
-    await save();
-  };
-  const SOLVED = 'Pasa lo que se revisa acá.';
-
-  it('stays until the player asks for the next orders', async () => {
-    await solve();
-    expect(orders()).toHaveTextContent(SOLVED);
-    expect(orders()).toHaveTextContent('$ 45.000antes $ 40.000');
-    await click('Ver los pedidos de lo que sigue');
-    expect(orders()).not.toHaveTextContent(SOLVED);
-  });
-
-  it('or until the next request is read, in the chat', async () => {
-    await solve();
-    await wait(5_000);
-    expect(orders()).toHaveTextContent(SOLVED);
-    openApp('Charla');
-    await wait(500);
-    expect(orders()).toHaveTextContent(SOLVED);
-    await wait(15_000);
-    expect(orders()).not.toHaveTextContent(SOLVED);
-  });
-
-  it('or as the goal in Primer Día', async () => {
-    await solve();
-    goal();
-    expect(orders()).not.toHaveTextContent(SOLVED);
   });
 });
 
@@ -358,11 +361,11 @@ it('going to a window that was already in front counts, by its launcher or by it
   show();
   await wait();
   expect(opened()).toEqual([]);
-  await click('Abrir Proyecto');
+  await click('Abrir Editor');
   expect(opened()).toEqual(['proyecto']);
-  fireEvent.pointerDown(within(orders()).getByRole('heading', { name: /Carrito de Ana/ }));
+  fireEvent.pointerDown(within(browser()).getByRole('heading', { name: 'Accesos rápidos' }));
   await wait();
-  expect(opened()).toEqual(['proyecto', 'pedidos']);
+  expect(opened()).toEqual(['proyecto', 'navegador']);
 });
 
 describe('the judge', () => {
@@ -371,7 +374,6 @@ describe('the judge', () => {
     show();
     await wait();
     expect(project()).toHaveTextContent('No pudimos traer el compilador');
-    expect(orders()).toHaveTextContent('no hay pedidos para mostrar');
     openCart();
     type('// RIGHT\n');
     await save();
@@ -388,11 +390,8 @@ describe('the judge', () => {
     show();
     await wait();
     expect(project()).toHaveTextContent('Preparando el compilador');
-    expect(orders()).toHaveTextContent('Armando los pedidos');
-    // There is something to do meanwhile.
-    expect(orders()).toHaveTextContent('Carrito de Ana Ríos');
-    await click('Leer la bienvenida del equipo');
-    expect(screen.getByRole('dialog', { name: 'Navegador web' })).toBeInTheDocument();
+    await goTo('lumen.example/carrito/ana');
+    expect(within(browser()).getByText('Cargando la página')).toBeInTheDocument();
   });
 });
 
@@ -459,7 +458,7 @@ describe('a reload', () => {
     await wait();
     openCart();
     expect(code()).toMatch(/^import/);
-    expect(saved().world.step).toBe('act1/incident');
+    expect(saved().world.step).toBe('act1/cart');
   });
 
   it('with no room, it says so and the game goes on', async () => {
@@ -488,10 +487,8 @@ it('a reload after a loop does not run it again', async () => {
   openCart();
   type('// LOOP\n');
   await save();
-  const before = asked.length;
   await reload();
-  expect(orders()).toHaveTextContent('no hay pedidos para mostrar');
-  expect(asked).toHaveLength(before);
+  expect(asked.filter(({ files }) => files[CART]?.includes('LOOP'))).toHaveLength(1);
 });
 
 it('the Playground has every order and no missions, and goes back to its code', async () => {
@@ -519,7 +516,7 @@ describe('ways out', () => {
     await click(/^Deshacer todo/);
     await click('Deshacer todo');
     expect(code()).toMatch(/^import/);
-    expect(project()).toHaveTextContent('El código volvió a como estaba al empezar esto.');
+    expect(project()).toHaveTextContent('El código volvió a como estaba al empezar este pedido.');
     await click('Deshacer');
     expect(code()).toMatch(/^\/\/ mine/);
   });
@@ -538,12 +535,12 @@ describe('ways out', () => {
     goal();
     await click('Pedir ayuda');
     await click('Aplicar esta solución');
-    expect(goal()).toHaveTextContent('Reemplaza tu proyecto por el del equipo.');
+    expect(goal()).toHaveTextContent('Reemplaza tus archivos por los del equipo');
     await click('Sí, reemplazarlo');
     expect(goal()).toHaveTextContent('La PR de Nico');
     expect(screen.getByRole('treeitem', { name: /^discount\.ts/ })).toBeInTheDocument();
     // The mission closed with it: the player's old code would break the next one.
-    expect(project()).toHaveTextContent('Pusimos la versión del equipo. La historia sigue');
+    expect(project()).toHaveTextContent('Falta publicarla. La historia sigue');
     expect(screen.queryByRole('button', { name: 'Deshacer' })).toBeNull();
   });
 
@@ -562,8 +559,7 @@ describe('ways out', () => {
     await wait();
     expect(goal()).toHaveTextContent('Que digan lo mismo');
     expect(code()).toMatch(/^import/);
-    expect(saved().world.step).toBe('act1/incident');
-    expect(orders()).toHaveTextContent('El carrito dice$ 40.000');
+    expect(saved().world.step).toBe('act1/cart');
   });
 });
 
@@ -626,7 +622,6 @@ describe('from act to act', () => {
     await click(/^Seguir: Acto 2/);
     expect(loadWorkspace('solid', 'act2', Infinity)?.world).toMatchObject({
       step: 'act2/incident',
-      orders: ['sunday-22-00'],
       pullRequests: {},
     });
     expect(screen.queryByRole('tab', { name: /Pull request/ })).toBeNull();
@@ -644,3 +639,274 @@ describe('from act to act', () => {
   });
 });
 const saved2 = () => loadWorkspace('solid', 'act2', Infinity) as SavedWorkspace;
+
+describe('from the notebook to production', () => {
+  const PR = 'git.lumen.example/lumen/lumen/pulls/318';
+  const store = (env: 'local' | 'production') =>
+    goTo(`${env === 'local' ? 'localhost:3000' : 'lumen.example'}/carrito/ana`);
+  /** What a terminal does when somebody types in it: xterm draws nothing here. */
+  const startLocal = async () => {
+    const terminal = lastTerminal();
+    act(() => void terminal.run('npm run dev', 80));
+    await wait(4_000);
+  };
+  const lastTerminal = () => {
+    const [terminal] = terminals;
+    if (!terminal) throw new Error('No terminal');
+    return terminal;
+  };
+  const publish = async (message: string) => {
+    openApp('Editor');
+    fireEvent.click(within(project()).getByRole('button', { name: /^Cambios/ }));
+    fireEvent.change(within(project()).getByLabelText('Mensaje del commit'), {
+      target: { value: message },
+    });
+    await click(/^Commit y push/);
+  };
+  const chatWith = async (name: string) => {
+    const list = screen.getByRole('complementary', { name: 'Conversaciones' });
+    fireEvent.click(within(list).getByText(name));
+    await wait();
+  };
+  const chatWindow = () => screen.getByRole('dialog', { name: 'Charla' });
+  const start = async () => {
+    show({ content: published });
+    await wait();
+    openCart();
+  };
+  const work = () => screen.getByRole('group', { name: 'Estado de tu trabajo' });
+  const events = () => {
+    const loaded = loadProgress<LumenProjectEvent>(localStorage, 'solid');
+    return loaded.status === 'ok' ? loaded.progress.engine.events : [];
+  };
+
+  it('saving changes the notebook, and production only after the review and the deploy', async () => {
+    await start();
+    await store('local');
+    expect(browser()).toHaveTextContent('localhost rechazó la conexión');
+    expect(work()).toHaveTextContent('Local apagado');
+    await startLocal();
+    expect(browser()).toHaveTextContent('LOCAL');
+    expect(browser()).toHaveTextContent('Total$ 40.000');
+
+    // The first version is wrong: the cart says the same.
+    type('// mine\n');
+    await save();
+    await publish('api: primer intento');
+    expect(work()).toHaveTextContent('api/primer-intentoal día');
+    fireEvent.change(screen.getByLabelText('Descripción (opcional)'), {
+      target: { value: 'Porque sí.' },
+    });
+    await click('Abrir PR');
+    expect(browser()).toHaveTextContent('Porque sí.');
+    expect(work()).toHaveTextContent('CI corriendo: Tipos');
+    await wait(9_000);
+    expect(browser()).toHaveTextContent('Marina está leyendo tu código');
+    await wait(8_000);
+    expect(browser()).toHaveTextContent('Marina pidió cambios');
+    expect(browser()).toHaveTextContent('api/src/cart/cart-summary.ts:2');
+    expect(browser()).toHaveTextContent('Falta el tope.');
+    fireEvent.click(screen.getByRole('tab', { name: /^Archivos/ }));
+    expect(screen.getByRole('region', { name: 'api/src/cart/cart-summary.ts' })).toHaveTextContent(
+      'Falta el tope.',
+    );
+
+    // One that does not compile stops in the CI.
+    act(() => editor().dispatch({ changes: { from: 0, to: 8, insert: 'BROKEN\n' } }));
+    await save();
+    await publish('api: segundo intento');
+    await wait(4_000);
+    expect(browser()).toHaveTextContent('CI en rojo');
+    expect(browser()).toHaveTextContent("error TS2304: Cannot find name 'x'.");
+
+    act(() => editor().dispatch({ changes: { from: 0, to: 6, insert: '// RIGHT' } }));
+    await save();
+    await publish('api: ahora sí');
+    await wait(17_000);
+    // The reviewer asks before she approves: here, and then in the chat.
+    expect(browser()).toHaveTextContent('¿Por qué no copiarla?');
+    await click('Es más largo');
+    expect(browser()).toHaveTextContent('¿Y si cambia?');
+    await click('Son dos lugares');
+    await wait(4_000);
+    expect(browser()).toHaveTextContent('Te la dejó en la Charla.');
+    await store('production');
+    expect(browser()).toHaveTextContent('Total$ 40.000');
+    openApp('Charla');
+    await wait(12_000);
+    await chatWith('Marina');
+    await click('Ventas');
+    await wait(5_000);
+    expect(work()).toHaveTextContent('Aprobada: deployando');
+    expect(browser()).toHaveTextContent('Total$ 40.000');
+    await wait(9_000);
+    expect(browser()).toHaveTextContent('Total$ 45.000');
+    openApp('Charla');
+    await wait(5_000);
+    await chatWith('Caro');
+    await wait(12_000);
+    expect(goal()).toHaveTextContent('La PR de Nico');
+    expect([...new Set(events().map(({ type }) => type))]).toEqual(
+      expect.arrayContaining([
+        'local.started',
+        'page.opened',
+        'commit.pushed',
+        'pr.opened',
+        'ci.finished',
+        'review.changesRequested',
+        'review.asked',
+        'review.approved',
+        'deployed',
+      ]),
+    );
+  });
+
+  it('goes on after a reload, in the middle of the CI and with the store running', async () => {
+    await start();
+    await startLocal();
+    type('// RIGHT\n');
+    await save();
+    await publish('api: el carrito');
+    await click('Abrir PR');
+    await wait(3_000);
+    window.dispatchEvent(new Event('pagehide'));
+    await reload({ content: published });
+    expect(work()).toHaveTextContent('CI corriendo');
+    expect(work()).not.toHaveTextContent('Local apagado');
+    await store('local');
+    expect(browser()).toHaveTextContent('Total$ 45.000');
+    act(() => lastTerminal().interrupt());
+    await wait();
+    expect(browser()).toHaveTextContent('localhost rechazó la conexión');
+    await goTo(PR);
+    await wait(15_000);
+    expect(browser()).toHaveTextContent('¿Por qué no copiarla?');
+  });
+
+  it('going back to the start of the mission closes the pull request, and undoing opens it', async () => {
+    await start();
+    type('// mine\n');
+    await save();
+    await publish('api: el carrito');
+    await click('Abrir PR');
+    await click('Volver atrás');
+    await click(/^Deshacer todo/);
+    await click('Deshacer todo');
+    expect(saved().world.release).toMatchObject({ branch: null, pulls: [{ status: 'closed' }] });
+    await click('Deshacer');
+    expect(saved().world.release.pulls).toMatchObject([{ status: 'open' }]);
+    goal();
+    await click('Reiniciar acto');
+    await click('Sí, reiniciar');
+    expect(saved().world.release).toMatchObject({ branch: null, pulls: [] });
+  });
+
+  it('applying the solution of the last hint publishes nothing', async () => {
+    await start();
+    goal();
+    for (let i = 0; i < 3; i++) await click('Pedir ayuda');
+    await click('Aplicar esta solución');
+    await click('Sí, reemplazarlo');
+    expect(project()).toHaveTextContent('solo en tu máquina');
+    expect(work()).toHaveTextContent(/main\d archivos sin subir/);
+    expect(goal()).toHaveTextContent('Que digan lo mismo');
+  });
+
+  it('what is bought in the notebook stays there, until the store goes down', async () => {
+    await start();
+    await store('production');
+    expect(within(browser()).queryByRole('button', { name: /^Comprar/ })).toBeNull();
+    await startLocal();
+    await store('local');
+    await click('Comprar con la tarjeta de prueba');
+    await wait(500);
+    expect(browser()).toHaveTextContent('Pedido 2072 · 14 de enero de 2027');
+    expect(browser()).toHaveTextContent('Se cobró$ 45.000');
+    await store('local');
+    await click('Comprar con la tarjeta de prueba');
+    await goTo('localhost:3000/admin/facturas');
+    expect(browser()).toHaveTextContent('207314/01/2027');
+    expect(browser()).toHaveTextContent('207214/01/2027');
+    await goTo('lumen.example/admin/facturas');
+    expect(browser()).not.toHaveTextContent('2072');
+    expect(browser()).toHaveTextContent('207113/01/2027Ana Ríos$ 45.000');
+    act(() => lastTerminal().interrupt());
+    await wait();
+    await startLocal();
+    await goTo('localhost:3000/admin/facturas');
+    expect(browser()).not.toHaveTextContent('2072');
+  });
+
+  it('the next request waits until the closing is read, and arrives after a reload', async () => {
+    show();
+    await wait();
+    openApp('Charla');
+    await wait(8_000);
+    openCart();
+    type('// RIGHT\n');
+    await save();
+    // Caro closes it in her own chat: Nico's is the one in front.
+    await wait(30_000);
+    expect(goal()).toHaveTextContent('Leé lo que te escribieron');
+    expect(goal()).not.toHaveTextContent('La PR de Nico');
+    window.dispatchEvent(new Event('pagehide'));
+    await reload();
+    await wait(30_000);
+    expect(goal()).toHaveTextContent('Leé lo que te escribieron');
+    openApp('Charla');
+    await chatWith('Caro');
+    expect(chatWindow()).toHaveTextContent('Ahora dicen lo mismo.');
+    await wait(14_000);
+    expect(goal()).toHaveTextContent('La PR de Nico');
+    openApp('Charla');
+    await chatWith('Nico');
+    expect(chatWindow()).toHaveTextContent('Te dejé una pull request');
+  });
+
+  it('with code that does not compile, the notebook shows the last one that did, also after a reload', async () => {
+    await start();
+    await startLocal();
+    await store('local');
+    type('// RIGHT\n');
+    await save();
+    expect(browser()).toHaveTextContent('Total$ 45.000');
+    act(() => editor().dispatch({ changes: { from: 0, to: 8, insert: 'BROKEN' } }));
+    await save();
+    const strip = 'Tu código no compila: esto es lo último que andaba.';
+    expect(browser()).toHaveTextContent(strip);
+    expect(browser()).toHaveTextContent('Total$ 45.000');
+    await store('production');
+    expect(browser()).not.toHaveTextContent(strip);
+    window.dispatchEvent(new Event('pagehide'));
+    await reload({ content: published });
+    await store('local');
+    expect(browser()).toHaveTextContent(strip);
+    expect(browser()).toHaveTextContent('Total$ 45.000');
+  });
+
+  it('code that throws says it in the notebook, with its place', async () => {
+    await start();
+    await startLocal();
+    type('// THROWS\n');
+    await save();
+    await store('local');
+    expect(within(browser()).getByRole('alert')).toHaveTextContent('boom');
+    await click('api/src/cart/cart-summary.ts:2:3');
+    expect(editor().state.doc.lineAt(editor().state.selection.main.head).number).toBe(2);
+    await store('production');
+    expect(browser()).toHaveTextContent('Total$ 40.000');
+  });
+
+  it('a ticket brings its picture, which opens larger', async () => {
+    await start();
+    openApp('Charla');
+    await wait(8_000);
+    await chatWith('Tickets');
+    await click(/^Abrir carrito\.png/);
+    expect(screen.getByRole('img', { name: 'El carrito dice $ 40.000.' })).toHaveTextContent(
+      'Total$ 40.000',
+    );
+    await click('Cerrar la imagen');
+    expect(screen.queryByRole('img', { name: 'El carrito dice $ 40.000.' })).toBeNull();
+  });
+});

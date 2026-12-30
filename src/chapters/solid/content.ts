@@ -6,6 +6,8 @@ import type { Act, Chapter } from '../../engine';
 import type { LumenProjectEvent, AppId } from './events';
 import type { Judgement } from './judge/types';
 import type { SolutionId, StepId } from './project';
+import type { Reviewer } from './publishing';
+import type { ShopView } from './shop';
 import type { SolidWorld } from './world';
 
 export type SolidAct = Act<SolidWorld, LumenProjectEvent>;
@@ -68,8 +70,22 @@ export interface MissionDesk {
   /** A function, when its hints go by stage. */
   places?: readonly HintPlace[] | ((world: SolidWorld) => readonly HintPlace[]);
   /** The button of its last hint. A function, when it depends on what the player brings. */
-  solution?: TeamSolution | ((world: SolidWorld) => TeamSolution);
+  solution?: TeamSolution | ((world: SolidWorld) => TeamSolution | undefined);
   pullRequest?: PullRequestCard;
+  /**
+   * The player publishes the change of this mission, and this is what the reviewer decides of it.
+   * With it, saving only tries the code in the notebook: the mission closes with `deployed()`.
+   * Missing: the mission closes when what is saved passes its step, or there is nothing to change.
+   */
+  review?: Reviewer;
+  /** An example of the message of its commit: `api: el carrito respeta el tope`. */
+  commitExample?: string;
+  /** The branch that «Cambios» suggests. Missing: one made from the message. */
+  branch?: string;
+  /** The hour when its request comes, if it is later than now: `12:20`. */
+  arrivesAt?: string;
+  /** What the description of its pull request says before the player writes in it. */
+  pullTemplate?: string;
   /**
    * What the change cost, said in one sentence once it passes, by the files that it touched. Only
    * where it helps, and only about what the player did.
@@ -77,8 +93,53 @@ export interface MissionDesk {
   cost?: (touched: number) => string;
 }
 
+/**
+ * A page of the store, in production and in the notebook at the same path. What it says comes from
+ * running the code on its sample.
+ */
+export interface StorePage {
+  /** `/carrito/7f3k`. */
+  path: string;
+  /**
+   * `invoices`: the list of them, which only has what was saved. `sent`: an email that went out some
+   * day, and that nobody kept.
+   */
+  kind: 'cart' | 'order' | 'email' | 'invoice' | 'invoices' | 'sent';
+  /** By its id in `SAMPLES`. */
+  sample?: string;
+  /** Its name: «Carrito de Ana Ríos». */
+  label: string;
+  /** Only in the notebook: nobody buys with a customer's cart in production. */
+  only?: 'local';
+  /** Reached from another page: it is not in the list of the team's bar. */
+  isUnlisted?: boolean;
+  /** A cart that was bought already: the sample of that order. */
+  bought?: string;
+}
+
+/** A picture in a message: what a customer saw, drawn with the pages of the store. */
+export interface Attachment {
+  /** The name of the file: `carrito.png`. */
+  name: string;
+  /** For whoever cannot see it. */
+  alt: string;
+  /** Where the picture was taken (`phone`). */
+  device?: 'phone' | 'computer';
+  /** The address on it. */
+  address: string;
+  /** A notice of the phone over the page: «Tu tarjeta: compra en LUMEN por $ 45.000». */
+  notice?: string;
+  view: Exclude<ShopView, { kind: 'invoices' | 'sent' }>;
+}
+
 export interface SolidContent {
   chapter: SolidChapter;
+  /** Who reviews the pull requests, by its id in the company, and whose chat is there first. */
+  lead: string;
+  /** The pages of the store that each act has, by the act's id. */
+  pages: Readonly<Record<string, readonly StorePage[]>>;
+  /** By the id that a message names in `attachment`. */
+  attachments: Readonly<Record<string, Attachment>>;
   /** By the mission's id: `M1.2`. */
   desks: Readonly<Record<string, MissionDesk>>;
   /** The windows that are open when the course opens in an act, by the act's id. Missing: `WORK`. */
@@ -89,8 +150,8 @@ export interface SolidContent {
   stepApps: Readonly<Record<string, AppId>>;
 }
 
-/** The code, and what it does, side by side. The last one is in front. */
-export const WORK: readonly AppId[] = ['pedidos', 'proyecto'];
+/** The store and the code, side by side. The last one is in front. */
+export const WORK: readonly AppId[] = ['navegador', 'proyecto'];
 
 /**
  * The layers of the map that a mission can reveal (`mapReveal`), or an act can start with

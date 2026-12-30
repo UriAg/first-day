@@ -49,12 +49,13 @@ export function oneVoice(reactions: readonly SaveReaction[]): SolidReaction[] {
   );
 }
 
-const EVERY_ACT: readonly SaveReaction[] = [
+/** The rows of every act, said by whoever gives the work in it. */
+const everyAct = (says: (text: string) => ChatMessage): SaveReaction[] => [
   {
     id: 'escape-added',
     once: 'act',
     applies: (_, { escapes }) => escapes > 0,
-    say: nico(
+    say: says(
       'Con eso el compilador deja de mirar esa línea. Si es a propósito, dale. Si es para que se calle, algo te quería decir.',
     ),
   },
@@ -62,7 +63,7 @@ const EVERY_ACT: readonly SaveReaction[] = [
     id: 'old-test-broke',
     applies: ({ world }) => oldTestsThatFail(world).length > 0,
     say: ({ world }) =>
-      nico(
+      says(
         `Se cayó un test que ya estaba: «${oldTestsThatFail(world)[0]?.name}». ¿Qué cambió para él?`,
       ),
   },
@@ -70,20 +71,20 @@ const EVERY_ACT: readonly SaveReaction[] = [
     id: 'fixed-name',
     applies: ({ world }, { status }) => status === 'done' && movedEntry(world) !== null,
     say: ({ world }) =>
-      nico(
+      says(
         `A \`${movedEntry(world)}\` la llama el resto de Lumen con ese nombre y esos datos. Adentro cambiá lo que quieras.`,
       ),
   },
   {
     id: 'endless-loop',
     applies: (_, { status }) => status !== 'done',
-    say: nico('Tu código no terminaba nunca y lo corté. ¿Hay algún bucle que no sale?'),
+    say: says('Tu código no terminaba nunca y lo corté. ¿Hay algún bucle que no sale?'),
   },
 ];
 
 /** The reactions of a mission: the rows of its table, and the ones of every act. */
-export const afterSave = (own: readonly SaveReaction[] = []): SolidReaction[] =>
-  oneVoice([...own, ...EVERY_ACT]);
+export const afterSave = (own: readonly SaveReaction[] = [], says = nico): SolidReaction[] =>
+  oneVoice([...own, ...everyAct(says)]);
 
 /** In a mission that only asks a question: the player changed the code before answering it. */
 export const editedEarly = (question: string, text: string): SaveReaction => ({

@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 
 /** Into the course, by one of the buttons of its panel in the catalog. */
@@ -19,13 +20,9 @@ const launch = (page: Page, app: string) =>
     .click();
 
 async function openFile(page: Page, name: string) {
-  await launch(page, 'Proyecto');
+  await launch(page, 'Editor');
+  await page.getByRole('button', { name: 'Archivos', exact: true }).click();
   await page.getByRole('treeitem', { name: new RegExp(`^${name}`) }).click();
-}
-
-async function answer(page: Page, option: string) {
-  await launch(page, 'Charla');
-  await page.getByRole('button', { name: option }).click({ timeout: 30_000 });
 }
 
 /** Replaces the file that is open, as a paste: typing would close the brackets again. */
@@ -35,101 +32,135 @@ async function write(page: Page, name: string, text: string) {
   await page.keyboard.press('ControlOrMeta+a');
   await page.keyboard.insertText(text);
 }
-const save = (page: Page) => page.getByRole('button', { name: 'Guardar y probar' }).click();
+const save = (page: Page) => page.getByRole('button', { name: 'Guardar', exact: true }).click();
 
-const rule = (today: string) => `import { storeDay } from '../dates/store-day';
-import { linesTotal } from '../orders/lines-total';
-import type { Cart } from '../orders/types';
-import { findCoupon } from './coupons';
-
-const MAX_COUPON_DISCOUNT = 5000;
-
-export function couponDiscount(cart: Cart, now = new Date()): number {
-  const coupon = findCoupon(cart.couponCode);
-  if (!coupon) return 0;
-  const today = ${today};
-  if (coupon.lastDay && today > coupon.lastDay) return 0;
-  const eligible = cart.lines.filter((line) => !line.onSale);
-  const discount = Math.round((linesTotal(eligible) * coupon.percent) / 100);
-  return Math.min(discount, MAX_COUPON_DISCOUNT);
-}
-`;
-const TEST = `import { expect, test } from 'vitest';
-import { sampleCart } from '../orders/samples';
-import { couponDiscount } from './discount';
-
-test('works on Sunday night', () => {
-  const sunday = new Date('2027-01-17T22:00:00-03:00');
-  expect(couponDiscount({ ...sampleCart, couponCode: 'VERANO20' }, sunday)).toBe(4000);
-});
-`;
-const PANEL = `import { couponDiscount } from '../coupons/discount';
+const CART = (discount: string) => `import { couponDiscount } from '../checkout/create-order';
 import { linesTotal } from '../orders/lines-total';
 import type { Cart } from '../orders/types';
 
-export function priceAt(cart: Cart, moment: Date): number {
-  return linesTotal(cart.lines) - couponDiscount(cart, moment);
+export interface CartSummary {
+  subtotal: number;
+  discount: number;
+  total: number;
+}
+
+export function cartSummary(cart: Cart): CartSummary {
+  const subtotal = linesTotal(cart.lines);
+  const discount = ${discount};
+  return { subtotal, discount, total: subtotal - discount };
 }
 `;
 
-/** Nothing scrolled the window from the inside: its title, its tabs and its foot are in place. */
-async function windowIsWhole(page: Page) {
-  const moved = await page.evaluate(() =>
-    [...document.querySelectorAll('.desktop, .desktop__area, .window, .window *')]
-      .filter((el) => el.scrollTop > 0 && /hidden|clip/.test(getComputedStyle(el).overflowY))
-      .map((el) => el.className),
-  );
-  expect(moved).toEqual([]);
-  await expect(page.getByRole('tab', { name: 'Código' })).toBeInViewport({ ratio: 1 });
+async function goTo(page: Page, url: string) {
+  await launch(page, 'Navegador');
+  await page.getByRole('textbox', { name: 'Dirección' }).fill(url);
+  await page.getByRole('textbox', { name: 'Dirección' }).press('Enter');
+}
+async function publish(page: Page, message: string) {
+  await launch(page, 'Editor');
+  await page.getByRole('button', { name: /^Cambios/ }).click();
+  await page.getByLabel('Mensaje del commit').fill(message);
+  await page.getByRole('button', { name: /^Commit y push/ }).click();
 }
 
-for (const [width, height] of [
-  [1366, 768],
-  [1024, 640],
-] as const) {
-  test(`writes, reloads and reviews a pull request at ${width}x${height}`, async ({ page }) => {
-    test.setTimeout(240_000);
-    await page.setViewportSize({ width, height });
-    await open(page, /empezar en el Acto 2$/);
-    await openFile(page, 'discount.ts');
-    await answer(page, 'A las 21 de acá, en UTC ya es lunes');
-    await expect(page.getByText('sumá el tuyo').first()).toBeAttached({ timeout: 30_000 });
+const chat = async (page: Page, who: string) => {
+  await launch(page, 'Charla');
+  await page.getByRole('complementary', { name: 'Conversaciones' }).getByText(who).first().click();
+};
 
-    // The test fails with the bug there, and passes after the fix.
-    await write(page, 'discount.ts', rule('now.toISOString().slice(0, 10)'));
-    await write(page, 'discount.test.ts', TEST);
-    await save(page);
-    await expect(page.getByText('Tu test falla con el error todavía ahí')).toBeVisible();
-    await write(page, 'discount.ts', rule('storeDay(now)'));
+/** The Prologue, up to the first ticket. */
+async function welcome(page: Page) {
+  await launch(page, 'Charla');
+  await page.getByRole('link', { name: /wiki/ }).click({ timeout: 20_000 });
+  await expect(page.getByRole('heading', { name: 'Equipo API: bienvenida' })).toBeVisible();
+  await launch(page, 'Editor');
+  await launch(page, 'Charla');
+  await page.getByRole('button', { name: 'Sí, ya está' }).click({ timeout: 20_000 });
+  await expect(page.getByText('Caro · Tickets').first()).toBeVisible({ timeout: 25_000 });
+}
 
-    // What is not saved yet is there after a reload.
-    await page.waitForTimeout(600);
-    await open(page, /^Seguir/);
-    await openFile(page, 'discount.ts');
-    await expect(page.locator('.cm-content')).toContainText('const today = storeDay(now)');
-    await save(page);
-    await launch(page, 'Charla');
-    await expect(page.getByText('Te dejé priceAt en').first()).toBeAttached({ timeout: 30_000 });
+async function startStore(page: Page) {
+  await launch(page, 'Editor');
+  await page.locator('.xterm').click();
+  await page.keyboard.type('npm run dev\n');
+  await expect(page.getByText('Local apagado')).toBeHidden({ timeout: 10_000 });
+}
 
-    await write(page, 'price-at.ts', PANEL);
-    await save(page);
-    const tab = page.getByRole('tab', { name: /Pull request de Nico/ });
-    await tab.click({ timeout: 30_000 });
-    await page
-      .getByRole('button', { name: 'Ir a decidir' })
-      .click({ timeout: 2_000 })
-      .catch(() => undefined);
-    await windowIsWhole(page);
-    await page.locator('.pull').getByText('En las dos es lo mismo').click();
-    await page.getByRole('button', { name: 'Es lo que creo' }).click();
-    await windowIsWhole(page);
-    await page.locator('.pull').getByRole('button', { name: 'Cerrar' }).click();
-    await expect(page.getByText('Lo que pasó')).toBeVisible({ timeout: 15_000 });
-    await windowIsWhole(page);
-    await launch(page, 'Charla');
-    await launch(page, 'Proyecto');
-    await windowIsWhole(page);
-    await page.getByRole('tab', { name: 'Código' }).click();
-    await expect(page.getByRole('button', { name: 'Guardar y probar' })).toBeInViewport();
+/** The cap and its sum, written again in the cart. */
+const COPY = readFileSync(
+  'reference/solid/cases/act1/cart/copied-cap/src/cart/cart-summary.ts',
+  'utf8',
+);
+
+// Until the other acts come back (`ACTS_OFFERED`), the pull request of Act 2 has no e2e: nobody can
+// reach it. Its desktop is still tested in src/desktop/SolidDesktop.test.tsx.
+test('the first ticket, from its picture to production: a copy is sent back, and the rule is approved', async ({
+  page,
+}) => {
+  test.setTimeout(240_000);
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await open(page, /^(Empezar|Iniciar)/);
+  await welcome(page);
+  await chat(page, 'Tickets');
+  await expect(page.getByRole('button', { name: /^Abrir carrito-ana\.png/ })).toBeVisible();
+  await page
+    .getByRole('dialog', { name: 'Charla' })
+    .getByRole('link', { name: 'https://lumen.example/carrito/7f3k' })
+    .click();
+  await expect(page.getByRole('region', { name: 'Resumen' })).toContainText('$ 40.000', {
+    timeout: 30_000,
   });
-}
+  await expect(page.getByRole('button', { name: /^Comprar/ })).toHaveCount(0);
+
+  await startStore(page);
+  await write(page, 'cart-summary.ts', COPY);
+  await save(page);
+  await goTo(page, 'localhost:3000/carrito/7f3k');
+  await page
+    .getByRole('button', { name: 'Comprar con la tarjeta de prueba' })
+    .click({ timeout: 30_000 });
+  await expect(page.getByText('Pedido 2072 · 14 de enero de 2027')).toBeVisible();
+
+  await publish(page, 'api: tope en el carrito');
+  await page.getByRole('button', { name: 'Abrir PR', exact: true }).click();
+  const changes = page.getByRole('region', { name: 'Marina pidió cambios' });
+  await expect(changes).toContainText('el tope está escrito acá y también en', { timeout: 60_000 });
+  await expect(changes).toBeInViewport();
+
+  await write(page, 'cart-summary.ts', CART('couponDiscount(cart)'));
+  await publish(page, 'api: el carrito le pide la regla al checkout');
+  await expect(page.getByRole('region', { name: 'Marina aprobó los cambios' })).toBeVisible({
+    timeout: 60_000,
+  });
+  const whatIf = page.getByRole('region', { name: '¿Y si mañana Ventas sube el tope a $ 8.000?' });
+  await expect(whatIf).toContainText('Tu primera versión');
+  await page.getByRole('button', { name: 'Mergear en main' }).click();
+  await expect(page.getByText('Deploy listo:')).toBeVisible({ timeout: 30_000 });
+  await goTo(page, 'lumen.example/carrito/7f3k');
+  await expect(page.getByRole('region', { name: 'Resumen' })).toContainText('$ 45.000', {
+    timeout: 30_000,
+  });
+  await launch(page, 'Primer Día');
+  await expect(page.getByRole('heading', { name: 'La factura dice ¡Ahorraste!' })).toBeVisible();
+});
+
+test('goes on in the CI after a reload, on a small screen', async ({ page }) => {
+  test.setTimeout(150_000);
+  await page.setViewportSize({ width: 1024, height: 640 });
+  await open(page, /^(Empezar|Iniciar)/);
+  await welcome(page);
+  await write(page, 'cart-summary.ts', CART('cuponDiscount(cart)'));
+  await publish(page, 'api: el carrito le pide la regla al checkout');
+  await page.getByRole('button', { name: 'Abrir PR', exact: true }).click();
+  await expect(page.getByText('CI corriendo').first()).toBeVisible();
+  await page.waitForTimeout(600);
+  await open(page, /^Seguir/);
+  await goTo(page, 'git.lumen.example/lumen/lumen/pulls/318');
+  await expect(page.getByText('error TS2552')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText('El CI quedó en rojo: no compila.')).toBeVisible();
+  // Nothing scrolled the windows from the inside.
+  await launch(page, 'Editor');
+  await expect(page.getByRole('button', { name: 'Guardar', exact: true })).toBeInViewport({
+    ratio: 1,
+  });
+});

@@ -15,8 +15,14 @@ export type DiffPart = { rows: DiffRow[] } | { skipped: number };
 
 const CONTEXT = 3;
 
-/** The lines of a file's change, with a few equal ones around each place. */
-export function diffParts({ lines }: Pick<FileChange, 'lines'>): DiffPart[] {
+/**
+ * The lines of a file's change, with a few equal ones around each place, and around the ones in
+ * `also` (numbers after the change).
+ */
+export function diffParts(
+  { lines }: Pick<FileChange, 'lines'>,
+  also: readonly number[] = [],
+): DiffPart[] {
   const textOf = (without: LineOp['kind']) =>
     highlightLines(
       lines
@@ -40,7 +46,9 @@ export function diffParts({ lines }: Pick<FileChange, 'lines'>): DiffPart[] {
   });
 
   const near = rows.map((_, i) =>
-    rows.slice(Math.max(0, i - CONTEXT), i + CONTEXT + 1).some((row) => row.kind !== 'same'),
+    rows
+      .slice(Math.max(0, i - CONTEXT), i + CONTEXT + 1)
+      .some((row) => row.kind !== 'same' || (row.after !== undefined && also.includes(row.after))),
   );
   const parts: DiffPart[] = [];
   for (const [i, row] of rows.entries()) {

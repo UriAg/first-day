@@ -9,6 +9,8 @@ const PATHS = {
   close: 'M4 4l8 8M12 4l-8 8',
   down: 'M4 6l4 4 4-4',
   up: 'M4 10l4-4 4 4',
+  branch: 'M5 3.5v9M5 9.5c4 0 6-1 6-4M5 3.5h.01M11 4.5h.01M5 12.5h.01',
+  lock: 'M4.5 7.5h7v6h-7zM6 7.5V5.2a2 2 0 0 1 4 0v2.3',
 } as const;
 
 export function Icon({ name }: { name: keyof typeof PATHS }) {

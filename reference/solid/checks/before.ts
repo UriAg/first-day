@@ -1,27 +1,68 @@
+import { raiseTheCap } from './act1-design.ts';
+import { ANA_CART, api as act1Api, ORDERS, TODAY } from './act1-store.ts';
 import { emailTextFor, type Fact } from './facts.ts';
-import { amountIn, api, cart, normalNetwork, order } from './lumen.ts';
+import { api, cart, normalNetwork, order } from './lumen.ts';
 
 const verano = cart({ couponCode: 'VERANO20' });
 
 /** Each incident really happens in the base code of its act, with the numbers of the story. */
 export const BEFORE: Fact[] = [
-  { act: 'act1', what: 'the cart says', is: 40000, ask: (p) => api(p).viewCart(verano).total },
-  { act: 'act1', what: 'the card pays', is: 45000, ask: (p) => api(p).placeOrder(1, verano).total },
   {
     act: 'act1',
-    what: 'the abandoned cart email says',
+    what: "Ana's cart says",
     is: 40000,
-    ask: (p) => amountIn(api(p).remindCart(verano).body),
+    ask: (p) => act1Api(p).viewCart(ANA_CART).total,
   },
   {
     act: 'act1',
-    what: 'the invoice of an order from before the cap says',
-    is: 'Total: $ 40.000',
-    ask: (p) =>
-      api(p)
-        .invoiceFor(order({ total: 40000, discount: 10000 }))
-        .at(-2),
+    what: 'and she is charged',
+    is: 45000,
+    ask: (p) => act1Api(p).placeOrder(1, ANA_CART, TODAY).total,
   },
+  {
+    act: 'act1',
+    what: 'the invoice of Estudio Norte says',
+    is: '¡Ahorraste $ 5.000!',
+    ask: (p) => act1Api(p).invoiceFor(ORDERS.studio)[3],
+  },
+  {
+    act: 'act1',
+    what: 'after mission 2, the invoice of November, with a total of $ 40.000, says',
+    is: 'Descuento: $ 5.000',
+    from: 'act1/invoice/discount-apart',
+    ask: (p) => act1Api(p).invoiceFor(ORDERS.november)[3],
+  },
+  ...(
+    [
+      ['with the rule in one place', 'act1/cart/shared-rule', '42000/42000'],
+      [
+        'with the cap copied, and changed only in the checkout',
+        'act1/cart/copied-cap',
+        '45000/42000',
+      ],
+    ] as const
+  ).map(([what, from, is]): Fact => ({
+    act: 'act1',
+    what: `the cap goes up to $ 8.000 ${what}: cart and charge`,
+    is,
+    from,
+    ask(p) {
+      const raised = raiseTheCap(p);
+      return `${raised?.cart}/${raised?.charge}`;
+    },
+  })),
+  ...(
+    [
+      ['read from the order', 'act1/challenge/stored-discount', 5000],
+      ['with a condition on the date', 'act1/challenge/date-condition', 8000],
+    ] as const
+  ).map(([what, from, is]): Fact => ({
+    act: 'act1',
+    what: `the same, in the invoice of what Ana already paid, ${what}`,
+    is,
+    from,
+    ask: (p) => raiseTheCap(p)?.invoice,
+  })),
   ...(
     [
       ['Sunday 20:59', '2027-01-17T20:59:00-03:00', 45000],

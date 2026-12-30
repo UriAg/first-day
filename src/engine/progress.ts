@@ -97,5 +97,7 @@ export function restoreEngine<W, E extends EngineEvent>(
   const act = chapter.acts[saved.act];
   if (!act) return null;
   if (saved.mission > missionsOf(act).length) return null;
-  return { ...saved, initial: act.initialState() };
+  // The course was finished, and it has more acts now: the next one can start.
+  const finished = saved.finished && saved.act >= chapter.acts.length - 1;
+  return { ...saved, finished, initial: act.initialState() };
 }

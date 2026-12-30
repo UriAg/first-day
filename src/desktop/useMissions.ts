@@ -158,6 +158,8 @@ export interface PlayedMessage {
   to?: string;
   text: string;
   time: string;
+  /** See `ChatMessage.attachment`. */
+  attachment?: string;
 }
 
 /** How long a character "types" a message (script: about 1 s plus 30 ms per character, up to 3 s). */
@@ -166,6 +168,27 @@ export const typingTime = (text: string) => Math.min(1_000 + text.length * 30, 3
 /** The very first message arrives this long after the desktop starts (script: +4 s). */
 export const FIRST_MESSAGE_MS = 4_000;
 const PAUSE_MS = 700;
+
+/** The pause between two missions of a course that has one. */
+export interface Rest {
+  ms: number;
+  /** The player has that message in front, or had it. */
+  isRead: (message: Extract<Entry, { kind: 'message' }>) => boolean;
+  /** It is over: the next request is about to be written. */
+  onEnd: () => void;
+}
+/** Time to read a character of a closing: about 220 words a minute. */
+const READ_MS = 45;
+const MAX_REST_MS = 20_000;
+/** Whoever does not open the chat still gets the next request. */
+const UNREAD_MS = 120_000;
+
+/** The last messages of what was said, up to where a mission closed. */
+const lastSaid = (said: readonly Entry[]): Extract<Entry, { kind: 'message' }>[] =>
+  said
+    .slice(said.findLastIndex(({ kind }) => kind === 'mission.completed') + 1)
+    .flatMap((entry) => (entry.kind === 'message' ? [entry] : []))
+    .slice(-2);
 
 /**
  * Plays the transcript like a real chat: each character message waits a moment, shows
@@ -183,6 +206,8 @@ export function useChatPlayback(
     /** When an earlier entry arrived (saved times), if known. */
     timeOf?: (seq: number) => string | undefined;
     onDeliver: (message: PlayedMessage) => void;
+    /** Between a mission that closes and the first message of the next one. Missing: none. */
+    rest?: Rest | undefined;
   },
 ) {
   const [played, setPlayed] = useState<PlayedMessage[]>(() =>
@@ -213,6 +238,33 @@ export function useChatPlayback(
   }
 
   const entry = transcript[cursor];
+  const { rest } = options;
+  // The last thing said before the mission that is about to begin, and how much it was.
+  const said = transcript.slice(0, cursor);
+  const closed = said.findLastIndex(({ kind }) => kind === 'mission.completed');
+  const isRequest =
+    rest !== undefined &&
+    entry?.kind === 'message' &&
+    closed >= 0 &&
+    // The last words of an act go with its last mission.
+    transcript.slice(cursor).find(({ kind }) => kind !== 'message' && kind !== 'answer')?.kind !==
+      'act.completed' &&
+    said.slice(closed + 1).every(({ kind }) => kind === 'effect' || kind === 'act.completed');
+  const closing = isRequest ? lastSaid(said.slice(0, closed)) : [];
+  const last = closing.at(-1);
+  const isWaiting = isRequest && last !== undefined && !rest.isRead(last);
+  const restMs = !isRequest
+    ? PAUSE_MS
+    : isWaiting
+      ? UNREAD_MS
+      : Math.min(
+          MAX_REST_MS,
+          Math.max(rest.ms, closing.map(({ text }) => text).join('').length * READ_MS),
+        );
+  const onRest = useRef(rest);
+  useEffect(() => {
+    onRest.current = rest;
+  });
   const messagesSoFar = played.filter((m) => m.from !== 'me').length;
   const blockedUntilOpened = !options.chatOpened && messagesSoFar >= 1;
 
@@ -237,11 +289,14 @@ export function useChatPlayback(
     }
     if (blockedUntilOpened) return;
     const typeFor = typingTime(entry.text);
-    const pause = messagesSoFar === 0 ? Math.max(PAUSE_MS, FIRST_MESSAGE_MS - typeFor) : PAUSE_MS;
-    const typingTimer = setTimeout(
-      () => setTyping({ from: entry.from, ...(entry.to ? { to: entry.to } : {}) }),
-      pause,
-    );
+    const pause =
+      messagesSoFar === 0
+        ? Math.max(PAUSE_MS, FIRST_MESSAGE_MS - typeFor)
+        : Math.max(PAUSE_MS, restMs - (isRequest ? typeFor : 0));
+    const typingTimer = setTimeout(() => {
+      if (isRequest) onRest.current?.onEnd();
+      setTyping({ from: entry.from, ...(entry.to ? { to: entry.to } : {}) });
+    }, pause);
     const sendTimer = setTimeout(() => {
       const message: PlayedMessage = {
         seq: entry.seq,
@@ -249,6 +304,7 @@ export function useChatPlayback(
         text: entry.text,
         time: time.current(),
         ...(entry.to ? { to: entry.to } : {}),
+        ...(entry.attachment ? { attachment: entry.attachment } : {}),
       };
       setTyping(null);
       setPlayed((p) => [...p, message]);
@@ -259,11 +315,12 @@ export function useChatPlayback(
       clearTimeout(typingTimer);
       clearTimeout(sendTimer);
     };
-  }, [entry, blockedUntilOpened, messagesSoFar]);
+  }, [entry, blockedUntilOpened, messagesSoFar, isRequest, restMs]);
 
   /** Everything in the transcript has been shown. */
   const caughtUp = cursor >= transcript.length;
-  return { played, typing, caughtUp };
+  /** A mission closed, and the first message of the next one has not arrived. */
+  return { played, typing, caughtUp, isResting: isRequest };
 }
 
 function toMessages(
@@ -274,7 +331,16 @@ function toMessages(
   return transcript.flatMap((e): PlayedMessage[] => {
     const time = timeOf?.(e.seq) ?? now;
     return e.kind === 'message'
-      ? [{ seq: e.seq, from: e.from, text: e.text, time, ...(e.to ? { to: e.to } : {}) }]
+      ? [
+          {
+            seq: e.seq,
+            from: e.from,
+            text: e.text,
+            time,
+            ...(e.to ? { to: e.to } : {}),
+            ...(e.attachment ? { attachment: e.attachment } : {}),
+          },
+        ]
       : e.kind === 'answer'
         ? [{ seq: e.seq, from: 'me', text: e.text, time, ...(e.to ? { to: e.to } : {}) }]
         : [];

@@ -7,6 +7,7 @@ import {
   type CSSProperties,
   type KeyboardEvent,
   type PointerEvent,
+  type ReactNode,
 } from 'react';
 import {
   createFile,
@@ -15,6 +16,7 @@ import {
   hasFile,
   isValidPath,
   renameFile,
+  type FileChange,
   type Project,
 } from '../../simulators/typescript/project';
 import { CodeEditor } from './CodeEditor';
@@ -45,8 +47,25 @@ export interface OpenTabs {
 
 export interface ProjectAppProps {
   files: Project;
-  /** Where the player started: what "Ver cambios" and the marks compare with. */
+  /** The last commit: what «Cambios» and the marks compare with. */
   baseline: Project;
+  /** What «Deshacer todo» goes back to. Missing: `baseline`. */
+  start?: Project;
+  /** The rest of the repo, only to be read, and why. */
+  others?: { files: Project; why: (path: string) => string };
+  /** The folder where a new file has to go: `api/`. */
+  inside?: string;
+  /** What goes over the list of «Cambios»: how they leave the notebook. */
+  publish?: ReactNode;
+  /**
+   * The tab «Terminal». It stays mounted while another one is in view. `isAsked`: the player went to
+   * it, and wants to type.
+   */
+  terminal?: (isAsked: boolean) => ReactNode;
+  /** The line at the foot, always in view. */
+  foot?: ReactNode;
+  /** Brings a panel to the front, from outside. */
+  panelRequest?: PanelRequest | undefined;
   /** The last save, for the dot of the files not saved yet. */
   saved?: Project;
   /** The last version that passed everything, if there is one. */
@@ -79,17 +98,30 @@ export interface ProjectAppProps {
   onTabsChange?: (tabs: OpenTabs) => void;
 }
 
+export interface PanelRequest {
+  panel: 'changes' | 'terminal';
+  seq: number;
+}
+
 type FileForm = { kind: 'new' | 'rename'; from: string; path: string; error?: string };
 type Question = { kind: 'delete'; path: string } | { kind: 'undo-all' } | { kind: 'last-working' };
 
 const NO_PROBLEMS: readonly Problem[] = [];
 const SEARCH_MS = 600;
-const PANEL = { min: 72, max: 480, step: 24, start: 176 };
+const PANEL = { min: 72, max: 480, step: 24, start: 190 };
+const NO_FILES: Project = {};
 
 /** A small code editor for a TypeScript project: files, search, changes, problems and tests. */
 export function ProjectApp({
   files,
   baseline,
+  start = baseline,
+  others,
+  inside = '',
+  publish,
+  terminal,
+  foot,
+  panelRequest,
   saved = files,
   lastWorking,
   status,
@@ -111,31 +143,50 @@ export function ProjectApp({
 }: ProjectAppProps) {
   const [open, setOpen] = useState<OpenTabs>(() => initialTabs ?? { tabs: [], active: null });
   const [range, setRange] = useState<Range | null>(null);
-  const [showChanges, setShowChanges] = useState(false);
-  const [side, setSide] = useState<'files' | 'search'>('files');
+  /** The diff in the middle: of every file (true), or of one. */
+  const [showChanges, setShowChanges] = useState<boolean | string>(false);
+  const [side, setSide] = useState<'files' | 'search' | 'changes'>('files');
   const [query, setQuery] = useState<SearchQuery>({ text: '', caseSensitive: false, seq: 0 });
   const [form, setForm] = useState<FileForm | null>(null);
   const [question, setQuestion] = useState<Question | null>(null);
   const [backOpen, setBackOpen] = useState(false);
-  const [panel, setPanel] = useState<'problems' | 'tests'>(
+  const [panel, setPanel] = useState<'problems' | 'tests' | 'terminal'>(
     // After a reload: where the last run told what happened.
     status.kind === 'endless' ||
       status.kind === 'missing' ||
       (status.kind === 'problems' && problems.length === 0)
       ? 'tests'
-      : 'problems',
+      : terminal && status.kind !== 'problems'
+        ? 'terminal'
+        : 'problems',
   );
   const [panelOpen, setPanelOpen] = useState(true);
+  const [terminalAsked, setTerminalAsked] = useState(false);
   const [panelHeight, setPanelHeight] = useState(PANEL.start);
   const [session] = useState(() => new EditorSession());
   const root = useRef<HTMLDivElement>(null);
 
   // --- What the props ask for ---
 
+  const readOnly = others?.files ?? NO_FILES;
+  const everything = useMemo(() => ({ ...readOnly, ...files }), [readOnly, files]);
+  const isLocked = (path: string) => !hasFile(files, path) && hasFile(readOnly, path);
+
+  const [seenPanel, setSeenPanel] = useState<number | undefined>(undefined);
+  if (panelRequest && panelRequest.seq !== seenPanel) {
+    setSeenPanel(panelRequest.seq);
+    if (panelRequest.panel === 'changes') setSide('changes');
+    else {
+      setPanel('terminal');
+      setPanelOpen(true);
+      setTerminalAsked(true);
+    }
+  }
+
   const [seenRequest, setSeenRequest] = useState<number | undefined>(undefined);
   if (openRequest && openRequest.seq !== seenRequest) {
     setSeenRequest(openRequest.seq);
-    if (hasFile(files, openRequest.file)) {
+    if (hasFile(everything, openRequest.file)) {
       setOpen(withTab(open, openRequest.file));
       setShowChanges(false);
       setRange(openRequest.line === undefined ? null : { ...openRequest, line: openRequest.line });
@@ -149,7 +200,7 @@ export function ProjectApp({
     if (status.kind === 'problems' || status.kind === 'missing' || status.kind === 'endless') {
       setPanel(status.kind === 'problems' && problems.length > 0 ? 'problems' : 'tests');
       setPanelOpen(true);
-    } else if (status.kind === 'ok') setPanel('tests');
+    } else if (status.kind === 'ok' && panel !== 'terminal') setPanel('tests');
   }
 
   // --- Editing ---
@@ -171,7 +222,7 @@ export function ProjectApp({
   }, [session, onChange]);
 
   // Files can go away from outside (an undo, the next mission): their tabs go with them.
-  const tabs = open.tabs.filter((path) => hasFile(files, path));
+  const tabs = open.tabs.filter((path) => hasFile(everything, path));
   const active = open.active && tabs.includes(open.active) ? open.active : (tabs.at(-1) ?? null);
   const tabsKey = JSON.stringify({ tabs, active });
   const tellTabs = useRef(onTabsChange);
@@ -194,7 +245,7 @@ export function ProjectApp({
   }, [query.text]);
 
   const openFile = (path: string, at: Range | null = null) => {
-    if (!hasFile(files, path)) return;
+    if (!hasFile(everything, path)) return;
     setOpen(withTab({ tabs, active }, path));
     setShowChanges(false);
     setRange(at);
@@ -215,9 +266,13 @@ export function ProjectApp({
     const same = form.kind === 'rename' && path === form.from;
     if (same) return setForm(null);
     if (nameOf(typed) === '' || !isValidPath(path)) {
-      return setForm({ ...form, error: 'Ese nombre no sirve. Probá con algo como src/precio.ts.' });
+      const example = `${inside}src/precio.ts`;
+      return setForm({ ...form, error: `Ese nombre no sirve. Probá con algo como ${example}.` });
     }
-    if (hasFile(files, path)) {
+    if (!path.startsWith(inside)) {
+      return setForm({ ...form, error: `Tu equipo trabaja en ${inside}: el archivo va ahí.` });
+    }
+    if (hasFile(everything, path)) {
       return setForm({ ...form, error: 'Ya hay un archivo con ese nombre.' });
     }
     if (form.kind === 'new') {
@@ -241,7 +296,7 @@ export function ProjectApp({
       closeTab(asked.path);
       change(deleteFile(latest.current, asked.path));
     } else if (onRestore) onRestore(asked.kind === 'undo-all' ? 'start' : 'last-working');
-    else if (asked.kind === 'undo-all') change(baseline);
+    else if (asked.kind === 'undo-all') change(start);
     else if (lastWorking) change(lastWorking);
     setQuestion(null);
   };
@@ -251,6 +306,8 @@ export function ProjectApp({
     setQuery({ ...query, seq: query.seq + 1, ...(selected ? { text: selected } : {}) });
     setSide('search');
   };
+
+  const askChanges = () => setSide('changes');
 
   const save = () => {
     if (status.kind !== 'running') onSave();
@@ -262,6 +319,7 @@ export function ProjectApp({
     const key = e.key.toLowerCase();
     if (key === 's' && !e.shiftKey) save();
     else if (key === 'f' && e.shiftKey) askSearch();
+    else if (key === 'g' && e.shiftKey) askChanges();
     else if (key === 'f' && active && !showChanges) session.find();
     else return;
     e.preventDefault();
@@ -282,6 +340,13 @@ export function ProjectApp({
     }
     return result;
   }, [diff, problems]);
+  const shownDiff = useMemo(
+    () =>
+      typeof showChanges === 'string'
+        ? { ...diff, files: diff.files.filter(({ path }) => path === showChanges) }
+        : diff,
+    [diff, showChanges],
+  );
   const activeProblems = useMemo(() => {
     const own = problems.filter((problem) => problem.file === active);
     return own.length > 0 ? own : NO_PROBLEMS;
@@ -303,22 +368,24 @@ export function ProjectApp({
     missing === 0 &&
     status.kind !== 'endless' &&
     !tests.some(hasFailed);
-  const paths = useMemo(() => Object.keys(files), [files]);
+  const paths = useMemo(() => Object.keys(everything), [everything]);
+  const toUndo = useMemo(() => diffProject(start, files).files.length, [start, files]);
+  const activeIsLocked = active !== null && isLocked(active);
   const canGoBack = lastWorking !== undefined && diffProject(lastWorking, files).files.length > 0;
 
   return (
     <div className="project" ref={root} tabIndex={-1} onKeyDown={onKeyDown}>
       <div className="project__main" inert={question !== null}>
-        <div className="project__toolbar" role="toolbar" aria-label="Proyecto">
+        <div className="project__toolbar" role="toolbar" aria-label="Editor">
           <button
             type="button"
             className="project-button project-button--primary"
-            title="Guardar y probar (Ctrl+S)"
+            title="Guardar y probar en tu máquina (Ctrl+S)"
             aria-disabled={status.kind === 'running'}
             onClick={save}
           >
             <Icon name="save" />
-            Guardar y probar
+            Guardar
           </button>
           <StatusChip
             status={status}
@@ -328,17 +395,6 @@ export function ProjectApp({
             }}
           />
           <span className="project__gap" />
-          <button
-            type="button"
-            className="project-button"
-            aria-pressed={showChanges}
-            title="Comparar con el código del principio"
-            onClick={() => setShowChanges(!showChanges)}
-          >
-            <Icon name="changes" />
-            <span className="project__label">Ver cambios</span>
-            {diff.files.length > 0 && <b className="project-badge">{diff.files.length}</b>}
-          </button>
           <div
             className="project__back"
             onBlur={(e) => {
@@ -377,7 +433,7 @@ export function ProjectApp({
                 </button>
                 <button
                   type="button"
-                  disabled={diff.files.length === 0}
+                  disabled={toUndo === 0}
                   onClick={() => {
                     setBackOpen(false);
                     setQuestion({ kind: 'undo-all' });
@@ -385,8 +441,8 @@ export function ProjectApp({
                 >
                   <strong>Deshacer todo</strong>
                   <span>
-                    {diff.files.length > 0
-                      ? 'El código como estaba al principio.'
+                    {toUndo > 0
+                      ? 'El código como estaba al empezar este pedido. Si hay una PR abierta, se cierra.'
                       : 'No cambiaste nada todavía.'}
                   </span>
                 </button>
@@ -413,14 +469,27 @@ export function ProjectApp({
               >
                 Buscar
               </button>
-              {side === 'files' && (
+              <button
+                type="button"
+                aria-pressed={side === 'changes'}
+                title="Lo que cambiaste, y cómo publicarlo"
+                onClick={() => setSide('changes')}
+              >
+                Cambios
+                {diff.files.length > 0 && <b className="project-badge">{diff.files.length}</b>}
+              </button>
+            </div>
+            {side === 'files' && (
+              <div className="project__side-head">
+                <span>lumen</span>
                 <span className="project__file-actions">
                   <button
                     type="button"
                     aria-label="Nuevo archivo"
                     title="Nuevo archivo"
                     onClick={() => {
-                      const folder = active ? folderOf(active) : folderOf(paths[0] ?? '');
+                      const own = Object.keys(files)[0] ?? '';
+                      const folder = folderOf(active && !activeIsLocked ? active : own);
                       setForm({ kind: 'new', from: '', path: folder ? `${folder}/` : '' });
                     }}
                   >
@@ -430,7 +499,7 @@ export function ProjectApp({
                     type="button"
                     aria-label={active ? `Renombrar ${nameOf(active)}` : 'Renombrar'}
                     title={active ? `Renombrar ${nameOf(active)} (F2)` : 'Renombrar'}
-                    disabled={!active}
+                    disabled={!active || activeIsLocked}
                     onClick={() => {
                       if (active) setForm({ kind: 'rename', from: active, path: active });
                     }}
@@ -441,7 +510,7 @@ export function ProjectApp({
                     type="button"
                     aria-label={active ? `Borrar ${nameOf(active)}` : 'Borrar'}
                     title={active ? `Borrar ${nameOf(active)} (Supr)` : 'Borrar'}
-                    disabled={!active}
+                    disabled={!active || activeIsLocked}
                     onClick={() => {
                       if (active) setQuestion({ kind: 'delete', path: active });
                     }}
@@ -449,11 +518,46 @@ export function ProjectApp({
                     <Icon name="remove" />
                   </button>
                 </span>
-              )}
-            </div>
-            {side === 'search' ? (
+              </div>
+            )}
+            {side === 'changes' ? (
+              <div className="project-source">
+                {publish}
+                <h3>
+                  Sin subir
+                  {diff.files.length > 1 && (
+                    <button type="button" onClick={() => setShowChanges(true)}>
+                      Ver todo
+                    </button>
+                  )}
+                </h3>
+                {diff.files.length === 0 ? (
+                  <p className="project-source__none">Nada: tus archivos están como en la rama.</p>
+                ) : (
+                  <ul>
+                    {diff.files.map(({ path, status: kind }) => (
+                      <li key={path}>
+                        <button
+                          type="button"
+                          aria-current={showChanges === path}
+                          title={path}
+                          onClick={() => setShowChanges(path)}
+                        >
+                          <span className={`project-source__kind project-source__kind--${kind}`}>
+                            {LETTER[kind]}
+                            <span className="visually-hidden">: </span>
+                          </span>
+                          <span>{nameOf(path)}</span>
+                          <small>{folderOf(path)}</small>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            ) : side === 'search' ? (
               <SearchPanel
-                files={files}
+                files={everything}
                 query={query}
                 onQuery={setQuery}
                 onOpen={(match, length) =>
@@ -479,6 +583,7 @@ export function ProjectApp({
                   paths={paths}
                   marks={marks}
                   active={active}
+                  locked={(path) => (isLocked(path) ? others?.why(path) : undefined)}
                   onOpen={(path) => openFile(path)}
                   onRename={(path) => setForm({ kind: 'rename', from: path, path })}
                   onDelete={(path) => setQuestion({ kind: 'delete', path })}
@@ -492,7 +597,7 @@ export function ProjectApp({
               tabs={tabs}
               active={showChanges ? null : active}
               marks={marks}
-              unsaved={tabs.filter((path) => files[path] !== saved[path])}
+              unsaved={tabs.filter((path) => !isLocked(path) && files[path] !== saved[path])}
               onSelect={(path) => openFile(path)}
               onClose={closeTab}
               changes={
@@ -501,29 +606,29 @@ export function ProjectApp({
                   : null
               }
             />
+            {activeIsLocked && !showChanges && (
+              <p className="project__locked">
+                <Icon name="lock" /> {others?.why(active)}
+              </p>
+            )}
             {active !== null && (
               <CodeEditor
                 session={session}
                 path={active}
-                text={files[active] ?? ''}
+                text={everything[active] ?? ''}
                 problems={activeProblems}
                 range={range}
-                hidden={showChanges}
+                hidden={showChanges !== false}
+                readOnly={activeIsLocked}
               />
             )}
-            {showChanges ? (
+            {showChanges !== false ? (
               <div className="project__changes">
                 {diff.files.length === 0 ? (
-                  <p className="project__empty">
-                    No cambiaste nada todavía: el código está como al principio.
-                  </p>
+                  <p className="project__empty">No hay nada sin subir.</p>
                 ) : (
                   <>
-                    <p className="project__changes-total">
-                      Cambiaste {count(diff.files.length, 'archivo', 'archivos')} desde el
-                      principio.
-                    </p>
-                    <DiffFiles diff={diff} onOpen={(path) => openFile(path)} />
+                    <DiffFiles diff={shownDiff} onOpen={(path) => openFile(path)} />
                   </>
                 )}
               </div>
@@ -559,6 +664,7 @@ export function ProjectApp({
                   onClick={() => {
                     setPanel('problems');
                     setPanelOpen(true);
+                    setTerminalAsked(false);
                   }}
                 >
                   Problemas
@@ -572,6 +678,7 @@ export function ProjectApp({
                   onClick={() => {
                     setPanel('tests');
                     setPanelOpen(true);
+                    setTerminalAsked(false);
                   }}
                 >
                   Tests
@@ -583,6 +690,19 @@ export function ProjectApp({
                     allPassed && <b className="project-badge project-badge--ok">✓</b>
                   )}
                 </button>
+                {terminal && (
+                  <button
+                    type="button"
+                    aria-expanded={panelOpen && panel === 'terminal'}
+                    onClick={() => {
+                      setPanel('terminal');
+                      setPanelOpen(true);
+                      setTerminalAsked(true);
+                    }}
+                  >
+                    Terminal
+                  </button>
+                )}
                 <button
                   type="button"
                   className="project-results__toggle"
@@ -593,7 +713,15 @@ export function ProjectApp({
                   <Icon name={panelOpen ? 'down' : 'up'} />
                 </button>
               </div>
-              {panelOpen && (
+              {terminal && (
+                <div
+                  className="project-results__terminal"
+                  hidden={!panelOpen || panel !== 'terminal'}
+                >
+                  {terminal(terminalAsked)}
+                </div>
+              )}
+              {panelOpen && panel !== 'terminal' && (
                 <div className="project-results__content">
                   {summary && (
                     <p
@@ -624,13 +752,14 @@ export function ProjectApp({
             </div>
           </div>
         </div>
+        {foot}
       </div>
 
       {question && (
         <QuestionDialog
           question={question}
           files={files}
-          target={question.kind === 'undo-all' ? baseline : (lastWorking ?? files)}
+          target={question.kind === 'undo-all' ? start : (lastWorking ?? files)}
           onConfirm={() => answer(question)}
           onCancel={() => setQuestion(null)}
         />
@@ -638,6 +767,13 @@ export function ProjectApp({
     </div>
   );
 }
+
+const LETTER: Record<FileChange['status'], string> = {
+  added: 'N',
+  changed: 'M',
+  removed: 'B',
+  renamed: 'R',
+};
 
 function withTab({ tabs }: OpenTabs, path: string): OpenTabs {
   return { tabs: tabs.includes(path) ? tabs : [...tabs, path], active: path };
@@ -648,7 +784,7 @@ function StatusChip({ status, onOpen }: { status: SaveStatus; onOpen: () => void
     idle: '',
     unsaved: 'Sin guardar',
     running: 'Probando…',
-    ok: 'Todo bien',
+    ok: 'Guardado, sin errores',
     problems: status.kind === 'problems' ? count(status.count, 'problema', 'problemas') : '',
     missing:
       status.kind === 'missing' ? (status.count === 1 ? 'Falta 1' : `Faltan ${status.count}`) : '',
@@ -895,7 +1031,7 @@ function QuestionDialog({
     >
       <p>
         {question.kind === 'undo-all'
-          ? 'El código queda como estaba al principio. '
+          ? 'El código queda como estaba al empezar este pedido. Si hay una PR abierta, se cierra. '
           : 'Perdés lo que cambiaste después. '}
         {lost.length === 1 ? 'Cambia' : 'Cambian'} {count(lost.length, 'archivo', 'archivos')}:
       </p>

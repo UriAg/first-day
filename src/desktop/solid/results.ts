@@ -5,8 +5,11 @@ import {
   explain,
   explainReason,
   isNotWritten,
+  repoPath,
   type MissionDesk,
 } from '../../chapters/solid';
+import type { TestFileResult } from '../../simulators/typescript';
+import type { RunError } from '../../simulators/typescript/runtime/protocol';
 import type { ProjectAppProps, RequestedCheck, SaveStatus } from '../project';
 import { count } from '../project/text';
 import { hasChanges, type WorkspaceState } from './workspace';
@@ -39,7 +42,7 @@ export function resultsOf(
   const changed = hasChanges(state);
   // The last answer was about another mission, and its result was already seen.
   // With every mission done, the last answer is still the last thing that happened.
-  if (!answer || (!state.solved && mission !== null && answer.mission !== mission)) {
+  if (!answer || (!state.justClosed && mission !== null && answer.mission !== mission)) {
     const kind = running ? 'running' : changed ? 'unsaved' : 'idle';
     return { ...EMPTY, status: { kind }, checks: pending(desk), seenFailing };
   }
@@ -47,6 +50,8 @@ export function resultsOf(
   const { judged } = answer;
   const now = (kind: SaveStatus): SaveStatus =>
     running ? { kind: 'running' } : changed ? { kind: 'unsaved' } : kind;
+  /** What is asked is for the reviewer to say: here, only what a notebook knows. */
+  const isReviewed = deskOf(answer.mission).review !== undefined;
   if (judged.status !== 'done') {
     return {
       ...EMPTY,
@@ -62,7 +67,8 @@ export function resultsOf(
   );
   const checks = judged.checks.flatMap(({ id, level, passed, reason }): RequestedCheck[] => {
     const label = CHECK_LABELS[id];
-    if (level !== 'required' || TOLD_APART.includes(id) || label === undefined) return [];
+    if (isReviewed || level !== 'required' || TOLD_APART.includes(id) || label === undefined)
+      return [];
     const group = checkGroup(id);
     // It breaks because it does not compile: the panel says so already.
     const why = passed || errors.length > 0 ? undefined : explainReason(reason ?? '');
@@ -91,9 +97,11 @@ export function resultsOf(
     checks.push({ id, label, passed: holds(judged) });
   }
   // With the bug still there, the test that shows it has to fail.
-  const bugIsThere = judged.checks.some(
-    ({ id, level, passed }) => level === 'required' && !passed && !ABOUT_TESTS.includes(id),
-  );
+  const bugIsThere =
+    !isReviewed &&
+    judged.checks.some(
+      ({ id, level, passed }) => level === 'required' && !passed && !ABOUT_TESTS.includes(id),
+    );
   const expectedToFail = bugIsThere ? seenFailing : [];
   const failedTests = tests.files.flatMap(({ file, errors: broken, tests: ran }) => [
     ...broken.map(() => file),
@@ -105,9 +113,11 @@ export function resultsOf(
     failedTests.filter((name) => !expectedToFail.includes(name)).length +
     checks.filter(({ broken }) => broken).length;
   const missing = checks.filter(({ passed, broken }) => passed === false && !broken).length;
-  const right = (step === null ? works : passes) && extra.every(({ holds }) => holds(judged));
+  const right =
+    (step === null || isReviewed ? works : passes) && extra.every(({ holds }) => holds(judged));
   const problems = errors.map((error) => ({
     ...error,
+    ...(error.file ? { file: repoPath(error.file) } : {}),
     explanation: explain(error.code, error.message),
   }));
   const status: SaveStatus = right
@@ -120,26 +130,45 @@ export function resultsOf(
     errors.length > 0
       ? `No compila: ${count(errors.length, 'problema', 'problemas')}.`
       : right
-        ? 'Anda: compila y pasa lo que se revisa acá.'
-        : status.kind === 'missing' && failedTests.length > 0
-          ? 'Tu test falla con el error todavía ahí: es lo que buscábamos. Ahora, el arreglo.'
-          : 'Todavía no. Mirá qué falta en Tests, o el pedido en Pedidos.',
+        ? isReviewed || step === null
+          ? tests.files.length > 0
+            ? 'Compila y pasan los tests, en tu máquina.'
+            : 'Compila, en tu máquina. Si hace lo que te pidieron, lo ves en la tienda local.'
+          : 'Anda: compila y pasa lo que se revisa acá.'
+        : isReviewed
+          ? `No ${failedTests.length === 1 ? 'pasa 1 test' : `pasan ${failedTests.length} tests`}.`
+          : status.kind === 'missing' && failedTests.length > 0
+            ? 'Tu test falla con el error todavía ahí: es lo que buscábamos. Ahora, el arreglo.'
+            : 'Todavía no. Mirá qué falta en Tests.',
     ...(right && cost.files > 0 && costLine ? [costLine(cost.files)] : []),
   ];
   return {
     status: now(status),
     problems,
-    tests: tests.files,
+    tests: tests.files.map(inRepo),
     checked: true,
     checks,
-    seenFailing,
-    expectedToFail,
+    seenFailing: seenFailing.map(repoPath),
+    expectedToFail: expectedToFail.map(repoPath),
     // `x as any` is two ways of not looking at one line.
-    escapes: escapes.filter(
-      ({ file, line }, i) =>
-        escapes.findIndex((one) => one.file === file && one.line === line) === i,
-    ),
+    escapes: escapes
+      .filter(
+        ({ file, line }, i) =>
+          escapes.findIndex((one) => one.file === file && one.line === line) === i,
+      )
+      .map((one) => ({ ...one, file: repoPath(one.file) })),
     ...(running || changed ? {} : { summary: summary.join(' ').trim() }),
+  };
+}
+
+/** With the paths of the repo, also in what a test that fails points at. */
+function inRepo({ file, tests, errors }: TestFileResult): TestFileResult {
+  const move = (error: RunError): RunError =>
+    error.at ? { ...error, at: { ...error.at, file: repoPath(error.at.file) } } : error;
+  return {
+    file: repoPath(file),
+    errors: errors.map(move),
+    tests: tests.map((test) => (test.error ? { ...test, error: move(test.error) } : test)),
   };
 }
 

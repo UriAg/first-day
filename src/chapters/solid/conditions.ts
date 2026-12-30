@@ -44,6 +44,69 @@ export const checkPasses =
   ({ world }) =>
     verdictOf(world, id)?.passed === true;
 
+/**
+ * A change that the reviewer approved in this mission is in production. It is the `complete` of a
+ * mission whose desk has a `review`: what the change has to do is what she asks for.
+ */
+export const deployed =
+  (): SolidCondition =>
+  ({ missionEvents }) =>
+    missionEvents.some(({ type }) => type === 'deployed');
+
+/** A page of the store came into view in this mission. Without `env`, in any of the two. */
+export const visited =
+  (path: string, env?: 'production' | 'local'): SolidCondition =>
+  ({ missionEvents }) =>
+    missionEvents.some(
+      (event) =>
+        event.type === 'page.opened' &&
+        event.path === path &&
+        (env === undefined || event.env === env),
+    );
+
+/** The checks that only the reviewer speaks of: how the change was made, and not what it does. */
+const ON_DESIGN = ['rule-in-one-place', 'each-text-apart', 'invoice-remembers'];
+
+/** What was saved compiles and does what the mission asks, however it was done. */
+export const doesWhatIsAsked = (event: LumenProjectEvent): boolean =>
+  event.type === 'project.saved' &&
+  event.status === 'done' &&
+  event.step !== null &&
+  event.errors.length === 0 &&
+  event.failed.every(({ id, level }) => level !== 'required' || ON_DESIGN.includes(id));
+
+/** So does the last thing that was saved in this mission. */
+export const lastSaveIsRight: SolidCondition = ({ missionEvents }) => {
+  const last = missionEvents.findLast(({ type }) => type === 'project.saved');
+  return last !== undefined && doesWhatIsAsked(last);
+};
+
+/** With code that does what is asked, that page was looked at in the notebook. */
+export const seenRight =
+  (path: string): SolidCondition =>
+  ({ missionEvents }) => {
+    let isRight = false;
+    return missionEvents.some((event) => {
+      if (event.type === 'project.saved') isRight = doesWhatIsAsked(event);
+      return (
+        isRight && event.type === 'page.opened' && event.env === 'local' && event.path === path
+      );
+    });
+  };
+
+/** Something of this kind happened in the mission: `pr.opened`, `review.approved`… */
+export const inMission =
+  (type: LumenProjectEvent['type']): SolidCondition =>
+  ({ missionEvents }) =>
+    missionEvents.some((event) => event.type === type);
+
+/** A pull request of this mission is in `main`. */
+export const merged: SolidCondition = ({ world: { release, pullsBefore } }) =>
+  release.pulls.slice(pullsBefore).some(({ status }) => status === 'merged');
+
+/** The store is up in the notebook. */
+export const localIsUp: SolidCondition = ({ world }) => world.isLocalUp;
+
 // --- What a check got: they choose what somebody says, and never block ---
 
 /** What a check compared: `the cart: expected [5000,45000], got [10000,40000]`. */

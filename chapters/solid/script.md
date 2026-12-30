@@ -2,6 +2,8 @@
 
 > Script of the whole course: prologue, five acts and playground. Built on [research](research.md), [outline](outline.md) and the code in [`reference/solid/`](../../reference/solid/README.md), which is the truth about files, checks and costs.
 > Spanish text is final and is copied to the code as it is. `⚠️ verify` marks what no capture shows.
+>
+> **Two forms live here (iteration 3, 2026-12-30).** The prologue and Act 1 have the new one: tickets, a local environment, a pull request reviewed by Marina, a deploy. **Acts 2 to 5 still have the old form** («Pedidos», «Guardar y probar», Nico giving the work, no review). They are redone later, one at a time, and until then nothing of theirs is valid for Act 1. What follows says «Act 1» or «Acts 2 to 5» when they differ.
 
 ---
 
@@ -14,14 +16,14 @@
 - `role`: «Dev del equipo API».
 - `moment`: a Thursday in January, your first day in the API team. The Docker course is not needed.
 - `topic`: «Diseño de software».
-- `premise`: «Cambiás código de verdad y, a los minutos, el pedido siguiente cae sobre ese código.»
+- `premise`: «Entrás al equipo que cobra. Cambiás código de verdad, te lo revisan y el ticket siguiente cae sobre lo que dejaste.»
 - `known`: «Ya escribo TypeScript».
 - `usesTitle`: «Lo que vas a usar en el código».
 - `workspace`: `{ tools: 'un editor de código', main: 'el Proyecto' }`.
 
 ### Situation
 
-You join the team that owns Lumen's orders. The code works and was written in a hurry. People from Sales, Administration and Support ask for changes, and each change lands on the code you left after the previous one.
+You join the API team, which owns Lumen's orders: three people with you. The code works and was written in a hurry. Support and Administration bring tickets, Marina reviews what you do, and each ticket lands on the code you left after the previous one.
 
 ### Learning order
 
@@ -39,8 +41,8 @@ The Manual names each principle only after the player has lived its problem. Thi
 
 | Part       | Day         | Steps of the engine (`reference/solid/checks`)                                           | Minutes |
 | ---------- | ----------- | ---------------------------------------------------------------------------------------- | ------- |
-| Prologue   | Thursday 14 | none                                                                                     | 3       |
-| Act 1      | Thursday 14 | `act1/incident`, `act1/request`, `act1/challenge`                                        | 20      |
+| Prologue   | Thursday 14 | none                                                                                     | 4       |
+| Act 1      | Thursday 14 | `act1/cart`, `act1/invoice`, `act1/challenge`                                            | 25      |
 | Act 2      | Monday 18   | `act2/incident`, `act2/request`, `act2/pr`, `act2/pr-next`, `act2/challenge`             | 24      |
 | Act 3      | Tuesday 19  | `act3/pickup`, `act3/guard`, `act3/express`, `act3/pr`, `act3/pr-next`, `act3/challenge` | 23      |
 | Act 4      | Monday 25   | `act4/pending`, `act4/shared-tests`, `act4/challenge`                                    | 22      |
@@ -51,38 +53,41 @@ The year (2027) appears only in code and in printed documents. Nobody says it in
 
 ### The system
 
-Each act starts from `reference/solid/base/act<n>`: 9, 17, 26, 31 and 32 files, none over 50 lines. The server of Lumen calls `src/orders-api.ts` and, from Act 2 on, `src/sales/price-at.ts`. Those names, shapes and literal values are fixed and listed in the Wiki. Inside, everything is free.
+Each act starts from `reference/solid/base/act<n>`: 12, 17, 26, 31 and 32 files, none over 50 lines. The server of Lumen calls `src/orders-api.ts` and, from Act 2 on, `src/sales/price-at.ts`. Those names, shapes and literal values are fixed and listed in the Wiki. Inside, everything is free.
+
+Lumen is a monorepo, `lumen/lumen`, as in the Docker course: `api/`, which is this project, and `web/`, which is there to look at and nobody asks to change. The files of `reference/solid` live under `api/`, so the player always reads `api/src/…` (Act 1). In December the deploys were made by hand on prod-01 (Docker course). Now the CI builds and deploys what is merged to `main`: the Wiki says it in one line.
 
 ### Characters
 
-| Id      | Who                                                                                          | Voice                                          |
-| ------- | -------------------------------------------------------------------------------------------- | ---------------------------------------------- |
-| `nico`  | API team. Wrote most of this code and works next to you. Sometimes wrong, and says so        | Relaxed, short, asks more than he explains     |
-| `caro`  | Support. Brings what customers see, and passes on what Sales asks for                        | Quick, concrete, always with a customer behind |
-| `vera`  | **New.** Administration: invoices, refunds, money that came in or did not                    | Precise, numbers first, no jargon              |
-| `lucia` | Tech lead of Plataforma, another team. She keeps the payment accounts. Appears only in Act 5 | Direct, open to being told no                  |
+| Id       | Who                                                                                                                                                                     | Voice                                                    |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------- |
+| `marina` | **New.** Tech lead of the API team. She welcomes you, gives you the work and reviews your pull requests (Act 1). She asks before she explains, and never gives the code | Warm, clear, short. Says what works before what does not |
+| `nico`   | The other dev of the API team. Wrote most of this code. In Act 1 his honest shortcuts are where each problem is born. In Acts 2 to 5 (old form) he gives the work       | Relaxed, short, says so when it was him                  |
+| `caro`   | Support. Opens tickets with what customers see, and closes them                                                                                                         | Quick, concrete, always with a customer behind           |
+| `vera`   | **New.** Administration: invoices, refunds, money that came in or did not. Opens tickets too                                                                            | Precise, numbers first, no jargon                        |
+| `lucia`  | Tech lead of Plataforma, another team. She keeps the payment accounts. Appears only in Act 5                                                                            | Direct, open to being told no                            |
 
-Vera for `lumen.ts`: `{ id: 'vera', name: 'Vera', title: 'Administración', initials: 'VE', color: '#8a6d1f' }`. All lines go to the speaker's own chat; Caro's customer reports may go to «Tickets».
+Marina for `lumen.ts`: `{ id: 'marina', name: 'Marina', title: 'Tech lead · API', initials: 'MA', color: '#5a6fc0' }`. Lucía leads Plataforma. Vera: `{ id: 'vera', name: 'Vera', title: 'Administración', initials: 'VE', color: '#8a6d1f' }`. In Act 1, tickets go to the «Tickets» channel, where Marina answers that somebody is on it, and the work arrives in her private chat. That is the shape of every ticket: report, short answer, private message. In Acts 2 to 5 (old form) all lines go to the speaker's own chat.
 
 ### Apps
 
-- **«Proyecto»:** files on the left, editor with search across the project, «Problemas» and «Tests» below, the button **«Guardar y probar»**, «Ver cambios», «Deshacer» and «Volver a la última versión que anduvo».
-- **«Pedidos»:** what the customer sees and is charged, and the documents and emails that go out. Everything in it is produced by the player's code.
-- **«Charla»**, **«Navegador»** (the [Wiki](lumen-wiki.md)) and **«Primer Día»** (goal, hints, map, Manual).
+- **«Editor»** (Act 1): the monorepo on the left, search in the whole project, «Problemas» and «Tests» below, a terminal, and «Cambios»: what changed, the message, commit, push and «Abrir pull request». The pull request opens in the Navegador.
+- **«Navegador»** (Act 1): Lumen's store in production (`https://lumen.example`) and in local (`http://localhost:3000`), the pull requests, and the [Wiki](lumen-wiki.md). Bookmarks: «Lumen», «Lumen en local», «Pull requests», «Wiki».
+- **«Proyecto» and «Pedidos»** (Acts 2 to 5, old form): the editor with the button **«Guardar y probar»**, «Ver cambios», «Deshacer» and «Volver a la última versión que anduvo»; and what the customer sees and is charged, with the documents and emails that go out.
+- **«Charla»** and **«Primer Día»** (goal, hints, map, Manual).
 
 ### Settled points of `iterations.md`
 
-| Pending                                 | Settled as                                                                                                                                                                              |
-| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Act 1: the email's copy in the incident | «Pedidos» shows the email next to the cart and the charge, with the mark «No coincide con el cobro». Nobody mentions it and it does not block. It blocks in M1.3                        |
-| Act 1: what the order stores            | `discount` and `total` of that day. The Wiki says so                                                                                                                                    |
-| Act 2: too long                         | Estimated at 24 minutes, so its pull request stays. If the blind playtest goes over 25, M2.4 is what goes: no later mission needs it, and `pass-a-function` then opens in the challenge |
-| Act 3: planted type                     | Price, label and email are asked apart, and the panel shows one line for each                                                                                                           |
-| Act 3: "one edit against three"         | 1 line in 1 file against 4 lines in 3 files (`outputs/costs.txt`)                                                                                                                       |
-| Act 4: two words that look alike        | `PENDING` in capitals is the provider's word; `pending` is ours. Every text says whose it is                                                                                            |
-| Act 5: Lucía's reason, and the recap    | She closes the month and cannot see from which account each charge went out. The recap says what `pending` is and that both providers share a type                                      |
-| Which clock                             | Always the customers' time (UTC-3), in the panel and in «Pedidos». The UTC time appears next to it only after M2.1                                                                      |
-| Coupons by category                     | They belong to the catalog, not to this project. The Wiki says it in one line                                                                                                           |
+| Pending                              | Settled as                                                                                                                                                                              |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Act 1: what the order stores         | `discount` and `total` of that day. The Wiki says so                                                                                                                                    |
+| Act 2: too long                      | Estimated at 24 minutes, so its pull request stays. If the blind playtest goes over 25, M2.4 is what goes: no later mission needs it, and `pass-a-function` then opens in the challenge |
+| Act 3: planted type                  | Price, label and email are asked apart, and the panel shows one line for each                                                                                                           |
+| Act 3: "one edit against three"      | 1 line in 1 file against 4 lines in 3 files (`outputs/costs.txt`)                                                                                                                       |
+| Act 4: two words that look alike     | `PENDING` in capitals is the provider's word; `pending` is ours. Every text says whose it is                                                                                            |
+| Act 5: Lucía's reason, and the recap | She closes the month and cannot see from which account each charge went out. The recap says what `pending` is and that both providers share a type                                      |
+| Which clock                          | Always the customers' time (UTC-3), in the panel and in the pages. The UTC time appears next to it only after M2.1                                                                      |
+| Coupons by category                  | They belong to the catalog, not to this project. The Wiki says it in one line                                                                                                           |
 
 ---
 
@@ -90,22 +95,24 @@ Vera for `lumen.ts`: `{ id: 'vera', name: 'Vera', title: 'Administración', init
 
 The [teaching principles](../../docs/content/teaching-principles.md) apply. Notes for this course:
 
-1. **What blocks:** `compiles`, `tests-pass` and the behavior checks of the step. Checks with level `shown` never block and never appear in the test panel: only «Pedidos» shows what they see.
+1. **What blocks:** `compiles`, `tests-pass` and the behavior checks of the step, and in Act 1 also the checks of the review (the ones with `remark`). **Each mission closes with the review, by the principle:** what is asked works, and Marina approves how it was done. The verdict comes from changing the player's own code and looking at what moves, never from comparing it with ours. The checks of the review never appear in the test panel: only Marina speaks of them, in the pull request. Checks with level `shown` never block: only «Pedidos» shows what they see (Acts 2 to 5).
 2. **Costs are not a score.** They compare two versions of the same change. They are files, places and lines, always together.
-3. **Reactions.** They are evaluated after «Guardar y probar»: first the table of the mission, in its order, then the ones of every act. **Only the first that matches speaks**, and each fires once per mission: if the first one already spoke, that save gets silence. Only `escape-added` leaves its turn once it spoke. A line that names an amount fires only for that amount. Two cases stay silent:
-   - With compiler errors nobody writes: the «Problemas» panel explains them.
+3. **Reactions.** They are evaluated after each save: first the table of the mission, in its order, then the ones of every act. **Only the first that matches speaks**, and each fires once per mission: if the first one already spoke, that save gets silence. Only `escape-added` leaves its turn once it spoke. A line that names an amount fires only for that amount. Two cases stay silent:
+   - With compiler errors nobody writes: the «Problemas» panel explains them. (In Act 1, a pull request with a red CI says it in its own page.)
    - A check whose reason starts with `it breaks:` does not fire a reaction, because the code is probably half written. «Pedidos» shows the error. The exceptions say so (`button-fails`, `card-breaks`).
 4. **Numbers and texts** that come from the player's code are written `{así}` and filled with the real value.
 5. **Three hints, also in challenges.** Exception to the template: in a course where you write code, one conceptual hint can leave a novice with no way out. Nobody offers them; the player asks.
 6. **Applying the solution.** Level 3 has a button outside the story, «Seguir con la versión del equipo». It replaces the whole project with the state of the case named in each mission: its base, the chain of its `from` and its own files. Copying only its files would break a player who used other names. It warns first: «Reemplaza tu proyecto por el del equipo. Si con eso queda resuelto, seguís desde ahí y tu versión no vuelve.» Once the mission closes there is no «Deshacer»: the player's old code would come into the next request with the last one broken again. The half that only puts the failing test can be undone, and says so: «Reemplaza tu proyecto por el del equipo. Lo podés deshacer.» In missions with a `red` project it also replaces `red` with the case's own, or the last check could never pass.
 7. **A pull request never changes the player's project.** Both versions are prepared copies. That way a decision never breaks the next mission.
-8. **Closings:** a closing plus the next trigger never add up to more than three messages.
+8. **Closings:** a closing plus the next trigger never add up to more than three messages. In Act 1 they do, so the next ticket waits until the closing is read (its last message in front), plus a pause to read it: 45 ms a letter, between 8 and 20 seconds. Meanwhile Primer Día says «Leé lo que te escribieron» in the place of the next mission, and nothing of it is suggested. Whoever does not open the chat gets the ticket after 2 minutes. The whole request comes with its ticket. What had not arrived when the page was closed arrives after a reload.
 9. **Entering an act directly** unlocks the Manual entries of the previous ones.
-10. **Nobody praises what the player did not do.** Every closing, reaction and count names only what is read in the code or in the results. When nothing can be told apart, the line is neutral. A design that passes and will cost later is told, once, with what it costs.
+10. **Nobody praises what the player did not do.** The approvals of Act 1 name only what the probe read in the code. Every closing, reaction and count names only what is read in the code or in the results. When nothing can be told apart, the line is neutral. A design that passes and will cost later is told, once, with what it costs.
 11. **Each act starts from the team's version**, so the code of one act does not follow the player to the next. A strip over the Project says it from Act 2 on, outside the story, until the player changes something or closes it: «Este acto empieza con la versión del equipo. Si venís del acto anterior, tu código no sigue acá.» Inside an act, the next request always lands on the player's own code.
 12. **A prediction is always picked up.** Every option is accepted, and the comparison opens with what the player said: «Dijiste: «{opción}». Mirá qué pasó.» Under it, «Lo que pasó», given in each mission.
 
 ### Reactions of every act
+
+In Act 1 Marina says these lines, with the same words. In Acts 2 to 5, Nico.
 
 | Id               | When                                                                                            | Says                                                                                                                           |
 | ---------------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
@@ -115,6 +122,8 @@ The [teaching principles](../../docs/content/teaching-principles.md) apply. Note
 | `endless-loop`   | The run was stopped by the time limit                                                           | Nico: «Tu código no terminaba nunca y lo corté. ¿Hay algún bucle que no sale?»                                                 |
 
 ### Texts of the windows
+
+Written for the old form (Acts 2 to 5). In Act 1 the ones about compiler errors, failures of a check and escapes are the same. «Pedidos», the cost and the strip of the team's version do not appear in it, and the button is only «Guardar»: a save updates «Problemas», «Tests» and the local store, never production. «Tests» does not list what was asked: whoever saves reads «Compila, en tu máquina. Si hace lo que te pidieron, lo ves en la tienda local.»
 
 - Save with everything right: «Anda: compila y pasa lo que se revisa acá.» It never says that everything asked is done: some checks are only shown.
 - Save with something missing: «Todavía no. Mirá qué falta en Tests, o el pedido en Pedidos.» Next to the button, «Falta 1» or «Faltan {n}». «{n} problemas» is only for the player's own mistakes: it does not compile, a test that should pass fails, or the code stops halfway.
@@ -137,194 +146,410 @@ The [teaching principles](../../docs/content/teaching-principles.md) apply. Note
 
 ---
 
-## 2. Prologue: "Un pedido que no cierra"
+## 2. Prologue: "El equipo API"
 
-- `initial_state`: `base/act1`. `estimated_length`: 3 minutes. `flowsIntoNext`: yes.
-- No tour of the interface: it opens on a real order with the problem in view.
+- `initial_state`: `base/act1`, in the monorepo `lumen/lumen`, on `main`. `estimated_length`: 4 minutes. `flowsIntoNext`: yes.
+- The desktop starts with no open windows. The notebook has everything installed and the repo cloned in `~/lumen`.
+- Messages arrive in the private chat with Marina, with the pace of the Docker course: the first one a few seconds after logging in, the others when the chat is open.
 
-### P.1 «Tu primer pedido»
+### P.1 «Primeros pasos»
 
 - **type:** `tour`
-- **trigger:**
-  1. Nico: «¡Hola! Soy Nico, del equipo API. ¡Qué bueno que llegaste! Con vos ya somos dos para los pedidos.»
-  2. Nico: «Abrí Pedidos y mirá el carrito de Ana Ríos. Hay algo que no cierra.»
-- **goal:** «Mirá el carrito de Ana en Pedidos y después abrí el Proyecto. Lo demás, cuando quieras.»
+- **trigger**, private chat with Marina:
+  1. «¡Hola! Soy Marina, la tech lead del equipo API. ¡Qué bueno que ya estés en Lumen! 👋»
+  2. «Somos los que calculamos cuánto sale una compra, la cobramos y armamos los mails y las facturas. Con vos somos tres: Nico es el otro dev, y escribió buena parte de lo que vas a ver.»
+  3. «Para arrancar, leé la bienvenida del equipo en la Wiki. Es cortita: https://wiki.lumen.example/api/bienvenida»
+- **goal:** «Leé a Marina y la bienvenida del equipo, y abrí el proyecto. Con eso arranca el día.»
 - **steps:**
 
-| Id        | Label                                                        | Done when            |
-| --------- | ------------------------------------------------------------ | -------------------- |
-| `order`   | «Abrí Pedidos y compará lo que dice el carrito con el cobro» | «Pedidos» opened     |
-| `project` | «Abrí el Proyecto: ese pedido sale de ese código»            | «Proyecto» opened    |
-| `wiki`    | «Leé la bienvenida del equipo en la Wiki» (optional)         | The Wiki page opened |
-| `manual`  | «En el Manual, «¿Qué es SOLID?»» (optional)                  | Manual tab opened    |
+| Id        | Label                                                  | Done when            |
+| --------- | ------------------------------------------------------ | -------------------- |
+| `chat`    | «Leé los mensajes de Marina en Charla»                 | The chat is read     |
+| `wiki`    | «Leé la bienvenida del equipo en la Wiki»              | The Wiki page opened |
+| `project` | «Abrí el proyecto en el Editor»                        | The editor opened    |
+| `manual`  | «Abrí el Manual: ahí está «¿Qué es SOLID?»» (optional) | Manual tab opened    |
 
 - **hints:**
-  1. «Lo que falta está en la lista de arriba. Si hacés clic en un paso, se ilumina la ventana que tenés que abrir.»
-  2. «Pedidos y Proyecto están abajo, en el panel. En Pedidos, compará «El carrito dice» con «Se cobró».»
-  3. «El carrito de Ana dice $ 40.000 y se cobraron $ 45.000. Los dos números salen del código que ves en el Proyecto. Con abrir las dos ventanas ya arrancás.»
-- **closing:** none.
-- **manual (from the start):** `what-is-solid`, `reading-this-code`, `how-code-is-checked`, `compiler-errors`.
-- **order view:** Ana's cart: 2 Lámpara at $ 25.000, coupon VERANO20. «El carrito dice $ 40.000», «Se cobró $ 45.000».
-- **map:** the modules of the project with their arrows, in grey. Only `orders-api` has a name.
+  1. «Lo que falta está en «Primeros pasos», en Primer Día. Si hacés clic en un paso, se ilumina la app que tenés que abrir.»
+  2. «La Wiki se abre con el link que te pasó Marina, o desde los favoritos del Navegador. El proyecto está en el Editor, en el panel de abajo.»
+  3. «Hacé clic en el link de Marina: es una página corta, y no hace falta aprenderla. Después abrí el Editor. A la izquierda vas a ver `api`, que es lo nuestro, y `web`, que es de otro equipo. Con eso alcanza para empezar.»
+- **manual (from the start):** `what-is-solid`, `reading-this-code`, `how-a-change-ships`, `how-code-is-checked`, `compiler-errors`.
+
+### P.2 «Primeros pasos»
+
+- **type:** `tour`, with no trigger. **goal:** «Contale a Marina cuando estés listo para arrancar.»
+- **question** `p-ready`, Marina: «¿Cómo vas? ¿Pudiste leer la Wiki y abrir el proyecto?» One option, «Sí, ya está», correct. Reply, Marina:
+  1. «¡Genial! Acá se trabaja así: cambiás el código en tu máquina, lo probás en local y abrís una PR. Yo la reviso y, cuando la mergeás, el CI la lleva a producción.»
+  2. «Los pedidos llegan por «Tickets». Ahí están Caro, de Soporte, y Vera, de Administración. Si algo no se entiende, preguntá sin vueltas 🙂»
+- **hints:** none. **closing:** none. The first ticket arrives 8 seconds later.
+- **map:** the modules of the project with their arrows. Only `orders-api` has a name. The others say «todavía no lo viste», until the player opens the file or a mission gives it its name.
 
 ---
 
 ## 3. ACT 1: "Decía 40.000" (SRP)
 
 - `title`: «Acto 1: Decía 40.000»
-- `objective`: find every copy of a rule, gather what changes together, and keep apart what only looks the same.
-- `knows_after`: searching a rule by what it does; sharing a function between files; telling a rule from a fact already stored.
+- `objective`: gather what changes for the same reason and separate what does not.
+- `knows_after`: sharing a function between files; asking who will request the next change; telling a rule from a fact already stored; taking a change from a ticket to production.
 - `initial_state`: `reference/solid/base/act1`.
 - `narrative_transition`: none, the same morning as the prologue.
-- `estimated_length`: 20 minutes.
-- `preview.summary`: «El carrito le dijo $ 40.000 a una clienta y le cobraron $ 45.000. Encontrás la regla que uno de los dos no conoce y decidís dónde tiene que vivir.»
-- `preview.topics`: «Buscar una regla copiada», «Compartirla entre archivos», «Qué se junta y qué no», «SRP».
-- `preview.uses`: `import`, `export`, `filter`.
+- `estimated_length`: 25 minutes.
+- `preview.summary`: «Tu primer día en el equipo API. A una clienta le cobraron más de lo que decía el carrito. Lo arreglás, lo probás en tu máquina y lo defendés en una revisión.»
+- `preview.topics`: «Compartir una regla entre archivos», «Qué se junta y qué se separa», «Que te revisen una PR», «SRP».
+- `preview.uses`: `import`, `export`.
+- `recap`, only for whoever enters the act directly, private chat with Marina:
+  1. «¡Hola! Soy Marina, la tech lead del equipo API de Lumen, una tienda online. Calculamos cuánto sale una compra, la cobramos y armamos los mails y las facturas.»
+  2. «Los pedidos llegan por «Tickets». Cambiás el código en tu máquina, lo probás en local y abrís una PR. Yo la reviso, y el CI la lleva a producción.»
 
-### M1.1 «¿Quién tiene razón?»
+**The three missions are one idea.** The first asks to join (one rule, three readers), the second to separate (two texts, two owners), and the third to notice alone that something which looks like the rule is not. The name arrives after the second.
 
-- **type:** `answer`
-- **trigger:**
-  1. Caro: «Hola, soy Caro, de Soporte. Ana Ríos me escribió enojada: el carrito le decía $ 40.000 y le cobraron $ 45.000. Necesito saber qué le contesto.»
-  2. Nico: «Los dos salen de este proyecto. Buscá qué hace el cobro que el carrito no.»
-- **goal:** «Encontrá por qué el cobro da $ 5.000 más que el carrito.»
-- **new_concepts:** a rule copied in several places.
-- **base_code:** `src/cart/cart-summary.ts`, `src/checkout/create-order.ts`.
-- **required_change:** none, it is a diagnosis. The state cannot show it, so it is asked.
-- **question** `m11-rule`, gate: `create-order.ts` was opened. `disabledText`: «Para responder, abrí el archivo que hace el cobro.»
-  - ask, Nico: «¿Qué hace el cobro que el carrito no hace?»
+**Where each problem is born.** All three are honest shortcuts of Nico: the cap written only in the checkout (December), one function for two documents that looked the same, and an invoice that works out again what the order already knows. They are in the history of the repo, by commit:
 
-| Option                             |     | Reply                                                                                                            |
-| ---------------------------------- | --- | ---------------------------------------------------------------------------------------------------------------- |
-| «Le pone un tope al descuento»     | ✔   | Nico: «Eso. El 20 % eran $ 10.000 y lo corta en $ 5.000.»                                                        |
-| «Le suma el IVA al total»          |     | Nico: «Los precios ya vienen con IVA, lo dice la Wiki. ¿Cuánto descontó cada uno?»                               |
-| «Usa otro porcentaje del cupón»    |     | Nico: «Los dos le preguntan a `findCoupon`, así que el porcentaje es el mismo. ¿Qué pasa después de esa cuenta?» |
-| «Redondea distinto que el carrito» |     | Nico: «Los dos usan `Math.round`, y son $ 5.000 justos. ¿Hay algún 5000 escrito por ahí?»                        |
+| Day       | Who    | Commit                                              |
+| --------- | ------ | --------------------------------------------------- |
+| 12 August | Nico   | `api: resumen del pedido para el mail y la factura` |
+| 21 Sept.  | Nico   | `api: guardar el descuento en el pedido`            |
+| 9 Dec.    | Nico   | `api: tope de descuento en el checkout`             |
+| 4 January | Marina | `ci: construir y deployar lo que se mergea a main`  |
+| 7 January | Nico   | `api: decir cuánto se ahorró en el mail de compra`  |
 
-- **validation:** the correct option.
-- **expected_path:** search `percent`, open both files, compare. **alternative_paths:** search `5000`, or follow the imports from `orders-api.ts`.
-- **reactions:**
+### How a mission closes
 
-| Id              | When                                                  | Says                                                            |
-| --------------- | ----------------------------------------------------- | --------------------------------------------------------------- |
-| `only-the-cart` | `cart-summary.ts` opened, `create-order.ts` not, 60 s | Nico: «El carrito saca el 20 % y listo. ¿Y el que cobra?»       |
-| `edited-early`  | Saved a change before answering                       | Nico: «Pará, que todavía no sabemos cuál de los dos está bien.» |
+The same six steps in the three missions. `reference/solid/checks` decides steps 3 and 5.
+
+1. The ticket arrives in «Tickets». Marina answers there and then writes in private.
+2. The player changes the code. With the local environment on, `http://localhost:3000` shows what the saved code does. Production does not change.
+3. They commit, push and open the pull request, from the editor or its terminal. The CI runs «Tipos», «Tests» and «Build».
+4. Marina reads it («Marina está leyendo tu código…», a few seconds). With a red CI nobody reads: the page shows the log and, next to it, where to look (the first two rows of the table). **First, if it works:** with the first check of behavior that fails, one general comment (table «What Marina writes when it does not work yet»). **Then the design:** the first remark of the step, on the line it names.
+5. With both right, she asks her question if it is due, and approves.
+6. The player merges. The CI deploys, production changes, and whoever opened the ticket closes it.
+
+**Rule: each mission closes with the review, and the review looks at the principle.** Working is not enough, and no design is compared with ours: each remark comes from changing one thing in the player's own code and looking at what else moves. Whatever shape passes, passes.
+
+- A new push to the same pull request asks for another review, and nothing else does. The count of times is by reason and by mission: a different mistake starts from its first text.
+- The pull request asks for changes with one remark at a time, the first in the order of the checks.
+- With changes requested, the summary is: «Te dejé un comentario en la línea.» The second time: «Cerca. Mirá el comentario.» From the third: «Vamos de nuevo, con más detalle.»
+- When approved: «Aprobada 👏 Mergeala cuando quieras.»
+- If the player did not ask for a review with the local environment on, nothing stops them.
+
+**The pull request.** Title: the message of the last commit. The description is already written, and may be changed or left:
+
+> **Ticket:** #1187
+>
+> **Qué cambia:**
+>
+> **Cómo lo probé:**
+
+The editor suggests a branch and an example of a message, once the ticket arrived:
+
+| Ticket | Branch                     | Message                                      |
+| ------ | -------------------------- | -------------------------------------------- |
+| #1187  | `api/1187-carrito`         | `api: el carrito dice lo que se cobra`       |
+| #1192  | `api/1192-factura`         | `api: la factura dice «Descuento»`           |
+| #1195  | `api/1195-facturas-viejas` | `api: corregir el descuento de las facturas` |
+
+**Two asides,** at the end of a review, each one once in the act. They stop nothing: «¿La viste andando en local? Con `npm run dev` ves lo mismo que yo, sin esperarme.», if the store was never up and `no-local` did not speak; and «En «Cómo lo probé» no pusiste nada. Con una línea alcanza, y me ayuda a revisar.»
+
+**The day.** The first ticket comes at 9:05, the second at 12:20 and the third at 15:40: the clock moves when the ticket arrives. It stays if the player already began to work.
+
+The page goes by itself to each new review and to the deploy. After merging, in the pull request: «Deploy listo: `lumen-api:{sha}` está en producción.»
+
+### The pages of the store
+
+The same addresses in production (`https://lumen.example`, the code that was deployed) and in local (`http://localhost:3000`, the code saved, only while the environment runs). The local one uses last night's copy of the production database, so the links of a ticket open the same cart. Data: `reference/solid/checks/act1-store.ts`.
+
+| Page                       | What it shows                                                                                                                    | From the code of the player     |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ------------------------------- |
+| `/carrito/7f3k`            | Ana's cart: 2 Lámpara, VERANO20, subtotal, discount and total. «Este carrito ya se compró: pedido 2071, y se cobraron $ 45.000.» | `viewCart`                      |
+| `/pedidos/2071`            | Ana's purchase as it was saved: discount $ 5.000, «Se cobró $ 45.000»                                                            | Stored. A new one, `placeOrder` |
+| `/admin/pedidos/2071/mail` | The purchase email of an order of these days: a preview                                                                          | `confirmationFor`               |
+| `/admin/facturas`          | The list: order, day, customer and total charged                                                                                 | Stored                          |
+| `/admin/facturas/<id>`     | An invoice. They are not kept: each one is written when somebody opens it                                                        | `invoiceFor`                    |
+
+- In production the cart of a customer is only to look at. In local it has «Comprar con la tarjeta de prueba», which makes a new order with the player's code and shows it: number from 2072, today, what was charged, and links to its email and invoice. Stopping the environment takes those orders away.
+- `/admin` opens with the player's Lumen user, in both. The invoice and the email of an order are two tabs of one page: «Se arma cada vez que alguien la abre.» and «Vista previa: el mail de una compra como esta, con este código.» The emails of November and December are not shown: «Ese mail salió el 12/11/2026, con la compra, y no se guarda copia.»
+- A bar of the team says «PRODUCCIÓN» or «LOCAL», and goes to the same page of the other.
+- With the environment off, `localhost:3000` answers «No se puede acceder a este sitio», `ERR_CONNECTION_REFUSED`. With code that does not compile, it keeps the last version that did, with the strip «Tu código no compila: esto es lo último que andaba.»
+- Code that throws: the page says «Error 500», and the terminal, the message and its line.
+
+| Order | Day        | Customer      | Purchase                      | Discount | Charged  |
+| ----- | ---------- | ------------- | ----------------------------- | -------- | -------- |
+| 1893  | 12/11/2026 | Julián Paz    | 2 Lámpara at 25.000, VERANO20 | $ 10.000 | $ 40.000 |
+| 1907  | 27/11/2026 | Bar El Faro   | 3 Silla at 20.000, VERANO20   | $ 12.000 | $ 48.000 |
+| 1931  | 30/11/2026 | Lola Vega     | 1 Manta at 30.000, no coupon  | $ 0      | $ 30.000 |
+| 1985  | 22/12/2026 | Pablo Sosa    | 2 Taza at 5.000, VERANO20     | $ 2.000  | $ 8.000  |
+| 2064  | 11/01/2027 | Estudio Norte | 4 Silla at 20.000, VERANO20   | $ 5.000  | $ 75.000 |
+| 2071  | 13/01/2027 | Ana Ríos      | 2 Lámpara at 25.000, VERANO20 | $ 5.000  | $ 45.000 |
+
+The cap started on 9 December. Julián and Ana bought the same with the same coupon: the challenge lives on that difference.
+
+### M1.1 «Me cobraron de más»
+
+- **type:** `repair`. **step:** `act1/cart`.
+- **trigger**, in «Tickets»:
+  1. Caro: «Ticket #1187: Ana Ríos compró con el cupón VERANO20. El carrito le decía $ 40.000 y le cobramos $ 45.000. Está enojada 😬 Dejo la captura y el link: https://lumen.example/carrito/7f3k»
+     Attached, `carrito-ana.png`: her cart on a phone, with «Total $ 40.000», and under it the message of her card: «Compra en LUMEN por $ 45.000».
+  2. Marina: «Gracias, Caro. Ya lo estamos mirando.»
+- **trigger**, private chat with Marina:
+  1. «Este es para vos 🙂 El cobro está bien: en diciembre Ventas pidió un tope de $ 5.000 por cupón. Nico lo puso en el checkout, pero el carrito hace su propia cuenta y quedó sin tope.»
+  2. «Arreglá el carrito. Para probar, levantá la tienda en tu máquina: `npm run dev` en la terminal del Editor. Tocá tranqui, usa una copia de la base de producción.»
+  3. «Mirá ahí el carrito de Ana y, cuando esté bien, abrí la PR. Yo la reviso. Si nunca abriste una, en el Manual está «Cómo llega un cambio a producción».»
+- **goal:** «Que el carrito de Ana diga lo que se le cobra, y que Marina apruebe tu cambio.»
+- **steps shown in Primer Día**, ticked by what happens, in any order: «Levantá la tienda en tu máquina», «Arreglá el carrito y miralo en local», «Abrí la PR», «Marina la aprueba», «Mergeala».
+- **new_concepts:** sharing a rule between files; the way of a change to production.
+- **base_code:** `api/src/cart/cart-summary.ts`, `api/src/checkout/create-order.ts`. `api/src/orders/order-summary.ts` already asks the checkout for the discount: it is the example at hand.
+- **validation:** `compiles`, `tests-pass`, `charge-keeps-the-cap`, `cart-equals-charge`, `cart-adds-up`, `documents-are-unchanged`, and in the review `rule-in-one-place`.
+- **Accepted designs:** `exported-from-the-checkout`, `shared-rule`, `checkout-uses-cart`, `cart-asks-the-order`, `cap-in-each-coupon`, `written-another-way`, `old-copy-left` (approved, with a detail).
+- **Changes requested:** the cap written twice, in any way (`cap-twice`: `copied-cap`, `copied-function`, `copied-with-if`, `shared-only-by-the-cart`, `documents-keep-the-old-one`, `two-copies-in-one-file`), or written once with the sum made twice (`sum-twice`: `shared-cap-copied-sum`, `cap-applied-twice`).
+- **How `rule-in-one-place` decides.** It takes each number of the player's code, one at a time, and changes it (5.000 becomes 8.000); then each place where the cap is applied. After each change it buys two carts and compares four discounts: cart, charge, email and invoice. If a change reaches some and not others, the rule is in two places. It also looks at how many functions make a sum with `percent`, and who uses each.
+- **question** `m11-why`, in the pull request, before approving, **only if no design remark was made in this mission**. Whoever copied first already lived it. Marina: «Una pregunta antes de aprobar. Copiar el tope en el carrito también cerraba el ticket. ¿Por qué no conviene?»
+
+| Option                                                           |     | Reply                                                                                                                                         |
+| ---------------------------------------------------------------- | --- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| «El próximo cambio de Ventas habría que hacerlo en dos archivos» | ✔   | Marina: «Eso. Y el que lo haga puede no saber que son dos. Así nació este ticket.»                                                            |
+| «Con dos topes, el descuento se aplicaría dos veces»             |     | Marina: «No: cada uno hace su cuenta, y Ana vería los mismos $ 45.000. Hoy las dos formas dan lo mismo. ¿Y el día que Ventas pida otro tope?» |
+| «Dos partes del código que se parecen siempre hay que juntarlas» |     | Marina: «Siempre no, ya te va a tocar un caso al revés. En este, ¿qué pasa el día que Ventas pida otro tope?»                                 |
+
+- **reactions**, private chat with Marina, once each:
+
+| Id          | When                                                                                                                | Says                                                                                                                         |
+| ----------- | ------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `only-prod` | The player looks at Ana's cart in production after a save that fixes it, before merging                             | «En producción sigue lo de antes: tu cambio todavía está en tu máquina. Miralo en local: http://localhost:3000/carrito/7f3k» |
+| `no-local`  | 90 s after the first save, with the environment never on and no pull request                                        | «¿Lo viste andando? Levantá la tienda en local y abrí el link del ticket con `localhost:3000` en lugar de `lumen.example`.»  |
+| `not-sent`  | The behavior is right, and 90 s go by with no pull request. Never together with `no-local`: its 90 s start after it | «Si ya te cierra en local, commiteá, pusheá y abrí la PR. Está todo en Cambios, en el Editor.»                               |
 
 - **hints:**
-  1. «El carrito y el cobro hacen la cuenta cada uno por su lado. ¿Dónde se calcula un descuento en este proyecto?»
-  2. «En el Proyecto, buscá `percent`: aparece en cada lugar que usa el porcentaje de un cupón. Después compará `src/cart/cart-summary.ts` con `src/checkout/create-order.ts`.»
-  3. «`create-order.ts` termina con `Math.min(discount, MAX_COUPON_DISCOUNT)`: nunca descuenta más de $ 5.000. El carrito no tiene esa línea. El 20 % de $ 50.000 son $ 10.000, y por eso uno dice $ 40.000 y el otro cobra $ 45.000. Respuesta: «Le pone un tope al descuento».»
-- **closing:**
-  1. Caro: «Pregunté en Ventas. El tope lo pidieron ellos en diciembre y tiene que estar: $ 5.000 como máximo por cupón.»
-- **world effect:** the Wiki's line on coupons, three months old, gains «con un tope de $ 5.000». That gap is why the cart looked right.
-- **manual:** `one-rule-many-copies`.
-- **order view:** cart, charge and abandoned cart email side by side: $ 40.000, $ 45.000, $ 40.000. The first and the last carry «No coincide con el cobro».
-- **test panel:** «Este proyecto todavía no tiene tests.»
-- **map:** `cart`, `checkout` and `coupons` get their names. The arrows to `coupons` light up.
+  1. «El checkout ya hace bien la cuenta. ¿Hace falta escribirla otra vez, o el carrito se la puede pedir?»
+  2. «La regla completa es `couponDiscount`, en `api/src/checkout/create-order.ts`. `api/src/orders/order-summary.ts` ya la usa: con un `import` arriba y una llamada. Para ver el carrito de Ana en local, abrí el link del ticket con `localhost:3000` en lugar de `lumen.example`.»
+  3. «Si copiaste el tope o la cuenta, sacalos primero. En `api/src/cart/cart-summary.ts` importá `couponDiscount` de `'../checkout/create-order'` y dejá `const discount = couponDiscount(cart)`. Así el carrito no sabe cuánto es el tope: se entera solo cuando cambie.»
+- **solution (button):** `act1/cart/exported-from-the-checkout`. It leaves the code in the player's branch: the pull request is still theirs to open.
+- **comparison,** after approving, in the pull request, before the button to merge and signed by Primer Día: «¿Y si mañana Ventas sube el tope a $ 8.000?» In each version we change the fewest lines that make the charge right for any purchase (`raiseTheCap` in `checks/act1-design.ts`: with the cap in each coupon they are two), show them, and run it with Ana's cart:
 
-### M1.2 «Que digan lo mismo»
+| Column                                                                                                                                                                                  | Cart     | Charge   | Under it                                                      |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | -------- | ------------------------------------------------------------- |
+| «Tu versión»                                                                                                                                                                            | $ 42.000 | $ 42.000 | «El carrito y el cobro dicen lo mismo.»                       |
+| «Con el tope copiado en el carrito». If one of theirs was sent back and gives this: «Tu primera versión», or «Una versión tuya de antes» when it was not the first one that Marina read | $ 45.000 | $ 42.000 | «El cobro cambió y nadie se acordó del carrito. Otro ticket.» |
 
-- **type:** `repair`. **step:** `act1/incident`.
-- **trigger:**
-  1. Nico: «Entonces el cobro está bien y el que miente es el carrito. Hacé que digan lo mismo. Dónde ponés la regla lo decidís vos.»
-- **goal:** «Que el carrito diga el mismo total y el mismo descuento que se cobra.»
-- **new_concepts:** sharing a rule between files.
-- **base_code:** the two files of M1.1. **required_change:** the cart must know the cap.
-- **expected_path:** export `couponDiscount`, or move it to a file of its own, and use it in the cart.
-- **validation:** `compiles`, `tests-pass`, `cart-equals-charge`, `charge-keeps-the-cap`, `cart-adds-up`. Shown: `email-agrees`.
-- **alternative_paths, all valid:** `copied-cap` (1 file), `exported-from-the-checkout` (2), `checkout-uses-cart` (2), `shared-rule` (3), `shared-rule-everywhere` (4). None is praised over another: the next request will.
-- **reactions:**
+- **closing**, after the deploy:
+  1. Caro, in «Tickets»: «¡Ya lo veo bien! El carrito de Ana dice $ 45.000. Le expliqué lo del tope y le pedí disculpas. Cierro el #1187 ✅»
+  2. Nico, in private: «El tope lo puse yo en diciembre 🤦 No sabía que el carrito hacía la cuenta por su lado. ¡Gracias!»
+- **world effect:** the Wiki's line on coupons gains «con un tope de $ 5.000».
+- **manual:** `one-rule-many-copies`, on opening the mission's first review, whatever it says.
+- **map:** `cart`, `checkout`, `coupons` and `order-summary` get their names. Each file with a sum of the coupon has the badge «regla del cupón».
 
-| Id             | When                                                                  | Case               | Says                                                                                                                     |
-| -------------- | --------------------------------------------------------------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------ |
-| `cap-gone`     | `charge-keeps-the-cap` fails and Ana is discounted $ 10.000           | `cap-removed`      | Caro: «Me escriben de Ventas: el cupón volvió a descontar $ 10.000. El tope tiene que seguir.»                           |
-| `wrong-number` | `cart-equals-charge` fails with the two mugs, and not with Ana's cart | `cap-on-the-total` | Nico: «Probé con dos tazas de $ 5.000 y el carrito da cualquier cosa. ¿Cuál es el número que tiene tope?»                |
-| `label-lies`   | Only `cart-adds-up` fails, and the discount is $ 10.000               | `label-only`       | Caro: «El total ya está bien, pero en la pantalla sigue diciendo descuento $ 10.000. A Ana la cuenta no le va a cerrar.» |
+### M1.2 «La factura dice ¡Ahorraste!»
 
-- **hints:**
-  1. «La regla completa ya está escrita en un lugar. ¿Hace falta escribirla otra vez, o el carrito se la puede pedir a alguien?»
-  2. «Está en `src/checkout/create-order.ts`, en `couponDiscount`, pero solo la ve ese archivo. Para compartir una función, en `rates.ts` escribís `export function lateFee(days: number) { … }` y en `bill.ts`, `import { lateFee } from './rates'`.»
-  3. «Una posible: pasá `couponDiscount` y el tope a un archivo nuevo, `src/coupons/discount.ts`, con `export`, y usala en `cart-summary.ts` y en `create-order.ts`.»
-- **solution (button):** `cases/act1/incident/shared-rule`. It leaves the email's copy: neither the hints nor the button mention it, or M1.3 loses its trap.
-- **closing:** Caro: «Ya le contesté a Ana. Ahora el carrito y el cobro dicen $ 45.000.»
-- **manual:** none new.
-- **order view:** cart and charge agree. If the email was not changed, it still carries «No coincide con el cobro», and nobody mentions it.
-- **test panel:** the labels of the three checks.
-- **map:** each file that calculates the coupon has a badge, «regla del cupón». One badge or several, as the player left it.
-- **execution / comparison:** none yet.
+- **type:** `repair`. **step:** `act1/invoice`. On the player's own code.
+- **trigger**, in «Tickets»:
+  1. Vera: «Hola, soy Vera, de Administración. Ticket #1192: Estudio Norte nos devolvió una factura que dice «¡Ahorraste $ 5.000!». Su contador necesita que diga «Descuento: $ 5.000». Es esta: https://lumen.example/admin/facturas/2064»
+  2. Marina: «Lo vemos, Vera.»
+- **trigger**, private chat with Marina:
+  1. «La semana pasada Ventas pidió ese texto para el mail de compra. Salió también en las facturas, porque Nico usa una sola función para los dos: se veían iguales.»
+  2. «El mail queda como está, que a Ventas le funciona. En la factura va lo que pide Vera. Mirá los dos en local antes de abrir la PR.»
+- **goal:** «Que la factura diga «Descuento», que el mail siga diciendo «¡Ahorraste!», y que Marina apruebe tu cambio.»
+- **steps shown in Primer Día**, as in M1.1: «Arreglá la factura y mirala en local», «Mirá en local que el mail siga igual», «Abrí la PR», «Marina la aprueba», «Mergeala».
+- **new_concepts:** two things that look the same and have different owners. The name SRP arrives at the close.
+- **base_code:** `api/src/orders/order-summary.ts`, `api/src/emails/order-confirmed.ts`, `api/src/invoices/invoice.ts`.
+- **validation:** `compiles`, `tests-pass`, `invoice-says-discount`, `email-keeps-its-text`, `rest-of-the-documents`, `prices-are-unchanged`, and in the review `each-text-apart` and `rule-in-one-place`. A minus sign before the amount is accepted, and the line may be missing when there was no discount.
+- **Accepted designs:** `discount-apart`, `each-one-writes-all`, `two-functions-in-one-file`, `text-passed-in` (each document brings its line written), `reads-the-order-already`, `on-exported-from-the-checkout`.
+- **Changes requested:** both texts reached through one shared function (`two-texts`: `flag`, `table-of-texts`, `chooses-the-function`), one of the texts inside something the other document also goes through (`one-text`: `fixed-afterwards`, `default-text`, `from-the-email`), or the rule of the coupon copied again on the way (`copied-again`: `invoice-copies-the-rule`).
+- **How `each-text-apart` decides.** It follows, from `confirmationFor` and from `invoiceFor`, every function and constant that each one uses. What both use may not contain «¡Ahorraste» nor «Descuento». Products and total may stay shared: nobody asked for them to differ.
+- **question** `m12-why`, in the pull request, before approving, only if no design remark was made in this mission. Marina: «Antes de aprobar: con un `if` adentro de la función que compartían también quedaba. ¿Qué problema seguía?»
 
-### M1.3 «Los productos en oferta»
+| Option                                                         |     | Reply                                                                                                                        |
+| -------------------------------------------------------------- | --- | ---------------------------------------------------------------------------------------------------------------------------- |
+| «Ventas y Administración seguirían cambiando la misma función» | ✔   | Marina: «Eso. Hoy es un texto. Mañana uno de los dos pide otra cosa, y al otro le cambia algo que no pidió.»                 |
+| «La factura seguiría diciendo «¡Ahorraste!» en algunos casos»  |     | Marina: «Con el `if` bien puesto, no: cada uno dice lo suyo. Pensá en el próximo pedido. ¿Quién va a tocar esa función?»     |
+| «Un `if` hace que el código sea más lento y difícil de leer»   |     | Marina: «Uno solo casi no se nota. Lo que me preocupa es quién pide lo que hay de cada lado. ¿Quién va a tocar esa función?» |
 
-- **type:** `intervene`. **step:** `act1/request`.
-- **trigger:**
-  1. Caro: «Ventas cambió el cupón: ya no descuenta sobre los productos que están en oferta. Para los demás sigue igual, con su tope.»
-  2. Nico: «En el código, un producto en oferta viene con `onSale: true`.»
-- **goal:** «Que el cupón descuente solo sobre los productos que no están en oferta, en todos los lugares donde se ve un precio.»
-- **new_concepts:** none for the player's hands except `filter`, which the hint shows. The name SRP arrives at the close.
-- **required_change:** the same rule changes its shape, so whoever copied the cap has to look for the copies again.
-- **validation:** `compiles`, `tests-pass`, `cart-equals-charge`, `old-carts-are-unchanged`, `cart-skips-sale-items`, `charge-skips-sale-items`, `email-agrees`.
-- **alternative_paths:** `on-shared-rule-everywhere` (1 file), `on-shared-rule`, `on-exported-from-the-checkout`, `on-checkout-uses-cart` (2 files), `three-copies` (3 files, weak: it passes).
-- **trap:** the abandoned cart email has its own copy, and it does the sum with another formula. Whoever gathered it in M1.2 hears about it in the closing.
-- **reactions:**
+- **reactions:** the ones of M1.1 that did not speak yet, with the page of this ticket (`/admin/facturas/2064`). And, private chat with Marina, once:
 
-| Id              | When                                                                                            | Case                            | Says                                                                                                                 |
-| --------------- | ----------------------------------------------------------------------------------------------- | ------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
-| `coupon-off`    | `cart-skips-sale-items` fails and the mixed cart has discount 0                                 | `coupon-off-with-any-sale-item` | Caro: «Una clienta lleva dos tazas sin oferta y una manta en oferta. El cupón no le descontó nada, ni en las tazas.» |
-| `old-changed`   | `old-carts-are-unchanged` fails                                                                 |                                 | Caro: «Un carrito sin ninguna oferta tendría que salir lo mismo que ayer, y cambió.»                                 |
-| `charge-missed` | `charge-skips-sale-items` fails with the discount of before, and `cart-skips-sale-items` passes | `checkout-missed`               | Caro: «El carrito ya no descuenta sobre la manta, pero la tarjeta la cobramos como antes. ¿Otra vez distinto?»       |
-| `cart-missed`   | `cart-skips-sale-items` fails with the discount of before, and `charge-skips-sale-items` passes |                                 | Caro: «Cobramos bien, pero el carrito sigue mostrando el descuento de antes.»                                        |
-| `email-missed`  | Only `email-agrees` fails                                                                       | `email-missed`                  | Caro: «A una clienta le llegó el mail del carrito que dejó a medias. Ahí dice un precio, y cuando entra ve otro.»    |
+| Id          | When                                                                                         | Says                                                                                                |
+| ----------- | -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `email-too` | Three saves in a row with `email-keeps-its-text` failing and `invoice-says-discount` passing | «La factura ya está, pero mirá el mail en local: también cambió. ¿Desde dónde se escriben los dos?» |
 
 - **hints:**
-  1. «¿En cuántos lugares del proyecto está escrita hoy la cuenta del cupón?»
-  2. «Buscá `percent` en todo el proyecto. La cuenta tiene que sumar solo algunas líneas, y para eso sirve `filter`: `const adults = people.filter((person) => person.age >= 18)` se queda con los que cumplen. Después hacés la cuenta con `adults`.»
-  3. «En la función del descuento, antes de la cuenta: `const eligible = cart.lines.filter((line) => !line.onSale)`, y usá `linesTotal(eligible)`. Si quedó una copia en `src/emails/abandoned-cart.ts`, cambiala por una llamada a la misma función: así la próxima vez es un solo lugar.»
-- **solution (button):** `cases/act1/request/on-shared-rule-everywhere`.
-- **closing**, by the number of files that still do the sum with `percent` (without `coupons.ts`):
-  - One, and one file touched: Nico: «Un archivo. Con las tres copias del principio eran tres, y de la del mail no me acordaba ni yo.»
-  - One, and more touched: Nico: «Quedó en un solo lugar. Esta vez hubo que ir a buscar las copias. La próxima, no.»
-  - More than one: Nico: «Anda. La regla sigue escrita en {n} archivos: el próximo cambio de Ventas hay que hacerlo {n} veces.»
+  1. «¿Quién pide los cambios del texto del mail, y quién los de la factura? Buscá qué función están usando los dos.»
+  2. «Es `orderSummary`, en `api/src/orders/order-summary.ts`: escribe los productos, el descuento y el total. Los productos pueden seguir compartidos. La línea del descuento, que la escriba cada documento en su archivo.»
+  3. «Si probaste con un `if` o una opción, deshacelo. En `order-summary.ts` dejá solo los productos. En `order-confirmed.ts` agregá después «¡Ahorraste…!» y el total, y en `invoice.ts`, «Descuento: …» y el total. Así, lo que pide uno no le cambia nada al otro.»
+- **solution (button):** `act1/invoice/discount-apart`, or `on-exported-from-the-checkout` for whoever left the rule in the checkout: nothing else of theirs moves.
+- **comparison,** in the same place: «¿Y si mañana Ventas suma una línea al mail?» They ask for «Invitá a alguien y ganan los dos.» under «¡Ahorraste…!». In each version we write it right there, with nothing else (`addASalesLine`), and run it:
+
+| Column                                                        | The email | The invoice       | Under it                                                          |
+| ------------------------------------------------------------- | --------- | ----------------- | ----------------------------------------------------------------- |
+| «Tu versión»                                                  | «La dice» | «Sigue igual»     | «La factura no se entera.»                                        |
+| «Con un `if` en la función compartida», or theirs, as in M1.1 | «La dice» | «También la dice» | «Salió en las facturas. Hacía falta acordarse de otra condición.» |
+
+Changing only the words of «¡Ahorraste!» would not show it: with an `if` in its place, the invoice is safe that day.
+
+- **closing**, after the deploy:
+  1. Vera, in «Tickets»: «Ahora sí: el contador la aceptó. Cierro el #1192 ✅»
+  2. Marina, in private: «Fijate que hiciste dos cosas opuestas. La cuenta del cupón quedó en un solo lugar, porque cuando Ventas la cambia tiene que cambiar para todos.»
+  3. Marina, in private: «Los textos los separaste, porque uno lo pide Ventas y el otro, Administración. Mirar quién pide cada cambio tiene nombre: SRP. Está en el Manual 🙂»
 - **manual:** `srp`.
-- **order view:** adds «Carrito con una manta en oferta»: 2 Taza at $ 10.000 and 1 Manta at $ 30.000 on sale, VERANO20. Expected: $ 46.000 in cart, charge and email.
-- **test panel:** the seven labels, `email-agrees` only after the first save.
-- **cost:** «Tocaste {n} archivos.» With one, also: «Con las tres copias eran 3.»
-- **map:** each module gets a tag with who asks for its changes. `cart`, `checkout`, `coupons` and `emails`: «Ventas».
+- **map:** each module gets a tag with who asks for its changes: `cart`, `checkout`, `coupons` and `emails`, «Ventas»; `invoices`, «Administración». What both use has none: after this mission it only says what nobody asked to be different.
 
-### Act 1 challenge «La factura de noviembre»
+### Act 1 challenge «No suma»
 
-- **id:** `M1.challenge`. **type:** `challenge`. **step:** `act1/challenge`.
-- **trigger:**
-  1. Vera: «Hola, soy Vera, de Administración. Un cliente pide la factura de una compra de noviembre y no entiende el total, porque falta el descuento.»
-  2. Vera: «¿Podés agregar una línea «Descuento» con el monto, antes del total? Para todas las facturas.»
-- **goal:** «Que cada factura diga, en una línea «Descuento», cuánto se le descontó a esa compra.»
-- **new_concepts:** an invoice tells a fact, it does not apply the rule.
-- **trap:** `couponDiscount` was just shared, and reusing it is tempting. It answers what the coupon is worth today.
-- **validation:** `compiles`, `tests-pass`, `invoice-says-what-was-charged`, `invoice-total-is-unchanged`, `prices-are-unchanged`.
-- **alternative_paths:** `stored-discount`, `only-when-there-is-one`, `from-the-total`.
-- **reactions:**
+- **id:** `M1.challenge`. **type:** `challenge`, unguided. **step:** `act1/challenge`. On the player's own code.
+- **trigger**, in «Tickets»:
+  1. Vera: «Ticket #1195: estoy cerrando noviembre y hay facturas que no suman. La 1893 tiene $ 50.000 en productos, $ 5.000 de descuento y un total de $ 40.000.»
+  2. Vera: «Las de este mes cierran bien. Te dejo la lista: https://lumen.example/admin/facturas»
+- **trigger**, private chat with Marina:
+  1. «Este miralo vos de punta a punta. Cuando lo tengas, mandame la PR.»
+- **goal:** «Que todas las facturas cierren, las de noviembre y las de ahora, con un cambio que Marina apruebe.»
+- Nobody says the cause, and the messages do not name a rule or a date. Mission 2 leads here: the player just wrote, in the invoice, the line that is wrong.
+- **new_concepts:** a rule in force against a fact already stored.
+- **trap:** the rule was just gathered in one place, and it looks right to use it for the invoice too.
+- **validation:** `compiles`, `tests-pass`, `invoice-total-is-unchanged`, `invoice-says-what-was-charged`, `email-keeps-its-text`, `prices-are-unchanged`, and in the review `invoice-remembers` and `rule-in-one-place`.
+- **Accepted designs:** `stored-discount`, `from-the-total`, `stored-in-both`, `on-text-passed-in`, `on-exported-from-the-checkout`.
+- **Changes requested:** the date chooses the rule (`date-chooses`: `date-condition`, `whole-rule-by-date`), the invoice still follows the rule of today by another way (`today-rules`: `date-in-the-rule`, `when-it-does-not-add-up`), or the old rule is written in it (`old-rule-kept`: `old-rule-for-old-orders`).
+- **How `invoice-remembers` decides.** It takes two orders already paid, Ana's and November's, and changes each number of the player's code and the name of the coupon, one at a time, as Sales would. The discount of those two invoices may not move.
+- **hints:**
+  1. «Por la compra 1893 se cobraron $ 40.000 y los productos valían $ 50.000. ¿Cuánto se descontó ese día? ¿De dónde saca la factura el número que muestra?»
+  2. «La factura vuelve a calcular el descuento con la regla de hoy, y en noviembre no había tope. Mirá en `api/src/orders/types.ts` qué guarda un `Order` del día en que se hizo.»
+  3. «Si agregaste una fecha o una cuenta con la regla vieja, sacala. En la línea «Descuento» de la factura usá `order.discount`, en lugar de calcularlo. Es lo que se descontó ese día, y sigue igual aunque Ventas cambie el cupón.»
+- **solution (button):** `act1/challenge/stored-discount`, or `on-exported-from-the-checkout` for the same reason. In the other version of the challenge there is no button.
+- **comparison,** in the same place: «¿Y si mañana Ventas sube el tope a $ 8.000?», with the invoice of Ana, who already paid $ 45.000. The other side is always of the player's own project:
 
-| Id              | When                                                                                    | Case                 | Says                                                                                                               |
-| --------------- | --------------------------------------------------------------------------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `total-changed` | `invoice-total-is-unchanged` fails in November's total                                  | `recalculated-total` | Vera: «Me cambió el total de una factura de noviembre. Eso ya se cobró: tiene que seguir diciendo $ 40.000.»       |
-| `not-that-day`  | `invoice-says-what-was-charged` fails in November's invoice, and the line has an amount | `shared-rule-again`  | Vera: «La de noviembre dice un descuento de {monto}, y a ese cliente le descontamos $ 10.000. La factura no suma.» |
-| `no-line`       | `invoice.ts` changed and November's invoice has no line «Descuento»                     |                      | Vera: «No encuentro la línea «Descuento» en la factura.»                                                           |
-| `price-moved`   | `prices-are-unchanged` fails                                                            |                      | Caro: «Cambió un precio en la tienda. ¿No estabas con las facturas?»                                               |
+| Column                                                                                      | The invoice says                   | Under it                                                                                       |
+| ------------------------------------------------------------------------------------------- | ---------------------------------- | ---------------------------------------------------------------------------------------------- |
+| «Tu versión»                                                                                | Descuento $ 5.000 · Total $ 45.000 | «Lo que se cobró no cambia.»                                                                   |
+| Theirs that was sent back, as in M1.1. If there is none, «Como estaba antes de este ticket» | Descuento $ 8.000 · Total $ 45.000 | «Otra factura que no suma.» With a date that chooses the rule, also «Faltó agregar una fecha.» |
+
+- **closing**, after the deploy:
+  1. Vera, in «Tickets»: «Noviembre cierra entero, y enero también. Cierro el #1195 ✅ ¡Gracias!»
+  2. Nico, in private: «La cuenta de la factura la escribí cuando el pedido todavía no guardaba el descuento. Después empezó a guardarlo y nadie volvió a mirar la factura.»
+- **manual:** `stored-or-worked-out`.
+- **map:** the arrow from `invoices` to the rule of the coupon disappears. While it is there, it says «lo pide otra gente».
+
+**If it was already right.** Whoever read `order.discount` in mission 2 (or before) has nothing to repair: every check of the step passes when it begins. Then the ticket would be false, so another version of the challenge opens, with no pull request:
+
+- **trigger**, in «Tickets», Vera: «Estoy cerrando noviembre y tengo una duda. Hasta hoy la factura 1893 decía $ 5.000 de descuento y no sumaba. Recién la abrí, dice $ 10.000 y cierra. ¿Qué tocaron? ¿Y las otras de noviembre?»
+- **trigger**, private chat with Marina: «Que ahora cierre es por tu cambio en la factura, y ese ticket pedía otra cosa 👀 Antes de contestarle, fijate si cierran todas: abrí las tres de noviembre y una de enero. https://lumen.example/admin/facturas»
+- **goal:** «Comprobá si cierran todas las facturas, y contale a Marina por qué.»
+- **steps shown in Primer Día:** «Abrí las tres facturas de noviembre», «Abrí una de enero».
+- **question** `m1c-why`, once they opened them, Marina: «¿Viste? Cierran todas. ¿Por qué ahora sí? Contame, así le contesto a Vera.»
+
+| Option                                                             |     | Reply                                                                                                                                 |
+| ------------------------------------------------------------------ | --- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| «La factura ahora usa lo que se cobró ese día, no la regla de hoy» | ✔   | Marina: «Exacto: la factura lee lo que se cobró ese día. En noviembre no había tope, y con la regla de hoy la cuenta daba otra cosa.» |
+| «El tope de $ 5.000 dejó de aplicarse a las compras de noviembre»  |     | Marina: «La regla no sabe de fechas: es una sola, con su tope. ¿De dónde saca ahora la factura el descuento?»                         |
+| «La copia de la base trajo de nuevo los datos de noviembre»        |     | Marina: «La copia vive en tu máquina, y Vera miró producción. Los datos son los mismos. ¿Qué cambió en la factura?»                   |
 
 - **hints:**
-  1. «Vera pregunta cuánto se descontó ese día. ¿Quién lo sabe: la regla de hoy o el pedido?»
-  2. «Es en `src/invoices/invoice.ts`, entre los productos y el total. Fijate en `src/orders/types.ts` qué guarda un `Order`. Un monto ya guardado se escribe así: `` `Propina: ${formatPesos(ticket.tip)}` ``.»
-  3. «El pedido guarda lo que se descontó: `` `Descuento: -${formatPesos(order.discount)}` ``. La regla cambió dos veces desde noviembre, así que volver a calcularla da otro número. Nuestra versión además saltea la línea cuando no hubo descuento.»
-- **solution (button):** `cases/act1/challenge/only-when-there-is-one`.
-- **closing:** Vera: «Ahora sí cierra. Se la mando al cliente. Gracias.» If the rule had copies when the challenge began and now it is in one file, also Nico: «Vi que juntaste la regla del cupón en un solo archivo. El próximo cambio de Ventas es uno.»
-- **manual:** `same-code-different-owner`.
-- **order view:** «Pedido de noviembre»: 2 Lámpara, VERANO20, charged $ 40.000, with its invoice. And today's order, with its invoice.
-- **test panel:** the labels of the three checks.
-- **map:** `invoices` gets the tag «Administración». If it imports the coupon rule, that arrow is marked «lo pide otra gente».
+  1. «Los datos del pedido no cambiaron. Cambió de dónde saca la factura el descuento.»
+  2. «Abrí tu factura y buscá la línea «Descuento». ¿El número se calcula con el cupón, o sale del pedido?»
+  3. «Tu factura lee lo que el pedido guardó el día de la compra. Antes hacía la cuenta de nuevo, con el tope de hoy. Respuesta: «La factura ahora usa lo que se cobró ese día, no la regla de hoy».»
+- The Manual is the same. There is no comparison, because there is no pull request to put it in. The closing is the same, but Vera says: «Ahora entiendo. Noviembre cierra entero, y enero también. Cierro el #1195 ✅ ¡Gracias!»
 
 ### Act 1 closing
 
-1. Nico: «El cupón lo cambia Ventas cuando quiere. La factura cuenta algo que ya pasó. El día de la compra dan lo mismo, y por eso es fácil mezclarlos.»
-2. Nico: «Por hoy está. El lunes seguimos.»
+Private chat with Marina:
+
+1. «El carrito pregunta cuánto se descuenta hoy. La factura, cuánto se descontó ese día. El día de la compra dan lo mismo, y por eso es fácil mezclarlos.»
+2. «Tres tickets en tu primer día, y los tres en producción. Mañana seguimos 👏»
+
+### What Marina writes in the review
+
+The text of each remark, copied in `reference/solid/checks/comments.ts`: the capture fails if they differ. It goes on the line that the probe gives. `{otro}` is another place (`` `api/src/checkout/create-order.ts` `` or «la línea 14 de este archivo»), `{función}` a name of the player's code, and `{dueño}` and `{monto}` what the probe found. Each paragraph is a line of the table.
+
+| Remark          | Time | Paragraph                                                                                                                                                                        |
+| --------------- | ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cap-twice`     | 1    | «Anda: todos dicen lo que se cobra. Pero ahora el tope está escrito acá y también en {otro}.»                                                                                    |
+|                 |      | «Así nació este ticket: se cambió un lugar y nadie se acordó del otro. Cuando Ventas pida otro tope, vuelve a pasar.»                                                            |
+|                 |      | «Dejá la regla entera en un solo lugar, con la cuenta y el tope juntos, y que los demás se la pidan.»                                                                            |
+|                 | 2    | «Sigue habiendo dos topes: este y el de {otro}.»                                                                                                                                 |
+|                 |      | «Hacé la prueba: poné 8000 en uno solo, guardá y comprá ese carrito en local. Entre el carrito, el cobro y la factura, alguno va a decir otra cosa. Después dejalo como estaba.» |
+|                 |      | «Lo que busco es que con cambiar un lugar alcance.»                                                                                                                              |
+|                 | 3    | «Vamos con más detalle: elegí cuál de los dos lugares se queda con la regla entera, este o {otro}.»                                                                              |
+|                 |      | «En el que no elijas, borrá el número y la cuenta, y pedile el descuento a esa función. En el Manual, «Una regla, varias copias» muestra cómo se comparte.»                      |
+| `sum-twice`     | 1    | «Anda: todos dicen lo que se cobra. Pero la cuenta del cupón se hace acá y también en {otro}.»                                                                                   |
+|                 |      | «Si Ventas cambia la forma de calcularlo, hay que acordarse de las dos. Así nació este ticket.»                                                                                  |
+|                 |      | «Que la cuenta entera, con el tope adentro, esté en un solo lugar.»                                                                                                              |
+|                 | 2    | «El tope es solo una parte de la regla. También están el porcentaje y cómo se aplican juntos, y eso sigue acá y en {otro}.»                                                      |
+|                 |      | «Lo que busco es una sola función que reciba la compra y devuelva cuánto se descuenta.»                                                                                          |
+|                 | 3    | «Vamos con más detalle: elegí una sola función para toda la cuenta, con el porcentaje y el tope adentro.»                                                                        |
+|                 |      | «En los demás lugares no se calcula nada: se le pide a esa función el descuento ya hecho.»                                                                                       |
+| `copied-again`  | 1    | «Lo que pidieron anda. Pero ahora la cuenta del cupón está hecha acá y también en {otro}.»                                                                                       |
+|                 |      | «Es lo que le pasó a Ana: cuando Ventas cambie la regla, alguien se va a tener que acordar de los dos lugares.»                                                                  |
+|                 |      | «Que la haga uno solo.»                                                                                                                                                          |
+|                 | 2    | «Sigue habiendo dos cuentas del mismo cupón: esta y la de {otro}. Hoy dan igual.»                                                                                                |
+|                 |      | «¿Hace falta hacerla acá, o alcanza con pedirle el resultado a quien ya la hizo?»                                                                                                |
+|                 | 3    | «Vamos con más detalle: borrá la cuenta de uno de los dos lugares y pedile el descuento a la función que queda.»                                                                 |
+| `two-texts`     | 1    | «La factura ya dice «Descuento» y el mail quedó igual. Bien ahí.»                                                                                                                |
+|                 |      | «Pero los dos siguen pasando por `{función}`, y de ahí salen los dos textos. El próximo pedido de Ventas toca lo mismo que usan las facturas.»                                   |
+|                 |      | «Separá lo que pide cada uno: que ninguno tenga que pasar por el texto del otro.»                                                                                                |
+|                 | 2    | «El mail y la factura todavía entran por `{función}`, y adentro se decide cuál de los dos textos va.»                                                                            |
+|                 |      | «Imaginate que mañana Vera pide otra línea y Ventas, un emoji. ¿Cuántas condiciones más entran acá?»                                                                             |
+|                 |      | «La línea del descuento tendría que estar del lado de cada documento.»                                                                                                           |
+|                 | 3    | «Vamos con más detalle. Sacá de `{función}` la línea del descuento, sin condición ni opción que la reemplace.»                                                                   |
+|                 |      | «Después, el mail escribe la suya y la factura, la suya. Lo que nadie pidió distinto puede seguir compartido.»                                                                   |
+| `one-text`      | 1    | «La factura y el mail ya dicen lo que tienen que decir.»                                                                                                                         |
+|                 |      | «Pero los dos pasan por `{función}`, que tiene escrito el texto de {dueño}. Cuando {dueño} lo cambie, hay que revisar también {otro}.»                                           |
+|                 |      | «Ese texto tendría que estar solo del lado de quien lo pide.»                                                                                                                    |
+|                 | 2    | «Sigue estando acá: es el texto de {dueño}, adentro de algo que también usa {otro}.»                                                                                             |
+|                 |      | «Quien venga a cambiarlo va a tener que revisar los dos documentos, aunque le hayan pedido uno solo.»                                                                            |
+|                 | 3    | «Vamos con más detalle: sacá esta línea de `{función}` y escribila en el documento que la necesita.»                                                                             |
+|                 |      | «El otro documento escribe la suya. Lo que nadie pidió distinto puede seguir compartido.»                                                                                        |
+| `date-chooses`  | 1    | «Las facturas viejas ya cierran. Pero acá la fecha decide con qué regla se calcula.»                                                                                             |
+|                 |      | «Si alguien cambia el número del tope sin agregar otra fecha, cambian facturas ya cobradas. Lo probé con {monto}: la de Ana pasó a descontar {monto}.»                           |
+|                 |      | «Lo que ya se cobró no tendría que depender de la regla.»                                                                                                                        |
+|                 | 2    | «Sigue dependiendo de la fecha: cada cambio de Ventas va a necesitar una más, y alguien que se acuerde de agregarla.»                                                            |
+|                 |      | «La factura no pregunta cuánto se descuenta. Pregunta cuánto se descontó. ¿Quién lo sabe?»                                                                                       |
+|                 | 3    | «Vamos con más detalle: el día de la compra ya se hizo esta cuenta, y el resultado se guardó.»                                                                                   |
+|                 |      | «Mirá qué datos tiene un `Order` en `api/src/orders/types.ts`. Con eso no hace falta ni la fecha ni la regla.»                                                                   |
+| `today-rules`   | 1    | «Las facturas viejas ya cierran. Pero acá la factura sigue calculando el descuento con la regla del cupón.»                                                                      |
+|                 |      | «Si alguien cambia el número del tope, cambian facturas ya cobradas. Lo probé con {monto}: la de Ana pasó a descontar {monto}.»                                                  |
+|                 |      | «Lo que ya se cobró no tendría que depender de la regla.»                                                                                                                        |
+|                 | 2    | «Todavía se calcula. Mientras la factura use la regla, quien toque la regla puede cambiarle el pasado.»                                                                          |
+|                 |      | «La factura no pregunta cuánto se descuenta. Pregunta cuánto se descontó. ¿Quién lo sabe?»                                                                                       |
+|                 | 3    | «Vamos con más detalle: el día de la compra ya se hizo esta cuenta, y el resultado se guardó.»                                                                                   |
+|                 |      | «Mirá qué datos tiene un `Order` en `api/src/orders/types.ts`. Con eso no hace falta la regla.»                                                                                  |
+| `old-rule-kept` | 1    | «Las facturas viejas ya cierran. Pero para algunas se vuelve a hacer la cuenta acá, con una regla que ya no existe.»                                                             |
+|                 |      | «Cuando un cupón cambie o se borre, esas facturas van a decir otra cosa.»                                                                                                        |
+|                 |      | «Una compra ya hecha no tendría que cambiar por nada de eso.»                                                                                                                    |
+|                 | 2    | «Sigue habiendo una cuenta para las compras viejas. Hoy da bien porque conocemos esa regla.»                                                                                     |
+|                 |      | «La factura no pregunta cuánto se descontaría. Pregunta cuánto se descontó. ¿Quién lo sabe?»                                                                                     |
+|                 | 3    | «Vamos con más detalle: el día de la compra ya se hizo esta cuenta, y el resultado se guardó.»                                                                                   |
+|                 |      | «Mirá qué datos tiene un `Order` en `api/src/orders/types.ts`. Sirve igual para las viejas y para las nuevas.»                                                                   |
+
+**When she approves,** on the line where the rule, the text or the stored value is. `left-behind` goes next to `rule-approved` and blocks nothing.
+
+| Remark                  | Paragraph                                                                                                                    |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `rule-approved`         | «La cuenta del cupón está en un solo lugar, `{función}`, y de ahí sale lo que dicen todos.»                                  |
+|                         | «Cuando Ventas cambie la regla, el carrito, el cobro, el mail y la factura se enteran juntos.»                               |
+| `left-behind`           | «Un detalle, que no frena nada: `{función}` quedó acá y ya no la usa nadie. Si la borrás, el próximo no se confunde.»        |
+| `texts-approved`        | «El mail y la factura ya escriben cada uno lo suyo.»                                                                         |
+|                         | «Ventas puede cambiar su texto cuando quiera, y esta línea no se entera.»                                                    |
+|                         |                                                                                                                              | «Si te quedaron líneas parecidas en los dos, acá está bien. La cuenta del cupón era una sola regla, para todos. Estos textos los pide gente distinta, y van a cambiar por separado.» |
+| `texts-approved-common` | «Cada documento escribe su línea del descuento, y lo que nadie pidió distinto sigue junto en `{función}`.»                   |
+|                         | «Ventas puede cambiar su texto cuando quiera, y esta línea no se entera.»                                                    |
+|                         |                                                                                                                              | «Si te quedaron líneas parecidas en los dos, acá está bien. La cuenta del cupón era una sola regla, para todos. Estos textos los pide gente distinta, y van a cambiar por separado.» |
+| `invoice-reads-it`      | «La factura lee lo que se guardó ese día. Ventas puede cambiar el cupón mil veces, y lo que ya se cobró queda como fue.»     |
+| `invoice-works-it-out`  | «La factura saca el descuento de lo que se cobró ese día, sin preguntarle a la regla de hoy. Lo que ya pasó queda como fue.» |
+| `email-asks-the-rule`   |                                                                                                                              | «Lo anoto para más adelante, no frena nada: el mail sigue calculando el descuento con la regla del cupón. Hoy está bien, porque sale el mismo día de la compra.»                     |
+| `approved`              | «El carrito y el cobro dicen lo mismo, y si cambia la regla cambian juntos.»                                                 |
+
+### What Marina writes when it does not work yet
+
+One general comment, with the first check that fails, in the order of the step. Under it, what was tried, with its cart or its document: «En la factura 1893, esperábamos $ 10.000 y da $ 5.000.» With `compiles` or `tests-pass` she does not review: the CI is red, and the page itself says those two lines under the log.
+
+| Check                           | Marina                                                                                                                                                |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `compiles`                      | «El CI quedó en rojo: no compila. En el editor, en Problemas, está la línea.»                                                                         |
+| `tests-pass`                    | «El CI quedó en rojo: hay un test que no pasa. Miralo antes de que lo revise.»                                                                        |
+| `charge-keeps-the-cap`          | «Levanté tu rama y cambió lo que se cobra. El cobro estaba bien: el tope lo pidió Ventas y tiene que seguir.»                                         |
+| `cart-equals-charge`            | «Levanté tu rama y el carrito todavía no dice lo que se cobra. Probalo en local, también con otros productos.»                                        |
+| `cart-adds-up`                  | «Levanté tu rama: el total del carrito está bien, pero el descuento que muestra es otro. A quien compra no le va a cerrar la cuenta.»                 |
+| `documents-are-unchanged`       | «Levanté tu rama y cambió el mail o la factura. Para este ticket tenían que quedar igual.»                                                            |
+| `invoice-says-discount`         | «Levanté tu rama y la factura todavía no dice «Descuento» con el monto. Es lo que pidió Vera.»                                                        |
+| `email-keeps-its-text`          | «Levanté tu rama y cambió el mail de compra. El «¡Ahorraste!» lo pidió Ventas, y ahí está bien.»                                                      |
+| `rest-of-the-documents`         | «Levanté tu rama y en el mail o en la factura cambió algo más que el descuento. Compará con producción.»                                              |
+| `invoice-total-is-unchanged`    | «Levanté tu rama y una factura cambió algo más que el descuento. El total y el IVA ya se cobraron: no se tocan.»                                      |
+| `invoice-says-what-was-charged` | «Levanté tu rama y hay facturas que no cierran. Abrí varias en local, las de antes y las de ahora: productos menos descuento tiene que dar el total.» |
+| `prices-are-unchanged`          | «Levanté tu rama y cambió un precio de la tienda. Eso no era parte del ticket.»                                                                       |
 
 ---
 
@@ -1070,7 +1295,7 @@ On the card of the act, outside the story: «Terminaste el curso. El proyecto qu
 
 ### Supported actions
 
-The contract with whoever implements the simulator. Nobody types commands.
+The contract with whoever implements the simulator. In Acts 2 to 5 nobody types commands. In Act 1 there is a terminal, and only `npm run dev` has no button.
 
 **Project window**
 
@@ -1083,6 +1308,23 @@ The contract with whoever implements the simulator. Nobody types commands.
 | See changes since the mission started                                                                     | none                                                                                      |
 | Undo; back to the last version that worked; restart the mission; apply the solution                       | `project.restored`                                                                        |
 | Open a pull request, answer the prediction, «Mergear» or «Cerrar», see the comparison                     | `pr.opened`, `pr.decided`, `pr.compared`                                                  |
+
+**Act 1: from the notebook to production**
+
+| Action                                                       | What the missions read                                                    |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------- |
+| Save a file                                                  | Compiler errors, the checks of the step, and the pages of the local store |
+| `npm run dev` in the terminal of the editor, and Ctrl+C      | The local environment is on or off                                        |
+| Commit and push, with the buttons of «Cambios» or with `git` | The files and the message                                                 |
+| Open the pull request                                        | The CI (`compiles`, `tests-pass`), and then the review                    |
+| Push again to the same pull request                          | Another CI and another review                                             |
+| Answer Marina's question in the pull request                 | The approval                                                              |
+| Merge                                                        | The deploy. When it ends, the mission closes and production has that code |
+| Open a page of the store, in local or in production          | Which page, in which of the two                                           |
+
+- **The review** takes, for the step: the first behavior check that fails (its text in `NOT_YET`), or the first `remark` (its texts in `CHANGES`, by how many times that reason was said), or `approval` (texts in `APPROVALS`). All in `reference/solid/checks`. Lines are counted from 0 there.
+- **The player may change nothing they need:** a file of `web/` cannot be edited, and says so: «Esto es del equipo de web. Para este ticket no hace falta.»
+- The remark can fall on a file that the pull request does not change. Then it is shown with those lines of the file.
 
 **What the runner needs**
 
@@ -1106,11 +1348,11 @@ The message is shown in English, as the compiler gives it, with this line under 
 | TS1002          | `Unterminated string literal.`                                                                          | «Falta cerrar una comilla en esta línea.»                                                                                                                          | Any                                                       |
 | TS1005          | `')' expected.`, `',' expected.`                                                                        | «Falta el signo que nombra, acá o en la línea de arriba.»                                                                                                          | Any                                                       |
 | TS1109, TS1128  | `Expression expected.`, `Declaration or statement expected.`                                            | «Algo quedó a medio escribir: fijate si sobra o falta una llave o un paréntesis.»                                                                                  | Any                                                       |
-| TS2440, TS2393  | `Import declaration conflicts with local declaration of 'x'.`, `Duplicate function implementation.`     | «Esa función quedó también acá. Borrá la vieja.»                                                                                                                   | M1.2, moving a function                                   |
+| TS2440, TS2393  | `Import declaration conflicts with local declaration of 'x'.`, `Duplicate function implementation.`     | «Esa función quedó también acá. Borrá la vieja.»                                                                                                                   | M1.1, moving a function                                   |
 | TS2300, TS2451  | `Duplicate identifier 'x'.`, `Cannot redeclare block-scoped variable 'x'.`                              | «Ese nombre ya existe en este archivo.»                                                                                                                            | Moving code                                               |
-| TS2304, TS2552  | `Cannot find name 'x'.`                                                                                 | «Este archivo no conoce ese nombre. Falta un `import`, o está escrito distinto.»                                                                                   | M1.2, M2.2                                                |
-| TS2305, TS2724  | `Module '"…"' has no exported member 'x'.`, `'"…"' has no exported member named 'x'. Did you mean…`     | «Ese archivo no tiene nada con ese nombre para importar.»                                                                                                          | M1.2, M2.3                                                |
-| TS2307          | `Cannot find module '…'`                                                                                | «No hay ningún archivo en esa ruta. Se cuenta desde la carpeta de este archivo.»                                                                                   | M1.2, any new file                                        |
+| TS2304, TS2552  | `Cannot find name 'x'.`                                                                                 | «Este archivo no conoce ese nombre. Falta un `import`, o está escrito distinto.»                                                                                   | M1.1, M2.2                                                |
+| TS2305, TS2724  | `Module '"…"' has no exported member 'x'.`, `'"…"' has no exported member named 'x'. Did you mean…`     | «Ese archivo no tiene nada con ese nombre para importar.»                                                                                                          | M1.1, M2.3                                                |
+| TS2307          | `Cannot find module '…'`                                                                                | «No hay ningún archivo en esa ruta. Se cuenta desde la carpeta de este archivo.»                                                                                   | M1.1, any new file                                        |
 | TS2322, TS2820  | `Type 'x' is not assignable to type 'y'.`                                                               | «Acá va una cosa y le diste otra. Si dice `never`, queda un caso sin contestar. Puede estar adentro de la función marcada.»                                        | M3.2, M3.3, M4.1 (it marks the line of `charge(order) {`) |
 | TS2339, TS2551  | `Property 'x' does not exist on type 'y'.`                                                              | «Ese dato no tiene ese campo. Fijate en su tipo cómo se llama.»                                                                                                    | Act 1 challenge                                           |
 | TS2345          | `Argument of type 'x' is not assignable to parameter of type 'y'.`                                      | «Le pasaste a la función algo distinto de lo que pide. Si dice `never`, queda un caso sin contestar. Si abajo dice `is missing`, a ese objeto le falta ese campo.» | M2.3, M3.2, M4.2, Act 4 challenge, M5.1                   |
@@ -1121,7 +1363,7 @@ The message is shown in English, as the compiler gives it, with this line under 
 | TS2448, TS2454  | `Block-scoped variable 'x' used before its declaration.`, `Variable 'x' is used before being assigned.` | «Se usa antes de la línea que la crea.»                                                                                                                            | Tables. They come together                                |
 | TS18004         | `No value exists in scope for the shorthand property 'x'.`                                              | «Pusiste solo el nombre del campo, y acá no hay nada que se llame así.»                                                                                            | M3.3, M4.2                                                |
 | TS1361          | `'x' cannot be used as a value because it was imported using 'import type'.`                            | «Se importó solo como tipo. Sacale el `type` al `import` para poder usarlo.»                                                                                       | Any                                                       |
-| TS2459          | `Module '…' declares 'x' locally, but it is not exported.`                                              | «La función existe, pero falta el `export` adelante.»                                                                                                              | M1.2                                                      |
+| TS2459          | `Module '…' declares 'x' locally, but it is not exported.`                                              | «La función existe, pero falta el `export` adelante.»                                                                                                              | M1.1                                                      |
 | TS2532, TS18048 | `is possibly 'undefined'.`                                                                              | «Esto puede no estar. Preguntá con un `if` antes de usarlo.»                                                                                                       | Coupons, M4.2                                             |
 | TS18047, TS2531 | `is possibly 'null'.`                                                                                   | «Esto puede ser `null`. Preguntá con un `if` antes de usarlo.»                                                                                                     | Coupons                                                   |
 | TS2554          | `Expected 1 arguments, but got 2.`                                                                      | «Le pasaste más o menos datos de los que recibe.»                                                                                                                  | M2.2, M2.3                                                |
@@ -1134,73 +1376,74 @@ The technical check produced every code on the base code, with TypeScript 6.0.3.
 
 ### Labels of the checks
 
-What the test panel shows, by check id. «Lo que pidieron» is the title of the block. Checks marked `shown` have no label: they never appear here.
+What the test panel shows, by check id. «Lo que pidieron» is the title of the block. Checks marked `shown` have no label: they never appear here. The ones of the review have one, for the list of steps in Primer Día, and never appear in the panel: it would give the design away before the pull request.
 
-| Check                                                                         | Label                                                                   |
-| ----------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| `compiles`                                                                    | «Compila»                                                               |
-| `tests-pass`                                                                  | «Los tests del proyecto pasan»                                          |
-| `tests-pass-any-day`                                                          | «Los tests dan lo mismo cualquier día»                                  |
-| `test-seen-failing-then-passing`                                              | «Un test tuyo falló con el error y pasa con el arreglo»                 |
-| `cart-equals-charge`                                                          | «El carrito dice lo que se cobra»                                       |
-| `charge-keeps-the-cap`                                                        | «El cobro mantiene el tope del cupón»                                   |
-| `cart-adds-up`                                                                | «En el carrito, el descuento y el total cierran»                        |
-| `old-carts-are-unchanged`                                                     | «Sin ofertas, los precios no cambian»                                   |
-| `cart-skips-sale-items`                                                       | «El carrito no descuenta sobre las ofertas»                             |
-| `charge-skips-sale-items`                                                     | «El cobro no descuenta sobre las ofertas»                               |
-| `email-agrees` (M1.3)                                                         | «El mail del carrito dice el mismo precio»                              |
-| `invoice-says-what-was-charged`                                               | «La factura dice el descuento de ese día»                               |
-| `invoice-total-is-unchanged`                                                  | «El total y el IVA son los que se cobraron»                             |
-| `prices-are-unchanged`                                                        | «Los precios de la tienda no cambian»                                   |
-| `coupon-works-on-sunday-night`                                                | «El cupón anda hasta el domingo a la medianoche»                        |
-| `coupon-ends-at-midnight`                                                     | «El lunes ya no anda»                                                   |
-| `other-coupons-are-unchanged`                                                 | «Un cupón sin vencimiento anda siempre»                                 |
-| `price-on-friday`                                                             | «El viernes, VUELTA10 ya no descuenta»                                  |
-| `price-on-the-last-night`                                                     | «El jueves a las 22 todavía descuenta»                                  |
-| `price-does-not-read-the-clock`                                               | «La respuesta no depende del día en que preguntás»                      |
-| `cart-is-unchanged`                                                           | «El carrito, el cobro y el mail siguen usando hoy»                      |
-| `nothing-changes`, `invoices-are-unchanged`, `payments-are-unchanged`         | «Todo sigue saliendo igual que antes»                                   |
-| `receipt-is-sent`                                                             | «Al pagar sale un recibo con el monto»                                  |
-| `rejected-card-gets-no-email`                                                 | «Con la tarjeta rechazada no sale la confirmación»                      |
-| `approved-card-gets-the-email`                                                | «Con la tarjeta aprobada sí sale»                                       |
-| `charges-once`                                                                | «Cada pago se cobra una vez, por su total»                              |
-| `old-price`, `old-label`, `old-email`                                         | «Los envíos que ya estaban: precio / nombre / mail»                     |
-| `pickup-price`, `pickup-label` (M3.2), `pickup-email` (M3.2)                  | «Retiro en el local: precio / nombre / mail»                            |
-| `express-price`, `express-label`, `express-email`                             | «Envío express: precio / nombre / mail»                                 |
-| `price-is-watched`, `label-is-watched`, `email-is-watched`, `time-is-watched` | «Precio», «Nombre», «Texto del mail», «Tiempo», in the block of `drone` |
-| `tax-number-in-both`                                                          | «Las dos facturas dicen el CUIL o el CUIT»                              |
-| `time-of-each-type`                                                           | «Cada envío dice cuánto tarda»                                          |
-| `known-answers-are-right`                                                     | «Aprobado, rechazado y acreditado quedan como antes»                    |
-| `expired-is-rejected`                                                         | «Un QR vencido cancela el pedido»                                       |
-| `pending-is-not-paid`                                                         | «Un QR sin pagar no cuenta como pagado»                                 |
-| `pending-is-not-rejected`                                                     | «Un QR sin pagar no cuenta como rechazado»                              |
-| The third answer is `pending` (condition of M4.1, not a check)                | «La respuesta nueva se llama `pending`»                                 |
-| `pending-is-our-word`                                                         | «La respuesta usa una palabra nuestra»                                  |
-| `pending-order-waits`                                                         | «El pedido espera y nadie lo confirma»                                  |
-| `accepts-the-good-providers`                                                  | «Pasan con los proveedores buenos»                                      |
-| `catches-pending-as-paid`                                                     | «Descubren al que dice `paid` antes de tiempo»                          |
-| `catches-pending-as-rejected`                                                 | «Descubren al que dice `rejected` antes de tiempo»                      |
-| `card-is-refunded`                                                            | «Cancelar devuelve la plata a la tarjeta, una vez»                      |
-| `qr-goes-to-administration`                                                   | «El pedido con QR queda en la lista de Vera»                            |
-| `cancelled`                                                                   | «El pedido termina cancelado»                                           |
-| `gift-hides-the-price`                                                        | «El papel de un regalo no tiene precios»                                |
-| `slip-says-what-to-pack`                                                      | «El papel dice qué va, para quién y a dónde»                            |
-| `email-is-unchanged`                                                          | «El mail de confirmación no cambia»                                     |
-| `invoice-is-unchanged`                                                        | «La factura no cambia»                                                  |
-| `card-in-review-waits`                                                        | «Una tarjeta en revisión también espera»                                |
-| `footer-of-each-case`                                                         | «Empresas, retiros y regalos tienen su última línea»                    |
-| `footer-replaces-the-thanks`                                                  | «Va en lugar del gracias»                                               |
-| `footer-when-two-meet`                                                        | «Si una compra entra en dos casos, vale el primero»                     |
-| `slip-has-no-invoice-line`                                                    | «El papel del paquete no lleva esas líneas»                             |
-| `rest-of-the-invoice`                                                         | «El resto de la factura no cambia»                                      |
-| `wholesale-total`                                                             | «Un mayorista paga 15 % menos, sin tope»                                |
-| `sales-panel-agrees`                                                          | «El panel de Ventas da el mismo precio»                                 |
-| `other-emails-are-unchanged`                                                  | «El mail de confirmación de los demás no cambia»                        |
-| `wholesale-has-no-coupon`                                                     | «A un mayorista el cupón no le suma»                                    |
-| `others-pay-the-same`                                                         | «Los demás pagan lo mismo»                                              |
-| `wholesale-invoice`                                                           | «Su factura dice «Descuento mayorista»»                                 |
-| `wholesale-invoice-says-what-was-charged`                                     | «Una factura vieja dice el descuento de ese día»                        |
-| `other-invoices-do-not`                                                       | «Las otras facturas no lo dicen»                                        |
+| Check                                                                            | Label                                                                   |
+| -------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `compiles`                                                                       | «Compila»                                                               |
+| `tests-pass`                                                                     | «Los tests del proyecto pasan»                                          |
+| `tests-pass-any-day`                                                             | «Los tests dan lo mismo cualquier día»                                  |
+| `test-seen-failing-then-passing`                                                 | «Un test tuyo falló con el error y pasa con el arreglo»                 |
+| `cart-equals-charge`                                                             | «El carrito dice lo que se cobra»                                       |
+| `charge-keeps-the-cap`                                                           | «El cobro mantiene el tope del cupón»                                   |
+| `cart-adds-up`                                                                   | «En el carrito, el descuento y el total cierran»                        |
+| `documents-are-unchanged`                                                        | «El mail y la factura no cambian»                                       |
+| `invoice-says-discount`                                                          | «La factura dice «Descuento», con el monto»                             |
+| `email-keeps-its-text`                                                           | «El mail de compra sigue diciendo «¡Ahorraste!»»                        |
+| `rest-of-the-documents`                                                          | «El resto del mail y de la factura no cambia»                           |
+| `rule-in-one-place`, `each-text-apart`, `invoice-remembers` (never in the panel) | «Marina aprueba el cambio»                                              |
+| `invoice-says-what-was-charged`                                                  | «Cada factura dice el descuento de ese día»                             |
+| `invoice-total-is-unchanged`                                                     | «El total y el IVA son los que se cobraron»                             |
+| `prices-are-unchanged`                                                           | «Los precios de la tienda no cambian»                                   |
+| `coupon-works-on-sunday-night`                                                   | «El cupón anda hasta el domingo a la medianoche»                        |
+| `coupon-ends-at-midnight`                                                        | «El lunes ya no anda»                                                   |
+| `other-coupons-are-unchanged`                                                    | «Un cupón sin vencimiento anda siempre»                                 |
+| `price-on-friday`                                                                | «El viernes, VUELTA10 ya no descuenta»                                  |
+| `price-on-the-last-night`                                                        | «El jueves a las 22 todavía descuenta»                                  |
+| `price-does-not-read-the-clock`                                                  | «La respuesta no depende del día en que preguntás»                      |
+| `cart-is-unchanged`                                                              | «El carrito, el cobro y el mail siguen usando hoy»                      |
+| `nothing-changes`, `invoices-are-unchanged`, `payments-are-unchanged`            | «Todo sigue saliendo igual que antes»                                   |
+| `receipt-is-sent`                                                                | «Al pagar sale un recibo con el monto»                                  |
+| `rejected-card-gets-no-email`                                                    | «Con la tarjeta rechazada no sale la confirmación»                      |
+| `approved-card-gets-the-email`                                                   | «Con la tarjeta aprobada sí sale»                                       |
+| `charges-once`                                                                   | «Cada pago se cobra una vez, por su total»                              |
+| `old-price`, `old-label`, `old-email`                                            | «Los envíos que ya estaban: precio / nombre / mail»                     |
+| `pickup-price`, `pickup-label` (M3.2), `pickup-email` (M3.2)                     | «Retiro en el local: precio / nombre / mail»                            |
+| `express-price`, `express-label`, `express-email`                                | «Envío express: precio / nombre / mail»                                 |
+| `price-is-watched`, `label-is-watched`, `email-is-watched`, `time-is-watched`    | «Precio», «Nombre», «Texto del mail», «Tiempo», in the block of `drone` |
+| `tax-number-in-both`                                                             | «Las dos facturas dicen el CUIL o el CUIT»                              |
+| `time-of-each-type`                                                              | «Cada envío dice cuánto tarda»                                          |
+| `known-answers-are-right`                                                        | «Aprobado, rechazado y acreditado quedan como antes»                    |
+| `expired-is-rejected`                                                            | «Un QR vencido cancela el pedido»                                       |
+| `pending-is-not-paid`                                                            | «Un QR sin pagar no cuenta como pagado»                                 |
+| `pending-is-not-rejected`                                                        | «Un QR sin pagar no cuenta como rechazado»                              |
+| The third answer is `pending` (condition of M4.1, not a check)                   | «La respuesta nueva se llama `pending`»                                 |
+| `pending-is-our-word`                                                            | «La respuesta usa una palabra nuestra»                                  |
+| `pending-order-waits`                                                            | «El pedido espera y nadie lo confirma»                                  |
+| `accepts-the-good-providers`                                                     | «Pasan con los proveedores buenos»                                      |
+| `catches-pending-as-paid`                                                        | «Descubren al que dice `paid` antes de tiempo»                          |
+| `catches-pending-as-rejected`                                                    | «Descubren al que dice `rejected` antes de tiempo»                      |
+| `card-is-refunded`                                                               | «Cancelar devuelve la plata a la tarjeta, una vez»                      |
+| `qr-goes-to-administration`                                                      | «El pedido con QR queda en la lista de Vera»                            |
+| `cancelled`                                                                      | «El pedido termina cancelado»                                           |
+| `gift-hides-the-price`                                                           | «El papel de un regalo no tiene precios»                                |
+| `slip-says-what-to-pack`                                                         | «El papel dice qué va, para quién y a dónde»                            |
+| `email-is-unchanged`                                                             | «El mail de confirmación no cambia»                                     |
+| `invoice-is-unchanged`                                                           | «La factura no cambia»                                                  |
+| `card-in-review-waits`                                                           | «Una tarjeta en revisión también espera»                                |
+| `footer-of-each-case`                                                            | «Empresas, retiros y regalos tienen su última línea»                    |
+| `footer-replaces-the-thanks`                                                     | «Va en lugar del gracias»                                               |
+| `footer-when-two-meet`                                                           | «Si una compra entra en dos casos, vale el primero»                     |
+| `slip-has-no-invoice-line`                                                       | «El papel del paquete no lleva esas líneas»                             |
+| `rest-of-the-invoice`                                                            | «El resto de la factura no cambia»                                      |
+| `wholesale-total`                                                                | «Un mayorista paga 15 % menos, sin tope»                                |
+| `sales-panel-agrees`                                                             | «El panel de Ventas da el mismo precio»                                 |
+| `other-emails-are-unchanged`                                                     | «El mail de confirmación de los demás no cambia»                        |
+| `wholesale-has-no-coupon`                                                        | «A un mayorista el cupón no le suma»                                    |
+| `others-pay-the-same`                                                            | «Los demás pagan lo mismo»                                              |
+| `wholesale-invoice`                                                              | «Su factura dice «Descuento mayorista»»                                 |
+| `wholesale-invoice-says-what-was-charged`                                        | «Una factura vieja dice el descuento de ese día»                        |
+| `other-invoices-do-not`                                                          | «Las otras facturas no lo dicen»                                        |
 
 ---
 
@@ -1208,19 +1451,21 @@ What the test panel shows, by check id. «Lo que pidieron» is the title of the 
 
 ### Concepts that are not assumed
 
-| Concept                                        | Introduced in                                                                    | Used again            |
-| ---------------------------------------------- | -------------------------------------------------------------------------------- | --------------------- |
-| `=>`, `...`, `?`, texts with `${}`             | `reading-this-code`, from the start                                              | All                   |
-| `filter`                                       | M1.3, hint 2, on another example. `reading-this-code` also shows it              | M5.1                  |
-| `test`, `expect`, `toBe`                       | `reading-a-test`, on opening M2.2, with the two tests that are already there     | Act 2, 3, 4           |
-| Parameter with a default value                 | `pass-it-in`, on opening M2.2                                                    | Act 2 challenge       |
-| Function as a parameter                        | `pass-a-function`, on opening M2.4; the pull request itself is the first example | Act 2 challenge, M4.2 |
-| Union (`'home' \| 'postOffice'`)               | `unions`, on opening M3.1                                                        | Acts 3, 4             |
-| `Record`                                       | `compiler-remembers`, on opening M3.2                                            | M3.3, Act 3 challenge |
-| `never`                                        | `compiler-remembers`. It is optional: no solution of the team needs it           | Compiler errors       |
-| `interface` with a function, `typeof httpPost` | `contract`, on opening M4.1                                                      | Act 4                 |
-| Optional field (`hotel?: string`), `describe`  | `same-tests-two-providers`, on opening M4.2                                      | M5.1                  |
-| `Pick`                                         | `isp`, as reading. No mission asks for it                                        | none                  |
+| Concept                                          | Introduced in                                                                    | Used again            |
+| ------------------------------------------------ | -------------------------------------------------------------------------------- | --------------------- |
+| `=>`, `...`, `?`, texts with `${}`               | `reading-this-code`, from the start                                              | All                   |
+| Branch, commit, pull request, review, CI, deploy | `how-a-change-ships`, from the start, and P.2                                    | Act 1                 |
+| `export` and `import` of a function              | `one-rule-many-copies`, and hint 2 of M1.1                                       | All                   |
+| `filter`                                         | `reading-this-code`, from the start                                              | M5.1                  |
+| `test`, `expect`, `toBe`                         | `reading-a-test`, on opening M2.2, with the two tests that are already there     | Act 2, 3, 4           |
+| Parameter with a default value                   | `pass-it-in`, on opening M2.2                                                    | Act 2 challenge       |
+| Function as a parameter                          | `pass-a-function`, on opening M2.4; the pull request itself is the first example | Act 2 challenge, M4.2 |
+| Union (`'home' \| 'postOffice'`)                 | `unions`, on opening M3.1                                                        | Acts 3, 4             |
+| `Record`                                         | `compiler-remembers`, on opening M3.2                                            | M3.3, Act 3 challenge |
+| `never`                                          | `compiler-remembers`. It is optional: no solution of the team needs it           | Compiler errors       |
+| `interface` with a function, `typeof httpPost`   | `contract`, on opening M4.1                                                      | Act 4                 |
+| Optional field (`hotel?: string`), `describe`    | `same-tests-two-providers`, on opening M4.2                                      | M5.1                  |
+| `Pick`                                           | `isp`, as reading. No mission asks for it                                        | none                  |
 
 ### Manual entries
 
@@ -1248,13 +1493,27 @@ Markdown, in this order. Each one is copied as it is.
 >
 > Lumen usa NestJS para atender a la web. Eso está afuera de este proyecto, y no lo vas a necesitar.
 
+#### `how-a-change-ships`: «Cómo llega un cambio a producción»
+
+> El código que usan los clientes no se toca directo. Un cambio hace este camino:
+>
+> 1. **En tu máquina.** Guardás y mirás el resultado en `localhost`, que es tu propia computadora. Nadie más lo ve.
+> 2. **Commit.** Un paso guardado con un mensaje: qué cambiaste. Queda en tu **rama**, una línea de trabajo aparte de la principal, que se llama `main`.
+> 3. **Push.** Sube tu rama al repositorio que comparte el equipo.
+> 4. **Pull request (PR).** El pedido de sumar tu rama a `main`. Ahí se ve qué cambió, línea por línea.
+> 5. **CI.** Una máquina que compila y corre los tests de cada PR, para que no dependa de que alguien se acuerde.
+> 6. **Revisión.** Otra persona lo lee. Si pide cambios, corregís, volvés a pushear y mira de nuevo. No es un examen: es la última vez que un problema sale barato.
+> 7. **Merge y deploy.** Tu rama entra en `main`, y el CI pone esa versión en producción.
+>
+> En Lumen, tu entorno local usa una copia de la base de producción. En muchas empresas, antes de copiarla se tapan los datos personales.
+
 #### `how-code-is-checked`: «Cómo se revisa tu código»
 
-> «Guardar y probar» hace tres cosas: compila todo el proyecto con TypeScript 6.0.3, corre los tests y prueba lo que te pidieron con varios pedidos distintos.
+> Al guardar, tu proyecto se compila de verdad con TypeScript 6.0.3, se corren los tests y se prueba lo que te pidieron con varias compras distintas.
 >
-> Lo único que frena es que no compile o que no haga lo que pidieron. Cómo lo escribas es tuyo. Si le pedís al compilador que no mire (`any`, `as`, `@ts-ignore`), te lo mostramos y seguís.
+> Que ande es la primera mitad. La otra es cómo queda para el próximo que lo toque. No hay una forma correcta ni se compara con la nuestra: se cambia algo en tu código, como haría el próximo pedido, y se mira qué más se mueve.
 >
-> A veces vas a ver cuántos archivos y lugares tocaste, al lado de otra versión del mismo cambio. No es un puntaje: con un solo archivo gigante siempre daría uno.
+> Si le pedís al compilador que no mire (`any`, `as`, `@ts-ignore`), te lo mostramos y seguís.
 >
 > El corredor de tests es una parte de Vitest, con los mismos nombres.
 
@@ -1268,29 +1527,53 @@ Then the table of section 8, without its last column.
 
 #### `one-rule-many-copies`: «Una regla, varias copias» (M1.1)
 
-> El tope del cupón estaba en el cobro y no en el carrito. Nadie se equivocó al escribirlo: cuando Ventas lo pidió, alguien cambió un lugar y no sabía que había otros.
+> El tope del cupón estaba en el checkout y no en el carrito. Nadie escribió algo mal: cuando Ventas lo pidió, se cambió un lugar, y ese lugar no avisa que hay otro.
 >
-> Una copia no molesta el día que la hacés. Molesta cuando la regla cambia, porque el código no dice cuántas hay.
+> Copiar el tope en el carrito cierra el ticket. Los dos vuelven a decir lo mismo, hasta el próximo cambio. Una copia no molesta el día que la hacés: molesta cuando la regla cambia.
 >
-> Para encontrarlas, buscá lo que la regla usa, no su nombre. Las copias suelen estar escritas de otra manera: una resta el descuento y otra multiplica por lo que queda. Las dos usan `percent`.
+> Para compartir una función entre archivos, uno la ofrece y el otro la pide. Por ejemplo, el recargo de una biblioteca:
+>
+> ```ts
+> // fees.ts
+> export function lateFee(days: number): number {
+>   return days * 50;
+> }
+>
+> // receipt.ts
+> import { lateFee } from './fees';
+> const fee = lateFee(3);
+> ```
+>
+> `receipt.ts` no sabe cuánto se cobra por día. Si mañana son 80, se cambia `fees.ts` y nada más.
+>
+> Para encontrar copias, buscá lo que la regla usa y no su nombre: suelen estar escritas de otra manera. Acá, las dos usan `percent`.
 
-#### `srp`: «SRP: lo que cambia junto, junto» (M1.3)
+#### `srp`: «SRP: quién pide cada cambio» (M1.2)
 
-> Es la S, _Single Responsibility Principle_. Se suele explicar como «que cada función haga una sola cosa», y su autor aclara que no es eso. Habla de quién pide los cambios: un módulo tendría que cambiar por un solo grupo de gente.
+> Es la S, _Single Responsibility Principle_. Se suele explicar como «que cada función haga una sola cosa», y su autor, Robert C. Martin, aclara que no es eso. Habla de quién pide los cambios: juntá lo que cambia por la misma razón y separá lo que cambia por razones distintas.
 >
-> El cupón lo cambia Ventas. Cuando la regla vive en un lugar, un pedido de Ventas toca un lugar. Con tres copias, el mismo pedido toca tres, y la que falta la encuentra un cliente.
+> Hoy hiciste las dos mitades:
 >
-> Ojo con la otra mitad: también dice que se separe lo que cambia por razones distintas. Partir todo en pedacitos no alcanza, y juntar todo tampoco.
+> - **Juntar.** La cuenta del cupón la cambia Ventas, y cuando la cambia vale para todos. En un solo lugar, un pedido es un cambio.
+> - **Separar.** El mail es de Ventas y la factura, de Administración. Compartían una función porque ese día decían lo mismo, y un pedido de Ventas terminó en una factura.
 >
-> **Cuándo no:** si todos los cambios los pide la misma persona, separar solo te hace saltar entre archivos.
+> La primera mitad también se conoce como DRY, _Don't Repeat Yourself_: que cada regla esté escrita una sola vez. SRP agrega la pregunta que DRY no hace: **¿quién va a pedir que esto cambie?** Dos partes iguales con dueños distintos se parecen de casualidad.
+>
+> Un `if` que elige según quién llama no separa nada: los dos dueños siguen cambiando la misma función.
+>
+> **Cuándo no:** si todos los cambios los pide la misma persona, separar solo te hace saltar entre archivos. Y lo que nadie pidió distinto, como la lista de productos, puede seguir compartido.
 
-#### `same-code-different-owner`: «Se parece, pero no es lo mismo» (Act 1 challenge)
+#### `stored-or-worked-out`: «Lo que rige hoy y lo que ya pasó» (Act 1 challenge)
 
-> El carrito pregunta cuánto descuenta el cupón hoy. La factura pregunta cuánto se descontó ese día. El día de la compra dan el mismo número, y por eso parece la misma cuenta.
+> El carrito pregunta cuánto se descuenta hoy. La factura pregunta cuánto se descontó ese día. El día de la compra dan el mismo número, y por eso parece la misma cuenta.
 >
-> La diferencia aparece cuando Ventas cambia la regla. El carrito tiene que cambiar, y la factura de noviembre no: Administración responde por lo que ya se cobró.
+> La diferencia aparece cuando Ventas cambia la regla. El carrito tiene que cambiar, y la factura de noviembre no: esa plata ya se cobró.
 >
-> Antes de juntar dos cosas iguales, preguntá quién pediría cambiar cada una. Si son personas distintas, que hoy coincidan es casualidad.
+> Por eso un pedido guarda lo que pasó: productos, precios, descuento y total. Volver a calcularlo pide conocer todas las reglas que hubo, con sus fechas. Leerlo, ninguna.
+>
+> La misma pregunta de siempre sirve acá: ¿quién pide que cambie? A la regla la cambia Ventas. A lo que ya pasó, nadie.
+>
+> En una empresa real, además, una factura emitida se guarda como salió y no se vuelve a escribir. Lumen todavía no hace eso.
 
 #### `hidden-inputs`: «Lo que una función lee sin avisar» (M2.1)
 
@@ -1566,18 +1849,19 @@ For a novice who can write a small function and has never written a test. Nobody
 
 | Act | Missions, in minutes                             | Recap and closing | Total |
 | --- | ------------------------------------------------ | ----------------- | ----- |
-| 1   | M1.1: 4. M1.2: 6. M1.3: 4. Challenge: 5          | 1                 | 20    |
+| 1   | M1.1: 11. M1.2: 7. Challenge: 6                  | 1                 | 25    |
 | 2   | M2.1: 3. M2.2: 8. M2.3: 3. M2.4: 3. Challenge: 6 | 1                 | 24    |
 | 3   | M3.1: 5. M3.2: 6. M3.3: 4. M3.4: 3. Challenge: 4 | 1                 | 23    |
 | 4   | M4.1: 8. M4.2: 6. Challenge: 7                   | 1                 | 22    |
 | 5   | M5.1: 6. M5.2: 6. M5.3: 4. Challenge: 7          | 1                 | 24    |
 
-Acts 2 and 5 have one minute of margin. If a playtest passes 25, what goes first is M2.4 in Act 2 and the comparison of M5.2 in Act 5.
+Act 1 has no margin (iteration 3): M1.1 includes the first trip of a change to production, about 4 minutes, and one review with changes in each mission. If a playtest passes 25, what goes first is the comparison of the challenge. Acts 2 and 5 have one minute of margin. If a playtest passes 25, what goes first is M2.4 in Act 2 and the comparison of M5.2 in Act 5.
 
 ### Field notes
 
 Side tips with no mission:
 
+- A real invoice is kept as it was issued. Here each one is written again when somebody opens it: it is what makes the challenge visible, and the Manual says so (`stored-or-worked-out`).
 - Import rules can be checked by a tool in the project's automatic checks: for example, that `invoices` never imports `coupons`.
 - `satisfies` checks a table without losing its exact type. It appears in `type-from-the-table`.
 - When a provider sends a word nobody knows, waiting is safer than rejecting (`switch-both-sides`).

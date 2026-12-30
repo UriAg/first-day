@@ -1,364 +1,481 @@
-/** Act 1, "Decía 40.000" (script, section 3). */
-import { all } from '../../../engine';
+/**
+ * Act 1, "Decía 40.000" (SRP), from chapters/solid/script.md (section 3). Its three missions close
+ * with a change of the player's in production, and the reviewer looks at the principle.
+ */
+import { ORDERS } from '../../../../reference/solid/checks/act1-store.ts';
+import { all, any, not } from '../../../engine';
+import { LUMEN } from '../../../companies/lumen';
 import { ACT_CARDS } from '../actCards';
 import {
-  answerOf,
-  answersWrong,
-  checkPasses,
-  onlyFails,
-  opened,
-  rowOf,
-  stepPasses,
-  type Answer,
+  deployed,
+  inMission,
+  lastSaveIsRight,
+  merged,
+  seenRight,
+  visited,
+  type SolidCondition,
 } from '../conditions';
 import type { MissionDesk, SolidAct } from '../content';
-import { rulePlaces } from '../map';
-import { afterSave, editedEarly } from '../reactions';
-import { files, pesos } from '../texts';
-import { createWorld, touchedFiles } from '../world';
-import { caro, nico, THURSDAY, vera } from './people';
+import type { LumenProjectEvent } from '../events';
+import { afterSave } from '../reactions';
+import { emailPath, invoicePath, INVOICES_PATH } from '../shop';
+import { createWorld, isAlreadyDone, type SolidWorld } from '../world';
+import { ANA_CART_PATH } from './pages';
+import { caro, inTickets, marina, nico, THURSDAY, vera } from './people';
+import { marinaReviews } from './reviewer';
 
-const CART = 'src/cart/cart-summary.ts';
+type Mission = SolidAct['missions'][number];
+type Reactions = NonNullable<Mission['reactions']>;
+
 const CHECKOUT = 'src/checkout/create-order.ts';
-const INVOICE = 'src/invoices/invoice.ts';
+const SUMMARY = 'src/orders/order-summary.ts';
+const STORE = LUMEN.sites.store;
+const LOCAL = 'http://localhost:3000';
+const STUDIO_INVOICE = invoicePath(ORDERS.studio.id);
+const NUDGE_MS = 90_000;
 
-const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
+// --- What is the same in every mission ---
 
-/** The cart with a blanket on sale, with the coupon taken from everything, and its cap. */
-const asBeforeTheRequest = ({ got }: Answer) => list(got)[0] === 5000 && list(got)[1] === 45000;
+const wasUp: SolidCondition = ({ world }) => world.hasRunLocal;
 
-/** The first order it looks at is November's: with another one, that invoice is right. */
-const saysAnotherDiscount = ({ expected, got }: Answer) =>
-  expected === 10000 && typeof got === 'number';
+/** Each one once in the act, with the page of the ticket. */
+const nudges = (path: string): Reactions => [
+  {
+    id: 'only-prod',
+    when: (event, ctx) =>
+      event.type === 'page.opened' &&
+      event.env === 'production' &&
+      event.path === path &&
+      lastSaveIsRight(ctx) &&
+      !merged(ctx),
+    say: [
+      marina(
+        `En producción sigue lo de antes: tu cambio todavía está en tu máquina. Miralo en local: ${LOCAL}${path}`,
+      ),
+    ],
+  },
+  {
+    id: 'no-local',
+    for: NUDGE_MS,
+    holds: (ctx) => inMission('project.saved')(ctx) && !inMission('pr.opened')(ctx) && !wasUp(ctx),
+    say: [
+      marina(
+        '¿Lo viste andando? Levantá la tienda en local y abrí el link del ticket con `localhost:3000` en lugar de `lumen.example`.',
+      ),
+    ],
+  },
+  {
+    id: 'not-sent',
+    for: NUDGE_MS,
+    // After the one before, and never with it.
+    holds: (ctx) =>
+      lastSaveIsRight(ctx) &&
+      !inMission('pr.opened')(ctx) &&
+      (wasUp(ctx) || ctx.fired.includes('no-local')),
+    say: [
+      marina(
+        'Si ya te cierra en local, commiteá, pusheá y abrí la PR. Está todo en Cambios, en el Editor.',
+      ),
+    ],
+  },
+];
+
+/** The way of a change, ticked by what happens. None of them holds the mission. */
+const steps = (first: NonNullable<Mission['steps']>): NonNullable<Mission['steps']> =>
+  [
+    ...first,
+    { id: 'pull', label: 'Abrí la PR', done: inMission('pr.opened') },
+    { id: 'review', label: 'Marina la aprueba', done: inMission('review.approved') },
+    { id: 'merge', label: 'Mergeala', done: merged },
+  ].map((step) => ({ ...step, optional: true }));
+
+const isReview = ({ type }: LumenProjectEvent) =>
+  type === 'review.changesRequested' || type === 'review.asked' || type === 'review.approved';
+
+// --- The challenge, when the invoice was right before anybody asked ---
+
+const CHALLENGE = 'act1/challenge';
+const isRightAlready = ({ world }: { world: SolidWorld }) => isAlreadyDone(world, CHALLENGE);
+const opened = (order: { id: number }) => visited(invoicePath(order.id));
+const sawNovember: SolidCondition = all(
+  ...[ORDERS.november, ORDERS.novemberBar, ORDERS.novemberPlain].map(opened),
+);
+const sawJanuary: SolidCondition = any(opened(ORDERS.studio), opened(ORDERS.ana));
+const choose =
+  <T>(already: T, usual: T) =>
+  (ctx: { world: SolidWorld }): T =>
+    isRightAlready(ctx) ? already : usual;
+
+const OLD_SUM = nico(
+  'La cuenta de la factura la escribí cuando el pedido todavía no guardaba el descuento. Después empezó a guardarlo y nadie volvió a mirar la factura.',
+);
 
 export const act1: SolidAct = {
   id: 'act1',
   ...ACT_CARDS.act1,
   initialState: () => createWorld('act1', { now: THURSDAY }),
   transition: [],
+  recap: [
+    marina(
+      '¡Hola! Soy Marina, la tech lead del equipo API de Lumen, una tienda online. Calculamos cuánto sale una compra, la cobramos y armamos los mails y las facturas.',
+    ),
+    marina(
+      'Los pedidos llegan por «Tickets». Cambiás el código en tu máquina, lo probás en local y abrís una PR. Yo la reviso, y el CI la lleva a producción.',
+    ),
+  ],
   mapStart: ['names:orders-api'],
   missions: [
     {
       id: 'M1.1',
-      title: '¿Quién tiene razón?',
-      type: 'answer',
-      effects: ['step:none', 'orders:ana-cart'],
+      title: 'Me cobraron de más',
+      type: 'repair',
+      effects: ['step:act1/cart'],
       trigger: [
-        caro(
-          'Hola, soy Caro, de Soporte. Ana Ríos me escribió enojada: el carrito le decía $ 40.000 y le cobraron $ 45.000. Necesito saber qué le contesto.',
+        inTickets({
+          ...caro(
+            `Ticket #1187: Ana Ríos compró con el cupón VERANO20. El carrito le decía $ 40.000 y le cobramos $ 45.000. Está enojada 😬 Dejo la captura y el link: ${STORE}${ANA_CART_PATH}`,
+          ),
+          attachment: 'ana-cart',
+        }),
+        inTickets(marina('Gracias, Caro. Ya lo estamos mirando.')),
+        marina(
+          'Este es para vos 🙂 El cobro está bien: en diciembre Ventas pidió un tope de $ 5.000 por cupón. Nico lo puso en el checkout, pero el carrito hace su propia cuenta y quedó sin tope.',
         ),
-        nico('Los dos salen de este proyecto. Buscá qué hace el cobro que el carrito no.'),
+        marina(
+          'Arreglá el carrito. Para probar, levantá la tienda en tu máquina: `npm run dev` en la terminal del Editor. Tocá tranqui, usa una copia de la base de producción.',
+        ),
+        marina(
+          'Mirá ahí el carrito de Ana y, cuando esté bien, abrí la PR. Yo la reviso. Si nunca abriste una, en el Manual está «Cómo llega un cambio a producción».',
+        ),
       ],
-      goal: 'Encontrá por qué el cobro da $ 5.000 más que el carrito.',
-      questions: [
+      goal: 'Que el carrito de Ana diga lo que se le cobra, y que Marina apruebe tu cambio.',
+      steps: steps([
+        { id: 'local', label: 'Levantá la tienda en tu máquina', done: wasUp },
         {
-          id: 'm11-rule',
-          ask: [nico('¿Qué hace el cobro que el carrito no hace?')],
-          gate: opened(CHECKOUT),
-          disabledText: 'Para responder, abrí el archivo que hace el cobro.',
-          options: [
-            {
-              id: 'vat',
-              text: 'Le suma el IVA al total',
-              reply: [
-                nico('Los precios ya vienen con IVA, lo dice la Wiki. ¿Cuánto descontó cada uno?'),
-              ],
-            },
-            {
-              id: 'cap',
-              text: 'Le pone un tope al descuento',
-              correct: true,
-              reply: [nico('Eso. El 20 % eran $ 10.000 y lo corta en $ 5.000.')],
-            },
-            {
-              id: 'percent',
-              text: 'Usa otro porcentaje del cupón',
-              reply: [
-                nico(
-                  'Los dos le preguntan a `findCoupon`, así que el porcentaje es el mismo. ¿Qué pasa después de esa cuenta?',
-                ),
-              ],
-            },
-            {
-              id: 'rounding',
-              text: 'Redondea distinto que el carrito',
-              reply: [
-                nico(
-                  'Los dos usan `Math.round`, y son $ 5.000 justos. ¿Hay algún 5000 escrito por ahí?',
-                ),
-              ],
-            },
-          ],
+          id: 'fix',
+          label: 'Arreglá el carrito y miralo en local',
+          done: seenRight(ANA_CART_PATH),
         },
-      ],
+      ]),
+      complete: deployed(),
       reactions: [
-        {
-          id: 'only-the-cart',
-          holds: (ctx) => opened(CART)(ctx) && !opened(CHECKOUT)(ctx),
-          for: 60_000,
-          say: [nico('El carrito saca el 20 % y listo. ¿Y el que cobra?')],
-        },
-        ...afterSave([
-          editedEarly('m11-rule', 'Pará, que todavía no sabemos cuál de los dos está bien.'),
-        ]),
+        { id: 'first-review', when: isReview, say: [], unlocks: ['one-rule-many-copies'] },
+        ...nudges(ANA_CART_PATH),
+        ...afterSave([], marina),
       ],
       hints: [
-        'El carrito y el cobro hacen la cuenta cada uno por su lado. ¿Dónde se calcula un descuento en este proyecto?',
-        'En el Proyecto, buscá `percent`: aparece en cada lugar que usa el porcentaje de un cupón. Después compará `src/cart/cart-summary.ts` con `src/checkout/create-order.ts`.',
-        '`create-order.ts` termina con `Math.min(discount, MAX_COUPON_DISCOUNT)`: nunca descuenta más de $ 5.000. El carrito no tiene esa línea. El 20 % de $ 50.000 son $ 10.000, y por eso uno dice $ 40.000 y el otro cobra $ 45.000. Respuesta: «Le pone un tope al descuento».',
+        'El checkout ya hace bien la cuenta. ¿Hace falta escribirla otra vez, o el carrito se la puede pedir?',
+        'La regla completa es `couponDiscount`, en `api/src/checkout/create-order.ts`. `api/src/orders/order-summary.ts` ya la usa: con un `import` arriba y una llamada. Para ver el carrito de Ana en local, abrí el link del ticket con `localhost:3000` en lugar de `lumen.example`.',
+        "Si copiaste el tope o la cuenta, sacalos primero. En `api/src/cart/cart-summary.ts` importá `couponDiscount` de `'../checkout/create-order'` y dejá `const discount = couponDiscount(cart)`. Así el carrito no sabe cuánto es el tope: se entera solo cuando cambie.",
       ],
       closing: [
-        caro(
-          'Pregunté en Ventas. El tope lo pidieron ellos en diciembre y tiene que estar: $ 5.000 como máximo por cupón.',
+        inTickets(
+          caro(
+            '¡Ya lo veo bien! El carrito de Ana dice $ 45.000. Le expliqué lo del tope y le pedí disculpas. Cierro el #1187 ✅',
+          ),
+        ),
+        nico(
+          'El tope lo puse yo en diciembre 🤦 No sabía que el carrito hacía la cuenta por su lado. ¡Gracias!',
         ),
       ],
       manual: ['one-rule-many-copies'],
-      mapReveal: ['names:cart', 'names:checkout', 'names:coupons'],
+      mapReveal: ['names:cart', 'names:checkout', 'names:coupons', 'names:order-summary', 'rule'],
     },
     {
       id: 'M1.2',
-      title: 'Que digan lo mismo',
+      title: 'La factura dice ¡Ahorraste!',
       type: 'repair',
-      effects: ['step:act1/incident', 'orders:ana-cart'],
+      effects: ['step:act1/invoice'],
       trigger: [
-        nico(
-          'Entonces el cobro está bien y el que miente es el carrito. Hacé que digan lo mismo. Dónde ponés la regla lo decidís vos.',
+        inTickets(
+          vera(
+            `Hola, soy Vera, de Administración. Ticket #1192: Estudio Norte nos devolvió una factura que dice «¡Ahorraste $ 5.000!». Su contador necesita que diga «Descuento: $ 5.000». Es esta: ${STORE}${STUDIO_INVOICE}`,
+          ),
+        ),
+        inTickets(marina('Lo vemos, Vera.')),
+        marina(
+          'La semana pasada Ventas pidió ese texto para el mail de compra. Salió también en las facturas, porque Nico usa una sola función para los dos: se veían iguales.',
+        ),
+        marina(
+          'El mail queda como está, que a Ventas le funciona. En la factura va lo que pide Vera. Mirá los dos en local antes de abrir la PR.',
         ),
       ],
-      goal: 'Que el carrito diga el mismo total y el mismo descuento que se cobra.',
-      complete: stepPasses('act1/incident'),
-      reactions: afterSave([
+      goal: 'Que la factura diga «Descuento», que el mail siga diciendo «¡Ahorraste!», y que Marina apruebe tu cambio.',
+      steps: steps([
         {
-          id: 'cap-gone',
-          applies: answersWrong('charge-keeps-the-cap', ({ got }) => list(got)[0] === 10000),
-          say: caro(
-            'Me escriben de Ventas: el cupón volvió a descontar $ 10.000. El tope tiene que seguir.',
-          ),
+          id: 'fix',
+          label: 'Arreglá la factura y mirala en local',
+          done: seenRight(STUDIO_INVOICE),
         },
         {
-          id: 'wrong-number',
-          // The first cart it finds wrong is the one with two mugs: Ana's is right.
-          applies: answersWrong('cart-equals-charge', ({ expected }) => expected === 8000),
-          say: nico(
-            'Probé con dos tazas de $ 5.000 y el carrito da cualquier cosa. ¿Cuál es el número que tiene tope?',
-          ),
-        },
-        {
-          id: 'label-lies',
-          applies: all(
-            onlyFails('cart-adds-up'),
-            answersWrong('cart-adds-up', ({ got }) => list(got)[0] === 10000),
-          ),
-          say: caro(
-            'El total ya está bien, pero en la pantalla sigue diciendo descuento $ 10.000. A Ana la cuenta no le va a cerrar.',
-          ),
+          id: 'email',
+          label: 'Mirá en local que el mail siga igual',
+          done: seenRight(emailPath(ORDERS.studio.id)),
         },
       ]),
-      hints: [
-        'La regla completa ya está escrita en un lugar. ¿Hace falta escribirla otra vez, o el carrito se la puede pedir a alguien?',
-        "Está en `src/checkout/create-order.ts`, en `couponDiscount`, pero solo la ve ese archivo. Para compartir una función, en `rates.ts` escribís `export function lateFee(days: number) { … }` y en `bill.ts`, `import { lateFee } from './rates'`.",
-        'Una posible: pasá `couponDiscount` y el tope a un archivo nuevo, `src/coupons/discount.ts`, con `export`, y usala en `cart-summary.ts` y en `create-order.ts`.',
-      ],
-      closing: [caro('Ya le contesté a Ana. Ahora el carrito y el cobro dicen $ 45.000.')],
-      mapReveal: ['names', 'rule'],
-    },
-    {
-      id: 'M1.3',
-      title: 'Los productos en oferta',
-      type: 'intervene',
-      effects: ['step:act1/request', 'orders:sale-cart,ana-cart'],
-      trigger: [
-        caro(
-          'Ventas cambió el cupón: ya no descuenta sobre los productos que están en oferta. Para los demás sigue igual, con su tope.',
-        ),
-        nico('En el código, un producto en oferta viene con `onSale: true`.'),
-      ],
-      goal: 'Que el cupón descuente solo sobre los productos que no están en oferta, en todos los lugares donde se ve un precio.',
-      complete: stepPasses('act1/request'),
-      reactions: afterSave([
+      complete: deployed(),
+      reactions: [
         {
-          id: 'coupon-off',
-          applies: answersWrong(
-            'cart-skips-sale-items',
-            ({ expected, got }) => list(expected)[0] === 4000 && list(got)[0] === 0,
-          ),
-          say: caro(
-            'Una clienta lleva dos tazas sin oferta y una manta en oferta. El cupón no le descontó nada, ni en las tazas.',
-          ),
-        },
-        {
-          id: 'old-changed',
-          applies: answersWrong('old-carts-are-unchanged'),
-          say: caro('Un carrito sin ninguna oferta tendría que salir lo mismo que ayer, y cambió.'),
-        },
-        {
-          id: 'charge-missed',
-          applies: all(
-            answersWrong('charge-skips-sale-items', asBeforeTheRequest),
-            checkPasses('cart-skips-sale-items'),
-          ),
-          say: caro(
-            'El carrito ya no descuenta sobre la manta, pero la tarjeta la cobramos como antes. ¿Otra vez distinto?',
-          ),
-        },
-        {
-          id: 'cart-missed',
-          applies: all(
-            answersWrong('cart-skips-sale-items', asBeforeTheRequest),
-            checkPasses('charge-skips-sale-items'),
-          ),
-          say: caro('Cobramos bien, pero el carrito sigue mostrando el descuento de antes.'),
-        },
-        {
-          id: 'email-missed',
-          applies: onlyFails('email-agrees'),
-          say: caro(
-            'A una clienta le llegó el mail del carrito que dejó a medias. Ahí dice un precio, y cuando entra ve otro.',
-          ),
-        },
-      ]),
-      hints: [
-        '¿En cuántos lugares del proyecto está escrita hoy la cuenta del cupón?',
-        'Buscá `percent` en todo el proyecto. La cuenta tiene que sumar solo algunas líneas, y para eso sirve `filter`: `const adults = people.filter((person) => person.age >= 18)` se queda con los que cumplen. Después hacés la cuenta con `adults`.',
-        'En la función del descuento, antes de la cuenta: `const eligible = cart.lines.filter((line) => !line.onSale)`, y usá `linesTotal(eligible)`. Si quedó una copia en `src/emails/abandoned-cart.ts`, cambiala por una llamada a la misma función: así la próxima vez es un solo lugar.',
-      ],
-      closing: ({ world }) => {
-        const copies = rulePlaces(world.files).length;
-        if (copies > 1) {
-          return [
-            nico(
-              `Anda. La regla sigue escrita en ${copies} archivos: el próximo cambio de Ventas hay que hacerlo ${copies} veces.`,
+          id: 'email-too',
+          when: (event, { missionEvents }) => {
+            if (event.type !== 'project.saved') return false;
+            const last = missionEvents.filter((one) => one.type === 'project.saved').slice(-3);
+            return (
+              last.length === 3 &&
+              last.every(({ errors, failed }) => {
+                const fails = (check: string) => failed.some(({ id }) => id === check);
+                return (
+                  errors.length === 0 &&
+                  fails('email-keeps-its-text') &&
+                  !fails('invoice-says-discount')
+                );
+              })
+            );
+          },
+          say: [
+            marina(
+              'La factura ya está, pero mirá el mail en local: también cambió. ¿Desde dónde se escriben los dos?',
             ),
-          ];
-        }
-        return [
-          touchedFiles(world).length === 1
-            ? nico(
-                'Un archivo. Con las tres copias del principio eran tres, y de la del mail no me acordaba ni yo.',
-              )
-            : nico(
-                'Quedó en un solo lugar. Esta vez hubo que ir a buscar las copias. La próxima, no.',
-              ),
-        ];
-      },
+          ],
+        },
+        ...nudges(STUDIO_INVOICE),
+        ...afterSave([], marina),
+      ],
+      hints: [
+        '¿Quién pide los cambios del texto del mail, y quién los de la factura? Buscá qué función están usando los dos.',
+        'Es `orderSummary`, en `api/src/orders/order-summary.ts`: escribe los productos, el descuento y el total. Los productos pueden seguir compartidos. La línea del descuento, que la escriba cada documento en su archivo.',
+        'Si probaste con un `if` o una opción, deshacelo. En `order-summary.ts` dejá solo los productos. En `order-confirmed.ts` agregá después «¡Ahorraste…!» y el total, y en `invoice.ts`, «Descuento: …» y el total. Así, lo que pide uno no le cambia nada al otro.',
+      ],
+      closing: [
+        inTickets(vera('Ahora sí: el contador la aceptó. Cierro el #1192 ✅')),
+        marina(
+          'Fijate que hiciste dos cosas opuestas. La cuenta del cupón quedó en un solo lugar, porque cuando Ventas la cambia tiene que cambiar para todos.',
+        ),
+        marina(
+          'Los textos los separaste, porque uno lo pide Ventas y el otro, Administración. Mirar quién pide cada cambio tiene nombre: SRP. Está en el Manual 🙂',
+        ),
+      ],
       manual: ['srp'],
-      mapReveal: ['owners:Ventas'],
+      mapReveal: ['names', 'owners'],
     },
   ],
   challenge: {
     id: 'M1.challenge',
-    title: 'La factura de noviembre',
+    title: 'No suma',
     type: 'challenge',
-    effects: ['step:act1/challenge', 'orders:november-order,ana-cart'],
-    trigger: [
-      vera(
-        'Hola, soy Vera, de Administración. Un cliente pide la factura de una compra de noviembre y no entiende el total, porque falta el descuento.',
-      ),
-      vera(
-        '¿Podés agregar una línea «Descuento» con el monto, antes del total? Para todas las facturas.',
-      ),
+    effects: [`step:${CHALLENGE}`],
+    trigger: choose(
+      [
+        inTickets(
+          vera(
+            'Estoy cerrando noviembre y tengo una duda. Hasta hoy la factura 1893 decía $ 5.000 de descuento y no sumaba. Recién la abrí, dice $ 10.000 y cierra. ¿Qué tocaron? ¿Y las otras de noviembre?',
+          ),
+        ),
+        marina(
+          `Que ahora cierre es por tu cambio en la factura, y ese ticket pedía otra cosa 👀 Antes de contestarle, fijate si cierran todas: abrí las tres de noviembre y una de enero. ${STORE}${INVOICES_PATH}`,
+        ),
+      ],
+      [
+        inTickets(
+          vera(
+            'Ticket #1195: estoy cerrando noviembre y hay facturas que no suman. La 1893 tiene $ 50.000 en productos, $ 5.000 de descuento y un total de $ 40.000.',
+          ),
+        ),
+        inTickets(vera(`Las de este mes cierran bien. Te dejo la lista: ${STORE}${INVOICES_PATH}`)),
+        marina('Este miralo vos de punta a punta. Cuando lo tengas, mandame la PR.'),
+      ],
+    ),
+    goal: choose(
+      'Comprobá si cierran todas las facturas, y contale a Marina por qué.',
+      'Que todas las facturas cierren, las de noviembre y las de ahora, con un cambio que Marina apruebe.',
+    ),
+    questions: [
+      {
+        id: 'm1c-why',
+        askWhen: all(isRightAlready, sawNovember, sawJanuary),
+        skip: not(isRightAlready),
+        ask: [marina('¿Viste? Cierran todas. ¿Por qué ahora sí? Contame, así le contesto a Vera.')],
+        options: [
+          {
+            id: 'rule-forgets',
+            text: 'El tope de $ 5.000 dejó de aplicarse a las compras de noviembre',
+            reply: [
+              marina(
+                'La regla no sabe de fechas: es una sola, con su tope. ¿De dónde saca ahora la factura el descuento?',
+              ),
+            ],
+          },
+          {
+            id: 'stored',
+            text: 'La factura ahora usa lo que se cobró ese día, no la regla de hoy',
+            correct: true,
+            reply: [
+              marina(
+                'Exacto: la factura lee lo que se cobró ese día. En noviembre no había tope, y con la regla de hoy la cuenta daba otra cosa.',
+              ),
+            ],
+          },
+          {
+            id: 'database',
+            text: 'La copia de la base trajo de nuevo los datos de noviembre',
+            reply: [
+              marina(
+                'La copia vive en tu máquina, y Vera miró producción. Los datos son los mismos. ¿Qué cambió en la factura?',
+              ),
+            ],
+          },
+        ],
+      },
     ],
-    goal: 'Que cada factura diga, en una línea «Descuento», cuánto se le descontó a esa compra.',
-    complete: stepPasses('act1/challenge'),
-    reactions: afterSave([
+    steps: [
       {
-        id: 'total-changed',
-        applies: answersWrong(
-          'invoice-total-is-unchanged',
-          ({ expected, got }) => list(expected)[0] === 40000 && list(got)[0] !== 40000,
-        ),
-        say: vera(
-          'Me cambió el total de una factura de noviembre. Eso ya se cobró: tiene que seguir diciendo $ 40.000.',
-        ),
+        id: 'november',
+        label: 'Abrí las tres facturas de noviembre',
+        done: sawNovember,
+        when: isRightAlready,
       },
-      {
-        id: 'not-that-day',
-        applies: answersWrong('invoice-says-what-was-charged', saysAnotherDiscount),
-        say: ({ world }) => {
-          const said = answerOf(world, 'invoice-says-what-was-charged')?.got;
-          return vera(
-            `La de noviembre dice un descuento de ${pesos(Number(said))}, y a ese cliente le descontamos $ 10.000. La factura no suma.`,
-          );
-        },
-      },
-      {
-        id: 'no-line',
-        applies: ({ world }) =>
-          touchedFiles(world).includes(INVOICE) &&
-          rowOf(world, 'november-order', 'invoice')?.facts['discount'] === undefined &&
-          answersWrong('invoice-says-what-was-charged')({ world }),
-        say: vera('No encuentro la línea «Descuento» en la factura.'),
-      },
-      {
-        id: 'price-moved',
-        applies: answersWrong('prices-are-unchanged'),
-        say: caro('Cambió un precio en la tienda. ¿No estabas con las facturas?'),
-      },
-    ]),
+      { id: 'january', label: 'Abrí una de enero', done: sawJanuary, when: isRightAlready },
+    ],
+    complete: any(isRightAlready, deployed()),
+    reactions: afterSave([], marina),
     hints: [
-      'Vera pregunta cuánto se descontó ese día. ¿Quién lo sabe: la regla de hoy o el pedido?',
-      'Es en `src/invoices/invoice.ts`, entre los productos y el total. Fijate en `src/orders/types.ts` qué guarda un `Order`. Un monto ya guardado se escribe así: `` `Propina: ${formatPesos(ticket.tip)}` ``.',
-      'El pedido guarda lo que se descontó: `` `Descuento: -${formatPesos(order.discount)}` ``. La regla cambió dos veces desde noviembre, así que volver a calcularla da otro número. Nuestra versión además saltea la línea cuando no hubo descuento.',
+      choose(
+        'Los datos del pedido no cambiaron. Cambió de dónde saca la factura el descuento.',
+        'Por la compra 1893 se cobraron $ 40.000 y los productos valían $ 50.000. ¿Cuánto se descontó ese día? ¿De dónde saca la factura el número que muestra?',
+      ),
+      choose(
+        'Abrí tu factura y buscá la línea «Descuento». ¿El número se calcula con el cupón, o sale del pedido?',
+        'La factura vuelve a calcular el descuento con la regla de hoy, y en noviembre no había tope. Mirá en `api/src/orders/types.ts` qué guarda un `Order` del día en que se hizo.',
+      ),
+      choose(
+        'Tu factura lee lo que el pedido guardó el día de la compra. Antes hacía la cuenta de nuevo, con el tope de hoy. Respuesta: «La factura ahora usa lo que se cobró ese día, no la regla de hoy».',
+        'Si agregaste una fecha o una cuenta con la regla vieja, sacala. En la línea «Descuento» de la factura usá `order.discount`, en lugar de calcularlo. Es lo que se descontó ese día, y sigue igual aunque Ventas cambie el cupón.',
+      ),
     ],
-    closing: ({ world }) => [
-      vera('Ahora sí cierra. Se la mando al cliente. Gracias.'),
-      ...(rulePlaces(world.before).length > 1 && rulePlaces(world.files).length === 1
-        ? [
-            nico(
-              'Vi que juntaste la regla del cupón en un solo archivo. El próximo cambio de Ventas es uno.',
-            ),
-          ]
-        : []),
-    ],
-    manual: ['same-code-different-owner'],
-    mapReveal: ['owners'],
+    closing: choose(
+      [
+        inTickets(
+          vera(
+            'Ahora entiendo. Noviembre cierra entero, y enero también. Cierro el #1195 ✅ ¡Gracias!',
+          ),
+        ),
+        OLD_SUM,
+      ],
+      [
+        inTickets(vera('Noviembre cierra entero, y enero también. Cierro el #1195 ✅ ¡Gracias!')),
+        OLD_SUM,
+      ],
+    ),
+    manual: ['stored-or-worked-out'],
   },
   closing: [
-    nico(
-      'El cupón lo cambia Ventas cuando quiere. La factura cuenta algo que ya pasó. El día de la compra dan lo mismo, y por eso es fácil mezclarlos.',
+    marina(
+      'El carrito pregunta cuánto se descuenta hoy. La factura, cuánto se descontó ese día. El día de la compra dan lo mismo, y por eso es fácil mezclarlos.',
     ),
-    nico('Por hoy está. El lunes seguimos.'),
+    marina('Tres tickets en tu primer día, y los tres en producción. Mañana seguimos 👏'),
   ],
-  estimatedMinutes: 20,
+  estimatedMinutes: 25,
 };
+
+// --- What the desktop has for each one ---
+
+const common = (ticket: string) => ({
+  pullTemplate: `**Ticket:** ${ticket}\n\n**Qué cambia:** \n\n**Cómo lo probé:** `,
+});
+
+/** Whoever left the rule in the checkout goes on from there: nothing else of theirs moves. */
+const isInTheCheckout = ({ files }: SolidWorld) => !('src/coupons/discount.ts' in files);
 
 export const act1Desks: Readonly<Record<string, MissionDesk>> = {
   'M1.1': {
-    places: [
-      { hint: 2, file: CART, find: 'percent' },
-      { hint: 2, file: CHECKOUT, find: 'percent' },
-      { hint: 3, file: CHECKOUT, find: 'Math.min' },
-    ],
-  },
-  'M1.2': {
-    checks: ['cart-equals-charge', 'charge-keeps-the-cap', 'cart-adds-up'],
+    ...common('#1187'),
+    commitExample: 'api: el carrito dice lo que se cobra',
+    branch: 'api/1187-carrito',
+    review: marinaReviews({
+      id: 'm11-why',
+      ask: 'Una pregunta antes de aprobar. Copiar el tope en el carrito también cerraba el ticket. ¿Por qué no conviene?',
+      options: [
+        {
+          id: 'twice',
+          text: 'Con dos topes, el descuento se aplicaría dos veces',
+          reply:
+            'No: cada uno hace su cuenta, y Ana vería los mismos $ 45.000. Hoy las dos formas dan lo mismo. ¿Y el día que Ventas pida otro tope?',
+        },
+        {
+          id: 'two-files',
+          text: 'El próximo cambio de Ventas habría que hacerlo en dos archivos',
+          correct: true,
+          reply: 'Eso. Y el que lo haga puede no saber que son dos. Así nació este ticket.',
+        },
+        {
+          id: 'always-join',
+          text: 'Dos partes del código que se parecen siempre hay que juntarlas',
+          reply:
+            'Siempre no, ya te va a tocar un caso al revés. En este, ¿qué pasa el día que Ventas pida otro tope?',
+        },
+      ],
+    }),
     places: [
       { hint: 2, file: CHECKOUT, find: 'function couponDiscount' },
-      { hint: 3, file: CART },
+      { hint: 2, file: SUMMARY, find: 'couponDiscount(' },
+      { hint: 3, file: 'src/cart/cart-summary.ts', find: 'const discount' },
     ],
-    solution: { id: 'act1/incident/shared-rule' },
+    solution: { id: 'act1/cart/exported-from-the-checkout' },
   },
-  'M1.3': {
-    // `email-agrees` appears with the first save, and not before: it is the trap.
-    checks: [
-      'cart-equals-charge',
-      'old-carts-are-unchanged',
-      'cart-skips-sale-items',
-      'charge-skips-sale-items',
-    ],
-    places: [{ hint: 3, file: 'src/emails/abandoned-cart.ts', find: 'percent' }],
-    solution: { id: 'act1/request/on-shared-rule-everywhere' },
-    cost: (touched) =>
-      touched === 1
-        ? 'Tocaste 1 archivo. Con las tres copias eran 3.'
-        : `Tocaste ${files(touched)}.`,
+  'M1.2': {
+    ...common('#1192'),
+    commitExample: 'api: la factura dice «Descuento»',
+    branch: 'api/1192-factura',
+    arrivesAt: '12:20',
+    review: marinaReviews({
+      id: 'm12-why',
+      ask: 'Antes de aprobar: con un `if` adentro de la función que compartían también quedaba. ¿Qué problema seguía?',
+      options: [
+        {
+          id: 'some-cases',
+          text: 'La factura seguiría diciendo «¡Ahorraste!» en algunos casos',
+          reply:
+            'Con el `if` bien puesto, no: cada uno dice lo suyo. Pensá en el próximo pedido. ¿Quién va a tocar esa función?',
+        },
+        {
+          id: 'slow',
+          text: 'Un `if` hace que el código sea más lento y difícil de leer',
+          reply:
+            'Uno solo casi no se nota. Lo que me preocupa es quién pide lo que hay de cada lado. ¿Quién va a tocar esa función?',
+        },
+        {
+          id: 'two-owners',
+          text: 'Ventas y Administración seguirían cambiando la misma función',
+          correct: true,
+          reply:
+            'Eso. Hoy es un texto. Mañana uno de los dos pide otra cosa, y al otro le cambia algo que no pidió.',
+        },
+      ],
+    }),
+    places: [{ hint: 2, file: SUMMARY, find: 'Ahorraste' }],
+    solution: (world) => ({
+      id: isInTheCheckout(world)
+        ? 'act1/invoice/on-exported-from-the-checkout'
+        : 'act1/invoice/discount-apart',
+    }),
   },
   'M1.challenge': {
-    checks: ['invoice-says-what-was-charged', 'invoice-total-is-unchanged', 'prices-are-unchanged'],
-    places: [
-      { hint: 2, file: INVOICE, find: 'Total' },
-      { hint: 2, file: 'src/orders/types.ts', find: 'interface Order' },
-    ],
-    solution: { id: 'act1/challenge/only-when-there-is-one' },
+    ...common('#1195'),
+    commitExample: 'api: corregir el descuento de las facturas',
+    branch: 'api/1195-facturas-viejas',
+    arrivesAt: '15:40',
+    review: marinaReviews(),
+    places: (world) =>
+      isAlreadyDone(world, CHALLENGE)
+        ? [{ hint: 2, file: 'src/invoices/invoice.ts', find: 'discount' }]
+        : [{ hint: 2, file: 'src/orders/types.ts', find: 'interface Order ' }],
+    solution: (world) =>
+      isAlreadyDone(world, CHALLENGE)
+        ? undefined
+        : {
+            id: isInTheCheckout(world)
+              ? 'act1/challenge/on-exported-from-the-checkout'
+              : 'act1/challenge/stored-discount',
+          },
   },
 };

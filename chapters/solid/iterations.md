@@ -60,3 +60,42 @@ Two new players went through the whole course: a novice who asks for every hint,
   - A failure says which cart, document or day it is about. The name `pending` is told on the first save that needs it.
   - Restarting an act takes its messages away. This is the engine's, so Docker does it too.
 - **Left:** M3.3's first hints do not know what the player already did; M1.1 asks to open again a file of the prologue; M3.1's last hint tells most of M3.2; `pay-order.ts` with the receipt is only seen in the pull request.
+
+## Iteration 3: Act 1 again, after Uri played it (2026-12-30)
+
+- **Uri's feedback.** The critical one: he solved the first mission twice, once with the rule in one place and once with a copy of it. Both were accepted with the same message, and he learned nothing. Also:
+  - The story starts with nothing: two messages from Nico and «Pedidos» already open. In Docker there is a welcome and somebody who guides.
+  - The problem has to be clear, with where it was born, and somebody has to look at the solution and say if it is right, always by the principle of the chapter.
+  - It does not feel real: Caro's ticket, the «Pedidos» app, production changing on save. The player should commit, push and let the CI deploy.
+  - «Ventas cambió el cupón, `onSale`» came from nowhere.
+  - The local environment is started by the player, on a copy of production's database, and Lumen is a monorepo, as in Docker.
+- **Rule from now on: each mission closes with the review, by the principle.** Working is not enough. The verdict comes from objective probes on the player's own code, never from comparing it with a solution, and every comment says what works, what will happen and what is expected.
+- **What changes, in the prologue and Act 1 only.** We take it chapter by chapter: Acts 2 to 5 keep the old form until their turn, and the script says so.
+  - **Marina**, tech lead of the API team, welcomes, gives the work and reviews. Nico is a teammate, and his honest shortcuts are where each problem is born.
+  - **Three tickets, one idea:** join a rule that was copied, separate two texts with different owners, and notice alone that an invoice is not the rule. SRP is named after the second, on what the player did.
+  - The store in the browser, in production and in local, replaces «Pedidos». Then a commit, a pull request, the CI and a deploy.
+  - Whoever gets it right at once answers one question of Marina's, about why. Whoever copied first already lived it. Both see what a copy does when Sales raises the cap to $ 8.000, with the code really run.
+  - The third copy in the abandoned cart email is gone from this act: it would send back a player who did it right.
+- **Code:** `base/act1` has 10 files, and there are 49 solutions of Act 1 (18 accepted, 31 sent back), each with the verdict and the remark expected.
+- **Decided while writing it:**
+  - A shared constant with the sum copied is sent back too, and so is the cap cut in two places. The number is only a part of the rule.
+  - In mission 2, products and total may stay shared, and a line passed in already written is accepted: each owner still has its own text.
+  - Whoever reads `order.discount` in mission 2 solves the challenge before it opens. Then Vera's message is another one, and Marina asks why it adds up now.
+  - A copy of the rule that nobody uses does not block: it is a detail in the approval.
+- **Known limits of the probes:** a cap written as text, or a function that receives the cap and is called with it in two places, would pass. A `Descuento` in a shared error message would be sent back.
+- **On the screen (2026-12-30).** The prologue and Act 1 are played whole, copying first and doing it right. What the screen changed in the script:
+  - The next ticket waits 8 seconds after a closing: two closings and three messages at once felt sudden.
+  - A red CI is told by the page of the pull request, not by Marina. The nudges never come together.
+  - Ana's cart says next to its total what was charged, so the problem is seen on one page.
+  - M1.2 has its list of steps too. The third hint keeps the player's structure when the rule is still in the checkout.
+  - Whoever already had the invoice right gets no comparison: there is no pull request.
+  - What the email and the invoice share gets no owner on the map.
+- **After two blind players (2026-12-30).** Nobody got stuck and no good design was sent back. What changed:
+  - The whole request comes with its ticket, and the ticket waits until the closing was read. The name SRP was being buried.
+  - Every comment was read against every solution: she no longer says «una línea» when there are two, nor «probé con otro tope» as if a table of dates had no way out. «Tu primera versión» is only said of the first one.
+  - Each comparison is run on the player's project. M1.2 has its own. It adds a line, because changing the words would not hurt the `if`.
+  - The email that still uses the rule is noted in the challenge. It is right today.
+  - Repeating a line of text is accepted, and Marina says why, one mission after refusing a copy of the rule.
+  - The base has five real tests. The three tickets are spread along the day.
+  - Whoever solved the challenge before checks the invoices in the store before the question.
+- **Not timed yet.** The 25 minutes are an estimate, and at the limit. Next: a blind playtest with whoever copies first and whoever does not, and Uri.

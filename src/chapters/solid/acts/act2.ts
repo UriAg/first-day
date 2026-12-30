@@ -403,7 +403,7 @@ export const act2: SolidAct = {
         {
           id: 'm24-predict',
           ask: [nico('Antes de decidir: el recibo de Vera, ¿en qué versión toca menos archivos?')],
-          gate: happened((event) => event.type === 'pr.opened', 'mission'),
+          gate: happened((event) => event.type === 'story.prOpened', 'mission'),
           // Its card has the question too: here it comes once there is something to answer about.
           askWhenOpen: true,
           options: [

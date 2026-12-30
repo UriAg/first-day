@@ -33,7 +33,7 @@ export function ProblemList({
         <p className="project-results__empty">
           {checked
             ? 'El compilador no encontró problemas.'
-            : 'Acá vas a ver lo que diga el compilador cuando toques «Guardar y probar».'}
+            : 'Acá vas a ver lo que diga el compilador cuando guardes (Ctrl+S).'}
         </p>
       )}
       {escapes.length > 0 && <Escapes escapes={escapes} onOpen={onOpen} />}
@@ -143,7 +143,7 @@ export function TestList({
           {status.kind === 'running'
             ? 'Probando…'
             : hasTests
-              ? 'Todavía no hay resultados. Tocá «Guardar y probar» para correr los tests.'
+              ? 'Todavía no hay resultados. Guardá (Ctrl+S) para correr los tests.'
               : 'Este proyecto todavía no tiene tests.'}
         </p>
       )}

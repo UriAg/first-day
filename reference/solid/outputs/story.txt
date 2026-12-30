@@ -1,13 +1,17 @@
-act2, against act1/challenge/only-when-there-is-one:
+act2, against act1/challenge/stored-discount:
+  removes src/checkout/create-order.test.ts
   changes src/checkout/create-order.ts
   adds src/checkout/pay-order.ts
   changes src/coupons/coupons.ts
   adds src/coupons/discount.test.ts
   changes src/coupons/discount.ts
   adds src/dates/store-day.ts
-  adds src/emails/order-confirmed.ts
+  adds src/emails/abandoned-cart.ts
+  changes src/emails/order-confirmed.ts
   changes src/invoices/invoice.ts
+  removes src/money.test.ts
   changes src/orders-api.ts
+  removes src/orders/order-summary.ts
   adds src/orders/samples.ts
   changes src/orders/types.ts
   adds src/payments/card-provider.ts

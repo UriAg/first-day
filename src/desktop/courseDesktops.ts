@@ -39,7 +39,7 @@ export const COURSES: CourseEntries = {
   },
   solid: {
     acts: SOLID_ACTS,
-    playgroundAct: SOLID_PLAYGROUND_ACT,
+    ...(SOLID_PLAYGROUND_ACT === undefined ? {} : { playgroundAct: SOLID_PLAYGROUND_ACT }),
     load: () => import('./solidCourse').then((m) => m.solidCourse),
   },
 };

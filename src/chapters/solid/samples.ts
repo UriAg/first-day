@@ -7,8 +7,10 @@ import {
   MONDAY,
   order,
   type Cart,
+  type Line,
   type Order,
 } from '../../../reference/solid/checks/lumen.ts';
+import { ANA_CART, ORDERS } from '../../../reference/solid/checks/act1-store.ts';
 import type { ActId } from './project';
 
 /** `answer` is the provider's own word: `approved`, `declined`, `CREDITED`, `PENDING`… */
@@ -17,11 +19,20 @@ export interface Payment {
   answer: string;
 }
 
+/** What every act has of them. The rest of the fields arrive with the acts. */
+type AnyCart = Pick<Cart, 'couponCode'> &
+  Partial<Omit<Cart, 'couponCode' | 'customer' | 'lines'>> & {
+    customer: Pick<Cart['customer'], 'name' | 'email'> & Partial<Cart['customer']>;
+    lines: readonly (Pick<Line, 'name' | 'price' | 'quantity'> & Partial<Line>)[];
+  };
+export type AnyOrder = AnyCart &
+  Pick<Order, 'id' | 'placedAt' | 'discount' | 'total'> & { shippingPrice?: number };
+
 /** With a cart, the order is placed first. With an order, it was placed before. */
 export interface Sample {
   now?: string;
-  cart?: Cart;
-  order?: Order;
+  cart?: AnyCart;
+  order?: AnyOrder;
   payment?: Payment;
   /** The customer also tries again from the page of the order. */
   retries?: boolean;
@@ -50,7 +61,7 @@ const shipped = (shipping: string, price: number): Sample => ({
 
 /** The morning of each act: an order that does not say when it was placed is of that day. */
 export const DAY_OF: Readonly<Record<ActId, string>> = {
-  act1: MONDAY,
+  act1: '2027-01-14T10:00:00-03:00',
   act2: MONDAY,
   act3: '2027-01-19T10:00:00-03:00',
   act4: '2027-01-25T10:00:00-03:00',
@@ -59,23 +70,8 @@ export const DAY_OF: Readonly<Record<ActId, string>> = {
 
 export const SAMPLES: Readonly<Record<string, Sample>> = {
   // Act 1
-  'ana-cart': { cart: verano },
-  'sale-cart': {
-    cart: cart({
-      couponCode: 'VERANO20',
-      lines: [line('Taza', 10000, 2), line('Manta', 30000, 1, true)],
-    }),
-  },
-  'november-order': {
-    order: order({
-      id: 987,
-      placedAt: '2026-11-20T15:00:00-03:00',
-      couponCode: 'VERANO20',
-      discount: 10000,
-      total: 40000,
-      shippingPrice: 0,
-    }),
-  },
+  'ana-cart': { cart: ANA_CART },
+  ...Object.fromEntries(Object.values(ORDERS).map((one) => [`order-${one.id}`, { order: one }])),
   // Act 2
   'sunday-20-59': { now: '2027-01-17T20:59:00-03:00', cart: verano },
   'sunday-21-00': { now: '2027-01-17T21:00:00-03:00', cart: verano },
@@ -130,8 +126,18 @@ export const SAMPLES: Readonly<Record<string, Sample>> = {
   retail: { cart: cart({ customer: ana }), payment: approved },
 };
 
+/** The number that the next purchase gets. */
+export const NEXT_ORDER = 2072;
+
+/** By its id: one of the course's, or a purchase made in the notebook. */
+export const sampleOf = (id: string, placed: readonly AnyOrder[] = []): Sample | undefined => {
+  const order = placed.find((one) => sampleId(one) === id);
+  return order ? { order } : SAMPLES[id];
+};
+export const sampleId = ({ id }: Pick<AnyOrder, 'id'>): string => `order-${id}`;
+
 export const ORDERS_OF: Readonly<Record<ActId, readonly string[]>> = {
-  act1: ['ana-cart', 'sale-cart', 'november-order'],
+  act1: ['ana-cart', ...Object.values(ORDERS).map(({ id }) => `order-${id}`)],
   act2: [
     'sunday-20-59',
     'sunday-21-00',

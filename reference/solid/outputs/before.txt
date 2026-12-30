@@ -1,7 +1,11 @@
-act1: the cart says 40000
-act1: the card pays 45000
-act1: the abandoned cart email says 40000
-act1: the invoice of an order from before the cap says Total: $ 40.000
+act1: Ana's cart says 40000
+act1: and she is charged 45000
+act1: the invoice of Estudio Norte says ¡Ahorraste $ 5.000!
+act1: after mission 2, the invoice of November, with a total of $ 40.000, says Descuento: $ 5.000
+act1: the cap goes up to $ 8.000 with the rule in one place: cart and charge 42000/42000
+act1: the cap goes up to $ 8.000 with the cap copied, and changed only in the checkout: cart and charge 45000/42000
+act1: the same, in the invoice of what Ana already paid, read from the order 5000
+act1: the same, in the invoice of what Ana already paid, with a condition on the date 8000
 act2: the cart with the coupon, on Sunday 20:59 45000
 act2: the cart with the coupon, on Sunday 21:00 50000
 act2: the cart with the coupon, on Sunday 22:00 50000
