@@ -2,9 +2,10 @@
  * What has to be settled before the Docker desktop opens: that no other tab is playing the
  * course, and that the server the saved progress stands on is still there.
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { DockerDesktop } from './DockerDesktop';
 import { useCourseTab } from './courseTab';
+import { send } from './metrics/send';
 import { serverLost } from './serverLost';
 import { SessionNotice } from './SessionNotice';
 import { dockerChapter } from '../chapters/docker';
@@ -46,7 +47,11 @@ function Checked({ onLogout, playground, onPlayground, taken }: Props & { taken:
   const [choice, setChoice] = useState<'ask' | 'restart' | 'go'>(() =>
     !playground && serverLost() ? 'ask' : 'go',
   );
-  if (choice === 'ask') {
+  const lost = choice === 'ask';
+  useEffect(() => {
+    if (lost) send(dockerChapter.slug, 'server-lost');
+  }, [lost]);
+  if (lost) {
     return (
       <SessionNotice
         title="No encontramos tus cambios en el servidor"
