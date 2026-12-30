@@ -1,0 +1,131 @@
+exported-from-the-checkout (valid, on act1): accepted
+  The smallest one: the checkout already shares the rule, and the cart asks it.
+  Marina, src/checkout/create-order.ts:20: export function couponDiscount(cart: Cart): number {
+    La cuenta del cupón está en un solo lugar, `couponDiscount`, y de ahí sale lo que dicen todos.
+    Cuando Ventas cambie el tope, se toca una línea y nadie tiene que acordarse de nada más.
+
+shared-rule (valid, on act1): accepted
+  The rule moves to a file of its own, and everyone asks it.
+  Marina, src/coupons/discount.ts:7: export function couponDiscount(cart: Cart): number {
+    La cuenta del cupón está en un solo lugar, `couponDiscount`, y de ahí sale lo que dicen todos.
+    Cuando Ventas cambie el tope, se toca una línea y nadie tiene que acordarse de nada más.
+
+checkout-uses-cart (valid, on act1): accepted
+  The cart learns the cap, and the others ask the cart.
+  Marina, src/cart/cart-summary.ts:13: export function cartSummary(cart: Cart): CartSummary {
+    La cuenta del cupón está en un solo lugar, `cartSummary`, y de ahí sale lo que dicen todos.
+    Cuando Ventas cambie el tope, se toca una línea y nadie tiene que acordarse de nada más.
+
+cart-asks-the-order (valid, on act1): accepted
+  The cart makes an order that nobody saves, and reads its discount.
+  Marina, src/checkout/create-order.ts:20: export function couponDiscount(cart: Cart): number {
+    La cuenta del cupón está en un solo lugar, `couponDiscount`, y de ahí sale lo que dicen todos.
+    Cuando Ventas cambie el tope, se toca una línea y nadie tiene que acordarse de nada más.
+
+cap-in-each-coupon (valid, on act1): accepted
+  Each coupon has its cap, and one function reads both numbers.
+  Marina, src/coupons/coupons.ts:12: export function discountFor(code: string | null, subtotal: number): number {
+    La cuenta del cupón está en un solo lugar, `discountFor`, y de ahí sale lo que dicen todos.
+    Cuando Ventas cambie el tope, se toca una línea y nadie tiene que acordarse de nada más.
+
+written-another-way (valid, on act1): accepted
+  One place, with an `if`, a product and `* 0.01`. The cap takes two lines of it.
+  Marina, src/coupons/discount.ts:7: export const couponDiscount = ({ lines, couponCode }: Cart): number => {
+    La cuenta del cupón está en un solo lugar, `couponDiscount`, y de ahí sale lo que dicen todos.
+    Cuando Ventas cambie el tope, se toca una línea y nadie tiene que acordarse de nada más.
+
+old-copy-left (valid, on act1): accepted
+  One rule in use. The old one stays in the checkout, and nobody calls it.
+  Marina, src/coupons/discount.ts:7: export function couponDiscount(cart: Cart): number {
+    La cuenta del cupón está en un solo lugar, `couponDiscount`, y de ahí sale lo que dicen todos.
+    Cuando Ventas cambie el tope, se toca una línea y nadie tiene que acordarse de nada más.
+  Marina, src/checkout/create-order.ts:21: function oldDiscount(cart: Cart): number {
+    Un detalle, que no frena nada: `oldDiscount` quedó acá y ya no la usa nadie. Si la borrás, el próximo no se confunde.
+
+copied-cap (wrong, on act1): rejected
+  Copies the constant and the line of the cap into the cart.
+  fails: rule-in-one-place: cap-twice at src/cart/cart-summary.ts:5
+  Marina, src/cart/cart-summary.ts:5: const MAX_COUPON_DISCOUNT = 5000;
+    Anda: todos dicen lo que se cobra. Pero ahora el tope está escrito acá y también en `api/src/checkout/create-order.ts`.
+    Así nació este ticket: se cambió un lugar y nadie se acordó del otro. Cuando Ventas pida otro tope, vuelve a pasar.
+    Dejá la regla en un solo lugar, y que los demás se la pidan.
+
+copied-function (wrong, on act1): rejected
+  Copies the whole function into the cart, with another name.
+  fails: rule-in-one-place: cap-twice at src/cart/cart-summary.ts:5
+  Marina, src/cart/cart-summary.ts:5: const TOPE = 5000;
+    Anda: todos dicen lo que se cobra. Pero ahora el tope está escrito acá y también en `api/src/checkout/create-order.ts`.
+    Así nació este ticket: se cambió un lugar y nadie se acordó del otro. Cuando Ventas pida otro tope, vuelve a pasar.
+    Dejá la regla en un solo lugar, y que los demás se la pidan.
+
+copied-with-if (wrong, on act1): rejected
+  The same rule in the cart, written with an `if` and another formula.
+  fails: rule-in-one-place: cap-twice at src/cart/cart-summary.ts:17
+  Marina, src/cart/cart-summary.ts:17: if (discount > 5000) discount = 5000;
+    Anda: todos dicen lo que se cobra. Pero ahora el tope está escrito acá y también en `api/src/checkout/create-order.ts`.
+    Así nació este ticket: se cambió un lugar y nadie se acordó del otro. Cuando Ventas pida otro tope, vuelve a pasar.
+    Dejá la regla en un solo lugar, y que los demás se la pidan.
+
+shared-cap-copied-sum (wrong, on act1): rejected
+  The cap is a shared constant, and the sum is still made twice.
+  fails: rule-in-one-place: sum-twice at src/cart/cart-summary.ts:15
+  Marina, src/cart/cart-summary.ts:15: const percentage = coupon ? Math.round((subtotal * coupon.percent) / 100) : 0;
+    Anda: todos dicen lo que se cobra. Pero la cuenta del cupón se hace acá y también en `api/src/checkout/create-order.ts`.
+    Si Ventas cambia la forma de calcularlo, hay que acordarse de las dos. Así nació este ticket.
+    Que la cuenta entera, con el tope adentro, esté en un solo lugar.
+
+cap-applied-twice (wrong, on act1): rejected
+  The number and the percentage are shared. The cut is still made in two places.
+  fails: rule-in-one-place: sum-twice at src/cart/cart-summary.ts:14
+  Marina, src/cart/cart-summary.ts:14: const discount = Math.min(percentage, MAX_COUPON_DISCOUNT);
+    Anda: todos dicen lo que se cobra. Pero la cuenta del cupón se hace acá y también en `api/src/coupons/coupons.ts`.
+    Si Ventas cambia la forma de calcularlo, hay que acordarse de las dos. Así nació este ticket.
+    Que la cuenta entera, con el tope adentro, esté en un solo lugar.
+
+shared-only-by-the-cart (wrong, on act1): rejected
+  Writes the shared function and uses it in the cart. The checkout keeps its own.
+  fails: rule-in-one-place: cap-twice at src/coupons/discount.ts:5
+  Marina, src/coupons/discount.ts:5: const MAX_COUPON_DISCOUNT = 5000;
+    Anda: todos dicen lo que se cobra. Pero ahora el tope está escrito acá y también en `api/src/checkout/create-order.ts`.
+    Así nació este ticket: se cambió un lugar y nadie se acordó del otro. Cuando Ventas pida otro tope, vuelve a pasar.
+    Dejá la regla en un solo lugar, y que los demás se la pidan.
+
+documents-keep-the-old-one (wrong, on act1): rejected
+  Cart and charge share a new rule; the email and the invoice still ask the old one.
+  fails: rule-in-one-place: cap-twice at src/checkout/create-order.ts:6
+  Marina, src/checkout/create-order.ts:6: const MAX_COUPON_DISCOUNT = 5000;
+    Anda: todos dicen lo que se cobra. Pero ahora el tope está escrito acá y también en `api/src/coupons/discount.ts`.
+    Así nació este ticket: se cambió un lugar y nadie se acordó del otro. Cuando Ventas pida otro tope, vuelve a pasar.
+    Dejá la regla en un solo lugar, y que los demás se la pidan.
+
+two-copies-in-one-file (wrong, on act1): rejected
+  Everything about coupons is in one file, and the rule is there twice.
+  fails: rule-in-one-place: cap-twice at src/coupons/discount.ts:8
+  Marina, src/coupons/discount.ts:8: return Math.min(Math.round((linesTotal(cart.lines) * coupon.percent) / 100), 5000);
+    Anda: todos dicen lo que se cobra. Pero ahora el tope está escrito acá y también en la línea 14 de este archivo.
+    Así nació este ticket: se cambió un lugar y nadie se acordó del otro. Cuando Ventas pida otro tope, vuelve a pasar.
+    Dejá la regla en un solo lugar, y que los demás se la pidan.
+
+cap-removed (wrong, on act1): rejected
+  Makes both agree by deleting the cap that Sales asked for.
+  fails: charge-keeps-the-cap: the charge (2 Lámpara, VERANO20): expected [5000,45000], got [10000,40000]
+  fails: cart-adds-up: the cart (2 Lámpara, VERANO20): expected [5000,45000], got [10000,40000]
+  fails: documents-are-unchanged: the discount in the email: expected 5000, got 10000
+
+cap-on-the-total (wrong, on act1): rejected
+  Caps the wrong number: the total instead of the discount.
+  fails: cart-equals-charge: cart against charge (2 Lámpara, VERANO20): expected 45000, got 5000
+  fails: cart-adds-up: the cart (2 Lámpara, VERANO20): expected [5000,45000], got [10000,5000]
+
+label-only (wrong, on act1): rejected
+  Corrects the total and leaves the old discount on the screen.
+  fails: cart-adds-up: the cart (2 Lámpara, VERANO20): expected [5000,45000], got [10000,45000]
+
+fixed-amount (wrong, on act1): rejected
+  Whoever has a coupon gets $ 5.000 off: right for Ana, and for nobody else.
+  fails: cart-equals-charge: cart against charge (2 Taza, VERANO20): expected 8000, got 5000
+  fails: cart-adds-up: the cart (2 Taza, VERANO20): expected [2000,8000], got [5000,5000]
+
+documents-without-discount (wrong, on act1): rejected
+  Moves the rule and drops the line of the discount from the documents.
+  fails: documents-are-unchanged: the discount in the email: expected 5000, got 0

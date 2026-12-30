@@ -4,20 +4,20 @@ import type { Cart, Order } from '../orders/types';
 
 const MAX_COUPON_DISCOUNT = 5000;
 
-export function createOrder(id: number, cart: Cart): Order {
-  const subtotal = linesTotal(cart.lines);
+export function createOrder(id: number, cart: Cart, placedAt: string): Order {
   const discount = couponDiscount(cart);
   return {
     id,
+    placedAt,
     customer: cart.customer,
     lines: cart.lines,
     couponCode: cart.couponCode,
     discount,
-    total: subtotal - discount,
+    total: linesTotal(cart.lines) - discount,
   };
 }
 
-function couponDiscount(cart: Cart): number {
+export function couponDiscount(cart: Cart): number {
   const coupon = findCoupon(cart.couponCode);
   if (!coupon) return 0;
   const discount = Math.round((linesTotal(cart.lines) * coupon.percent) / 100);

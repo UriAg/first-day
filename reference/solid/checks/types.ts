@@ -51,6 +51,17 @@ export interface Attempt {
   tests: Record<string, TestResult[]>;
 }
 
+/** Where the reviewer writes in the player's code, and why. The words are in `comments.ts`. */
+export interface Remark {
+  /** The key of its texts. */
+  reason: string;
+  file: string;
+  /** From 0. */
+  line: number;
+  /** What the texts name, by the word between braces: `{otro}`. */
+  names: Record<string, string>;
+}
+
 export interface Check {
   id: string;
   what: string;
@@ -58,6 +69,11 @@ export interface Check {
   level: 'required' | 'shown';
   /** Why it does not pass, or `null`. */
   run(attempt: Attempt): string | null;
+  /**
+   * Only the checks on the design have it: what the reviewer writes in the pull request. They
+   * never appear in the test panel, and pass while the behavior is still wrong.
+   */
+  remark?(attempt: Attempt): Remark | null;
 }
 
 export interface Step {
@@ -66,6 +82,8 @@ export interface Step {
   adds?: Files;
   runs: TestRun[];
   checks: Check[];
+  /** What the reviewer says when everything passes: only facts of the player's code. */
+  approval?(attempt: Attempt): Remark[];
 }
 
 export interface CaseInfo {
@@ -77,6 +95,8 @@ export interface CaseInfo {
   deletes?: string[];
   /** The required checks that must reject a wrong solution: these and no other. */
   failsOn?: string[];
+  /** The reviewer's remarks: the one that rejects it, or the ones of the approval. */
+  remarks?: string[];
   /** Our version, which the next act continues. */
   team?: boolean;
 }

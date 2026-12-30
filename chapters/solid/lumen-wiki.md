@@ -9,15 +9,19 @@
 
   Design notes (for the script, not shown):
   - Outdated on purpose: the line on coupons does not mention the cap that Sales asked for in
-    December. It is why the cart looked right in M1.1. When M1.1 closes, that line becomes:
+    December. When M1.1 closes, that line becomes:
     "Descuentan un porcentaje, con un tope de $ 5.000. Los cambia Ventas."
   - "Lo que se cobró" in the row of `invoiceFor` is a clue for Act 1's challenge, not its answer.
+  - "Cómo llega un cambio a producción" is the way of work of Act 1. It says once that the deploys
+    used to be made by hand, as the Docker course tells. The page was edited two weeks ago for that.
+  - The local addresses and the command are here, so the hints can point to this page without it.
   - "Fechas y horas" is where M2.1's hint 2 points. It gives the difference, not the cause.
   - "Un test va al lado" gives the name of the file for Act 2's challenge.
   - Gap on purpose: nothing says that the shipping types are repeated in several files (M3.1).
   - Coupons by category exist in the Docker course: they belong to the catalog, one line here.
   - The table of functions grows with the acts. A row appears when its act (or mission) starts:
-    Act 1: viewCart, placeOrder, remindCart, invoiceFor. Act 2: pay. M2.3: priceAt.
+    Act 1: viewCart, placeOrder, confirmationFor, invoiceFor. Act 2: pay, remindCart. M2.3: priceAt.
+    `confirmationFor` is only of Act 1: from Act 2 on, `pay` gives the emails.
     Act 3: packingSlipFor. Act 3's challenge: deliveryTimeFor. Act 4: cancel. Act 5: retryPay.
     `pay` takes only the order until Act 4: then its row becomes `pay(order, method)`.
   - Page 2 lists what each provider answers in its own words. It never says how we should call
@@ -29,43 +33,66 @@
 
 # Equipo API: bienvenida
 
-_Wiki de Lumen · API › Onboarding · Última edición: hace 3 meses_
+_Wiki de Lumen · API › Onboarding · Última edición: hace 2 semanas_
 
-¡Hola! Si estás leyendo esto, ya sos parte del equipo que calcula, cobra y escribe todo lo que tiene que ver con un pedido. Es una página corta. Cualquier duda, preguntale a **Nico** por el chat.
+¡Hola! Si estás leyendo esto, ya sos parte del equipo que calcula, cobra y escribe todo lo que tiene que ver con un pedido. Es una página corta. Cualquier duda, preguntale a **Marina** por el chat.
 
 ## Qué hacemos
 
 Lumen es una tienda online. La web muestra; nosotros decidimos cuánto sale, cobramos y armamos los mails, las facturas y el papel que va adentro del paquete.
 
-La API usa NestJS, pero los pedidos están aparte, en un proyecto de TypeScript común: funciones que reciben datos y devuelven datos. El servidor las llama, y nosotros trabajamos ahí.
+Somos **Marina**, la tech lead, que reparte el trabajo y revisa los cambios, **Nico**, que escribió buena parte de este código, y vos.
+
+## Dónde está el código
+
+Todo Lumen vive en un solo repo, `lumen/lumen`, con una carpeta por parte: `api/` es lo nuestro y `web/` es la tienda que ven los clientes, de otro equipo.
+
+La API usa NestJS, pero los pedidos están aparte, en `api/src`, en TypeScript común: funciones que reciben datos y devuelven datos. El servidor las llama, y nosotros trabajamos ahí.
+
+## Levantar la tienda en tu máquina
+
+En la terminal del editor: `npm run dev`. Queda en `http://localhost:3000`, se actualiza cuando guardás y se corta con `Ctrl+C`.
+
+- Usa una copia de la base de producción, de anoche. Tocá tranqui: nada sale de tu máquina, ni mails ni cobros.
+- Los links de un ticket sirven igual: cambiá `lumen.example` por `localhost:3000`.
+- Con tu usuario entrás a `/admin`, donde están los mails de compra y las facturas. Las facturas no se guardan: se arman cuando alguien las abre.
+
+## Cómo llega un cambio a producción
+
+1. **Una rama por ticket.** Arreglalo ahí y miralo en local.
+2. **Commit y push.** El mensaje dice la parte y qué cambia: `api: guardar el descuento en el pedido`.
+3. **Pull request.** El CI revisa los tipos, los tests y que se pueda construir.
+4. **Revisión.** La hace Marina. Mira que ande y cómo queda para el próximo que lo toque. Si pide cambios, pusheás a la misma rama.
+5. **Merge.** Desde enero, lo que entra en `main` lo construye y lo deploya el CI. Antes se hacía a mano en `prod-01`.
 
 ## Lo que no se puede renombrar
 
-El resto de Lumen llama a estas funciones de `src/orders-api.ts` con estos nombres y estos datos. Adentro, cambiá lo que haga falta.
+El resto de Lumen llama a estas funciones de `api/src/orders-api.ts` con estos nombres y estos datos. Adentro, cambiá lo que haga falta.
 
-| Función                   | Qué devuelve                                                                               |
-| ------------------------- | ------------------------------------------------------------------------------------------ |
-| `viewCart(cart)`          | Lo que ve el cliente en el carrito: subtotal, descuento y total                            |
-| `placeOrder(id, cart)`    | El pedido, con el descuento y el total que se cobran                                       |
-| `remindCart(cart)`        | El mail para quien dejó el carrito a medias. Dice el precio de los productos, sin el envío |
-| `invoiceFor(order)`       | Las líneas de la factura de un pedido: lo que se cobró                                     |
-| `pay(order, method)`      | Cómo salió el pago, cómo queda el pedido y qué mails salen                                 |
-| `retryPay(order, method)` | Lo mismo, cuando el cliente prueba de nuevo desde su pedido                                |
-| `cancel(order, method)`   | Cómo queda, cuánto se devolvió y qué tiene que devolver Administración                     |
-| `packingSlipFor(order)`   | Las líneas del papel que va en el paquete                                                  |
-| `deliveryTimeFor(kind)`   | Cuánto tarda un envío                                                                      |
+| Función                          | Qué devuelve                                                                               |
+| -------------------------------- | ------------------------------------------------------------------------------------------ |
+| `viewCart(cart)`                 | Lo que ve el cliente en el carrito: subtotal, descuento y total                            |
+| `placeOrder(id, cart, placedAt)` | El pedido, con el descuento y el total que se cobran                                       |
+| `confirmationFor(order)`         | El mail de compra                                                                          |
+| `remindCart(cart)`               | El mail para quien dejó el carrito a medias. Dice el precio de los productos, sin el envío |
+| `invoiceFor(order)`              | Las líneas de la factura de un pedido: lo que se cobró                                     |
+| `pay(order, method)`             | Cómo salió el pago, cómo queda el pedido y qué mails salen                                 |
+| `retryPay(order, method)`        | Lo mismo, cuando el cliente prueba de nuevo desde su pedido                                |
+| `cancel(order, method)`          | Cómo queda, cuánto se devolvió y qué tiene que devolver Administración                     |
+| `packingSlipFor(order)`          | Las líneas del papel que va en el paquete                                                  |
+| `deliveryTimeFor(kind)`          | Cuánto tarda un envío                                                                      |
 
-El panel de Ventas usa una más, `priceAt(cart, moment)`, en `src/sales/price-at.ts`: cuánto cuestan los productos de un carrito en un momento.
+El panel de Ventas usa una más, `priceAt(cart, moment)`, en `api/src/sales/price-at.ts`: cuánto cuestan los productos de un carrito en un momento.
 
-Los datos están en `src/orders/types.ts`. Un pedido guarda lo del día en que se hizo: productos, `discount` y `total`.
+Los datos están en `api/src/orders/types.ts`. Un pedido guarda lo del día en que se hizo: productos, `discount` y `total`.
 
-## Cómo trabajamos
+## Convenciones
 
 - **El código, en inglés.** Lo que lee un cliente, en castellano.
 - **Precios:** en pesos, enteros y con el IVA incluido. Se escriben con `formatPesos`.
 - **Cupones:** descuentan un porcentaje. Los cambia Ventas. Los cupones por categoría son otra cosa: los maneja el catálogo y no pasan por acá.
 - **Tests:** un test va al lado del archivo que prueba, terminado en `.test.ts`. En los tests no hay red.
-- **Antes de subir algo:** que compile y que pasen los tests. Si un cambio de otro te hace dudar, preguntá antes de mergear.
+- **Antes de subir algo:** que compile y que pasen los tests. Si algo te hace dudar, preguntá.
 
 ## Fechas y horas
 
@@ -75,11 +102,11 @@ Los datos están en `src/orders/types.ts`. Un pedido guarda lo del día en que s
 
 ## Quién pide qué
 
-| Quién                    | Por qué te va a escribir                                           |
-| ------------------------ | ------------------------------------------------------------------ |
-| **Caro**, Soporte        | Lo que les pasa a los clientes. También trae los pedidos de Ventas |
-| **Vera**, Administración | Facturas, recibos y devoluciones                                   |
-| **Lucía**, Plataforma    | Servidores y las cuentas de los proveedores de pago                |
+| Quién                    | Por qué te va a escribir                            |
+| ------------------------ | --------------------------------------------------- |
+| **Caro**, Soporte        | Lo que les pasa a los clientes, por «Tickets»       |
+| **Vera**, Administración | Facturas, recibos y devoluciones                    |
+| **Lucía**, Plataforma    | Servidores y las cuentas de los proveedores de pago |
 
 ## Lo que todavía falta
 

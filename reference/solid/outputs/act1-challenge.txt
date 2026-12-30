@@ -1,17 +1,86 @@
-stored-discount (valid, on act1/request/on-shared-rule-everywhere): accepted
+stored-discount (valid, on act1/invoice/discount-apart): accepted
   Reads the discount that the order keeps.
+  Marina, src/invoices/invoice.ts:11: const discount = order.discount;
+    La factura lee lo que se guardó ese día. Ventas puede cambiar el cupón mil veces, y lo que ya se cobró queda como fue.
 
-only-when-there-is-one (valid, on act1/request/on-shared-rule-everywhere): accepted
-  The same, and it leaves the line out when there was no discount.
-
-from-the-total (valid, on act1/request/on-shared-rule-everywhere): accepted
+from-the-total (valid, on act1/invoice/discount-apart): accepted
   Works the discount out from what was charged.
+  Marina, src/invoices/invoice.ts:12: const discount = linesTotal(order.lines) - order.total;
+    La factura saca el descuento de lo que se cobró ese día, sin preguntarle a la regla de hoy. Lo que ya pasó queda como fue.
 
-shared-rule-again (wrong, on act1/request/on-shared-rule-everywhere): rejected
-  Reuses the shared rule: it says what the coupon is worth today.
+stored-in-both (valid, on act1/invoice/discount-apart): accepted
+  The email reads it from the order too.
+  Marina, src/invoices/invoice.ts:11: const discount = order.discount;
+    La factura lee lo que se guardó ese día. Ventas puede cambiar el cupón mil veces, y lo que ya se cobró queda como fue.
+
+on-text-passed-in (valid, on act1/invoice/text-passed-in): accepted
+  The same, for whoever passes the line to a shared summary.
+  Marina, src/invoices/invoice.ts:6: const line = order.discount > 0 ? [`Descuento: ${formatPesos(order.discount)}`] : [];
+    La factura lee lo que se guardó ese día. Ventas puede cambiar el cupón mil veces, y lo que ya se cobró queda como fue.
+
+already-done (valid, on act1/invoice/reads-the-order-already): accepted
+  Nothing to change: mission 2 left it reading the order.
+  Marina, src/invoices/invoice.ts:11: const discount = order.discount;
+    La factura lee lo que se guardó ese día. Ventas puede cambiar el cupón mil veces, y lo que ya se cobró queda como fue.
+
+date-condition (wrong, on act1/invoice/discount-apart): rejected
+  Before the cap, the invoice applies the old rule. After it, the one of today.
+  fails: invoice-remembers: date-chooses at src/invoices/invoice.ts:26
+  fails: rule-in-one-place: copied-again at src/invoices/invoice.ts:28
+  Marina, src/invoices/invoice.ts:26: if (order.placedAt < '2026-12-09') {
+    Las facturas viejas ya cierran. Pero acá la fecha decide con qué regla se calcula.
+    Probé tu rama con el tope en $ 8.000, como puede pedir Ventas mañana: la factura de Ana, que ya pagó, pasó a descontar $ 8.000.
+    Una compra ya hecha no tendría que cambiar cuando cambia la regla.
+
+date-in-the-rule (wrong, on act1/invoice/discount-apart): rejected
+  The shared rule learns about dates: the cap applies only from that day.
+  fails: invoice-remembers: today-rules at src/invoices/invoice.ts:12
+  Marina, src/invoices/invoice.ts:12: const discount = couponDiscount(order, order.placedAt);
+    Las facturas viejas ya cierran. Pero acá la factura sigue calculando el descuento con la regla del cupón.
+    Probé tu rama con el tope en $ 8.000: la factura de Ana, que ya pagó, pasó a descontar $ 8.000.
+    Una compra ya hecha no tendría que cambiar cuando cambia la regla.
+
+whole-rule-by-date (wrong, on act1/invoice/discount-apart): rejected
+  The invoice has both rules written, with their dates.
+  fails: invoice-remembers: date-chooses at src/invoices/invoice.ts:27
+  fails: rule-in-one-place: copied-again at src/invoices/invoice.ts:28
+  Marina, src/invoices/invoice.ts:27: const beforeTheCap = order.placedAt < '2026-12-09';
+    Las facturas viejas ya cierran. Pero acá la fecha decide con qué regla se calcula.
+    Probé tu rama con el tope en $ 8.000, como puede pedir Ventas mañana: la factura de Ana, que ya pagó, pasó a descontar $ 8.000.
+    Una compra ya hecha no tendría que cambiar cuando cambia la regla.
+
+old-rule-for-old-orders (wrong, on act1/invoice/discount-apart): rejected
+  New orders read what was saved, and the old ones do the sum again.
+  fails: invoice-remembers: old-rule-kept at src/invoices/invoice.ts:28
+  fails: rule-in-one-place: copied-again at src/invoices/invoice.ts:28
+  Marina, src/invoices/invoice.ts:28: return Math.round((linesTotal(order.lines) * percent) / 100);
+    Las facturas viejas ya cierran. Pero para algunas se vuelve a hacer la cuenta acá, con una regla que ya no existe.
+    Cuando un cupón cambie o se borre, esas facturas van a decir otra cosa.
+    Una compra ya hecha no tendría que cambiar por nada de eso.
+
+when-it-does-not-add-up (wrong, on act1/invoice/discount-apart): rejected
+  Uses the rule of today, and corrects it when the invoice does not add up.
+  fails: invoice-remembers: today-rules at src/invoices/invoice.ts:14
+  Marina, src/invoices/invoice.ts:14: let discount = couponDiscount(order);
+    Las facturas viejas ya cierran. Pero acá la factura sigue calculando el descuento con la regla del cupón.
+    Probé tu rama con el tope en $ 8.000: la factura de Ana, que ya pagó, pasó a descontar $ 8.000.
+    Una compra ya hecha no tendría que cambiar cuando cambia la regla.
+
+without-the-cap (wrong, on act1/invoice/discount-apart): rejected
+  The invoice forgets the cap: November adds up, and Ana does not.
+  fails: invoice-says-what-was-charged: the discount in the invoice: expected 5000, got 16000
+
+one-order-only (wrong, on act1/invoice/discount-apart): rejected
+  A condition with the number of the order that Vera sent.
+  fails: invoice-says-what-was-charged: the discount in the invoice: expected 12000, got 5000
+
+total-made-to-fit (wrong, on act1/invoice/discount-apart): rejected
+  Recalculates the total, so that the invoice adds up with a false number.
+  fails: invoice-total-is-unchanged: the invoice of 1893: "Total: $ 40.000" is missing
   fails: invoice-says-what-was-charged: the discount in the invoice: expected 10000, got 5000
 
-recalculated-total (wrong, on act1/request/on-shared-rule-everywhere): rejected
-  Recalculates discount and total: the invoice adds up and is false.
-  fails: invoice-says-what-was-charged: the discount in the invoice: expected 10000, got 5000
-  fails: invoice-total-is-unchanged: total and VAT: expected [40000,6942], got [45000,7810]
+cap-gone (wrong, on act1/invoice/discount-apart): rejected
+  Takes the cap out of the shared rule: November adds up, and the store is wrong.
+  fails: invoice-says-what-was-charged: the discount in the invoice: expected 5000, got 16000
+  fails: email-keeps-its-text: the email does not say what Ana saved
+  fails: prices-are-unchanged: the cart (2 Lámpara, VERANO20): expected [5000,45000], got [10000,40000]

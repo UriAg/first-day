@@ -4,9 +4,10 @@ import { join, relative } from 'node:path';
 import ts from 'typescript';
 import { CASES } from './cases/index.ts';
 import { BEFORE } from './checks/before.ts';
+import { APPROVALS, CHANGES, commentFor, NOT_YET } from './checks/comments.ts';
 import { MONDAY } from './checks/lumen.ts';
 import { STEPS } from './checks/index.ts';
-import type { CaseInfo, Files } from './checks/types.ts';
+import type { Attempt, CaseInfo, Files, Remark, Step } from './checks/types.ts';
 import { costOf } from './harness/cost.ts';
 import { createProject } from './harness/project.ts';
 import { runTests, type Job } from './harness/run-tests.ts';
@@ -120,6 +121,16 @@ save(
   }),
 );
 
+/** What the reviewer writes: the first remark that asks for changes, or the ones of the approval. */
+function remarksOf(step: Step, attempt: Attempt, passes: boolean): Remark[] {
+  if (passes) return step.approval?.(attempt) ?? [];
+  for (const { remark } of step.checks) {
+    const found = remark?.(attempt);
+    if (found) return [found];
+  }
+  return [];
+}
+
 // --- 4. Every solution against the checks of its step ---
 const count: Record<string, Record<string, number>> = {};
 const costs: string[] = [];
@@ -161,12 +172,21 @@ for (const step of STEPS) {
     }
     if ((info.kind === 'wrong') !== blocking.length > 0)
       problems.push(`${keyOf(info)} is ${info.kind}`);
+    const remarks = remarksOf(step, attempt, blocking.length === 0);
+    const reasons = remarks.map(({ reason }) => reason).join(', ');
+    if (reasons !== (info.remarks ?? []).join(', ')) {
+      problems.push(`${keyOf(info)}: the reviewer says [${reasons}]`);
+    }
     report.push(
       `${info.name} (${info.kind}, on ${info.from}): ${blocking.length > 0 ? 'rejected' : 'accepted'}`,
       `  ${info.note}`,
       ...failed.map(
         ({ check, why }) => `  ${check.level === 'shown' ? 'shown' : 'fails'}: ${check.id}: ${why}`,
       ),
+      ...remarks.flatMap((remark) => [
+        `  Marina, ${remark.file}:${remark.line + 1}: ${after[remark.file]?.split('\n')[remark.line]?.trim()}`,
+        ...commentFor(remark).map((text) => `    ${text}`),
+      ]),
       '',
     );
     const act = step.id.slice(0, 4);
@@ -205,6 +225,29 @@ ACTS.slice(1).forEach((act, index) => {
   story.push('');
 });
 save('story.txt', story.slice(0, -1));
+
+// --- 6. What the reviewer says is in the script, word by word, and is short ---
+const script = readFileSync(join(root, '../../chapters/solid/script.md'), 'utf8');
+for (const [reason, paragraphs] of Object.entries({
+  ...Object.fromEntries(
+    Object.entries(CHANGES).flatMap(([reason, times]) =>
+      times.map((texts, index) => [`${reason} ${index + 1}`, texts]),
+    ),
+  ),
+  ...APPROVALS,
+  ...Object.fromEntries(Object.entries(NOT_YET).map(([id, text]) => [id, [text]])),
+})) {
+  if (paragraphs.length > 3) problems.push(`${reason} has more than three paragraphs`);
+  for (const text of paragraphs) {
+    if (!script.includes(text)) problems.push(`the script does not say (${reason}): ${text}`);
+    if (text.split(/\s+/).length > 45) problems.push(`${reason} is longer than 45 words`);
+  }
+}
+for (const { id, checks } of STEPS.filter(({ id }) => id.startsWith('act1/'))) {
+  for (const check of checks) {
+    if (!check.remark && !NOT_YET[check.id]) problems.push(`${id}: nobody says ${check.id}`);
+  }
+}
 
 const totals = Object.entries(count).map(
   ([act, { valid, weak, wrong }]) => `${act}: ${valid} valid, ${weak} weak, ${wrong} wrong`,
