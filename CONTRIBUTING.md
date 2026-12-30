@@ -75,9 +75,9 @@ The linter enforces the boundaries between layers. More detail in the [project s
    If you changed the interface, also run `npx playwright install chromium` once and `npm run e2e`.
 
 4. If the change can be seen, try it in the browser and add a screenshot.
-5. Open the pull request against `main`. Say what changes, why, and how you checked it.
+5. Open the pull request against `rfp` (ready for production), not `main`. Say what changes, why, and how you checked it.
 
-Uri ([@UriAg](https://github.com/UriAg)) reviews and merges every pull request. Merging to `main` publishes the site.
+Uri ([@UriAg](https://github.com/UriAg)) tries every change on the `uat` branch before merging its pull request into `rfp`, and publishes from there to `main`. Do not start from `uat`: it is for tests and may hold broken code.
 
 ## Using AI
 
